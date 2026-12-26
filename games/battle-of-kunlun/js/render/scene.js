@@ -1,4 +1,3 @@
-import { WORLD_W, WORLD_H } from '../core/constants.js';
 import { drawChangedGround, drawFieldWarnings } from './spell-fields.js';
 import { drawBlazeZones, drawDives, drawStreams } from './ground-effects.js';
 import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
@@ -35,13 +34,6 @@ export function drawBattlefield(ctx, w, view) {
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawFieldObjects(ctx, w, view);
-  if (w.sightMask) {
-    ctx.save();
-    ctx.globalAlpha = .48;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(w.sightMask, 0, 0, WORLD_W, WORLD_H);
-    ctx.restore();
-  }
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
     if (!inView(s.x, s.y, 480)) continue;

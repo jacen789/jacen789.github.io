@@ -1,11 +1,9 @@
 import {
   AI_STANCES,
   CAMERA_VIEW_MODES,
-  DEFAULT_CAMERA_MODE,
   SPEED_LEVELS,
   STORAGE_KEYS,
   TEAM_BLUE,
-  TOUCH_DEFAULT_CAMERA_MODE,
 } from './core/constants.js';
 import { getMechLength } from './engine/unit.js';
 import { loadPlayerProfile } from './platform/profile-store.js';
@@ -48,7 +46,6 @@ export function loadAppPreferencesAndProfile(app) {
       }
       if (typeof prefs.cameraMode === 'string' && CAMERA_VIEW_MODES.some((m) => m.id === prefs.cameraMode)) {
         app.world.setCameraMode?.(prefs.cameraMode);
-        app._cameraModeUserSet = true;
       }
     }
   } catch {}
@@ -98,6 +95,7 @@ export function bindToolbarAndOverlayButtons(app) {
     startPractice(button.dataset.trial, button.dataset.camp);
   });
   bindBtn('btn-portal', () => app.requestPortal());
+  bindBtn('practice-camera', () => app.cycleCameraMode());
   bindBtn('practice-reset', () => app.practice?.reset());
   bindBtn('practice-scene', () => app.practice?.switchScene());
   bindBtn('practice-close', () => app.practice?.close());
@@ -282,9 +280,6 @@ export function syncAppLayoutMode(app) {
     (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
     Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
   app._isTouchDevice = Boolean(isTouch);
-  if (!app._cameraModeUserSet && app.world?.setCameraMode) {
-    app.world.setCameraMode(isTouch ? TOUCH_DEFAULT_CAMERA_MODE : DEFAULT_CAMERA_MODE);
-  }
   const isMobileTwin = isTouch && Math.min(vw, vh) <= 900;
 
   document.documentElement.classList.toggle('mobile-landscape', isMobileTwin);

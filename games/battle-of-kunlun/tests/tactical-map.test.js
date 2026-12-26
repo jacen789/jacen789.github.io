@@ -476,6 +476,35 @@ test('edge marks merge close bearings and use the same jade hit event on a guest
   assert.deepEqual(render(), [0, []]);
 });
 
+test('fixed HUD occlusion counts toward offscreen groups without repeating a thumb alert', () => {
+  const world = { state: 'playing', mechs: [] };
+  const enemy = (x, y) => ({ team: 1, x: x - 800, y: (y - 450) / .86 });
+  const map = { x: 10, y: 8, w: 210, h: 210 };
+  const pad = { x: 1360, y: 660, w: 180, h: 180 };
+  const render = () => {
+    const thumbAlerts = planThumbAlerts(world, 0, 0, 0, 1, 1600, 900, { pads: [pad], unit: 2, bounds: [map, pad] });
+    const hudBounds = [map, pad, ...thumbAlerts];
+    const view = { camera: { camX: 0, camY: 0, camZoom: 1 }, width: 1600, height: 900, textScale: 1,
+      thumbAlerts, hudBounds, bars: [{ x: -460, y: -360, halfWidth: 45, above: 20, below: 20 }] };
+    const centers = [], labels = [];
+    const ctx = new Proxy({
+      translate(x, y) { centers.push([x, y]); },
+      fillText(name) { labels.push(name); },
+    }, { get: (obj, prop) => obj[prop] ?? (() => {}) });
+    drawEdgeRadar(ctx, world, 0, 0, 0, 1, 1600, 900, hudBounds, 2, view);
+    return { centers, labels, alerts: thumbAlerts.map(s => s.contacts.length) };
+  };
+  world.mechs.push(enemy(-40, 0), enemy(100, 75), enemy(340, 90));
+  const result = render();
+  assert.equal(result.centers.length, 1, 'a nearby nameplate does not turn a third visible enemy into a contact');
+  assert.ok(result.centers[0][0] > map.x + map.w + 32);
+  assert.deepEqual(result.labels, ['2']);
+  world.mechs = [enemy(1430, 720), enemy(1460, 700)];
+  assert.deepEqual(render(), { centers: [], labels: [], alerts: [2] });
+  world.mechs.pop();
+  assert.deepEqual(render(), { centers: [], labels: [], alerts: [1] });
+});
+
 test('the joystick exclusion follows a floating origin and resets without moving the idle guide', () => {
   const stick = { x: 10, y: 650, w: 160, h: 160 };
   const layout = { stick, movingStick: { w: 220, h: 220 }, stickArea: { x: 20, y: 400, w: 500, h: 500 } };

@@ -36,14 +36,25 @@ function pullClearOfHud(cx, cy, dx, dy, scale, hudBounds, pad = 22) {
 
 // The marker and pointer are measured in CSS pixels. Pull the whole
 // silhouette clear of the controls before grouping nearby bearings.
-function pin(target, base, cx, cy, zoom, w, h, hud, unit, view) {
+function pin(target, base, cx, cy, zoom, w, h, hud, unit, view, fixedCount) {
   const dx = (target.x - cx) * zoom;
   const dy = (target.y - cy) * zoom * GROUND_SCALE;
-  if (Math.abs(dx) <= w / 2 - 24 && Math.abs(dy) <= h / 2 - 24) return null;
+  if (Math.abs(dx) <= w / 2 - 24 && Math.abs(dy) <= h / 2 - 24) {
+    // Only fixed controls can hide a contact. Nameplates added while
+    // placing earlier pins should never make a visible hero count twice.
+    let covered = false;
+    for (let i = 0; i < fixedCount; i++) {
+      if (nearControl(w / 2 + dx, h / 2 + dy, hud[i], 0)) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) return null;
+  }
   if (view && !view.radarProtected) reserveTags(view);
   const pad = 18 * unit;
   const inset = Math.max(44, pad);
-  const edge = Math.min((w / 2 - inset) / Math.max(1, Math.abs(dx)), (h / 2 - inset) / Math.max(1, Math.abs(dy)));
+  const edge = Math.min(1, (w / 2 - inset) / Math.max(1, Math.abs(dx)), (h / 2 - inset) / Math.max(1, Math.abs(dy)));
   const k = pullClearOfHud(w / 2, h / 2, dx, dy, edge, hud, Math.max(22, pad));
   return {
     x: w / 2 + dx * k, y: h / 2 + dy * k, angle: Math.atan2(dy, dx),
@@ -147,11 +158,13 @@ function reserveTags(view) {
 export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, canvasW = CANVAS_W, canvasH = CANVAS_H, hudBounds = null, unit = 1, view = null) {
   if (world._camPeek?.active) return;
   const base = world.structures?.find(s => s.kind === 'base' && s.team === myTeam && !s.destroyed && s.underAttackCd > 0);
-  const home = base && pin(base, true, camX, camY, zoom, canvasW, canvasH, hudBounds, unit, view);
+  const fixedCount = (hudBounds?.length || 0) - (view?.thumbAlerts?.length || 0);
+  const home = base && pin(base, true, camX, camY, zoom, canvasW, canvasH, hudBounds, unit, view, fixedCount);
   const pins = [];
   for (const sn of world.mechs || []) {
     if (!sn || sn.dead || sn.team === myTeam || world.isMechStealthedFrom?.(sn, myTeam)) continue;
-    const p = pin(sn, false, camX, camY, zoom, canvasW, canvasH, hudBounds, unit, view);
+    if (view?.thumbAlerts?.some(slot => slot.contacts.includes(sn))) continue;
+    const p = pin(sn, false, camX, camY, zoom, canvasW, canvasH, hudBounds, unit, view, fixedCount);
     if (p) pins.push(p);
   }
   pins.sort((a, b) => a.distance - b.distance);
@@ -205,7 +218,7 @@ function alarmSlot(group, right, w, h, layout, u) {
       if (obstacles.some(b => x < b.x + b.w + 3 * u && x + width + 3 * u > b.x &&
           y < b.y + b.h + 3 * u && y + height + 6 * u > b.y)) continue;
       return { x, y, w: width, h: height, tip: clamp(hit.x, x + 7 * u, x + width - 7 * u),
-        single, label, mine: count === 0 };
+        single, label, contacts: group.contacts, mine: count === 0 };
     }
   }
   return null;
@@ -234,9 +247,12 @@ export function planThumbAlerts(world, team, camX, camY, zoom, w, h, layout) {
       }
     } else if (side ? x < right.xMin * w / CANVAS_W || y < right.yMin * h / CANVAS_H
       : x > left.xMax * w / CANVAS_W || y < left.yMin * h / CANVAS_H) return;
-    const g = groups[side] ??= { hit: { x, m: target }, count: 0, mines: 0, box };
+    const g = groups[side] ??= { hit: { x, m: target }, count: 0, mines: 0, contacts: [], box };
     if (mine) g.mines++;
-    else g.count++;
+    else {
+      g.contacts.push(target);
+      g.count++;
+    }
   }
   for (const m of world.mechs || []) {
     if (!m || m.dead || m.team === team || world.isMechStealthedFrom?.(m, team)) continue;

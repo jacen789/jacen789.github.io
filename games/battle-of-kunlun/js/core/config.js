@@ -7,7 +7,7 @@ export const ARCHER_SOURCE = 14;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '175';
+export const APP_VERSION = '176';
 export const ROOM_PROTOCOL = 'kunlun-108';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
@@ -63,36 +63,11 @@ export const COMBAT_DEPTH_CONFIG = Object.freeze({
 });
 
 export const CAMERA_VIEW_MODES = Object.freeze([
-  Object.freeze({
-    id: 'clear',
-    label: '防遮挡视野',
-    shortLabel: '防遮挡',
-    zoomScale: 0.85,
-    heroOffsetY: 22,
-    aimPanMax: 165,
-    aimZoomDelta: -0.07,
-  }),
-  Object.freeze({
-    id: 'wide',
-    label: '超广角视野',
-    shortLabel: '超广角',
-    zoomScale: 0.80,
-    heroOffsetY: 56,
-    aimPanMax: 190,
-    aimZoomDelta: -0.06,
-  }),
-  Object.freeze({
-    id: 'standard',
-    label: '标准居中',
-    shortLabel: '标准',
-    zoomScale: 1.0,
-    heroOffsetY: 0,
-    aimPanMax: 135,
-    aimZoomDelta: -0.05,
-  }),
+  Object.freeze({ id: 'clear', label: '近景跟随', shortLabel: '近景', zoomScale: 1.28 }),
+  Object.freeze({ id: 'standard', label: '标准', shortLabel: '标准', zoomScale: 1.04 }),
+  Object.freeze({ id: 'wide', label: '广角', shortLabel: '广角', zoomScale: .80 }),
 ]);
-export const DEFAULT_CAMERA_MODE = 'standard';
-export const TOUCH_DEFAULT_CAMERA_MODE = 'clear';
+export const DEFAULT_CAMERA_MODE = CAMERA_VIEW_MODES[0].id;
 
 export const THUMB_OCCLUSION_ZONES = Object.freeze({
   left: Object.freeze({ xMax: 350, yMin: 585, alertX: 205, alertY: 546 }),

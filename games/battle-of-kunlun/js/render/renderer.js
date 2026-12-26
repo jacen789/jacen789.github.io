@@ -1,4 +1,4 @@
-import { observedField, sightMask } from './scouting.js';
+import { observedField } from './scouting.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
 import { sceneForTeam } from './team-view.js';
@@ -53,7 +53,6 @@ export class GameRenderer {
     });
 
     this.sprites = new SpriteAtlas();
-    this._sight = {};
     this._minimapState = {
       minimapCanvas: null,
       minimapCtx: null,
@@ -155,7 +154,6 @@ export class GameRenderer {
     this.targets = [];
     this._statusPanel = { effects: [] };
     this.camera = null;
-    this._sight = {};
   }
 
   reset(angleOrDir) {
@@ -218,7 +216,6 @@ export class GameRenderer {
     const shake = this._reducedMotion ? 0 : guided ? 0.3 : 1;
     const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
     const surveyed = observedField(world, myTeam);
-    if (surveyed !== world) surveyed.sightMask = sightMask(this._sight, world, myTeam);
     const field = sceneForTeam(surveyed, myTeam);
     const observer = myTeam === TEAM_RED ? field.mechs.find(m => m.worldActor === local) : local;
     const framed = frameValley(
@@ -297,7 +294,7 @@ export class GameRenderer {
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
-      textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
+      textScale: Math.min(1.45, .94 / cssScale),
       hudBounds, thumbAlerts,
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };

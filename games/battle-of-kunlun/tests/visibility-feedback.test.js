@@ -13,7 +13,6 @@ import {
   TEAM_BLUE,
   TEAM_RED,
   THUMB_OCCLUSION_ZONES,
-  TOUCH_DEFAULT_CAMERA_MODE,
   WORLD_H,
   WORLD_W,
 } from '../js/core/constants.js';
@@ -253,37 +252,31 @@ function createMockElement(rect = { left: 0, top: 0, width: 100, height: 100, ri
   return el;
 }
 
-test('CAMERA_VIEW_MODES frame hero higher with wider zoomScale in clear/wide vs standard', () => {
-  assert.equal(DEFAULT_CAMERA_MODE, 'standard');
-  assert.equal(TOUCH_DEFAULT_CAMERA_MODE, 'clear');
-  const modes = Object.fromEntries(CAMERA_VIEW_MODES.map((m) => [m.id, m]));
-  assert.ok(modes.clear && modes.wide && modes.standard);
-  assert.ok(modes.clear.zoomScale < modes.standard.zoomScale);
-  assert.ok(modes.clear.heroOffsetY > modes.standard.heroOffsetY);
-  assert.ok(modes.wide.zoomScale < modes.clear.zoomScale);
-
-  const world = new SimulationWorld();
-  world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
-  const local = world.getLocalMech();
-  local.x = 1400;
-  local.y = 1400;
-
-  assert.equal(world.cameraMode, 'standard');
-  world.snapCameraToLocal();
-  const stdY = world.camY;
-  const stdZoom = world.camZoom;
-
-  assert.equal(world.setCameraMode('clear'), 'clear');
-  world.snapCameraToLocal();
-  assert.ok(world.camY > stdY, `clear mode camY (${world.camY}) should shift below standard (${stdY}) to move hero above thumb zone`);
-  assert.ok(world.camZoom < stdZoom, `clear mode camZoom (${world.camZoom}) should zoom out vs standard (${stdZoom})`);
-
-  const cycled1 = world.cycleCameraMode();
-  const cycled2 = world.cycleCameraMode();
-  const cycled3 = world.cycleCameraMode();
-  const distinct = new Set(['clear', cycled1, cycled2, cycled3]);
-  assert.equal(distinct.size, 3, 'cycleCameraMode should rotate across all 3 modes cleanly');
-  assert.equal(cycled3, 'clear');
+test('the closest lens is the default, retains its scale through levels and cycles out to wide', () => {
+  assert.equal(DEFAULT_CAMERA_MODE, 'clear');
+  assert.deepEqual(CAMERA_VIEW_MODES.map(m => m.id), ['clear', 'standard', 'wide']);
+  for (const assist of [false, true]) {
+    const world = new SimulationWorld();
+    const local = world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false, assist });
+    local.x = local.y = 1400;
+    assert.equal(world.cameraMode, DEFAULT_CAMERA_MODE);
+    world.snapCameraToLocal();
+    const close = world.camZoom;
+    assert.ok(close >= 1.22, 'on 390px landscape a 100-unit model should be at least 52px');
+    local.powerLen = 130;
+    world.aiEnabled = true;
+    for (let i = 0; i < 60; i++) world.updateCamera(1 / 60);
+    assert.equal(world.camZoom, close);
+    assert.equal(world.cycleCameraMode(), 'standard');
+    world.snapCameraToLocal();
+    const standard = world.camZoom;
+    assert.ok(standard < close && standard >= 1);
+    assert.equal(world.cycleCameraMode(), 'wide');
+    world.snapCameraToLocal();
+    assert.ok(world.camZoom < standard && world.camZoom <= .85);
+    assert.equal(world.cycleCameraMode(), 'clear');
+    assert.equal(world.setCameraMode('missing'), DEFAULT_CAMERA_MODE);
+  }
 });
 
 test('touch tracking leaves room for a target ahead and keeps the pilot above the controls on retreat', () => {
@@ -291,7 +284,6 @@ test('touch tracking leaves room for a target ahead and keeps the pilot above th
     const world = new SimulationWorld();
     const local = world.startSolo({ heroIdx: 12, team, assist: true });
     const sign = viewSign(team);
-    world.setCameraMode(TOUCH_DEFAULT_CAMERA_MODE);
     for (const direction of [-Math.PI / 2, -Math.PI / 4, Math.PI / 2, Math.PI / 4]) {
       local.x = WORLD_W / 2;
       local.y = WORLD_H / 2;
@@ -305,9 +297,44 @@ test('touch tracking leaves room for a target ahead and keeps the pilot above th
         world.updateCamera(1 / 60);
         const zoomY = GROUND_SCALE * world.camZoom;
         const feet = CANVAS_H / 2 + sign * (local.y - world.camY) * zoomY;
-        const contact = feet - 400 * zoomY;
-        assert.ok(contact > CANVAS_H * .13, 'a visible enemy ahead has room for a name and a health bar');
-        assert.ok(feet + 400 * zoomY < CANVAS_H * .9, 'a pursuer stays above the bottom dock');
+        const forward = Math.sin(direction) * 400 * zoomY;
+        const contact = feet + forward;
+        assert.ok(feet > CANVAS_H * .38 && feet < CANVAS_H * .68);
+        if (Math.abs(Math.sin(direction)) < .8) {
+          assert.ok(contact > CANVAS_H * .15, 'a mid-lane opponent and its health bar fit');
+          assert.ok(contact < CANVAS_H * .92, 'a target on the return path stays above the dock');
+        }
+      }
+    }
+  }
+});
+
+test('aiming in either view fits the pilot and the shot without pulling back for short or horizontal casts', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const world = new SimulationWorld();
+    const m = world.startSolo({ heroIdx: 1, team, assist: false });
+    const sign = viewSign(team);
+    m.x = m.y = 1800;
+    for (const range of [160, 400, 520, 860]) {
+      for (let tick = 0; tick < 16; tick++) {
+        const bearing = tick * Math.PI / 8;
+        const angle = bearing + (sign < 0 ? Math.PI : 0);
+        world.snapCameraToLocal();
+        const start = world.camZoom;
+        world.setCameraSkillAim({ slot: 2, range, angle, manual: true });
+        for (let frame = 0; frame < 42; frame++) world.updateCamera(1 / 60);
+        const z = world.camZoom;
+        const x = .5 + sign * (m.x - world.camX) * z / CANVAS_W;
+        const y = .5 + sign * (m.y - world.camY) * z * GROUND_SCALE / CANVAS_H;
+        const tx = x + Math.cos(bearing) * range * z / CANVAS_W;
+        const ty = y + Math.sin(bearing) * range * z * GROUND_SCALE / CANVAS_H;
+        assert.ok(y > .21 && y < .81 && x > .1 && x < .9, 'can still see own feet and health');
+        assert.ok(ty > .17 && ty < .87 && tx > .15 && tx < .85, 'remote endpoint stays in frame');
+        if (range < 400 || tick % 8 === 0) assert.equal(z, start);
+        world.setCameraSkillAim({ slot: 2, range, angle, manual: true, cancelled: true });
+        for (let frame = 0; frame < 72; frame++) world.updateCamera(1 / 60);
+        assert.ok(Math.abs(world.camZoom - start) < .003);
+        assert.ok(Math.abs(world.camX - m.x) < 2);
       }
     }
   }
@@ -328,7 +355,7 @@ test('skill drag-aim applies camera lead, zoom-out, downward anti-thumb compensa
   const baseZoom = world.camZoom;
 
   // Aim straight UP (-PI/2)
-  world.setCameraSkillAim({ slot: 0, angle: -Math.PI * 0.5, manual: true, cancelled: false, range: 520, directional: true });
+  world.setCameraSkillAim({ slot: 0, angle: -Math.PI * 0.5, manual: true, cancelled: false, range: 760, directional: true });
   for (let i = 0; i < 30; i++) world.updateCamera(0.05);
   const upDelta = baseY - world.camY;
   assert.ok(upDelta > 20, `upward aim shifts camera up (delta=${upDelta})`);
@@ -336,7 +363,7 @@ test('skill drag-aim applies camera lead, zoom-out, downward anti-thumb compensa
 
   // Aim straight DOWN (+PI/2) -> triggers extra downward thumb avoidance shift
   world.snapCameraToLocal();
-  world.setCameraSkillAim({ slot: 0, angle: Math.PI * 0.5, manual: true, cancelled: false, range: 520, directional: true });
+  world.setCameraSkillAim({ slot: 0, angle: Math.PI * 0.5, manual: true, cancelled: false, range: 760, directional: true });
   for (let i = 0; i < 30; i++) world.updateCamera(0.05);
   const downDelta = world.camY - baseY;
   assert.ok(downDelta > upDelta + 15, `downward aim shift (${downDelta}) includes extra thumb-avoidance boost over upward (${upDelta})`);

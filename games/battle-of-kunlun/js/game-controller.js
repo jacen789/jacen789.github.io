@@ -76,7 +76,6 @@ export class BattleOfKunlunApp {
     this._topBarClearance = 124;
     this._hudLayout = {};
     this._lastDuelModeForClearance = false;
-    this._cameraModeUserSet = false;
     this._isTouchDevice = false;
 
     this.screenAwake = new ScreenAwake(
@@ -398,6 +397,10 @@ export class BattleOfKunlunApp {
     const on = Boolean(held);
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
     this._basicAim = on ? validAim : null;
+    const pilot = this.world.getLocalMech();
+    this.world._camAttackAim = pilot && !pilot.dead && this._basicAim !== null
+      ? { angle: this._basicAim, range: basicAttackPlan(this.world, pilot, this._basicAim).maxRange }
+      : null;
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.setAttackHold?.(on, validAim);
       return;
@@ -589,13 +592,17 @@ export class BattleOfKunlunApp {
   }
 
   cycleCameraMode() {
-    this._cameraModeUserSet = true;
     const nextId = this.world.cycleCameraMode?.() || DEFAULT_CAMERA_MODE;
+    if (this.practice) {
+      this.practice.menu.setCameraMode(nextId);
+      this.practice.cameraTime = 1.5;
+    } else {
+      this._savePreferences();
+    }
     this.syncToolbarUI();
-    this._savePreferences();
-    if (this.world.state === 'playing') {
+    if (!this.practice && this.world.state === 'playing') {
       const cfg = CAMERA_VIEW_MODES.find((m) => m.id === nextId);
-      this.world.showBanner?.(`视野 · ${cfg?.label || nextId}`, '#38bdf8', 1.4);
+      this.world.showBanner?.(`镜头 · ${cfg?.label || nextId}`, '#38bdf8', 1.4);
     }
     return nextId;
   }
@@ -819,7 +826,7 @@ export class BattleOfKunlunApp {
       tacticalMap: this.hud.leaderboardExpanded ? this.hud.elTacticalMap : null,
       touchAiming: this._touchAiming,
       multiplayer: this.multiplayer.getCanvasOverlayState(),
-      showThumbAlerts: this.world.cameraMode !== 'standard' || Boolean(this._isTouchDevice),
+      showThumbAlerts: Boolean(this._isTouchDevice),
     });
   }
 

@@ -406,6 +406,7 @@ export class SimulationWorld {
     this._camAimPanX = 0;
     this._camAimPanY = 0;
     this._camSkillAim = null;
+    this._camAttackAim = null;
     this._camPeek = null;
     this._camPunchX = 0;
     this._camPunchY = 0;

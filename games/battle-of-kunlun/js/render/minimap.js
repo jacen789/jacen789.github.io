@@ -105,14 +105,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
     ctx.fill();
   }
 
-  if (!detail) drawCover(ctx, world, sx, sy, false);
-  if (world.sightMask) {
-    ctx.save();
-    ctx.globalAlpha = .71;
-    ctx.drawImage(world.sightMask, 0, 0, mmW, mmH);
-    ctx.restore();
-  }
-  if (detail) drawCover(ctx, world, sx, sy, true);
+  drawCover(ctx, world, sx, sy, detail);
   const structs = world.structures?.length ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
   for (const st of structs) {
     if (!st) continue;

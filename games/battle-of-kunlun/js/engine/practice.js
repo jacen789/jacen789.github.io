@@ -24,9 +24,9 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', guidedView = false, campKind = 'blue_buff' }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff' }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
-  world.practice = { scene, guidedView };
+  world.practice = { scene };
   world.state = 'playing';
   world.nextWave = Infinity;
   initArenaStructures(world);
@@ -95,9 +95,11 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     const enemy = 1 - team;
     // Stand behind the eaves so an idle pilot does not soak up the
     // archer's shots. Moving forward to meet the wave is a real choice.
-    addUnit(heroIdx, false, tower.x - 76, tower.y + 76);
+    // Angle both positions across the lane so the archer's body clears
+    // the upper controls even at 480 × 270, without moving into range.
+    addUnit(heroIdx, false, tower.x - 96, tower.y + 49);
     const eagle = HERO_ROSTER.findIndex(hero => hero.skill === 'sniper');
-    const archer = addUnit(eagle, true, tower.x + 250, tower.y - 250);
+    const archer = addUnit(eagle, true, tower.x + 315, tower.y - 161);
     const home = getTeamTurret(world, team);
     const along = laneProjection(home, home.lane, enemy).along;
     world.wave = 1;

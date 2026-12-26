@@ -56,7 +56,7 @@ export class TrainingGround {
   }
 
   open(heroIdx, team, coreMod, slot, scene = 'river', campKind) {
-    this.settings = { heroIdx, team, coreMod, guidedView: this.app.soloAssist, scene, campKind };
+    this.settings = { heroIdx, team, coreMod, scene, campKind };
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
     this.reset();
@@ -387,7 +387,7 @@ export class TrainingGround {
     const pilot = world.getLocalMech();
     const step = Math.min(.06, dt);
     if (pilot.moveThrottle || pilot.input.attackHeld) this.resume(.8);
-    if (world._camPeek || this.renderer._skillAim) this.cameraTime = 1.4;
+    if (world._camPeek || world._camAttackAim || this.renderer._skillAim) this.cameraTime = 1.4;
     const active = !this.drag && !this.suspended;
     if (active && this.running > 0) {
       world.advanceFrame(step);

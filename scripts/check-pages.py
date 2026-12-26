@@ -509,6 +509,19 @@ def check_practice(page, touch):
     page.locator('#practice').wait_for()
     page.wait_for_function(APP + '?.practice?.world?.getLocalMech().heroIdx === 6')
     assert count_visible_screen_controls(page) == 1
+    initial_zoom = page.evaluate(APP + '.world.camZoom')
+    assert initial_zoom > 1.2
+    for mode in ('standard', 'wide', 'clear'):
+        if touch:
+            press(page, '#practice-camera', True)
+        else:
+            page.keyboard.press('c')
+        page.wait_for_function(APP + f".world.cameraMode === '{mode}'")
+        press(page, '#practice-reset', touch)
+        assert page.evaluate(APP + '.practice.menu.cameraMode') == mode
+        if mode == 'wide':
+            assert page.evaluate(APP + '.world.camZoom') < initial_zoom * .75
+    assert page.evaluate(APP + '.world.camZoom') == initial_zoom
     positions = control_positions(page, touch)
     if touch:
         size = page.viewport_size
@@ -535,6 +548,16 @@ def check_practice(page, touch):
     press(page, '#practice-scene', touch)
     page.wait_for_function(APP + ".practice.world.practice.scene === 'defense'")
     assert page.locator('#practice-title').inner_text() == '守塔试招'
+    if touch:
+        resize(page, 480, 270)
+        page.wait_for_function('''() => {
+            const d = window.__BATTLE_OF_KUNLUN__.practice;
+            const r = d.renderer;
+            const archer = r.targets.find(t => t.actor === d.world.mechs[1]);
+            const bar = document.querySelector('.top-actions').getBoundingClientRect();
+            return archer && archer.y * d.canvas.getBoundingClientRect().height / r.logicalH > bar.bottom + 8;
+        }''')
+        resize(page, 844, 390)
     assert page.locator('#practice-scene').inner_text() == '练打野'
     assert page.evaluate(APP + '.practice.tower.team === ' + APP + '.world.getLocalMech().team')
     assert page.evaluate(APP + '.world.simTime === 0')

@@ -163,7 +163,7 @@ export function bindDesktopInput(ctrl) {
 
     const st = ctrl.getState();
     if (st === 'blocked') return;
-    if (ctrl.isPractice() && (/^[mbtyvci]$/.test(key) || /^Key[MBTYVCI]$/.test(code))) return;
+    if (ctrl.isPractice() && (/^[mbtyvi]$/.test(key) || /^Key[MBTYVI]$/.test(code))) return;
     if (st === 'menu') {
       if (ctrl.isDuelActive()) return;
       if (key === 'enter' || key === ' ' || code === 'Space') {
@@ -210,7 +210,7 @@ export function bindDesktopInput(ctrl) {
       return;
     }
     if (key === 'c' || code === 'KeyC') {
-      if (st === 'playing' || st === 'paused') ctrl.onCycleCameraMode();
+      if (!e.repeat && (st === 'playing' || st === 'paused')) ctrl.onCycleCameraMode();
       return;
     }
     if (key === 'i' || code === 'KeyI') {
