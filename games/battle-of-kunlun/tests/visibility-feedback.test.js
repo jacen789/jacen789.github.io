@@ -27,7 +27,10 @@ import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech, handleMechDeath } from '../js/engine/combat.js';
 import { onTowerRoad } from '../js/core/lanes.js';
 import { drawObjectiveTag, drawStructure, drawTowerLock, drawTowerReach, drawWild } from '../js/render/structures.js';
-import { drawHeroTags } from '../js/render/entities.js';
+import { drawDomains, drawHeroTags } from '../js/render/entities.js';
+import { drawCampSigns } from '../js/render/valley-floor.js';
+import { drawWildWarning } from '../js/render/wild-strike.js';
+import { alertRadius, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { drawGroundLabel, roomForLabel } from '../js/render/nameplate.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawAimGuides, drawPopups } from '../js/render/effects.js';
@@ -101,6 +104,69 @@ function createFakeCtx() {
   };
   return { ctx, fillTextCalls, fillRectCalls, strokeCalls, arcCalls, lineToCalls };
 }
+
+test('camp tracks appear only at a visible crossing, measured from the nest even during pursuit', () => {
+  const { ctx, arcCalls } = createFakeCtx();
+  const pilot = { x: 0, y: 100 };
+  const camp = { alive: true, x: 100, y: 100, homeX: 100, homeY: 100, atkRange: 210, leashDist: 260 };
+  const world = { neutrals: [camp], obstacles: [] };
+  const view = { local: pilot, inView: () => true };
+  const tracks = [];
+  ctx.translate = (x, y) => tracks.push([x, y]);
+  const signs = () => {
+    tracks.length = 0;
+    drawCampSigns(ctx, world, view);
+    return tracks;
+  };
+  const edge = 100 + alertRadius(camp);
+  pilot.x = edge + 90;
+  assert.deepEqual(signs(), []);
+  pilot.x = edge + 27;
+  assert.deepEqual(signs(), [[edge, 100]]);
+  world.obstacles.push({ x: 170, y: 100, r: 18 });
+  assert.deepEqual(signs(), []);
+  world.obstacles.length = 0;
+  Object.assign(camp, { chasing: true, x: 210 });
+  pilot.x = 341;
+  assert.deepEqual(signs(), [[100 + camp.leashDist, 100]]);
+  camp.obscured = true;
+  assert.deepEqual(signs(), []);
+  Object.assign(camp, { alive: false, obscured: false });
+  assert.deepEqual(signs(), []);
+  assert.equal(arcCalls.length, 0);
+});
+
+test('a locked wild attack keeps one accurate stationary footprint until impact', () => {
+  for (const [kind, strike] of Object.entries(WILD_STRIKES)) {
+    for (const remaining of [strike.windup, .08, -.05]) {
+      const { ctx, arcCalls } = createFakeCtx();
+      const camp = { x: 460, y: 400, kind, strike: { x: 600, y: 400, remaining } };
+      drawWildWarning(ctx, camp, { cssScale: .35 });
+      assert.deepEqual(arcCalls.map(a => a.r), remaining <= 0 ? [] :
+        strike.line ? [strike.radius, strike.radius] : [strike.radius]);
+    }
+  }
+});
+
+test('song follows visible recipients and persistent buffs draw no permanent perimeter', () => {
+  const caster = { heroIdx: 9, team: 0, x: 400, y: 800, angle: 0, greedTimer: 2 };
+  const friend = { heroIdx: 3, team: 0, x: 200, y: 800 };
+  const other = { ...friend, team: 1 };
+  const render = (m, visible) => {
+    const { ctx, arcCalls, lineToCalls } = createFakeCtx();
+    ctx.bezierCurveTo = () => {};
+    drawDomains(ctx, m, { local: m, time: .4, team: 0, visible });
+    return { arcs: arcCalls.length, lines: lineToCalls.length };
+  };
+  const alone = render(caster, [caster]);
+  assert.deepEqual(render(caster, [caster, other]), alone);
+  assert.ok(render(caster, [caster, friend]).lines > alone.lines);
+  assert.equal(render(caster, [caster, friend]).arcs, 0);
+  friend.x = 104;
+  assert.equal(render(caster, [caster, friend]).arcs, 1);
+  assert.equal(render({ ...caster, greedTimer: 0, frenzyTimer: 1 }, []).arcs, 0);
+  assert.equal(render({ ...caster, greedTimer: 0, frostTimer: 1 }, []).arcs, 0);
+});
 
 test('tower armour and HP remain legible between the score and skill pad on a short screen', () => {
   const { ctx, fillTextCalls } = createFakeCtx();

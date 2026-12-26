@@ -196,7 +196,7 @@ const beasts = [
       {
         name: '御兵', field: 'intercept', tag: '拦箭提速', cd: 8.5, aim: 'aura', radius: 145, duration: 1.7, speedDur: 2.2,
         tip: '迎着一轮飞箭冲进去。成功挡箭还能更快接近后排。',
-        summary: '张开随身移动的御兵圈，截断圈内敌人的飞弹。首次截住飞弹时获得 1 点经验并加速，虎搏的冷却缩短 2 秒。',
+        summary: '牙刃随身护卫，截断范围内的敌方飞弹。首次截住飞弹时获得 1 点经验并加速，虎搏的冷却缩短 2 秒。',
       },
       {
         name: '逐豹', tag: '追猎再扑', cd: 19, aim: 'prey', dashDist: 450, dashDur: .34, radius: 145,
@@ -227,7 +227,7 @@ const beasts = [
       {
         name: '天山之舞', field: 'dance', tag: '三拍连舞', cd: 22, aim: 'aura', radius: 213, teamRadius: 213, duration: 3.6,
         dmg: 13, healHp: 11, step: 1.2, growth: ['healHp', 1, '每拍治疗', '点'],
-        tip: '金圈每合拢一次就能再踏歌。跟着同伴跳，别落拍。',
+        tip: '金羽每合拢一次就能再踏歌。跟着同伴跳，别落拍。',
         summary: '起舞后每隔 1.2 秒落下一拍，共三拍。每拍刷新踏歌，为身边友方恢复 11 点生命，对近敌造成 13 点伤害。',
         counter: '等舞步交完再进场。推开帝江，队友就接不到下一拍。',
       },

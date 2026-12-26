@@ -121,24 +121,36 @@ export function telegraph(ctx, x, y, r, hostile, progress, primary = false, char
   const color = hostile ? ENEMY : primary ? SELF : ALLY;
   ctx.save();
   ctx.translate(x, y);
-  disk(ctx, 0, 0, r, hostile ? '#d02d2035' : '#3ee7fe13', '#13242d83', 5);
-  disk(ctx, 0, 0, r, null, color, hostile ? 4 : primary ? 3.6 : 2.2);
-  if (hostile) {
-    for (let i = 0; i < 12; i++) {
-      ctx.rotate(TAU / 12);
-      polygon(ctx, [r - 1, -8, r - 1, 8, r - 13, 0], '#ffd09a');
-    }
-  }
   const t = Math.max(0, Math.min(1, progress));
-  disk(ctx, 0, 0, r * t, null, hostile ? '#fff1cecb' : '#d6fffda1', 2.2);
+  if (hostile) {
+    // Show the exact edge until impact. Short advances mark time and
+    // point out of danger without adding a second apparent blast radius.
+    disk(ctx, 0, 0, r, '#d02d2035', '#13242daf', 6);
+    ctx.strokeStyle = t >= .85 ? '#ffe8aa' : color;
+    ctx.lineWidth = 3.8;
+    ctx.stroke();
+  }
+  const steps = hostile ? 8 : 5;
+  const lead = r * (.28 + .72 * t);
+  for (let i = 0; i < steps; i++) {
+    ctx.rotate(TAU / steps);
+    if (!hostile) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -.19, .19);
+      ctx.lineWidth = primary ? 3.6 : 2.5;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    const tail = Math.max(0, lead - Math.min(19, r * .35));
+    polygon(ctx, [tail, -7, lead, 0, tail, 7, tail + 4, 0], hostile ? '#ffe8b8' : '#d6fffdbd');
+  }
   if (charged) {
-    // The same boundary is still the hit test. A violet inner rim and
-    // inward-facing lightning marks distinguish a loaded drum in motion.
+    // Three violet forks identify a loaded drum in motion.
     ctx.lineJoin = 'round';
     for (let i = 0; i < 3; i++) {
       ctx.rotate(TAU / 3);
       ctx.beginPath();
-      ctx.arc(0, 0, r - 9, .16, 1.91);
+      ctx.arc(0, 0, r - 9, -.28, .28);
       ctx.strokeStyle = '#a366ff';
       ctx.lineWidth = 6;
       ctx.stroke();

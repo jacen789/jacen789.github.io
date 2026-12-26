@@ -231,7 +231,18 @@ export function drawWildRange(ctx, camp, view) {
     disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, null, '#ffe08c', 3);
     ctx.restore();
   }
-  if (camp.aoeFlashTimer > 0) disk(ctx, camp.x, camp.y, camp.aoeRadius, '#ffde8b44', SELF, 3);
+  if (camp.aoeFlashTimer > 0) {
+    ctx.save();
+    ctx.translate(camp.x, camp.y);
+    ctx.globalAlpha *= Math.min(1, camp.aoeFlashTimer * 5);
+    const col = camp.kind === 'tyrant' ? '#ffd989' : '#c8ffff';
+    for (let i = 0; i < 7; i++) {
+      ctx.rotate(TAU / 7);
+      const r = camp.aoeRadius * (.92 - (i % 3) * .09);
+      polygon(ctx, [26, 1, r * .48, -7, r * .58, 8, r, -6, r * .59, 15, r * .48, 1], col, '#452819a3', 2);
+    }
+    ctx.restore();
+  }
   if (camp.dropTime > 0) {
     const { flight, contested } = fangControl(camp, view.visible);
     const arc = 4 * flight * (1 - flight);
@@ -239,8 +250,6 @@ export function drawWildRange(ctx, camp, view) {
     const rim = contested ? '#ff8568' : '#ffdf75';
     ctx.save();
     disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, contested ? '#f45a462e' : '#ffce512e', rim, 3.5);
-    if (flight > 0) disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS * flight, null, '#fff3b9', 2.4);
-    disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS - 8, null, '#ffe69787', 1.5);
     stand(ctx, camp.x, camp.y, lift);
     halo(ctx, 0, 0, 52, 44, '#ffb22b', .9);
     drawFang(ctx, 0, 0, 1);
@@ -272,7 +281,7 @@ export function drawWild(ctx, camp, view) {
   } else {
     drawSmallShadow(ctx, x, y, frame, lift);
   }
-  halo(ctx, x, y, r * 1.76, r * 1.35, '#061e25', .7);
+  halo(ctx, x, y, r * 1.54, r, '#061e25', .55);
   stand(ctx, x, y, lift);
   if (big) {
     if (view.visible.some(m => Math.abs(m.x - x) < 50 && m.y > y - 95 && m.y < y + 40)) {
@@ -280,7 +289,6 @@ export function drawWild(ctx, camp, view) {
     }
     drawFigure(ctx, kind, angle, pose, GUARDIAN_SCALE);
   } else {
-    halo(ctx, 0, -25, 44, 40, col, .46);
     if (!drawSmallFigure(ctx, frame)) gem(ctx, 0, -25, 19, 26, col);
   }
   if (camp.hitFlashTimer > 0) halo(ctx, 0, -30, 38, 29, '#ffffbc', .9);

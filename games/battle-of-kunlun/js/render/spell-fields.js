@@ -89,6 +89,55 @@ function ripples(ctx, r, time, poison, quiet) {
   }
 }
 
+// Scatter foam, outcrops and shoots along uncovered parts of the shore.
+// The marks never bridge an internal seam. Only a nearby crossing needs
+// a precise stroke. Keep its radius identical to the terrain predicate.
+function shore(ctx, z, a, b, hostile, light, view) {
+  const r = z.radius;
+  const count = Math.ceil((b - a) * r / (view.crowded ? 109 : 75));
+  for (let i = 0; i < count; i++) {
+    const v = Math.sin(i * 52 + z.x * .01);
+    const angle = a + (b - a) * (i + .5 + v * .23) / count;
+    const d = z.kind === 'flood' ? r - 7 - 5 * v : r * (.8 + .13 * v);
+    ctx.save();
+    ctx.translate(d * Math.cos(angle), d * Math.sin(angle));
+    if (z.kind === 'marsh') {
+      ctx.scale(.85 + .39 * v, .85 + .39 * v);
+      ctx.rotate(.3 * v);
+      polygon(ctx, [-11, 3, -3, -8, 1, 0, 10, -15, 8, -1, -2, 6],
+        hostile ? '#ff8768' : '#9ad566', '#2f4b39', 2);
+    } else if (z.kind === 'bank') {
+      if (i % 3 === 0) {
+        pebble(ctx, 0, 0, .44 + v * .18);
+        pebble(ctx, 18, -10, .26);
+      }
+    } else if (z.kind === 'dry') {
+      polygon(ctx, [-8, -2, -4, -6, 9, -4, 5, 4, -10, 2], '#db965c', '#81492a8b');
+    } else {
+      ctx.rotate(angle);
+      const width = 15 + v * 9;
+      ctx.beginPath();
+      ctx.moveTo(-2, -width);
+      ctx.quadraticCurveTo(9, -2, 1, width);
+      ctx.quadraticCurveTo(4, -3, -2, -width);
+      ctx.fillStyle = light;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  if (view.local && !view.local.dead) {
+    const dx = view.local.x - z.x, dy = view.local.y - z.y;
+    if (Math.abs(Math.hypot(dx, dy) - r) < 54) {
+      const at = Math.atan2(dy, dx);
+      const span = Math.min(.48, 52 / r);
+      for (let theta = at - TAU; theta <= at + TAU; theta += TAU) {
+        const from = Math.max(a, theta - span), to = Math.min(b, theta + span);
+        if (to > from) rim(ctx, r, from, to, hostile ? ENEMY : light, hostile ? 4.5 : 2.8);
+      }
+    }
+  }
+}
+
 function paintTile(ctx, group, index, view) {
   const z = group[index];
   const { kind, radius: r } = z;
@@ -99,18 +148,15 @@ function paintTile(ctx, group, index, view) {
   ctx.globalAlpha = .6 + .4 * Math.min(1, z.life * 2);
   const grad = ctx.createRadialGradient(0, 0, r * .18, 0, 0, r);
   grad.addColorStop(0, base);
-  grad.addColorStop(.86, edge);
-  grad.addColorStop(1, light + '78');
+  grad.addColorStop(.62, edge);
+  grad.addColorStop(1, light + '00');
   disk(ctx, 0, 0, r, grad);
   ctx.save();
   ctx.clip();
   if (kind === 'dry' || kind === 'bank') clay(ctx, r, kind === 'dry', view.crowded);
-  else ripples(ctx, r, view.time, kind === 'marsh', view.crowded);
+  else ripples(ctx, r, view.reduced ? 0 : view.time, kind === 'marsh', view.crowded);
   ctx.restore();
-  for (const [a, b] of exposedArcs(group, index)) {
-    rim(ctx, r, a, b, INK + '68', 5);
-    rim(ctx, r, a, b, hostile ? ENEMY : light, hostile ? 3.6 : 2.2);
-  }
+  for (const [a, b] of exposedArcs(group, index)) shore(ctx, z, a, b, hostile, light, view);
   ctx.restore();
 }
 
@@ -187,15 +233,31 @@ function fangs(ctx, z, hostile, quiet, jaws) {
   }
 }
 
+function fieldLight(ctx, z, color, tint, view) {
+  const r = z.radius;
+  const light = ctx.createRadialGradient(0, 0, r * .37, 0, 0, r);
+  light.addColorStop(0, tint + '08');
+  light.addColorStop(.51, tint + '22');
+  light.addColorStop(1, tint + '00');
+  ctx.fillStyle = light;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  if (!view.local || view.local.dead) return;
+  const dx = view.local.x - z.x, dy = view.local.y - z.y;
+  if (Math.abs(Math.hypot(dx, dy) - r) > 75) return;
+  const angle = Math.atan2(dy, dx);
+  rim(ctx, r, angle - .34, angle + .34, INK + '9e', 6);
+  rim(ctx, r, angle - .34, angle + .34, color, 3.5);
+}
+
 function threshold(ctx, z, color, view) {
   const gate = z.kind === 'gate';
   const n = gate ? 9 : 4;
   const r = z.radius;
   const raised = Math.min(1, (z.maxLife - z.life) * 5, z.life * 3);
-  disk(ctx, 0, 0, r, gate ? '#99522112' : '#058eb217', color, gate ? 3.2 : 2.2);
+  fieldLight(ctx, z, color, gate ? '#f6973a' : '#4fd2ee', view);
   for (let i = 0; i < n; i++) {
     const a = i * TAU / n;
-    if (!view.crowded) rim(ctx, r - 9, a + .04, a + TAU / n - .16, gate ? '#ffdb91cf' : '#c7fff98f', 3);
+    rim(ctx, r, a - .13, a + .13, color, 4);
     const x = Math.cos(a) * r, y = Math.sin(a) * r;
     ctx.save();
     stand(ctx, x, y);
@@ -228,20 +290,34 @@ function orbit(ctx, z, color, hostile, view, faint) {
   const elapsed = z.maxLife - z.life;
   const step = HERO_KITS.dance[2].step;
   const t = dance ? elapsed % step / step : elapsed;
-  disk(ctx, 0, 0, r, dance ? '#fc733118' : '#bb80f220', color, 2.8);
+  fieldLight(ctx, z, color, dance ? '#fc7331' : '#bb80f2', view);
   if (faint) return;
   if (dance) {
-    // The third footfall resets the player's step as the circle disappears.
-    rim(ctx, r * (1 - t), 0, TAU, hostile ? '#ffb779dc' : '#ffe284e0', 3.5);
+    // The four wings fold in at each footfall. The three small toes
+    // disappear one by one, including on a late-joining spectator.
+    const ink = hostile ? '#ff9774' : '#ffd459';
+    const lead = r * (1 - t);
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(TAU / 4);
+      rim(ctx, r, -.12, .12, color, 3);
+      ctx.save();
+      ctx.translate(lead, 0);
+      ctx.rotate(-.23);
+      polygon(ctx, [-24, 0, -6, -10, 19, -10, 6, -4, 23, 0, -6, 6], ink, '#704024', 2);
+      polygon(ctx, [-22, 0, 6, -5, -8, 0], '#fffee6');
+      ctx.restore();
+    }
     for (let i = 0; i < 3 - Math.floor(elapsed / step); i++) {
-      const a = Math.PI / 2 - .18 + .18 * i;
-      gem(ctx, Math.cos(a) * r, Math.sin(a) * r, 6, 10, '#ffd269', INK);
+      gem(ctx, 18 * (i - 1), r - 18, 6, 10, '#ffd269', INK);
     }
   } else {
+    // The intercept tracks the bearer. Open jaws catch the projectiles.
+    const offset = view.reduced ? 0 : view.time * 1.45;
+    ctx.rotate(offset);
     for (let i = 0; i < 4; i++) {
-      const a = i * TAU / 4 + view.time * 2;
-      rim(ctx, r - 8, a, a + .82, '#dec9ff', 5);
-      if (!view.crowded) rim(ctx, r - 2, a, a + .78, '#fff7df', 2);
+      ctx.rotate(TAU / 4);
+      polygon(ctx, [r - 13, -40, r, -22, r, 9, r - 19, 36, r - 7, -9],
+        '#fcedfb', hostile ? color : '#7949ac', 3);
     }
   }
 }
@@ -274,13 +350,14 @@ function warning(ctx, z, color, hostile, compact, group) {
   }
   if (compact && !snare) return;
   const inner = r * (snare ? 1 - t * .86 : t);
-  if (inner > 4) {
-    if (snare) rim(ctx, inner, t * 4, t * 4 + 5.94, '#663886', 10);
-    rim(ctx, inner, t * 4, t * 4 + 5.98, snare ? '#f5cbff' : '#fff3d4ca', snare ? 4 : 2.1);
-  }
-  if (hostile && !compact) for (let i = 0; i < 8; i++) {
-    ctx.rotate(TAU / 8);
-    polygon(ctx, [r - 2, -8, r - 2, 8, r - 13, 0], '#ffe0a2');
+  for (let i = 0; i < (snare ? 3 : 6); i++) {
+    ctx.rotate(TAU / (snare ? 3 : 6));
+    if (snare) {
+      polygon(ctx, [inner - 21, 6, inner + 7, -19, inner + 15, -3, inner + 7, 16, inner, 0],
+        '#f5cbff', '#663886', 3);
+    } else if (inner > 12) {
+      polygon(ctx, [inner - 11, -6, inner, 0, inner - 11, 6], '#fff3d4db');
+    }
   }
 }
 

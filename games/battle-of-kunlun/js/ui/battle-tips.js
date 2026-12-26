@@ -33,7 +33,7 @@ export const SKILL_TIPS = {
   frenzy: '随前排一起冲。外圈加速回血，内圈彩羽袭敌。',
   greed_q: '击退贴近伤员的敌人。治好队友，双方都得经验。',
   greed_e: '借队友把歌传给远处伤员。按住看路线，松开解重伤。',
-  greed: '跟紧金圈里的伤员，回血减冷却。有效治疗能得经验。',
+  greed: '让金叶飘向伤员。歌声回血、减冷却，治好伤能得经验。',
 };
 
 export const OPENING_HINTS = Object.freeze({

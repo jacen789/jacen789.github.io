@@ -4,6 +4,7 @@ import { beastMotion, foxMotion } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
+import { feather, leaves } from './impacts.js';
 import { drawNameplate, fitLabelX, roomForLabel } from './nameplate.js';
 import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
 import { RIDGE_PATHS } from './ridges.js';
@@ -35,68 +36,136 @@ function reflect(ctx, actor, view) {
   ctx.restore();
 }
 
-function drawRain(ctx, unit, hostile, { time, reduced, crowded }) {
+// Only the patch of ground a player is about to cross needs a ruler.
+// Always measure in the ground plane; both teams see the same radius.
+function showNearEdge(ctx, unit, subject, radius, color) {
+  if (!subject || subject === unit || subject.dead) return;
+  const dx = subject.x - unit.x, dy = subject.y - unit.y;
+  const gap = Math.abs(Math.hypot(dx, dy) - radius);
+  if (gap > 76) return;
+  ctx.save();
+  ctx.translate(unit.x, unit.y);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.globalAlpha *= Math.min(1, (76 - gap) / 38);
+  const span = Math.min(.34, 66 / radius);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, -span, span);
+  ctx.lineWidth = 5.5;
+  ctx.strokeStyle = '#172b3793';
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRain(ctx, unit, hostile, view) {
+  const { time, reduced, crowded } = view;
   const { x, y } = unit;
   const radius = getFrostRadius(unit);
-  const color = hostile ? '#ff7865' : '#a0f5ff';
   ctx.save();
-  const edge = ctx.createRadialGradient(x, y, radius * .36, x, y, radius);
-  edge.addColorStop(0, crowded ? '#23779511' : '#23779520');
-  edge.addColorStop(.91, crowded ? '#40bbeb21' : '#40bbeb37');
-  edge.addColorStop(1, crowded ? '#c2fffa6a' : '#c2fffa9c');
-  disk(ctx, x, y, radius, edge, color, 3);
+  const shade = ctx.createRadialGradient(x, y, radius * .2, x, y, radius);
+  shade.addColorStop(0, '#1e637b37');
+  shade.addColorStop(.69, '#288ecc4a');
+  shade.addColorStop(1, '#73ceef00');
+  ctx.fillStyle = shade;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   ctx.translate(x, y);
-  for (let i = 0; i < 12 && hostile; i++) {
-    ctx.rotate(TAU / 12);
-    polygon(ctx, [radius - 22, 0, radius, -7, radius + 3, 0, radius, 7], color);
-  }
-  const drops = reduced ? 9 : crowded ? 18 : 33;
-  ctx.strokeStyle = '#e1ffffb0';
-  ctx.lineWidth = 2.1;
+  const count = reduced ? 15 : crowded ? 23 : 50;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  for (let i = 1; i <= drops; i++) {
-    const d = radius * Math.sqrt(i / (drops + 1));
-    const a = i * 2.39;
+  for (let i = 0; i < count; i++) {
+    const d = radius * Math.sqrt((i + .5) / count);
+    const a = i * 2.39996;
     const u = Math.cos(a) * d, v = Math.sin(a) * d;
-    const t = (time * 2.6 + i * .407) % 1;
-    if (t < .75) {
-      const z = (1 - t / .75) * 94;
-      ctx.moveTo(u + z * .22 + 4, v - z - 19);
-      ctx.lineTo(u + z * .22, v - z);
+    const t = ((reduced ? 0 : time * 2.1) + i * .407) % 1;
+    if (t < .65) {
+      const h = (1 - t / .65) * 90;
+      const length = 16 + (i % 3) * 5;
+      ctx.moveTo(u + (h + length) * .32, v - h - length);
+      ctx.lineTo(u + h * .32, v - h);
     } else {
-      const r = (t - .75) * 53;
-      ctx.moveTo(u + r, v);
-      ctx.arc(u, v, r, 0, TAU);
+      const r = (t - .65) * 42;
+      ctx.moveTo(u - r, v - 2);
+      ctx.quadraticCurveTo(u, v + 5, u + r, v - 2);
+      ctx.moveTo(u - 2, v - 4);
+      ctx.lineTo(u - 4, v - 8);
     }
   }
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = '#14628b73';
   ctx.stroke();
+  ctx.lineWidth = 2.65;
+  ctx.strokeStyle = crowded ? '#c5f7ff9d' : '#e3ffffe0';
+  ctx.stroke();
+  ctx.restore();
+  if (hostile) showNearEdge(ctx, unit, view.local, radius, ENEMY);
+}
+
+function drawSong(ctx, m, view, companion) {
+  const tier = getMechTier(m);
+  const radius = tier.greedAuraRadius || Math.round(SKILL_CONFIG.greedAuraRadius * tier.scale);
+  const t = view.reduced ? .62 : (view.time * .82) % 1;
+  let recipients = 0;
+  for (const ally of view.visible || []) {
+    if (ally === m || ally.team !== m.team || ally.dead) continue;
+    if (m === view.local || ally === view.local) showNearEdge(ctx, m, ally, radius, '#ffde77');
+    const dx = ally.x - m.x, dy = ally.y - m.y;
+    if (dx * dx + dy * dy > radius * radius || (companion && ally !== view.local)) continue;
+    recipients++;
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.globalAlpha *= companion ? .65 : .97;
+    const n = view.reduced || view.crowded ? 1 : dx * dx + dy * dy > 30000 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const u = (t + i / n) % 1;
+      ctx.save();
+      ctx.translate(dx * u, dy * u - 14 - 37 * 4 * u * (1 - u));
+      ctx.rotate(Math.atan2(dy - 148 * (1 - 2 * u), dx) + 1.3);
+      ctx.scale(.85, .85);
+      leaves(ctx, '#ffd34c');
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  if (!recipients && !companion) {
+    ctx.save();
+    ctx.translate(m.x - 37, m.y - 22 - t * 36);
+    ctx.rotate(-.5 + t);
+    leaves(ctx, '#ffbf3f');
+    ctx.restore();
+  }
+}
+
+const PLUMES = ['#ffc93d', '#f65862', '#69f4b2', '#59d1ff', '#cb97fc'];
+
+function danceFeathers(ctx, m, view, companion) {
+  const hostile = m.team !== view.team;
+  const radius = SKILL_CONFIG.frenzyZapRadius;
+  if (hostile) showNearEdge(ctx, m, view.local, radius, ENEMY);
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.rotate(m.lastSpeed > 8 ? m.strideAngle ?? m.angle : m.angle);
+  const count = companion || view.reduced ? 3 : 5;
+  for (let i = 0; i < count; i++) {
+    const phase = ((view.reduced ? 0 : view.time) + i * .37) % 1;
+    ctx.save();
+    ctx.rotate((i - (count - 1) * .5) * .4 + .11 * Math.sin(phase * TAU));
+    ctx.translate(-39 - phase * 54, 8 * Math.sin(phase * TAU));
+    ctx.globalAlpha *= Math.min(1, (1 - phase) * 2);
+    ctx.scale(.65, .55);
+    feather(ctx, PLUMES[i]);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
 export function drawDomains(ctx, m, view) {
   const enemy = m.team !== view.team;
-  const col = enemy ? ENEMY : ALLY;
   const companion = view.crowded && !enemy && m !== view.local;
   if (m.frostTimer > 0) drawRain(ctx, m, enemy, view);
-  if (m.greedTimer > 0) {
-    const r = getMechTier(m).greedAuraRadius || SKILL_CONFIG.greedAuraRadius;
-    disk(ctx, m.x, m.y, r, companion ? null : '#fff79f14', enemy ? ENEMY : companion ? '#ffda7183' : '#ffda71c0', 2);
-    for (let i = 0; i < 9 && !companion; i++) {
-      const a = i * TAU / 9 + view.time * .35;
-      gem(ctx, m.x + r * Math.cos(a), m.y + r * Math.sin(a), 4, 9, col);
-    }
-  }
-  if (m.frenzyTimer > 0) {
-    const r = SKILL_CONFIG.frenzyZapRadius;
-    ctx.save();
-    ctx.translate(m.x, m.y);
-    disk(ctx, 0, 0, r, companion ? null : '#ffcc380c', enemy ? '#ff8064ce' : companion ? '#ffdb799a' : '#ffdb79cb', 2.5);
-    for (let i = 0; i < 5 && !companion; i++) {
-      ctx.rotate(TAU / 5);
-      polygon(ctx, [r - 16, 0, r, -7, r + 4, 0, r, 7], enemy ? ENEMY : '#ffd97a');
-    }
-    ctx.restore();
-  }
+  if (m.greedTimer > 0) drawSong(ctx, m, view, companion);
+  if (m.frenzyTimer > 0) danceFeathers(ctx, m, view, companion);
 }
 
 export function drawWarnings(ctx, m, view) {
@@ -157,33 +226,44 @@ export function drawFootprint(ctx, actor, view) {
   }
   halo(ctx, 0, 1, shadow * .84, shadow * .63, '#062126', .8 / (1 + height / 24));
   if (wet && height < 30) {
-    const wave = (view.time * 1.9 + m.heroIdx * .25) % 1;
-    ctx.globalAlpha = .85 * (1 - wave);
-    disk(ctx, 0, 0, 25 + 31 * wave, null, '#e2fcff', 2.6);
-    ctx.globalAlpha = 1;
+    const wave = view.reduced ? .39 : (view.time * 1.9 + m.heroIdx * .25) % 1;
+    const r = 23 + 27 * wave;
+    ctx.save();
+    ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle);
+    ctx.globalAlpha *= .9 * (1 - wave);
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#e2fcff';
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      ctx.moveTo(r * .79, side * r * .38);
+      ctx.quadraticCurveTo(5, side * r * 1.31, -r * .93, side * r * .95);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
   if (self || m.attackCombo >= 2) {
-    ctx.beginPath();
-    ctx.arc(0, 0, 36 * size, .18, Math.PI - .18);
-    ctx.lineWidth = self ? 5 : 2;
-    ctx.strokeStyle = '#0e1f29ac';
-    ctx.stroke();
-    ctx.lineWidth = self ? 3 : 1.5;
-    ctx.strokeStyle = m.attackCombo >= 2 ? '#fff69a' : col;
-    ctx.stroke();
+    for (const sign of [-1, 1]) {
+      const x = 30 * size * sign;
+      polygon(ctx, [x * 1.32, 7, x, 27, x * .34, 35, x * .83, 22],
+        m.attackCombo >= 2 ? '#fff69a' : col, '#0e1f29b0', 2);
+    }
   }
   if (m.tailReadyTimer > 0) {
-    // The closed tail is also the tell for an enemy's long hook.
-    const a = angle + .6;
+    ctx.save();
+    ctx.rotate(angle);
+    const hook = (view.reduced ? 0 : Math.sin(view.time * 4.6)) * 7;
     ctx.beginPath();
-    ctx.arc(0, 0, 54, a, a + 5.2);
-    ctx.strokeStyle = '#401f4a';
-    ctx.lineWidth = 9;
+    ctx.moveTo(-18, 0);
+    ctx.bezierCurveTo(-92, -60, -90, 75, 13 + hook, 48);
+    ctx.bezierCurveTo(-73, 57, -72, -47, -25, 16);
+    ctx.fillStyle = '#efadff';
+    ctx.fill();
+    ctx.strokeStyle = '#502749';
+    ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.strokeStyle = '#efadff';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    gem(ctx, 54 * Math.cos(a), 54 * Math.sin(a), 7, 11, '#fff3aa', '#693355');
+    ctx.translate(12 + hook, 48);
+    polygon(ctx, [-16, -3, -3, -7, 12, -16, 10, -5, 23, -7, 9, 5, -6, 5], '#fff0a7', '#5a2b64', 3);
+    ctx.restore();
   }
   // The foot marker and wake belong to the stride. The head and the
   // aiming guide can point in a completely different direction.
@@ -227,25 +307,30 @@ export function heroActor(target, view) {
 function shield(ctx, m, col) {
   const guarded = m.shieldTimer > 0;
   const shell = guarded && m.ownSkill === 'shield';
-  const radius = guarded ? 48 : 42;
   const rim = shell ? '#ffdb70' : col;
   ctx.save();
+  // Facets catch light on the flanks. Inset scales give a precise count
+  // without covering the beast's body or masquerading as an area attack.
   ctx.translate(0, -23);
-  const dome = ctx.createRadialGradient(0, 0, 22, 0, 0, radius);
-  dome.addColorStop(0, '#efffff00');
-  dome.addColorStop(.73, rim + '19');
-  dome.addColorStop(1, rim + '94');
-  disk(ctx, 0, 0, radius, dome, rim, 2.1);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    polygon(ctx, [25, -9, 44, -23, 49, -14, 44, 11, 32, 21, 39, -4, 37, -11],
+      rim + '8f', '#0f343dd6', 3);
+    polygon(ctx, [44, -21, 49, -14, 44, 11, 32, 21, 40, 6], rim, '#fff8d8', 1.6);
+    ctx.restore();
+  }
   if (guarded) {
-    // One inset per remaining block. A gilded shell turns bolts back,
-    // a blue or red shield on a companion simply absorbs them.
     const n = Math.max(1, Math.min(3, m.shieldCharges || 1));
-    ctx.rotate((n - 1) * .235);
     for (let i = 0; i < n; i++) {
-      polygon(ctx, [-10, 41, 0, 34, 10, 41, 9, 51, 0, 56, -9, 51],
+      const offset = i - (n - 1) * .5;
+      ctx.save();
+      ctx.translate(22 * offset, 39 - 5 * Math.abs(offset));
+      ctx.rotate(-.34 * offset);
+      polygon(ctx, [-10, -10, 0, -6, 10, -10, 9, 2, 0, 12, -9, 2],
         shell ? '#875111' : '#163949', rim, 2.3);
-      gem(ctx, 0, 45, 4.5, 7, rim, '#fffad2');
-      ctx.rotate(-.47);
+      polygon(ctx, [-6, -5, 0, -2, 6, -5, 0, 6], rim);
+      ctx.restore();
     }
   }
   ctx.restore();
@@ -254,9 +339,7 @@ function shield(ctx, m, col) {
 function enchantment(ctx, m, t, quiet) {
   const ice = m.voltStunTimer > 0;
   const blade = m.spellbladeTimer > 0;
-  const boost = m.blueBuffTimer > 0 || m.redBuffTimer > 0 || m.overlordBuffTimer > 0 ||
-    m.tyrantBuffTimer > 0;
-  if (!blade && !boost && !ice) return;
+  if (!blade && !ice) return;
   // Slow is a movement cue. Keep the shards down around the feet and
   // away from the face, the shield counter and the next incoming bolt.
   if (ice) {
@@ -266,13 +349,8 @@ function enchantment(ctx, m, t, quiet) {
     }
     return;
   }
-  if (quiet && !blade) return;
-  const light = blade ? '#ffcf66' :
-    m.redBuffTimer > 0 || m.tyrantBuffTimer > 0 ? '#ff8a5a' : '#66fdff';
-  for (let i = 0; i < 3; i++) {
-    const a = i * TAU / 3 + t * 3.5;
-    gem(ctx, Math.cos(a) * 32, Math.sin(a) * 11 - 18, 2.4, 4.4, light, light);
-  }
+  const reach = quiet ? 8 : 8 + 6 * Math.sin(t * 5);
+  polygon(ctx, [21, 8, 37, -reach, 34, -3, 48, -9, 27, 12], '#ffde80', '#773607', 1.7);
 }
 
 export function drawHero(ctx, actor, view) {

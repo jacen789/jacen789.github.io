@@ -3,7 +3,7 @@ import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { disk, ENEMY, halo, INK, polygon, stand, TAU, telegraph } from './space.js';
 
 // A capsule for a swept path, a circle for a single impact. The rim is
-// stationary. Only the inner line closes, leaving the escape edge clear.
+// stationary. A moving feather or descending claws time the impact.
 export function drawWildWarning(ctx, camp, view) {
   // The drawing buffer can be several times wider than the display.
   // Scale the ink, never the footprint or the time to impact.
@@ -43,10 +43,24 @@ export function drawWildWarning(ctx, camp, view) {
   ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : ENEMY;
   ctx.lineWidth = rim;
   ctx.stroke();
-  path(radius * (.25 + .72 * progress));
-  ctx.strokeStyle = '#ffe1adb6';
-  ctx.lineWidth = 1.9 * ink;
-  ctx.stroke();
+  // Keep one edge. Let the approaching stroke hit the locked point.
+  const t = Math.max(0, Math.min(1, progress));
+  if (line) {
+    const tip = -length * (1 - t);
+    const fall = Math.min(35, length * t + radius * .55);
+    for (const side of [-1, 1]) {
+      polygon(ctx, [tip - fall, side * 14, tip, 0, tip - fall * .52, side * 14], '#ffefbe', '#5a2122ba', 1.6);
+    }
+  } else {
+    ctx.rotate(-.42);
+    const offset = radius * .67 * (1 - t);
+    const span = radius * .27;
+    for (let i = -1; i <= 1; i++) {
+      const y = i * span;
+      polygon(ctx, [-offset - span, y + 1, -offset + span, y - 4, -offset + span * .25, y + 4],
+        '#ffefbe', '#5a2122ba', 1.6);
+    }
+  }
   ctx.restore();
 }
 
@@ -127,7 +141,6 @@ export function drawWildRelease(ctx, camp, view) {
     else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity);
     else {
       ctx.globalAlpha *= opacity;
-      disk(ctx, x, y, radius, '#e297372b', '#ffde92', 4);
       for (let i = 0; i < 5; i++) {
         ctx.translate(x, y);
         ctx.rotate(TAU / 5);

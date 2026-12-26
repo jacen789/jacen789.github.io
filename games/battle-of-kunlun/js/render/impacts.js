@@ -16,12 +16,6 @@ function stroke(ctx, color, width) {
   ctx.stroke();
 }
 
-function horizon(ctx, r, a, b, color, width) {
-  ctx.beginPath();
-  ctx.arc(0, 0, r, a, b);
-  stroke(ctx, color, width);
-}
-
 // A single descending branch, with the large fork reserved for the
 // drum-and-leap combination. The aftershock outruns the stone fragments.
 function thunder(ctx, { radius: r, charged }, t, quiet) {
@@ -30,14 +24,13 @@ function thunder(ctx, { radius: r, charged }, t, quiet) {
   halo(ctx, 0, 0, 98, 83, '#9971ff', .86);
   for (let i = 0; i < 3; i++) {
     const a = i * TAU / 3 + .12;
-    horizon(ctx, r, a, a + 1.73, '#9068e7', 10 * size);
-    horizon(ctx, r + 2, a, a + 1.63, '#fff3cb', 3.7);
-    if (quiet) continue;
     ctx.save();
     ctx.rotate(a + .36);
-    const d = r * .66;
-    polygon(ctx, [18, -5, d * .55, 7, d * .44, -9, d, 6, d * .58, -2, d * .63, 14, 18, 1],
-      '#362960', '#ddcaff', 1.7);
+    const d = r * (.83 + i * .07);
+    polygon(ctx, [16, -6, d * .57, 3, d * .46, -13, d, 5, d * .59, -3, d * .68, 15, 16, 2],
+      '#8b64c3', '#ffecc0', 2.6 * size);
+    if (!quiet) polygon(ctx, [d * .74, 1, d * .81, -26, d * .91, -18, d * 1.09, -34, d * .89, -10, d * .83, -18],
+      '#d1b1ff', '#723da8', 1.6);
     ctx.restore();
   }
   if (t > .69) return;
@@ -283,14 +276,17 @@ function scales(ctx, { radius: r }, t, quiet) {
 // at the edge of the (often much larger) ally assistance radius.
 function tailwind(ctx, { radius }, t) {
   const r = Math.min(radius * .6 + 14, 87);
-  for (let i = 0; i < 3; i++) {
-    const a = TAU * i / 3 + t * 2;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
     ctx.beginPath();
-    ctx.arc(0, 0, r, a, a + 1.57);
-    ctx.arc(0, 0, r - (1 - t) * 13, a + 1.57, a, true);
-    ctx.fillStyle = '#b6f9ff87';
+    ctx.moveTo(-r * .2, r * .41);
+    ctx.bezierCurveTo(r * 1.1, r * .78, r * .44, -r * .52, r * 1.24, -r);
+    ctx.bezierCurveTo(r * .61, -r * .36, r * 1.13, r * .86, -r * .2, r * .41);
+    ctx.fillStyle = '#b6f9ffa6';
     ctx.fill();
-    horizon(ctx, r, a + .4, a + 1.57, '#d9ffff', 3.7);
+    stroke(ctx, '#d9ffff', 1.7);
+    ctx.restore();
   }
 }
 

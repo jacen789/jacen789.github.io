@@ -1,3 +1,4 @@
+import { lineBlockedByWalls } from '../core/math.js';
 import { alertRadius } from '../core/wild-strike.js';
 import { hashCoords } from '../../../../shared/rng.js';
 import { lanePoint, laneProjection } from '../core/lanes.js';
@@ -5,7 +6,7 @@ import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth,
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawProp, terrainSheet } from './sprites.js';
 import { drawGroundLabel } from './nameplate.js';
-import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo } from './space.js';
+import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, polygon } from './space.js';
 
 function drawFord(ctx, t) {
   // Two fish remain below cast outlines and footprints.
@@ -153,43 +154,45 @@ function drawHighGroundTerraces(ctx, structures, inView) {
   ctx.restore();
 }
 
-function drawCampTerritoryRings(ctx, w, inView) {
-  const camps = w.neutrals;
-  if (!Array.isArray(camps) || camps.length === 0) return;
-  ctx.save();
-  for (const camp of camps) {
-    if (!camp) continue;
+// A track under the player's next few steps, on the same boundary the
+// hunt checks. The projected camp never needs to disclose its target.
+export function drawCampSigns(ctx, w, view) {
+  const pilot = view.local;
+  if (!pilot || pilot.dead || pilot.ghostTimer > 0) return;
+  for (const camp of w.neutrals || []) {
+    if (!camp?.alive || camp.obscured || camp.returning || camp.settleTimer > 0) continue;
     const hx = camp.homeX ?? camp.x;
     const hy = camp.homeY ?? camp.y;
-    const leash = camp.leashDist || (camp.isBoss ? 290 : 260);
-    if (!inView(hx, hy, leash + 24)) continue;
-    const altarR = alertRadius(camp);
-    const engaged = camp.alive && (camp.aggroTargetId || camp.chasing || camp.alert || camp.strike || Math.hypot(camp.x - hx, camp.y - hy) > 8);
-
-    ctx.strokeStyle = '#071a2288';
-    ctx.lineWidth = camp.isBoss ? 8 : 5.5;
-    ctx.beginPath();
-    ctx.arc(hx, hy, altarR, 0, TAU);
-    ctx.stroke();
-
-    ctx.strokeStyle = (camp.color || '#f5d996') + (camp.alive ? '66' : '2c');
-    ctx.lineWidth = camp.isBoss ? 2.6 : 1.8;
-    ctx.beginPath();
-    ctx.arc(hx, hy, altarR, 0, TAU);
-    ctx.stroke();
-
+    if (!view.inView(hx, hy, camp.leashDist + 36)) continue;
+    const engaged = !!(camp.aggroTargetId || camp.chasing || camp.alert || camp.strike || camp.aoeWindup > 0);
+    const radius = engaged ? camp.leashDist : alertRadius(camp);
+    const dx = pilot.x - hx, dy = pilot.y - hy;
+    const distance = Math.hypot(dx, dy);
+    const gap = Math.abs(distance - radius);
+    if (gap >= 75 || lineBlockedByWalls(camp.x, camp.y, pilot.x, pilot.y, w.obstacles)) continue;
+    ctx.save();
+    ctx.translate(hx + dx / distance * radius, hy + dy / distance * radius);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.globalAlpha *= Math.min(1, (75 - gap) / 38);
     if (engaged) {
-      const distRatio = Math.min(1, Math.hypot(camp.x - hx, camp.y - hy) / Math.max(1, leash));
-      ctx.strokeStyle = distRatio > 0.78 ? '#fb7185bf' : (camp.accent || camp.color || '#fde68a') + '88';
-      ctx.lineWidth = distRatio > 0.78 ? 2.8 : 2;
-      ctx.setLineDash([14, 10]);
-      ctx.beginPath();
-      ctx.arc(hx, hy, leash, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      // A pair of broken drag marks pointing home, even for a boss
+      // that never leaves the pit. This is not a second attack tell.
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(1, side);
+        polygon(ctx, [-13, 13, 6, 21, 0, 24, 9, 37, -5, 28, -2, 24], '#ffda91', '#6d3826', 2.5);
+        ctx.restore();
+      }
+    } else {
+      for (let i = -1; i <= 1; i++) {
+        const y = i * 14;
+        const end = 24 - Math.abs(i) * 7;
+        polygon(ctx, [-13, y - 3, 0, y - 4, end, y + 2, 0, y + 3],
+          camp.isBoss ? '#ff9863' : '#ffe388', '#573023', 2.5);
+      }
     }
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 export function drawArenaDeck(ctx, w, view) {
@@ -205,7 +208,7 @@ export function drawArenaDeck(ctx, w, view) {
     drawSurvey(ctx, w);
   }
   drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
-  drawCampTerritoryRings(ctx, w, inView);
+  drawCampSigns(ctx, w, view);
   if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
   if (time) {
     ctx.lineWidth = 1.5;

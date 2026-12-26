@@ -190,7 +190,7 @@ export class TrainingGround {
       this.pounce = pilot.landing;
       this.help.textContent = slot === 2 ? '逐豹追击中' : '虎搏扑击中';
     } else if (pilot.ownSkill === 'dance' && slot === 2) {
-      this.help.textContent = '金圈合拢再接踏歌';
+      this.help.textContent = '金羽合拢再接踏歌';
     } else if (slot === 2 && pilot.ownSkill === 'ghost') this.help.textContent = '穿身后拉开一身位再折返';
     if (slot !== -1) this.app.vibrate(10);
     return true;

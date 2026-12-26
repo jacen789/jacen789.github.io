@@ -55,17 +55,27 @@ function spiral(ctx, sw, t, quiet) {
   const r = Math.max(12, pull ? sw.maxRadius * (1 - t) : sw.radius);
   const coil = sw.style.startsWith('coil');
   const color = coil ? '#be74e5' : '#89e775';
-  const n = quiet ? 2 : 3;
+  const n = coil ? 1 : quiet ? 2 : 3;
   for (let i = 0; i < n; i++) {
-    const a = TAU * i / n + t * (pull ? 3 : -1.2);
-    trail(ctx, r, a, a + 1.28, coil ? '#5d346b' : '#2d6149', 11);
-    trail(ctx, r, a, a + 1.28, color, 7);
-    trail(ctx, r - 1.4, a + .2, a + 1.15, '#f2ffcc', 2);
-    if (quiet) continue;
-    const x = r * Math.cos(a), y = r * Math.sin(a);
+    const a = TAU * i / n + t * (pull ? 3.6 : -2);
     ctx.save();
-    stand(ctx, x, y, 20 * (1 - t));
-    gem(ctx, 0, 0, 6, 13, color, '#fff2be');
+    ctx.rotate(a);
+    // One tail lashes through the stop. Poison gathers in narrow streams.
+    ctx.beginPath();
+    ctx.moveTo(-r * .75, r * .39);
+    ctx.bezierCurveTo(-r * .19, r * .88, r * .93, r * .84, r, -r * .23);
+    ctx.bezierCurveTo(r * .76, r * .46, -r * .06, r * .84, -r * .75, r * .39);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = coil ? '#582d66' : '#2d6149';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (!quiet) {
+      ctx.translate(r, -r * .22);
+      if (coil) polygon(ctx, [-9, 16, -6, 1, 9, -20, 8, -5, 13, -9, 6, 7],
+        '#ffe59d', '#7c447d', 2);
+      else polygon(ctx, [-11, 0, -2, -13, 8, -16, 5, 3, 8, 10], color, '#d8ffa8', 1.7);
+    }
     ctx.restore();
   }
 }
