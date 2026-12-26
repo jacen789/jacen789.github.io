@@ -2,7 +2,7 @@ import { observedField, sightMask } from './scouting.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
 import { sceneForTeam } from './team-view.js';
-import { drawObjectiveCue } from './edge-indicators.js';
+import { drawObjectiveCue, planThumbAlerts, stickBounds } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
@@ -265,7 +265,8 @@ export class GameRenderer {
     };
     this.targets.length = 0;
     const cssScale = (this.canvas.clientWidth || lw) * zoom / lw;
-    const { bounds = [], map, notice, stick, cancel } = viewState.hudLayout || {};
+    const { bounds = [], map, notice, pads, cancel } = viewState.hudLayout || {};
+    const stick = stickBounds(viewState.hudLayout, viewState.joyOrigin);
     const scale = lw / (this.canvas.clientWidth || lw);
     const uiScale = Math.max(1, scale);
     const panel = layoutStatusPanel(this._statusPanel,
@@ -277,6 +278,11 @@ export class GameRenderer {
     if (panel) hudBounds.push(panel);
     if (viewState.showThumbAlerts && stick) hudBounds.push(stick);
     if (viewState.touchAiming && cancel) hudBounds.push(cancel);
+    // Keep alert slots in the label exclusion list, just like controls.
+    const thumbAlerts = viewState.showThumbAlerts && !local?.dead
+      ? planThumbAlerts(field, myTeam, camX, camY, zoom, lw, lh, { bounds: hudBounds, stick, pads, unit: uiScale })
+      : [];
+    if (thumbAlerts.length) hudBounds.push(...thumbAlerts);
     const basic = viewState.basicAim && !(local?.castAnimTimer > 0);
     const aim = this._skillAim || (basic ? { slot: -1, basic: viewState.basicAim } : null);
     const plan = planAim(world, local, aim);
@@ -287,7 +293,7 @@ export class GameRenderer {
       world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
-      hudBounds,
+      hudBounds, thumbAlerts,
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
     drawBattlefield(ctx, field, view);
@@ -314,8 +320,8 @@ export class GameRenderer {
     ctx.restore();
 
     drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
-    drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh, hudBounds);
-    drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
+    drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh, hudBounds, uiScale, view);
+    if (thumbAlerts.length) drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, true, lw, lh, thumbAlerts, uiScale);
     drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map, viewState.tacticalMap);
     drawStatusPanel(ctx, local, panel);
     // Keep alerts under the score at a stable type size. The map and

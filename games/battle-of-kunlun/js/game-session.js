@@ -323,11 +323,15 @@ export function measureTopBarClearance(app) {
     x: score.x, y: score.y + score.h, h: 22 * sy,
     w: Math.max(score.w, Math.min(234, rect.width * 0.32) * sx),
   };
+  const pads = Array.from(shell.querySelectorAll('.skill-pad'), box).filter(Boolean);
   const bounds = [score, box(bar.querySelector('.top-actions')), box(shell.querySelector('.battle-dock')),
     box(shell.querySelector('#btn-portal')), box(app.hud?.elKillFeed),
-    ...Array.from(shell.querySelectorAll('.skill-pad'), box)].filter(Boolean);
+    ...pads].filter(Boolean);
   const stick = box(shell.querySelector('#joy-idle-guide'));
-  app._hudLayout = { map, notice, bounds, stick, cancel: box(app.input?.cancelZone) };
+  app._hudLayout = {
+    map, notice, bounds, stick, pads, cancel: box(app.input?.cancelZone),
+    stickArea: box(app.input?.joyPad), movingStick: box(app.input?.joyBase),
+  };
   app._topBarClearance = Math.round(notice?.y || 124);
   return app._topBarClearance;
 }

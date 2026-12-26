@@ -759,6 +759,40 @@ def check_map_drag(page):
         session.detach()
 
 
+def check_moving_stick(page):
+    session = page.context.new_cdp_session(page)
+    area = visible_box(page, '#joy-idle-guide')
+    radar = visible_box(page, '#minimap-space')
+
+    def drag(event, *points):
+        session.send('Input.dispatchTouchEvent', {'type': event, 'touchPoints': list(points)})
+
+    start = {'id': 3, 'x': area['x'] + area['width'] / 2, 'y': area['y'] + area['height'] / 2}
+    moved = {'id': 3, 'x': start['x'] + 77, 'y': start['y'] - 46}
+    peek = {'id': 9, 'x': radar['x'] + radar['width'] * .87, 'y': radar['y'] + radar['height'] * .15}
+    try:
+        drag('touchStart', start)
+        drag('touchMove', moved)
+        page.wait_for_function("""() => {
+            const a = window.__BATTLE_OF_KUNLUN__, box = a._hudLayout.movingStick;
+            const dom = document.getElementById('joy-base').getBoundingClientRect();
+            return a.input.joyOrigin && a.input._moveSources.joy.active &&
+                Math.abs(box.x * innerWidth / a.renderer.logicalW - dom.x) < 1 &&
+                Math.abs(box.y * innerHeight / a.renderer.logicalH - dom.y) < 1;
+        }""")
+        drag('touchStart', moved, peek)
+        page.wait_for_function(APP + '.world._camPeek?.active')
+        assert page.evaluate(APP + '.input._moveSources.joy.active')
+        assert not page.evaluate(APP + '.input._moveSources.swipe.active')
+        drag('touchEnd')
+        page.wait_for_function("""() => {
+            const a = window.__BATTLE_OF_KUNLUN__;
+            return !a.input.joyOrigin && !a.input._moveSources.joy.active && !a.world._camPeek;
+        }""")
+    finally:
+        session.detach()
+
+
 def check_hud_insets(page):
     # Moving browser chrome can change only the insets, with no window resize.
     session = page.context.new_cdp_session(page)
@@ -824,6 +858,7 @@ def check_match(page, touch, training=None):
     page.keyboard.up('w')
     assert page.evaluate(APP + '.world.getLocalMech().skillCooldowns[1] <= 0')
     if touch:
+        check_moving_stick(page)
         check_ai_controls(page)
 
 

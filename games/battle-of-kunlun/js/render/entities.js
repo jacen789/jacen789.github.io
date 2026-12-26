@@ -399,6 +399,7 @@ export function drawHeroTags(ctx, actors, view) {
   actors.sort((a, b) => Number(b.self) - Number(a.self) || Number(b.enemy) - Number(a.enemy));
   for (const actor of actors) {
     const { target: m, self, enemy, tier, height, size, concealed } = actor;
+    if (enemy && view.thumbAlerts?.some(slot => slot.single === m)) continue;
     const name = combatLabel(actor, view);
     const halfWidth = (self ? 46 : 42) + extra;
     let x = fitLabelX(view, m.x, halfWidth);

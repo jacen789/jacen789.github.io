@@ -5,6 +5,7 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { drawMapHeroes, mapViewport } from '../js/render/map-markers.js';
 import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
+import { drawEdgeRadar, planThumbAlerts, stickBounds } from '../js/render/edge-indicators.js';
 import { combatLabel } from '../js/render/entities.js';
 import { HERO_ROSTER } from '../js/core/constants.js';
 import { HudView } from '../js/ui/hud.js';
@@ -136,4 +137,62 @@ test('combat names use the beast, remain readable in a brawl and distinguish con
   actor.enemy = false;
   view.world._camPeek = { active: true };
   assert.equal(combatLabel(actor, view), HERO_ROSTER[4].name);
+});
+
+test('a covered threat is announced above the actual control, never on another button or a stolen view', () => {
+  const pad = { x: 1340, y: 495, w: 150, h: 150 };
+  const high = { x: 1390, y: 280, w: 180, h: 180 };
+  const stick = { x: 45, y: 610, w: 250, h: 250 };
+  const bounds = [pad, high, stick];
+  const layout = { bounds, pads: [pad, high], stick, unit: 2.5 };
+  const enemy = { team: 1, heroIdx: 3, x: 2080, y: 1300 };
+  const world = { state: 'playing', mechs: [enemy], blazeZones: [], isMechStealthedFrom: () => false };
+  const slots = () => planThumbAlerts(world, 0, 1400, 1400, 1, 1600, 900, layout);
+  const alarm = slots()[0];
+  assert.equal(alarm.label, HERO_ROSTER[enemy.heroIdx].name);
+  assert.equal(alarm.single, enemy);
+  assert.ok(alarm.y + alarm.h < high.y, 'the uppermost button is above the old fixed threshold');
+  enemy.y = 1550;
+  for (const s of slots()) {
+    assert.ok(s.h / layout.unit >= 18);
+    assert.ok(!bounds.some(b => s.x < b.x + b.w && s.x + s.w > b.x && s.y < b.y + b.h && s.y + s.h > b.y));
+  }
+  const trap = { x: 775, y: 1730, ownerTeam: 1 };
+  world.blazeZones.push(trap);
+  assert.equal(slots().length, 2);
+  world.isMechStealthedFrom = () => true;
+  assert.ok(slots()[0].mine);
+  assert.equal(slots().length, 1);
+  world._camPeek = { active: true };
+  assert.deepEqual(slots(), []);
+});
+
+test('edge marks merge close bearings and use the same jade hit event on a guest', () => {
+  const world = {
+    structures: [{ kind: 'base', team: 0, underAttackCd: 1.2, combatDelay: 0, x: 400, y: 2300 }],
+    mechs: [{ team: 1, x: 1440, y: 2160 }, { team: 1, x: 1460, y: 2150 }],
+  };
+  const render = () => {
+    const centers = [], labels = [];
+    const ctx = new Proxy({
+      translate(x, y) { centers.push([x, y]); },
+      fillText(name) { labels.push(name); },
+    }, { get: (obj, prop) => obj[prop] ?? (() => {}) });
+    drawEdgeRadar(ctx, world, 0, 1400, 1400, 1, 1600, 900, [], 2.5);
+    return [centers.length, labels];
+  };
+  assert.deepEqual(render(), [2, ['2']]);
+  world.structures[0].underAttackCd = 0;
+  assert.deepEqual(render(), [1, ['2']]);
+  world._camPeek = { active: true };
+  assert.deepEqual(render(), [0, []]);
+});
+
+test('the joystick exclusion follows a floating origin and resets without moving the idle guide', () => {
+  const stick = { x: 10, y: 650, w: 160, h: 160 };
+  const layout = { stick, movingStick: { w: 220, h: 220 }, stickArea: { x: 20, y: 400, w: 500, h: 500 } };
+  assert.equal(stickBounds(layout, null), stick);
+  assert.deepEqual(stickBounds(layout, { x: .72, y: .36 }), { x: 270, y: 470, w: 220, h: 220 });
+  assert.equal(stickBounds(layout, null), stick);
+  assert.equal(stick.x, 10);
 });

@@ -13,6 +13,7 @@ export function bindJoystick(ctrl) {
   let activeTouchId = null;
   let activePointerId = null;
   let rect = null;
+  const origin = { x: 0, y: 0 };
   let baseX = 0;
   let baseY = 0;
 
@@ -31,6 +32,9 @@ export function bindJoystick(ctrl) {
   const positionBase = (x, y) => {
     baseX = x;
     baseY = y;
+    origin.x = baseX / Math.max(1, rect.width);
+    origin.y = baseY / Math.max(1, rect.height);
+    ctrl.joyOrigin = origin;
     if (ctrl.joyBase) {
       ctrl.joyBase.style.transform = `translate(${baseX}px, ${baseY}px)`;
     }
@@ -109,6 +113,7 @@ export function bindJoystick(ctrl) {
     activeTouchId = null;
     activePointerId = null;
     rect = null;
+    ctrl.joyOrigin = null;
     setJoyDirLit(null);
     ctrl.joyPad.classList.remove('touching');
     if (ctrl.joyBeam) ctrl.joyBeam.classList.remove('active');

@@ -104,7 +104,7 @@
   .duel-hero-chip.role-taken { filter: grayscale(.9); opacity: .67; cursor: default }
   .duel-hero-ico {
     display: inline-block; flex: none; width: 34px; height: 34px;
-    background: url('../art/portraits.webp?v=162') center / 500% 400%; border-radius: 50%;
+    background: url('../art/portraits.webp?v=163') center / 500% 400%; border-radius: 50%;
   }
   #duel-colors > .taken-role {
     display: flex;
