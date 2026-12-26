@@ -138,7 +138,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   let bestScore = -Infinity;
   let primarySiegeStruct = null;
   let canShootStructure = false;
-  let primaryNeutral = null;
+  let passingShot = null;
 
   const consider = (item, rawScore) => {
     if (rawScore > bestScore) {
@@ -192,7 +192,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const healthy = selfHpPct >= retreatHp;
   const hunter = role === 'assassin';
   const homeCamp = openingHunt(self);
-  const opening = homeCamp && snapshot.simTime < 18 && !self.deaths && !(self.redBuffTimer > 0);
+  const opening = healthy && homeCamp && snapshot.simTime < 18 && !self.deaths && !(self.redBuffTimer > 0);
   if (!snapshot.practice && healthy && role === 'support' && !pressure) {
     supportShooter(snapshot, self, threats.allies, consider);
   }
@@ -285,13 +285,26 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   }
 
   const campStandPoint = (camp, dc, isBoss) => {
-    if (!isRanged) return { x: camp.x, y: camp.y, inPosition: false };
+    // Recognise the same telegraph as steering, after its normal
+    // reaction delay. Walk out without dropping a shot at the lair.
+    if (isBoss && camp.aoeWindup > 0) {
+      const quake = threats.bossAoes?.find(zone => zone.source === camp);
+      if (quake && dc < quake.r + 30) {
+        const angle = Math.atan2(hy - camp.y, hx - camp.x);
+        const stand = quake.r + 42;
+        return { x: camp.x + Math.cos(angle) * stand, y: camp.y + Math.sin(angle) * stand,
+          inPosition: false, escaping: true };
+      }
+    }
+    // Even a short bite reaches the near side of a large body. Do
+    // not keep pushing into it until a shock leaves no way out.
+    if (!isRanged && !isBoss) return { x: camp.x, y: camp.y, inPosition: false };
     const campR = camp.r || (isBoss ? 34 : 26);
     const leash = camp.leashDist || (isBoss ? 290 : 260);
     const hasLoS = aaWallPierce || !lineBlockedByWalls(hx, hy, camp.x, camp.y, obstacles);
     if (!hasLoS) return { x: camp.x, y: camp.y, inPosition: false };
     const maxStand = Math.min(aaCfg.range + campR - 14, leash - 20);
-    const ideal = clamp(aaCfg.range * 0.72, campR + HEAD_R + 92, maxStand - 8);
+    const ideal = isRanged ? clamp(aaCfg.range * 0.72, campR + HEAD_R + 92, maxStand - 8) : maxStand - 8;
     const minStand = Math.max(campR + HEAD_R + 62, Math.min(ideal - 26, aaCfg.range * 0.48));
     const baseAng = dc > 1e-3 ? Math.atan2(hy - camp.y, hx - camp.x) : normalizeAngle((self.angle || 0) + Math.PI);
     let tx = clamp(camp.x + Math.cos(baseAng) * ideal, 80, worldW - 80);
@@ -334,13 +347,11 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     const dc = Math.hypot(camp.x - hx, camp.y - hy);
     if (isBoss) {
       if (selfHpPct < 0.45 && camp.aggroTargetId !== self.id) continue;
-      if (camp.aoeWindup > 0 && dc < (camp.aoeRadius || 185) + 32) continue;
       const alliesNear = threats.allies.filter((a) => Math.hypot(a.x - camp.x, a.y - camp.y) < 520).length;
       const engaged = camp.aggroTargetId != null ? 240 : 0;
       if (!snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
           (pressure || dc > 830 || !(engaged || alliesNear && dc < 520))) continue;
       const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26;
-      if (!primaryNeutral || bossScore > 900) primaryNeutral = camp;
       const stand = campStandPoint(camp, dc, true);
       consider(
         {
@@ -350,7 +361,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           campObj: camp,
           dist: dc,
           kind: 'neutral_boss',
-          label: camp.kind === 'tyrant' ? '争夺烛龙' : '争夺穷奇',
+          label: stand.escaping ? '避开震地' : camp.kind === 'tyrant' ? '争夺烛龙' : '争夺穷奇',
         },
         bossScore
       );
@@ -358,12 +369,21 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       if (!snapshot.practice && !firstHunt && camp.aggroTargetId !== self.id &&
           (snapshot.simTime < 18 || (!hunter && (pressure || dc > 360)))) continue;
       if (leaveCampToAlly(camp, self)) continue;
+      if (!healthy && !snapshot.practice) {
+        // A last hit can face backwards. It must never steer us back
+        // into the camp or spend a movement skill on the way home.
+        if (!passingShot && !(self.attackCd > 0) && camp.hp <= aaCfg.dmg &&
+            dc <= aaCfg.range + (camp.r || 26) &&
+            (aaWallPierce || !lineBlockedByWalls(hx, hy, camp.x, camp.y, obstacles))) {
+          passingShot = camp;
+        }
+        continue;
+      }
       const needsBlue = camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) < 4 && (role === 'mage' || role === 'support' || totalCd >= 5);
       const needsRed = camp.kind === 'red_buff' && (self.redBuffTimer || 0) < 4 && (role === 'marksman' || role === 'assassin' || role === 'warrior');
       const alreadyHas = (camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) > 6) || (camp.kind === 'red_buff' && (self.redBuffTimer || 0) > 6);
       const campBonus = (needsBlue || needsRed) ? 260 : alreadyHas ? -280 : 120;
       const score = firstHunt ? 1360 - dc * .1 : (hunter ? 1040 : 830) + campBonus + (camp.aggroTargetId === self.id ? 260 : 0) - dc * 0.34;
-      if (!primaryNeutral && dc < 420) primaryNeutral = camp;
       const stand = campStandPoint(camp, dc, false);
       consider(
         {
@@ -490,7 +510,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     nearestOppDist,
     primarySiegeStruct,
     canShootStructure,
-    primaryNeutral,
+    passingShot,
     kiting,
     reason: roleLabel || best.label,
   };

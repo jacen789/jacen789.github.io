@@ -234,6 +234,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
       x: camp.x,
       y: camp.y,
       r: (camp.aoeRadius || 185) + HEAD_R + 16,
+      source: camp,
     });
   }
 

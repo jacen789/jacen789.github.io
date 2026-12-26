@@ -96,7 +96,7 @@
   height: 112px;
   top: calc(50% - 56px);
   left: -30px;
-  background: url(../art/shrines.webp?v=190) 90.909% 43.478% / 1200% 2400% no-repeat;
+  background: url(../art/shrines.webp?v=191) 90.909% 43.478% / 1200% 2400% no-repeat;
 }
 .lane-beasts > div + div::before { background-position: 36.364% 56.522% }
 #reading-play:not([hidden]) {
@@ -163,7 +163,7 @@
 }
 .wild-trials [data-camp="overlord"]::before { background-position-x: 88.889% }
 .wild-trials :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"])::before {
-  background: url(../art/shrines.webp?v=190) 100% 21.739% / 1200% 2400% no-repeat;
+  background: url(../art/shrines.webp?v=191) 100% 21.739% / 1200% 2400% no-repeat;
 }
 .wild-trials [data-camp="red_buff"]::before { background-position: 36.364% 34.783% }
 .wild-trials [data-camp="flood_ape"]::before { background-position: 90.909% 86.957% }

@@ -212,11 +212,11 @@ export class ArenaAI {
       canTargetStructure(world, strat.primarySiegeStruct, mech)
     );
 
+    const camp = strat.target?.campObj || strat.passingShot;
     const campInRange = Boolean(
-      strat.target?.campObj &&
-      strat.target.campObj.alive &&
-      Math.hypot(strat.target.campObj.x - mech.x, strat.target.campObj.y - mech.y) <= aaCfg.range + (strat.target.campObj.r || 28) + 12 &&
-      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, strat.target.campObj.x, strat.target.campObj.y, obstacles))
+      camp?.alive &&
+      Math.hypot(camp.x - mech.x, camp.y - mech.y) <= aaCfg.range + (camp.r || 28) + 12 &&
+      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, camp.x, camp.y, obstacles))
     );
 
     const minion = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
@@ -226,7 +226,7 @@ export class ArenaAI {
       (!oppVisible || opponent.hpPct > .28);
     const primaryTarget = oppVisible && !siegeWindow
       ? opponent
-      : (structInRange ? strat.primarySiegeStruct : soldier || (campInRange ? strat.target.campObj : strat.nearestOpp));
+      : (structInRange ? strat.primarySiegeStruct : soldier || (campInRange ? camp : strat.nearestOpp));
 
     const attackAim = wantsAttack
       ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls, obstacles)
