@@ -1,16 +1,14 @@
 import { hashCoords } from '../../../../shared/rng.js';
 import { isAirborne } from '../core/beast-motion.js';
-import { ARENA_OBSTACLES, riverPoint } from '../core/constants.js';
+import { riverPoint } from '../core/constants.js';
+import { BLOOM_RADIUS, MIGU_TREES } from '../core/landmarks.js';
 import { RISE_SCALE, GROUND_SCALE, isOnWater } from '../core/valley.js';
 import { disk, halo, TAU } from './space.js';
 
 // The same projected points as the ten fruiting limbs on the valley mesh.
 const suns = [[-157, 75], [-104, 81], [-48, 87], [0, 42], [-186, 23],
   [-117, 9], [-36, 2], [18, -25], [-130, -50], [-53, -102]];
-const trees = [10, 11, 14, 15, 26, 27, 42, 43].map(id => {
-  const wall = ARENA_OBSTACLES[id];
-  return { x: wall.x, y: wall.y - 141 * RISE_SCALE / GROUND_SCALE };
-});
+const crown = 141 * RISE_SCALE / GROUND_SCALE;
 const shoals = [-1580, -548, 548, 1580].map(u => ({ u, ...riverPoint(u) }));
 
 function lightSuns(ctx, sky) {
@@ -163,9 +161,10 @@ export function drawValleyLife(ctx, w, view) {
     sunCrow(ctx, sky, still);
   }
   if (sky.night > 0) {
-    for (let i = 0; i < trees.length; i++) {
-      const tree = trees[i];
-      if (inView(tree.x, tree.y, 108)) bloom(ctx, tree.x, tree.y, i, sky, t, still);
+    for (let i = 0; i < MIGU_TREES.length; i++) {
+      const { x, y } = MIGU_TREES[i];
+      if (inView(x, y, BLOOM_RADIUS)) halo(ctx, x, y, BLOOM_RADIUS, BLOOM_RADIUS, '#ffca63', .43 * sky.night);
+      if (inView(x, y - crown, 108)) bloom(ctx, x, y - crown, i, sky, t, still);
     }
   }
   if (crowded || local?.combatDelay > 0) return;

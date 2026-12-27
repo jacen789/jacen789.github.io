@@ -333,14 +333,14 @@ def check_guide(page, touch):
     check_observation(page, touch)
     press(page, 'button.hero-card[data-hero-idx="12"]', touch)
     camps = ['blue_buff', 'red_buff', 'flood_ape', 'heluo', 'earth_boar', 'tyrant', 'overlord']
-    trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
+    trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), ('lane', 'sight'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal'), ('terrain', 'weather')]
     for tab, key in trials:
         press(page, '#guide-btn', touch)
         press(page, '#manual-' + tab, touch)
         scene = 'jungle' if key in camps else key
         trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]:not([data-lesson])'
-        if scene in ('fang', 'weather'):
+        if scene in ('fang', 'weather', 'sight'):
             page.locator(trial).scroll_into_view_if_needed()
         elif tab in ('lane', 'wild'):
             # The three lane drills and seven camp encounters should be
@@ -359,6 +359,15 @@ def check_guide(page, touch):
         page.wait_for_function(APP + f'.practice?.world?.practice.scene === "{scene}"')
         pilot = APP + '.world.getLocalMech()'
         assert page.evaluate(pilot + '.heroIdx') == (6 if scene == 'weather' else 12)
+        if scene == 'sight':
+            assert page.locator('#practice-help').inner_text() == '相距520 · 可见'
+            press(page, '#practice-tide', touch)
+            assert page.locator('#practice-help').inner_text() == '相距520 · 未见'
+            press(page, '#practice-scene', touch)
+            page.wait_for_function("document.querySelector('#practice-help').textContent.endsWith('显形')")
+            page.wait_for_function("document.querySelector('#practice-help').textContent.endsWith('未见')")
+            press(page, '#practice-tide', touch)
+            assert page.locator('#practice-help').inner_text() == '相距520 · 可见'
         if scene == 'weather':
             practice = APP + '.world.practice'
             assert page.evaluate(practice + '.camp.kind') == 'heluo'

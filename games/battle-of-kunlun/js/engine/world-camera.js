@@ -111,6 +111,14 @@ export function setPracticeFrame(world, tower) {
   const box = lesson.opening;
   const width = world._viewLogicalW || CANVAS_W;
   const height = world._viewLogicalH || CANVAS_H;
+  if (lesson.lookout) {
+    // Use the initial bearings in both lights, even after the target is lost.
+    const span = clamp(bounds.right - bounds.left, .318, .47);
+    const zoom = Math.min(height / 394, width * span / box.right);
+    const bias = clamp(.5 - (bounds.left + bounds.right) * .5, 0, .014);
+    lesson.frame = { zoom, x: sign * (box.right / 2 + width * bias / zoom), y: 0 };
+    return;
+  }
   if (lesson.roam?.site === 'mulberry') {
     // The nine low suns are behind the minimap if framed like a battle.
     // Ease back to the player's lens as soon as they walk away.

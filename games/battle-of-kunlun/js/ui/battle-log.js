@@ -1,3 +1,4 @@
+import { pilotSight } from '../core/team-sight.js';
 import { isFieldNote, renderFieldNotes } from './field-notes.js';
 import { timeLeft, visibleStatuses } from '../core/combat-status.js';
 import { lairInscription, lairShape } from '../../../../shared/kunlun-diagram.js';
@@ -67,7 +68,7 @@ function entryNode(doc, row, local) {
 
 const riverForecast = {
   '晴': '浅沟露底', '涨水': '看沟口水线', '夜雨': '低沟漫水', '雨歇': '沟里仍有水',
-  '退水': '留意断流', '夜': '夜里照常侦查', '黎明': '潭河分开',
+  '退水': '留意断流', '夜': '花下易见', '黎明': '潭河分开',
 };
 
 function updateEffects(list, count, world) {
@@ -75,7 +76,7 @@ function updateEffects(list, count, world) {
   const sky = world.practice?.ford ? null : world.weather;
   if (sky) rows.unshift({
     side: 'weather', hero: '弱水 · ' + sky.phase, time: timeLeft(sky.remaining),
-    effect: { name: '至' + sky.next, color: '#8ce3dc' }, detail: riverForecast[sky.phase],
+    effect: { name: '至' + sky.next, color: '#8ce3dc' }, detail: '视野 ' + Math.round(pilotSight(sky)) + ' · ' + riverForecast[sky.phase],
   });
   const doc = list.ownerDocument;
   const total = rows.length + ' 项';

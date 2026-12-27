@@ -1,4 +1,20 @@
-import { WORLD_W, WORLD_H } from './constants.js';
+import { ARENA_OBSTACLES, WORLD_W, WORLD_H } from './config.js';
+
+// The flowers light the ground around the trunks, not the displaced
+// silhouette of the canopy. Both banks belong to the same world plane.
+export const BLOOM_RADIUS = 140;
+export const MIGU_TREES = [10, 11, 14, 15, 26, 27, 42, 43].map(id => {
+  const { x, y } = ARENA_OBSTACLES[id];
+  return { x, y };
+});
+
+export function inBloomLight(point) {
+  for (const tree of MIGU_TREES) {
+    const dx = point.x - tree.x, dy = point.y - tree.y;
+    if (dx * dx + dy * dy <= BLOOM_RADIUS ** 2) return true;
+  }
+  return false;
+}
 
 // Points are in the local player's drawing of the valley. The headwater
 // is a single tree on that drawing. The inland outcrops occur in pairs.

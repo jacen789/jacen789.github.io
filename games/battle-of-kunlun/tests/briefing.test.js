@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA_BASES, ARENA_TURRETS, HERO_ROSTER } from '../js/core/constants.js';
 import { battleGoal, formatElapsed } from '../js/core/battle-guide.js';
+import { updateMatchWeather } from '../js/core/river-weather.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { HudView } from '../js/ui/hud.js';
 import { portraitPosition } from '../js/ui/lobby.js';
@@ -47,7 +48,8 @@ test('clock and portrait atlas map battle state to display values', () => {
 
 test('the HUD uses the shared match clock for guests and the simulation clock for solo rounds', () => {
   const hud = new HudView(null);
-  hud.elClock = { textContent: '' };
+  const states = {};
+  hud.elClock = { textContent: '', classList: { toggle: (key, on) => { states[key] = on; } } };
   hud.elGoal = { textContent: '' };
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 0, team: 0 });
@@ -63,6 +65,12 @@ test('the HUD uses the shared match clock for guests and the simulation clock fo
   world.simTime = 18;
   hud.syncHUD(world);
   assert.equal(hud.elGoal.textContent, '攻破外塔');
+  assert.match(hud.elClock.title, /560 步/);
+  assert.equal(states.moonlit, false);
+  updateMatchWeather(world.weather, 90);
+  hud.syncHUD(world);
+  assert.match(hud.elClock.title, /480 步/);
+  assert.equal(states.moonlit, true);
 });
 
 test('pre-match edits stay in the host seat until a friend joins', async () => {

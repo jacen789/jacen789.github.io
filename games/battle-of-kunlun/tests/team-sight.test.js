@@ -7,9 +7,13 @@ import { damageMech } from '../js/engine/damage.js';
 import { performBasicAttack, selectBasicAim } from '../js/engine/basic-attack.js';
 import { queueSwoop, stepSwoops } from '../js/engine/swoop.js';
 import { applyMagneticAimAssist, findAutoAimAngle, salvoTarget } from '../js/core/skill-targeting.js';
-import { hiddenFrom } from '../js/core/team-sight.js';
+import { hiddenFrom, pilotSight } from '../js/core/team-sight.js';
+import { HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { updateMatchWeather } from '../js/core/river-weather.js';
+import { createPracticeWorld } from '../js/engine/practice.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { observedField } from '../js/render/scouting.js';
+import { handleNetMessage } from '../js/net/messages.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
 import { encodeWorldSnapshot, GuestSyncState, prepareBroadcastContext } from '../js/net/sync.js';
 
@@ -244,4 +248,137 @@ test('idle and out-of-reach camps skip observer scans while hidden attacks stay 
   assert.equal(senses().bossAoes[0].source, camp);
   visible = false;
   assert.equal(senses().bossAoes.length, 0);
+});
+
+test('every observer sees gradual dusk and dawn on the same open road from either side', () => {
+  for (const team of [0, 1]) for (const hero of HERO_ROSTER) {
+    const w = createPracticeWorld({ team, heroIdx: hero.idx, coreMod: 0, scene: 'sight' });
+    const pilot = w.getLocalMech(), foe = w.practice.lookout;
+    const sign = team ? -1 : 1;
+    assert.equal(Math.hypot(pilot.x - foe.x, pilot.y - foe.y), 520);
+    for (const [sec, range] of [[4, 560], [24, 560], [42, 520], [60, 480], [92, 480], [108, 520], [124, 560]]) {
+      updateMatchWeather(w.weather, sec);
+      assert.equal(pilotSight(w.weather), range);
+      foe.x = pilot.x + sign * range;
+      assert.ok(!hiddenFrom(w, foe, team), hero.name);
+      foe.x += sign * .01;
+      assert.ok(hiddenFrom(w, foe, team), hero.name);
+    }
+  }
+});
+
+test('a strike at night opens the same short window for sight, targeting, the map and decisions', () => {
+  for (const team of [0, 1]) {
+    const w = createPracticeWorld({ team, heroIdx: 1, coreMod: 0, scene: 'sight', skyIndex: 1 });
+    const pilot = w.getLocalMech(), foe = w.practice.lookout;
+    const visible = expected => {
+      const map = sceneForTeam(observedField(w, team), team);
+      assert.equal(map.mechs.some(m => m.id === foe.id), expected);
+      assert.equal(salvoTarget(w, pilot, 760, true), expected ? foe : null);
+      assert.equal(collectLocalThreats(createThreatScratch(), w, pilot, pilot.x, pilot.y, 920).enemies.length, +expected);
+    };
+    visible(false);
+    performBasicAttack(w, foe, foe.angle);
+    visible(true);
+    for (let i = 0; i < 89; i++) w.advanceFrame(1 / 60);
+    visible(true);
+    w.advanceFrame(1 / 60);
+    visible(false);
+    damageMech(w, foe, 1, pilot.id);
+    visible(true);
+    const start = foe.x;
+    foe.x += team ? -41 : 41;
+    visible(false);
+    foe.x = start;
+    stepMechSkillTimers(w, foe, 1.5);
+    visible(false);
+    pilot.x += team ? -40 : 40;
+    visible(true);
+  }
+});
+
+test('flower light belongs to the subject, stops at the wall and grants no brush detection', () => {
+  for (const team of [0, 1]) {
+    const w = createPracticeWorld({ team, heroIdx: 4, coreMod: 0, scene: 'sight', skyIndex: 1 });
+    const pilot = w.getLocalMech(), foe = w.practice.lookout;
+    const put = (m, x, y) => Object.assign(m, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y });
+    // Tree above the top lane, then the matching one on the opposite bank.
+    put(foe, 1756, 617);
+    put(pilot, 1236, 617);
+    assert.ok(!hiddenFrom(w, foe, team));
+    assert.ok(hiddenFrom(w, pilot, 1 - team));
+    assert.equal(w.hasSight(team, { x: foe.x, y: foe.y, combatDelay: 4 }), false);
+    put(foe, 1756, 618);
+    assert.ok(hiddenFrom(w, foe, team));
+    put(foe, 1756, 585);
+    put(pilot, 1756, 65);
+    assert.ok(hiddenFrom(w, foe, team));
+    put(pilot, 1236, 585);
+    assert.ok(!hiddenFrom(w, foe, team));
+    w.bushes = [...w.bushes, { x: foe.x, y: foe.y, r: 60 }];
+    assert.ok(hiddenFrom(w, foe, team));
+  }
+});
+
+test('the same wave, fountain, tower and allies can still scout at night', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, foe, scout } = position(team);
+    w.obstacles = [];
+    w.weather = updateMatchWeather({}, 90);
+    foe.x = pilot.x + 520;
+    const unseen = () => hiddenFrom(w, foe, team);
+    assert.ok(unseen());
+    for (const [list, unit, reach] of [
+      [w.mechs, scout, 480], [w.minions, { team, alive: true }, 306],
+      [w.structures, { team, attackRange: 265 }, 377], [w.fountains, { team }, 425],
+    ]) {
+      list.push(Object.assign(unit, { x: foe.x, y: foe.y + reach }));
+      assert.equal(unseen(), false);
+      unit.y++;
+      assert.ok(unseen());
+      list.pop();
+    }
+  }
+});
+
+test('accepted host time and exposure bits control the far end of the road on a guest', () => {
+  for (const team of [0, 1]) {
+    const players = [{ id: 0, team: 1 - team, heroIdx: 2 }, { id: 1, team, heroIdx: 1 }];
+    const field = localPlayerId => {
+      const w = new SimulationWorld();
+      w.startMultiplayer({ players, localPlayerId, rosterSeed: 33 });
+      w.state = 'playing';
+      w.fountains = [];
+      for (const s of w.structures) if (s.kind === 'turret') Object.assign(s, { hp: 0, destroyed: true });
+      return w;
+    };
+    const host = field(0), guest = field(1);
+    const sync = new GuestSyncState(), noop = () => {};
+    const ctrl = { connected: true, host: false, round: 1, world: guest,
+      match: { tick: 0, paused: false, inputEpoch: 0 }, processEvents: noop, syncState: noop,
+      sync: { recordStateFrame: (_, data) => sync.applyWorldToSimulation(guest, data, { localId: 1, dt: .04 }) } };
+    const row = [0, 0];
+    // Keep a full body-width between teammates. A guest separates
+    // overlapping actors as part of applying the transmitted positions.
+    for (const m of host.mechs) Object.assign(m, {
+      x: m.team === team ? 1520 - 78 * row[m.team]++ : 2040 + 78 * row[m.team]++,
+      y: 150, spawnProtectTimer: 0, ghostTimer: 0,
+    });
+    let tick = 0;
+    for (const [at, exposed, full] of [[4, false, true], [90, false, false], [90.2, true, false],
+        [91, true, true], [91.7, false, false], [127, false, true]]) {
+      for (const m of host.mechs) m.combatDelay = exposed ? 2.6 : 0;
+      updateMatchWeather(host.weather, at);
+      const opts = { includeSlow: full, slowSeq: ++tick };
+      const world = encodeWorldSnapshot(host, opts, 1);
+      const meta = { round: 1, tick, simTime: at * 1000, paused: false, inputEpoch: 0, phase: 'playing',
+        blueKills: 0, redKills: 0, countdown: 0, winner: null, reason: '', events: [] };
+      handleNetMessage(ctrl, decodeStateBin(encodeStateBin({ meta, world }, opts)));
+      assert.equal(ctrl.match.tick, tick);
+      for (const w of [host, guest]) {
+        const seen = observedField(w, team).mechs.filter(m => m.team !== team);
+        assert.equal(seen.length, exposed || at === 4 || at === 127 ? 1 : 0, 'road at ' + at);
+      }
+    }
+  }
 });

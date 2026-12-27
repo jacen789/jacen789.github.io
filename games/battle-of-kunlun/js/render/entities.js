@@ -1,3 +1,4 @@
+import { inBloomLight } from '../core/landmarks.js';
 import { FORD, fordOutline } from '../core/stone-ford.js';
 import { publicMark } from '../core/combat-status.js';
 import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
@@ -496,6 +497,7 @@ function sidePlate(view, m, x, y, foot, size, halfWidth, above, below) {
 // a beast, including when a long player handle or takeover status changes.
 export function combatLabel(actor, view) {
   if (actor.self && view.localInBrush) return actor.concealed ? '隐蔽' : '显形';
+  if (actor.self && view.world.weather?.night && inBloomLight(actor.target)) return '花照';
   const detail = view.local?.dead || view.world._camPeek?.active || view.world.practice;
   if (view.crowded && !actor.self && !actor.enemy && !detail) return '';
   const beast = HERO_ROSTER[actor.target.heroIdx]?.name || '';

@@ -1,3 +1,4 @@
+import { pilotSight } from '../core/team-sight.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { drawEmblem } from './emblems.js';
 import { assistPrompt, battleGoal, formatElapsed } from '../core/battle-guide.js';
@@ -483,6 +484,12 @@ export class HudView {
       if (c.elapsed !== time) {
         c.elapsed = time;
         this.elClock.textContent = formatElapsed(time);
+      }
+      const reach = Math.round(pilotSight(world.weather));
+      if (c.sight !== reach) {
+        c.sight = reach;
+        this.elClock.classList.toggle('moonlit', reach <= 520);
+        this.elClock.title = '神兽视野 ' + reach + ' 步' + (world.weather?.night ? ' · 刚出手、受击或在花光下，560 步内可见' : '');
       }
     }
     if (this.elGoal) {

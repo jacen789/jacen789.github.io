@@ -298,7 +298,7 @@ test('auto play explains its own plan once, keeping tower locks and home warning
     const hud = new HudView(null);
     hud.elGoal = {};
     hud.elAiReason = {};
-    hud.elClock = {};
+    hud.elClock = { classList: { toggle() {} } };
     hud.objectiveVisible = true;
     function read() {
       hud.syncHUD(world);

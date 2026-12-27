@@ -1,9 +1,11 @@
 import { SKILL_CONFIG } from './config.js';
+import { inBloomLight } from './landmarks.js';
 import { lineBlockedByWalls } from './math.js';
 
 // Coordinates and distances are in the world plane. Moving the camera,
 // zooming out or switching sides never creates an extra observer.
-const PILOT_SIGHT = 560;
+const DAY_SIGHT = 560;
+const NIGHT_SIGHT = 480;
 const WAVE_SIGHT = 306;
 const SPRING_SIGHT = 425;
 
@@ -11,9 +13,18 @@ export function structureSight(structure) {
   return (structure.attackRange ?? 265) + 112;
 }
 
-export function visitObservers(world, team, visit) {
+// Exposure belongs to the subject. A lit lookout cannot see farther
+// into the dark. Camp combat timers and spell effects are not heroes.
+export function pilotSight(sky, subject) {
+  if (!sky?.night) return DAY_SIGHT;
+  if (Number.isInteger(subject?.heroIdx) && (isBrushExposed(subject) || inBloomLight(subject))) return DAY_SIGHT;
+  return DAY_SIGHT - (DAY_SIGHT - NIGHT_SIGHT) * sky.night;
+}
+
+export function visitObservers(world, team, visit, subject) {
+  const reach = pilotSight(world.weather, subject);
   for (const m of world.mechs || []) {
-    if (!m.dead && m.team === team && visit(m, PILOT_SIGHT)) return true;
+    if (!m.dead && m.team === team && visit(m, reach)) return true;
   }
   for (const s of world.structures || []) {
     if (!s.destroyed && s.team === team && visit(s, structureSight(s))) return true;
@@ -34,7 +45,7 @@ export function teamSees(world, team, point) {
     const dx = x - observer.x, dy = y - observer.y;
     return dx * dx + dy * dy <= radius * radius &&
       !lineBlockedByWalls(observer.x, observer.y, x, y, world.obstacles);
-  });
+  }, point);
 }
 
 // Every committed action or contact starts the same combat clock.

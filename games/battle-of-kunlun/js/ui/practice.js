@@ -1,6 +1,7 @@
-import { isRaining, RAIN_POOL } from '../core/river-weather.js';
+import { isRaining, RAIN_POOL, updateMatchWeather } from '../core/river-weather.js';
 import { aboveWater } from '../core/stone-ford.js';
-import { hiddenFrom } from '../core/team-sight.js';
+import { hiddenFrom, isBrushExposed, pilotSight } from '../core/team-sight.js';
+import { performBasicAttack } from '../engine/basic-attack.js';
 import { inWildStrike, waveConnected } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
@@ -51,6 +52,7 @@ const dodgeHints = {
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
+  sight: { title: '试视野', hint: '相隔 520 步', action: '对手出招' },
   roam: { title: '游山海', hint: '点山海图看风物', action: '山海图' },
   observe: { title: '观兽', hint: '站在巢外观察', action: '换一处' },
   weather: { title: '河湾', hint: '击鼓震鱼', action: '换精卫' },
@@ -243,6 +245,11 @@ export class TrainingGround {
   }
 
   switchScene() {
+    const rival = this.world.practice.lookout;
+    if (rival) {
+      performBasicAttack(this.world, rival, rival.angle);
+      return this.feedback(this.world.getLocalMech());
+    }
     if (this.atlas) return this.atlas.open();
     if (this.lesson) return this.startLesson('manual');
     if (this.lessonMode === 'manual') return this.startLesson(null);
@@ -275,6 +282,11 @@ export class TrainingGround {
   }
 
   changeTide() {
+    if (this.world.practice.lookout) {
+      this.settings.skyIndex = this.world.weather.night ? 0 : 1;
+      updateMatchWeather(this.world.weather, this.settings.skyIndex ? 90 : 4);
+      return this.feedback(this.world.getLocalMech());
+    }
     if (this.atlas) return this.atlas.turn();
     if (this.world.practice.observation) {
       changeSky(this.world);
@@ -333,7 +345,7 @@ export class TrainingGround {
     this.camp = this.world.practice.camp;
     const jungle = settings.scene === 'jungle';
     this.suspended = false;
-    this.running = this.atlas || settings.scene === 'weather' || this.world.practice.observation ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
+    this.running = this.atlas || this.world.practice.lookout || settings.scene === 'weather' || this.world.practice.observation ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
       (settings.scene === 'river' || manual) && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
@@ -385,7 +397,12 @@ export class TrainingGround {
       this.tide.title = '去下一个时辰，保留地上的水和石';
       this.atlas.sync();
     }
-    if (this.world.practice.weather) this.feedback(pilot);
+    if (this.world.practice.lookout) {
+      this.tide.hidden = false;
+      this.tide.title = '切换昼夜，保留站位和出手计时';
+      document.getElementById('practice-rule').textContent = '';
+    }
+    if (this.world.practice.weather || this.world.practice.lookout) this.feedback(pilot);
     app.hud.clearKillFeed();
     this.renderer.reset(0);
     if (exchange) {
@@ -767,6 +784,20 @@ export class TrainingGround {
   }
 
   feedback(pilot) {
+    const rival = this.world.practice.lookout;
+    if (rival) {
+      const sky = this.world.weather;
+      const title = (sky.night ? '夜 ' : '昼 ') + pilotSight(sky) + '步';
+      const toggle = sky.night ? '天亮' : '入夜';
+      const status = hiddenFrom(this.world, rival, pilot.team) ? '未见' :
+        isBrushExposed(rival) ? '显形' : '可见';
+      const gap = Math.ceil(Math.hypot(pilot.x - rival.x, pilot.y - rival.y));
+      const note = rival.dead ? '已击败 · 点归位' : '相距' + gap + ' · ' + status;
+      if (this.title.textContent !== title) this.title.textContent = title;
+      if (this.tide.textContent !== toggle) this.tide.textContent = toggle;
+      if (this.help.textContent !== note) this.help.textContent = note;
+      return;
+    }
     if (this.atlas) return this.atlas.sync();
     const round = this.world.practice?.exchange;
     if (round) return this.exchangeFeedback(pilot, round);

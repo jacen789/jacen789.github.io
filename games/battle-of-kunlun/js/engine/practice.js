@@ -35,7 +35,7 @@ const campApproaches = {
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
 export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
-  world.practice = { scene, liveCooldowns: ['combo', 'weather', 'roam'].includes(scene) };
+  world.practice = { scene, liveCooldowns: ['combo', 'weather', 'roam', 'sight'].includes(scene) };
   world.state = 'playing';
   world.nextWave = Infinity;
   initArenaStructures(world);
@@ -61,6 +61,17 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     const skill = HERO_ROSTER[heroIdx].skill === primary ? alternative : primary;
     return HERO_ROSTER.findIndex(hero => hero.skill === skill);
   };
+  if (scene === 'sight') {
+    // A straight stretch of road. No allied scouts and no false targets.
+    world.structures = [];
+    world.neutrals = [];
+    world.fountains = [];
+    world.portals = [];
+    addUnit(heroIdx, false, 1520, 182, 0);
+    world.practice.lookout = addUnit(other('ghost', 'pulse'), true, 2040, 182, 0);
+    world.weather = updateMatchWeather({}, skyIndex ? 90 : 4);
+    return world;
+  }
   if (scene === 'roam') {
     beginRoam(world, addUnit, team, heroIdx);
     return world;
