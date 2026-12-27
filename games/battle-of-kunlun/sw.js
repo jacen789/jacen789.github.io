@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v235`;
+const CACHE_NAME = `${CACHE_PREFIX}v236`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -16,6 +16,10 @@ const APP_SHELL = [
   './index.html',
   './classic.html',
   '../../shared/rng.js',
+  './audio/sunlit-ridge.mp3',
+  './audio/night-crossing.mp3',
+  './audio/canopy.mp3',
+  './audio/valley-foley.wav',
   './art/coil-leopard.webp',
   './art/dancing-sun.webp',
   './art/fire-crane.webp',
@@ -89,6 +93,7 @@ const APP_SHELL = [
   './js/app.js',
   './js/audio/field-samples.js',
   './js/audio/valley-sound.js',
+  './js/audio/valley-recordings.js',
   './js/audio/sound-engine.js',
   './js/core/config.js',
   './js/core/battle-guide.js',

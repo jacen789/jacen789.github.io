@@ -420,6 +420,20 @@
   & h2 { font: 750 21px/1.3 var(--story-font); color: var(--gold); letter-spacing: .12em; margin: 0 }
   & span { color: #90bbbf; font-size: 12px; margin-right: auto }
 }
+#valley-atlas .lobby-audio-btn {
+  padding: 0;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  & svg { width: 21px; height: 21px }
+  &[aria-pressed="false"] { color: #91abb0 }
+}
+@media (max-width: 410px) {
+  .atlas-head h2 { font-size: 14px; letter-spacing: 0 }
+  .atlas-head { gap: 4px }
+  .atlas-head .atlas-select { font-size: 0; gap: 0 }
+}
 .atlas-select {
   display: flex;
   align-items: center;

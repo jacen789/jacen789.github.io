@@ -1377,6 +1377,20 @@ def check_study_links(page, url, touch):
     press(page, '#atlas-spots [data-site="jade"]', touch)
     assert page.locator('#atlas-name').inner_text() == '青丘'
     assert page.locator('#atlas-traveller option').count() == 20
+    # A cold offline start must have the recorded cues and both scores, even
+    # when this browser has no audio output and keeps the context suspended.
+    for clip in ['valley-foley.wav', 'night-crossing.mp3', 'sunlit-ridge.mp3', 'canopy.mp3']:
+        assert page.evaluate('''async src => {
+            const response = await fetch(src);
+            return response.ok && (await response.arrayBuffer()).byteLength > 100000;
+        }''', './audio/' + clip)
+    music = '#valley-atlas #btn-lobby-bgm'
+    check_hit(page, music)
+    setting = page.evaluate(APP + '.sound.bgmEnabled')
+    press(page, music, touch)
+    assert page.evaluate(APP + '.sound.bgmEnabled') != setting
+    press(page, music, touch)
+    assert page.evaluate(APP + '.sound.bgmEnabled') == setting
     page.locator('#atlas-traveller').select_option(label='精卫')
     assert page.evaluate(APP + '.world.getLocalMech().ownSkill === "stone"')
     assert t == page.evaluate(APP + '.world.simTime')
@@ -1388,6 +1402,8 @@ def check_study_links(page, url, touch):
     press(page, '#practice-reset', touch)
     assert page.evaluate(APP + '.world.weather.rain === 1 && ' + APP + '.world.practice.roam.hold')
     press(page, '#practice-close', touch)
+    assert page.locator('.moba-header #btn-lobby-bgm').is_visible()
+    assert not page.evaluate(APP + '.sound.isBGMPlaying()')
     for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳',
                   '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1', '?sight=1&roam=1', '?sight=2']:
         page.goto(url + query)

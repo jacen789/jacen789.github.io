@@ -307,6 +307,9 @@ export function castBeastSkill(world, me, skill, input, aimDistance = null) {
       }
     }
   }
+  if (!world.practice && me.kind === 'remote' && me.playerId >= 0 && me.id !== world.localMechId) {
+    world.pushNetFx('kit', me.playerId, me.x, me.y, sk.slot);
+  }
   if (sk.slot === 2) {
     const radius = sk.aim === 'aura' && !sk.windup ? (sk.teamRadius || sk.radius) : 88;
     wave(world, me, sk, radius);

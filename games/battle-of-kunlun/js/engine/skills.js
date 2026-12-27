@@ -87,7 +87,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
     applySkillToMech(world, mech, skillId, aimAngle, aimDistance);
     world.practice?.attempt?.record(world, mech, s);
     mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
-    if (mech.id === world.localMechId) world.pushSound?.('spellblade');
+    if (mech.id === world.localMechId) world.pushSound?.('spellblade', { skill: mech.ownSkill, slot: s });
     return true;
   }
 
@@ -103,7 +103,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
   executeTacticalSkill(world, mech, skillDef, aimAngle, aimDistance);
   world.practice?.attempt?.record(world, mech, s);
   mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
-  if (mech.id === world.localMechId) world.pushSound?.('spellblade');
+  if (mech.id === world.localMechId) world.pushSound?.('spellblade', { skill: mech.ownSkill, slot: s });
   return true;
 }
 

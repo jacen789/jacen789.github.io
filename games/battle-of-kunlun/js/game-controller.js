@@ -263,7 +263,7 @@ export class BattleOfKunlunApp {
     else if (type === 'streak') this.sound.playStreak(arg ?? 3);
     else if (type === 'eat') this.sound.playEat(arg ?? 0);
     else if (type === 'phaseShift') this.sound.playPhaseShift();
-    else this.sound.playEvent(type);
+    else this.sound.playEvent(type, arg);
   }
 
   vibrate(pattern) {
@@ -685,7 +685,7 @@ export class BattleOfKunlunApp {
       this.sound.startBGM();
     }
     this.syncToolbarUI();
-    this._savePreferences();
+    if (!this.practice) this._savePreferences();
   }
 
   toggleLeaderboard(force = null) {

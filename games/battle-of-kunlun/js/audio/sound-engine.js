@@ -1,35 +1,25 @@
+import { ValleyRecordings } from './valley-recordings.js';
 import { ValleySound } from './valley-sound.js';
 import { Synth } from '../../../../shared/synth.js';
 import { clamp } from '../../../../shared/app-kit.js';
 import { FX_PALETTE, RAINBOW } from '../core/constants.js';
 
-// 4-Bar Dm - Bb - F - C progression (16th-note grid, 64 steps)
-const BGM_CHORDS = [
-  { bass: 146.83, arp: [293.66, 349.23, 440.0, 587.33] },
-  { bass: 116.54, arp: [233.08, 293.66, 349.23, 466.16] },
-  { bass: 174.61, arp: [349.23, 440.0, 523.25, 698.46] },
-  { bass: 130.81, arp: [261.63, 329.63, 392.0, 523.25] },
-];
-
-const BGM_MELODY = [
-  587.33, 0, 0, 698.46, 0, 0, 659.25, 0, 587.33, 0, 523.25, 0, 440.0, 0, 0, 0,
-  466.16, 0, 0, 587.33, 0, 0, 523.25, 0, 466.16, 0, 440.0, 0, 349.23, 0, 0, 0,
-  523.25, 0, 0, 698.46, 0, 0, 659.25, 0, 587.33, 0, 698.46, 0, 880.0, 0, 0, 0,
-  783.99, 0, 0, 659.25, 0, 0, 587.33, 0, 523.25, 0, 587.33, 0, 659.25, 0, 0, 0,
-];
+// If an older browser cannot decode a clip, leave sparse open intervals
+// from the original synthesizer instead of running another busy theme.
+const STRINGS = [146.83, 220, 196, 130.81];
 
 // Declarative SFX tone recipes: [freq, duration, type, volume, slideTo?, delay?]
 const SFX_RECIPES = Object.freeze({
   boost: [[360, 0.09, 'triangle', 0.08, 720]],
-  slay: [[523.25, 0.12, 'square', 0.11, 783.99], [783.99, 0.16, 'triangle', 0.14, 1046.5, 0.07], [1046.5, 0.26, 'sine', 0.13, 1318.5, 0.14]],
+  slay: [[523.25, 0.12, 'triangle', 0.084, 783.99], [783.99, 0.16, 'triangle', 0.14, 1046.5, 0.07], [1046.5, 0.26, 'sine', 0.13, 1318.5, 0.14]],
   victory: [[523.25, 0.14, 'triangle', 0.12], [659.25, 0.16, 'triangle', 0.13, null, 0.08], [783.99, 0.2, 'sine', 0.14, null, 0.16], [1046.5, 0.36, 'sine', 0.15, 1174.66, 0.25]],
-  gameover: [[310, 0.22, 'sawtooth', 0.12, 220], [215, 0.32, 'sawtooth', 0.11, 110, 0.14]],
-  phaseShift: [[760, 0.09, 'sawtooth', 0.11, 280], [1240, 0.13, 'triangle', 0.08, 460, 0.02]],
-  slashCut: [[1180, 0.07, 'sawtooth', 0.12, 340], [540, 0.11, 'triangle', 0.10, 180, 0.02]],
+  gameover: [[294, .34, 'triangle', .11, 196], [147, .62, 'sine', .13, 98, .16]],
+  phaseShift: [[760, .12, 'triangle', .075, 280], [1240, 0.13, 'triangle', 0.08, 460, 0.02]],
+  slashCut: [[560, .068, 'triangle', .067, 230], [250, .11, 'sine', .08, 105, .02]],
   warn: [[880, 0.07, 'sine', 0.08, 660]],
   warp: [[260, 0.18, 'sine', 0.11, 980], [390, 0.22, 'triangle', 0.08, 1280, 0.04]],
-  graze: [[1180, 0.06, 'sine', 0.05, 1560]],
-  turretLock: [[880, 0.06, 'sawtooth', 0.085, 620], [1046.5, 0.08, 'sine', 0.075, 740, 0.045]],
+  graze: [[415, .061, 'triangle', .047, 167]],
+  turretLock: [[735, .108, 'sine', .128, 690, 0, .039], [1100, .17, 'triangle', .15, 1020, .116, .048]],
   shutdown: [[587.33, 0.12, 'triangle', 0.13, 880], [880, 0.18, 'sine', 0.14, 1174.66, 0.08], [1174.66, 0.28, 'sine', 0.15, 1567.98, 0.16]],
   spellblade: [[987.77, 0.055, 'sine', 0.042, 1318.5]],
   bossSpawn: [[146.83, 0.28, 'triangle', 0.12, 98], [440, 0.22, 'sine', 0.10, 587.33, 0.06], [659.25, 0.30, 'triangle', 0.11, 880, 0.14]],
@@ -48,7 +38,11 @@ const SFX_RECIPES = Object.freeze({
 const EVENT_ALIASES = Object.freeze({ cut: 'slashCut', phase: 'phaseShift' });
 
 const RECIPE_THROTTLE_MS = Object.freeze({
-  graze: 55,
+  graze: 72,
+  turretLock: 360,
+  slashCut: 85,
+  skillReady: 265,
+  pickup: 160,
   shieldBlock: 75,
   frost: 75,
   fire: 65,
@@ -71,6 +65,10 @@ export class SoundEngine extends Synth {
 
     this.field = null;
     this._heardBeats = new WeakSet();
+    this.recordings = null;
+    this._valleyQuiet = true;
+    this._valleyNight = 0;
+    this._valleyBusy = false;
     this._sfxBus = null;
     this._sfxCompressor = null;
     this._bgmGain = null;
@@ -94,7 +92,7 @@ export class SoundEngine extends Synth {
     if (!this.ctx) return;
     if (!this._sfxBus) {
       const sfxGain = this.ctx.createGain();
-      sfxGain.gain.value = 1.0;
+      sfxGain.gain.value = this.enabled ? .85 : 0;
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const comp = this.ctx.createDynamicsCompressor();
         Object.assign(comp.threshold, { value: -12 });
@@ -113,7 +111,7 @@ export class SoundEngine extends Synth {
     if (!this._bgmFilter || !this._bgmGain) {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = this._bgmDanger ? 2300 : 1900;
+      filter.frequency.value = this._bgmDanger ? 5200 : 10800;
       filter.Q.value = 0.7;
       const gain = this.ctx.createGain();
       gain.gain.value = 0.0001;
@@ -121,6 +119,9 @@ export class SoundEngine extends Synth {
       gain.connect(this.ctx.destination);
       this._bgmFilter = filter;
       this._bgmGain = gain;
+    }
+    if (!this.recordings && typeof this.ctx.decodeAudioData === 'function') {
+      this.recordings = new ValleyRecordings(this.ctx, this._sfxBus, this._bgmFilter);
     }
     const sampleRate = this.ctx.sampleRate || 44100;
     if (!this._noiseBuffer) {
@@ -150,6 +151,7 @@ export class SoundEngine extends Synth {
       super.ensure();
       if (!this.ctx) return;
       this._ensureGraph();
+      if (this.enabled) this.recordings?.acquire('cuts');
       if (!this._iosUnlocked) {
         this._iosUnlocked = true;
         const src = this.ctx.createBufferSource();
@@ -163,7 +165,11 @@ export class SoundEngine extends Synth {
 
   setEnabled(val) {
     this.enabled = Boolean(val);
-    if (!this.enabled) this.field?.stop();
+    if (!this.enabled) {
+      this.field?.stop();
+      this.recordings?.stopEffects();
+    }
+    this._sfxBus?.gain.setTargetAtTime?.(this.enabled ? .85 : 0, this.ctx.currentTime, .009);
     return this.enabled;
   }
 
@@ -199,7 +205,7 @@ export class SoundEngine extends Synth {
     this._bgmBoosting = nextBoosting;
     if (this.ctx && this._bgmFilter) {
       try {
-        this._bgmFilter.frequency.setTargetAtTime((nextDanger ? 2300 : 1900) + (nextBoosting ? 450 : 0), this.ctx.currentTime, 0.08);
+        this._bgmFilter.frequency.setTargetAtTime((nextDanger ? 5200 : 10800) + (nextBoosting ? 580 : 0), this.ctx.currentTime, 0.08);
       } catch (_) {}
     }
   }
@@ -221,7 +227,12 @@ export class SoundEngine extends Synth {
     this.unlock();
     if (!this.ctx) return;
     this._ensureGraph();
-    this._fadeBgm(0.55, 0.25);
+    this._runMusic();
+  }
+
+  _runMusic() {
+    if (this._hiddenPaused) return;
+    this._fadeBgm(.63, .35);
     if (this._bgmTimer) return;
     this._bgmNextTime = this.ctx.currentTime + 0.05;
     this._bgmTimer = setInterval(() => this._tickBGM(), 50);
@@ -231,15 +242,28 @@ export class SoundEngine extends Synth {
     this._bgmWanted = false;
     if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
     this._fadeBgm(0.0001, fadeSec);
+    this.recordings?.stopMusic(fadeSec);
   }
 
   listenToValley(world) {
-    if (this._hiddenPaused || !this._canPlaySfx() || this.fieldFailed || world?.getLocalMech()?.dead) {
+    const pilot = world?.getLocalMech();
+    this._valleyQuiet = !world;
+    this._valleyNight = world?.weather?.night || 0;
+    this._valleyBusy = pilot?.combatDelay > 0;
+    // Roaming can be opened by URL, so wait for an actual input to
+    // unlock the context. Music can play when effects are switched off.
+    if (world?.practice?.roam && !this._bgmWanted && this.ctx?.state === 'running') {
+      this._bgmWanted = true;
+      if (this.bgmEnabled) this._runMusic();
+    }
+    if (this._hiddenPaused || !this._canPlaySfx() || this.fieldFailed || pilot?.dead) {
       for (const wave of world?.shockwaves || []) if (wave.style === 'hunt_q') this._heardBeats.add(wave);
       this.field?.stop();
+      this.recordings?.stopLayer('canopy', .08);
       return;
     }
     try {
+      this.recordings?.forest(world, pilot);
       this.field ??= new ValleySound(this.ctx, this._getSfxDestination());
       if (world) this.field.listen(world, this._heardBeats);
       else {
@@ -256,6 +280,8 @@ export class SoundEngine extends Synth {
 
   pauseForHidden() {
     this.field?.stop();
+    this.recordings?.stopEffects();
+    this.recordings?.stopMusic(.04);
     this._hiddenPaused = true;
     if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
     if (this.ctx && typeof this.ctx.suspend === 'function' && this.ctx.state === 'running') {
@@ -272,15 +298,15 @@ export class SoundEngine extends Synth {
     }
     if (this.bgmEnabled && this._bgmWanted && !this._bgmTimer) {
       this._ensureGraph();
-      this._fadeBgm(0.55, 0.18);
-      this._bgmNextTime = this.ctx.currentTime + 0.05;
-      this._bgmTimer = setInterval(() => this._tickBGM(), 50);
+      this._runMusic();
     }
   }
 
   dispose() {
     this.field?.stop();
     this.stopBGM(0.05);
+    this.recordings?.dispose();
+    this.recordings = null;
     disconnectNodes([this._sfxBus, this._sfxCompressor, this._bgmFilter, this._bgmGain]);
     this.field = null;
     this._sfxBus = null;
@@ -293,30 +319,21 @@ export class SoundEngine extends Synth {
   }
 
   _canPlaySfx() {
-    return Boolean(this.enabled && this.ctx && (!this.ctx.state || this.ctx.state === 'running'));
+    return Boolean(!this._hiddenPaused && this.enabled && this.ctx && (!this.ctx.state || this.ctx.state === 'running'));
   }
 
   _tickBGM() {
     if (!this._bgmWanted || !this.bgmEnabled || !this.ctx || !this._bgmFilter || this.ctx.state !== 'running') return;
-    const bpm = (this._bgmDanger ? 124 : 116) + (this._bgmBoosting ? 6 : 0);
-    const stepDur = 60 / bpm / 4;
-    const horizon = this.ctx.currentTime + 0.14;
-    if (this._bgmNextTime < this.ctx.currentTime - 0.2) this._bgmNextTime = this.ctx.currentTime + 0.02;
-    while (this._bgmNextTime < horizon) {
-      this._scheduleBGMStep(this._bgmStep, this._bgmNextTime, stepDur);
-      this._bgmStep = (this._bgmStep + 1) % 64;
-      this._bgmNextTime += stepDur;
-    }
-  }
-
-  _scheduleBGMStep(step, time, stepDur) {
-    const chord = BGM_CHORDS[Math.floor(step / 16)];
-    const beatStep = step % 16;
-    if (step % 2 === 0) this._playBGMNote(chord.bass * (beatStep === 6 || beatStep === 14 ? 2 : 1), time, stepDur * 1.65, 'triangle', 0.11);
-    this._playBGMNote(chord.arp[step % chord.arp.length], time, stepDur * 0.9, 'sine', 0.045);
-    if (BGM_MELODY[step] > 0) this._playBGMNote(BGM_MELODY[step], time, stepDur * 2.2, 'triangle', 0.068);
-    if (beatStep % 4 === 0) this._playBGMNote(128, time, 0.11, 'sine', 0.16, 46, 0.006, 0.09);
-    if (beatStep % 4 === 2 || (this._bgmDanger && beatStep % 2 === 1)) this._playBGMHat(time, beatStep % 4 === 2 ? 0.026 : 0.013);
+    const pressure = this._valleyBusy || this._bgmDanger;
+    if (this.recordings?.score(this._valleyNight, pressure, this._valleyQuiet)) return;
+    if (this._valleyQuiet || this.ctx.currentTime < this._bgmNextTime) return;
+    const now = this.ctx.currentTime + .02;
+    const freq = STRINGS[this._bgmStep++ % STRINGS.length];
+    const level = pressure ? .016 : .038;
+    this._playBGMNote(freq, now, 2.6, 'sine', level, null, .045);
+    this._playBGMNote(freq * 3, now + .12, 1.35, 'sine', level * .34);
+    if (this._bgmBoosting) this._playBGMHat(now, .008);
+    this._bgmNextTime = now + (this._valleyNight > .5 ? 4.8 : 3.2);
   }
 
   _playBGMNote(freq, time, duration, type, volume, slideTo = null, attack = 0.012, slideDur = duration) {
@@ -365,7 +382,7 @@ export class SoundEngine extends Synth {
     } catch (_) {}
   }
 
-  playTone(freq, duration = 0.12, type = 'sine', volume = 0.12, slideTo = null, delay = 0) {
+  playTone(freq, duration = 0.12, type = 'sine', volume = 0.12, slideTo = null, delay = 0, hold = 0) {
     if (!this._canPlaySfx()) return;
     try {
       const dest = this._getSfxDestination();
@@ -383,6 +400,7 @@ export class SoundEngine extends Synth {
       if (safeSlide) osc.frequency.exponentialRampToValueAtTime(safeSlide, now + safeDur);
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(safeVol, attackEnd);
+      if (hold > 0) gain.gain.setValueAtTime(safeVol, Math.min(now + safeDur, attackEnd + hold));
       gain.gain.exponentialRampToValueAtTime(0.0001, now + safeDur);
       osc.connect(gain);
       gain.connect(dest);
@@ -397,6 +415,10 @@ export class SoundEngine extends Synth {
     if (!notes || !this._canPlaySfx()) return;
     const minMs = RECIPE_THROTTLE_MS[name];
     if (minMs && !this.throttle(name, minMs)) return;
+    if (name === 'turretLock' && this.recordings) {
+      this.recordings.warn();
+      this._tickBGM();
+    }
     for (const args of notes) this.playTone(...args);
   }
 
@@ -454,7 +476,8 @@ export class SoundEngine extends Synth {
     const now = this.ctx.currentTime;
     if (now - this._lastArrowAt < 0.08) return;
     this._lastArrowAt = now;
-    this.playTone(880, 0.06, 'triangle', 0.065, 523.25);
+    this._playGust(now, 1180, 2700, .046);
+    this.playTone(494, .081, 'triangle', .05, 316);
   }
 
   playStreak(combo) {
@@ -473,14 +496,17 @@ export class SoundEngine extends Synth {
     if (isHeavy) {
       this.playTone(142, 0.16, 'triangle', 0.13, 52);
       this.playTone(88, 0.14, 'sine', 0.11, 42);
-      this.playTone(320, 0.09, 'sawtooth', 0.07, 110, 0.01);
+      this._playGust(now, 1480, 350, .06);
     } else {
       this.playTone(230, 0.08, 'triangle', 0.09, 105);
     }
   }
 
-  playEvent(ev) {
-    if (!ev) return;
+  playEvent(ev, arg) {
+    if (!ev || !this._canPlaySfx()) return;
+    if (ev === 'spellblade' && arg && this.recordings?.cast(arg.skill, arg.slot)) return;
+    if (ev === 'sniper') return this.playSniper();
+    if (ev === 'cut' && this.throttle('blade', 90)) this._playGust(this.ctx.currentTime, 1300, 260, .05);
     if (ev === 'arrow') return this.playArrow();
     if (ev === 'hit') return this.playHit(false);
     if (ev === 'hitHeavy') return this.playHit(true);

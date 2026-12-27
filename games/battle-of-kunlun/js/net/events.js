@@ -207,7 +207,7 @@ export function processNetEvents(ctrl, events) {
         if (meta) {
           w.spawnBurst(ev.x, ev.y, meta.color, 12);
           if (ev.who === ctrl.localId) {
-            ctrl.onSound('boostStart');
+            ctrl.onSound('spellblade', { skill: skId, slot: 2 });
             ctrl.onVibrate(14);
             w.addPopup(ev.x, ev.y, meta.name, meta.color, 1, .72);
           }
@@ -225,10 +225,9 @@ export function processNetEvents(ctrl, events) {
         const cue = w.addCastFlare(ev.x, ev.y, skill.color, null, 'landing', skill.dashDur);
         if (cue) Object.assign(cue, { radius, team, heroIdx, wallPass: skill.wallPass });
       } else if (ev.fx === 'kit') {
-        w.spawnBurst(ev.x, ev.y, RAINBOW, 10);
         if (ev.who === ctrl.localId) {
-          ctrl.onSound('boostStart');
-          ctrl.onVibrate(10);
+          ctrl.onSound('spellblade', { skill: local?.ownSkill, slot: ev.c });
+          ctrl.onVibrate(ev.c === 2 ? 14 : 10);
         }
       } else if (ev.fx === 'firstBlood') {
         ctrl.onSound('streak', 3);

@@ -1,0 +1,234 @@
+import { MIGU_TREES } from '../core/landmarks.js';
+import { clamp } from '../core/math.js';
+
+// Small PCM cuts share one decode. The longer pieces load independently,
+// so visiting a drill doesn't require decoding the music or the night.
+const files = {
+  cuts: new URL('../../audio/valley-foley.wav?v=236', import.meta.url),
+  ridge: new URL('../../audio/sunlit-ridge.mp3?v=236', import.meta.url),
+  night: new URL('../../audio/night-crossing.mp3?v=236', import.meta.url),
+  canopy: new URL('../../audio/canopy.mp3?v=236', import.meta.url),
+};
+const cuts = {
+  fall: [0, .935], wash: [1.003, 2], drop: [3.068, .576], spark: [3.71, .727],
+  drum: [4.502, 1.293], wing: [5.861, .62], snarl: [6.546, 1.012], bell: [7.624, 2.122],
+};
+
+// Names refer to sounds only. The authoritative simulation chooses
+// whether the action happened. A pre-aim or rejected tap is silent.
+export const CALLS = {
+  frenzy: ['wing', 'wing', 'bell'],
+  sniper: ['wing', 'snarl', 'wing'],
+  shield: ['drum', 'bell', 'drum'],
+  ghost: ['snarl', 'drum', 'snarl'],
+  frost: ['wash', 'drop', 'wash'],
+  blaze: ['spark', 'wing', 'spark'],
+  pulse: ['drum', 'wing', 'drum'],
+  decoy: ['bell', 'wing', 'bell'],
+  barrage: ['wing', 'drop', 'wing'],
+  greed: ['bell', 'drum', 'bell'],
+  stone: ['fall', 'wing', 'fall'],
+  quill: ['wing', 'drum', 'wing'],
+  venom: ['drop', 'wash', 'snarl'],
+  drought: ['wing', 'spark', 'drum'],
+  warden: ['snarl', 'bell', 'drum'],
+  flood: ['drum', 'drop', 'wash'],
+  coil: ['wing', 'snarl', 'drum'],
+  hunt: [null, 'snarl', 'drum'], // its hoof has a spatial cue on actual contact
+  dance: ['drum', 'wing', 'bell'],
+  longevity: ['drop', 'bell', 'bell'],
+};
+
+const levels = { fall: .22, wash: .171, drop: .154, spark: .168, drum: .129, wing: .168, snarl: .092, bell: .077 };
+
+export function birdsByDay(world, me) {
+  if (!world.weather || me.dead || me.combatDelay > 0 || me.hp < me.maxHp * .4) return 0;
+  const { night, rain } = world.weather;
+  if (night >= .71 || rain >= .7) return 0;
+  let gap = 280;
+  for (const t of MIGU_TREES) gap = Math.min(gap, Math.hypot(me.x - t.x, me.y - t.y) - 90);
+  for (const b of world.bushes || []) gap = Math.min(gap, Math.hypot(me.x - b.x, me.y - b.y) - b.r);
+  return .19 * clamp(1 - gap / 280, 0, 1) * (1 - (night || 0) / .71) * (1 - (rain || 0) / .7);
+}
+
+function release(voice) {
+  voice.source.onended = null;
+  voice.source.disconnect();
+  voice.gain.disconnect();
+}
+
+function fadeOut(ctx, voice, seconds) {
+  const now = ctx.currentTime;
+  voice.gain.gain.cancelScheduledValues(now);
+  voice.gain.gain.setTargetAtTime(0, now, Math.max(.004, seconds / 5));
+  voice.source.stop(now + seconds);
+}
+
+export class ValleyRecordings {
+  constructor(ctx, effects, music, load = url => fetch(url)) {
+    this.ctx = ctx;
+    this.effects = effects;
+    this.music = music;
+    this.load = load;
+    this.loading = new Map();
+    this.buffers = new Map();
+    this.failed = new Set();
+    this.loops = new Map();
+    this.offsets = new Map();
+    this.active = new Set();
+    this.last = new Map();
+    this.checkAt = 0;
+    this.duckUntil = 0;
+  }
+
+  acquire(key) {
+    if (this.closed || this.buffers.has(key) || this.failed.has(key)) return;
+    if (this.loading.has(key)) return this.loading.get(key);
+    const promise = this.read(key);
+    this.loading.set(key, promise);
+    return promise;
+  }
+
+  async read(key) {
+    try {
+      const response = await this.load(files[key]);
+      if (!response.ok) throw new Error('Recording unavailable');
+      const data = await response.arrayBuffer();
+      if (this.closed) return;
+      const buffer = await new Promise((resolve, reject) => {
+        const pending = this.ctx.decodeAudioData(data, resolve, reject);
+        pending?.then(resolve, reject);
+      });
+      if (!buffer?.duration || (key === 'cuts' && buffer.duration < 9.75)) throw new Error('Incomplete recording');
+      if (!this.closed) this.buffers.set(key, buffer);
+    } catch {
+      this.failed.add(key);
+    } finally {
+      this.loading.delete(key);
+    }
+  }
+
+  // Never schedule a late sound from the download callback.
+  strike(key, speed = 1, gain = 1, delay = 0) {
+    const data = this.buffers.get('cuts');
+    if (this.closed || !cuts[key] || !data) return false;
+    const now = this.ctx.currentTime;
+    if (this.active.size >= 5 || now - (this.last.get(key) ?? -1) < .095) return true;
+    this.last.set(key, now);
+    const voice = this.connect(data, this.effects);
+    const { source } = voice;
+    source.playbackRate.value = speed;
+    voice.gain.gain.value = levels[key] * gain * (now < this.duckUntil ? .18 : 1);
+    this.active.add(voice);
+    source.onended = () => { this.active.delete(voice); release(voice); };
+    source.start(now + delay, ...cuts[key]);
+    return true;
+  }
+
+  warn() {
+    const now = this.ctx.currentTime;
+    this.duckUntil = now + .43;
+    // A splash or drum may already be ringing when the tower turns.
+    for (const { gain } of this.active) {
+      gain.gain.setTargetAtTime(gain.gain.value * .15, now, .006);
+    }
+  }
+
+  cast(skill, slot) {
+    const key = CALLS[skill]?.[slot];
+    if (!key) return skill === 'hunt' && slot === 0;
+    const rate = skill === 'pulse' ? .82 : skill === 'flood' ? .78 : skill === 'quill' ? 1.48 :
+      skill === 'decoy' ? 1.21 : key === 'snarl' ? .74 : key === 'bell' ? .86 :
+        skill === 'frost' ? .97 : [1.06, 1.18, .87][slot];
+    const impact = skill === 'stone' && slot !== 1;
+    if (!this.strike(key, rate, slot === 2 ? 1.16 : .94, impact ? .18 : 0)) return false;
+    if (impact) this.strike('wing', 1.32, .58);
+    if (skill === 'drought' && slot === 2) this.strike('spark', .7, .68, .2);
+    return true;
+  }
+
+  connect(buffer, destination) {
+    const source = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    source.buffer = buffer;
+    source.connect(gain);
+    gain.connect(destination);
+    return { source, gain };
+  }
+
+  layer(key, level, seconds, bus) {
+    const now = this.ctx.currentTime;
+    let voice = this.loops.get(key);
+    if (level <= .0002) {
+      if (voice) this.stopLayer(key, seconds);
+      return;
+    }
+    const data = this.buffers.get(key);
+    if (!data) {
+      this.acquire(key);
+      return;
+    }
+    if (!voice) {
+      voice = this.connect(data, bus);
+      voice.source.loop = true;
+      voice.gain.gain.value = 0;
+      const offset = this.offsets.get(key) || 0;
+      voice.origin = now - offset;
+      voice.source.onended = () => release(voice);
+      voice.source.start(now, offset);
+      this.loops.set(key, voice);
+    }
+    if (Math.abs(voice.target - level) < .002) return;
+    voice.target = level;
+    voice.gain.gain.setTargetAtTime(level, now, seconds / 3);
+  }
+
+  stopLayer(key, seconds) {
+    const voice = this.loops.get(key);
+    if (!voice) return;
+    this.loops.delete(key);
+    this.offsets.set(key, (this.ctx.currentTime - voice.origin) % voice.source.buffer.duration);
+    fadeOut(this.ctx, voice, seconds);
+  }
+
+  forest(world, me) {
+    if (!world || !me || me.dead) return this.stopLayer('canopy', .1);
+    if (this.ctx.currentTime < this.checkAt) return;
+    this.checkAt = this.ctx.currentTime + .14;
+    this.layer('canopy', birdsByDay(world, me), me.combatDelay > 0 ? .12 : .65, this.effects);
+  }
+
+  score(night, pressure, quiet) {
+    if (quiet) {
+      this.stopMusic(.15);
+      return true;
+    }
+    // Leave a breath for rain at dusk. Reserve headroom for local warnings.
+    const under = this.ctx.currentTime < this.duckUntil ? .18 : pressure ? .43 : 1;
+    const day = clamp((.58 - night) / .35, 0, 1);
+    const dark = clamp((night - .43) / .33, 0, 1);
+    const fade = under < 1 ? .135 : .91;
+    this.layer('ridge', day * under * .42, fade, this.music);
+    this.layer('night', dark * under * .365, fade, this.music);
+    return !this.failed.has(night >= .5 ? 'night' : 'ridge');
+  }
+
+  stopMusic(seconds) {
+    this.stopLayer('ridge', seconds);
+    this.stopLayer('night', seconds);
+  }
+
+  stopEffects(seconds = .035) {
+    this.stopLayer('canopy', seconds);
+    for (const v of this.active) fadeOut(this.ctx, v, seconds);
+    this.active.clear();
+  }
+
+  dispose() {
+    this.closed = true;
+    this.stopEffects();
+    this.stopMusic(.02);
+    this.buffers.clear();
+    this.loading.clear();
+  }
+}

@@ -222,7 +222,13 @@ export class TrainingGround {
     this.lessonMode = lessonMode;
     this.lastWins = new Map();
     this.settings = { heroIdx, team, coreMod, scene, campKind };
-    if (scene === 'roam') this.atlas = new ValleyAtlas(this);
+    if (scene === 'roam') {
+      this.atlas = new ValleyAtlas(this);
+      this.music = document.getElementById('btn-lobby-bgm');
+      this.musicHome = this.music.parentElement;
+      this.musicAfter = this.music.nextSibling;
+      document.getElementById('atlas-close').before(this.music);
+    }
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
     this.reset();
@@ -946,6 +952,10 @@ export class TrainingGround {
   destroy() {
     this.abort.abort();
     this.atlas?.close();
+    if (this.music) {
+      this.musicHome.insertBefore(this.music, this.musicAfter);
+      this.app.sound.stopBGM(.1);
+    }
     this.speaker.classList.remove('icon-btn');
     document.getElementById('btn-lobby-bgm').before(this.speaker);
     this.clearInput();

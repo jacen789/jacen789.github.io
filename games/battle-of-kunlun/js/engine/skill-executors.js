@@ -109,9 +109,8 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
     while (world.barrageArrows.length > 56) world.barrageArrows.shift();
 
     const local = world.getLocalMech();
-    if (caster.id === world.localMechId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 750)) {
-      world.pushSound('arrow');
-    }
+    if (local && caster !== local && Math.hypot(caster.x - local.x, caster.y - local.y) < 520 &&
+        world.hasSight?.(local.team, caster) !== false && !world.isMechStealthedFrom?.(caster, local.team)) world.pushSound('arrow');
   } else if (kind === 'emp_screen') {
     const radius = Math.round(sk.radius * tier.scale);
     const intercepted = clearThreats(world, caster.x, caster.y, team, radius, col, sk);
@@ -300,22 +299,6 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
   if (caster.kind !== 'bot') {
     world.spawnBurst(caster.x, caster.y, col, 10, 1, { shape: 'spark' });
     if (caster.id === world.localMechId) {
-      const sfx = hasDash
-        ? 'dash'
-        : kind === 'ice_nova'
-          ? 'frost'
-          : (kind === 'stealth_dash' || kind === 'hunting_cry' || kind === 'shadow_step' || kind === 'shadow_blast')
-            ? 'ghost'
-            : kind === 'mine_cluster'
-              ? 'fire'
-              : kind === 'emp_screen'
-                ? 'emp'
-                : kind === 'team_shield'
-                  ? 'shieldBlock'
-                  : kind === 'volley'
-                    ? 'arrow'
-                    : 'boost';
-      world.pushSound(sfx);
       world.pushVibrate(10);
     } else if (caster.playerId >= 0) {
       world.pushNetFx('kit', caster.playerId, caster.x, caster.y, sk.slot || 0);
@@ -425,18 +408,6 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null, aimDista
 
   if (isHuman) {
     if (mech.id === world.localMechId) {
-      const sfx = skillId === 'frost'
-        ? 'frost'
-        : (skillId === 'ghost' || skillId === 'decoy')
-          ? 'ghost'
-          : skillId === 'blaze'
-            ? 'fire'
-            : skillId === 'frenzy'
-              ? 'emp'
-              : skillId === 'shield'
-                ? 'shieldBlock'
-                : 'boost';
-      world.pushSound(sfx);
       world.pushVibrate(14);
     } else if (mech.playerId >= 0) {
       world.pushNetFx('skill', mech.playerId, mech.x, mech.y, Object.keys(SKILL_TYPES).indexOf(skillId));

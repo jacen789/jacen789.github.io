@@ -706,6 +706,7 @@ export function validEvent(e) {
   if (e.k === 'fx') {
     if (typeof e.fx !== 'string' || e.fx.length >= 16 || !validPid(e.who)) return false;
     const data = e.c;
+    if (e.fx === 'kit') return [0, 1, 2].includes(data) && inArena(e.x, e.y);
     if (e.fx === 'botKill') return validHero(data?.killerHeroIdx) && validHero(data.victimHeroIdx) &&
       (data.killerTeam === 0 || data.killerTeam === 1) && data.victimTeam === 1 - data.killerTeam;
     if (e.fx === 'towerShot' || e.fx === 'siege' || e.fx === 'breach' || e.fx === 'unseal') {
