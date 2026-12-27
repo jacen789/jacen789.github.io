@@ -8,6 +8,15 @@ function inTowerFire(tower, point, walls = ARENA_OBSTACLES) {
   return inTowerRing(tower, point) && !lineBlockedByWalls(tower.x, tower.y, point.x, point.y, walls);
 }
 
+// A surviving front sentinel can brace the rear stone at the last
+// moment. The defending side can break that formation during the flight.
+export function bracedSiege(world, target, stone) {
+  const { lane, ownerTeam } = stone;
+  if (!world.overdrivePhaseActive || !lane || (target.lane && target.lane !== lane)) return false;
+  return world.minions?.some(u => u.alive && !u.ranged && u.lane === lane &&
+    u.team === ownerTeam && u.team !== target.team && inTowerFire(target, u, world.obstacles)) ?? false;
+}
+
 // A soldier breaks armour even if the tower has turned on a diver.
 export function hasSiegeWave(world, tower) {
   // Guests draw interpolated, rounded soldiers. A fraction at the rim

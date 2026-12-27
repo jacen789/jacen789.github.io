@@ -6,6 +6,7 @@ import { isMechIntangible, shotEnd } from '../core/skill-targeting.js';
 import { emitShockwave } from './world-vfx.js';
 import { damageMech } from './damage.js';
 import { damageMinion } from './minions.js';
+import { bracedSiege } from '../core/siege.js';
 import { damageStructure } from './objectives.js';
 
 // Test feet, not the tail of an animation. Find the first contact across
@@ -41,13 +42,16 @@ function flyLaneStone(world, stone, step) {
   stone.dist += travel;
   if (!victim) return null;
 
+  let impact = color;
   if (victim.kind === 'minion') {
     damageMinion(world, victim, 25, ownerTeam);
   } else if (victim.kind === 'turret' || victim.kind === 'base') {
     // A missed shot at a defender may still clip the roof from the
     // jungle. Apply the same launch-footing rule as a deliberate siege.
     if (canSiegeFrom(victim, stone.origin)) {
-      damageStructure(world, victim, 56, null, { ownerTeam, empoweredSiege: stone.empowered });
+      const braced = bracedSiege(world, victim, stone);
+      const hit = damageStructure(world, victim, 56, null, { ownerTeam, empoweredSiege: stone.empowered || braced });
+      if (braced && hit.dmg > 0) impact = '#ffd685';
     }
   } else if (world.mechs.includes(victim)) {
     const cause = stone.skipped ? '被举父的水漂击倒' : '被举父掷石击倒';
@@ -62,7 +66,7 @@ function flyLaneStone(world, stone, step) {
   } else {
     world.destroyDecoy(world.decoys.indexOf(victim), color);
   }
-  world.spawnBurst(stone.x, stone.y, color, 3, 1, { shape: 'shard' });
+  world.spawnBurst(stone.x, stone.y, impact, 3, 1, { shape: 'shard' });
   return { blockedBy: null };
 }
 

@@ -39,7 +39,7 @@ import {
   getFrostEffect,
   stepMechSkillTimers,
 } from './skills.js';
-import { getTeamBase, stepStructuresAndNeutrals } from './objectives.js';
+import { checkClosingPhase, getTeamBase, stepStructuresAndNeutrals } from './objectives.js';
 
 // Multiple remote presses can arrive between two host steps. Treat
 // simultaneous takeoff and drum as one airborne combo, preserving
@@ -161,6 +161,7 @@ export function simulateWorldStep(world, dt, orders = null) {
   if (world.state !== 'playing') return;
   world.stepSeconds = dt;
   world.simTime += dt;
+  checkClosingPhase(world);
   if (world.practice?.weather) stepWeatherTrial(world, dt);
   else if (world.weather) updateMatchWeather(world.weather, world.simTime);
 

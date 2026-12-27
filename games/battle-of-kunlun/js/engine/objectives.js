@@ -192,7 +192,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   }
 
   const floor = struct.kind === 'base' && shielded ? 1 : 0;
-  // Only a soldier striking within the fang's reach can double a hit.
+  // The fang and a braced stone share one multiplier. Heroes never use it.
   const multiplier = opts.empoweredSiege && !attacker ? 2 : 1;
   const dmg = Math.min(struct.hp - floor, Math.max(1, Math.round(scaled)) * multiplier);
   if (dmg <= 0) return { destroyed: false, dmg: 0 };
@@ -263,7 +263,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
 // Both sides need the same cue. Guests observe the host's phase flag,
 // never a local countdown or a second hit point calculation.
 export function announceClosingPhase(world) {
-  world.showBanner?.('决胜 · 首领强化，灵玉不再回血', '#f59e0b', 3);
+  world.showBanner?.('决胜 · 首领强化，灵玉不再回血，蛫护投石翻倍', '#f59e0b', 3);
   world.pushSound?.('bossSpawn');
   for (const camp of world.neutrals || []) {
     if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
@@ -272,14 +272,18 @@ export function announceClosingPhase(world) {
   }
 }
 
-export function stepStructuresAndNeutrals(world, dt) {
-  if (!world || world.state !== 'playing' || !(dt > 0)) return;
-
-  const overdriveSec = COMBAT_DEPTH_CONFIG.overdrivePhaseSec;
-  if ((world.simTime || 0) >= overdriveSec && !world.overdrivePhaseActive) {
+// Close on the very step that crosses the mark, before a flying stone
+// lands. A direct objective tick without a world step also checks it.
+export function checkClosingPhase(world) {
+  if (!world.overdrivePhaseActive && world.simTime + 1e-8 >= COMBAT_DEPTH_CONFIG.overdrivePhaseSec) {
     world.overdrivePhaseActive = true;
     announceClosingPhase(world);
   }
+}
+
+export function stepStructuresAndNeutrals(world, dt) {
+  if (!world || world.state !== 'playing' || !(dt > 0)) return;
+  checkClosingPhase(world);
 
   // 1. Fountain zones: ally high-speed regen + debuff cleanse; enemy fountain high-DPS defense laser
   const fountains = ARENA_FOUNTAINS || [];

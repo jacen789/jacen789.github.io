@@ -449,8 +449,8 @@ test('HudView shows the second side in blue and updates the objective and crysta
   world.startSolo({ heroIdx: 4, team: 1, aiEnabled: false });
   hud.syncHUD(world, { multiplayerActive: false, bestKills: 0 });
   assert.equal(lbGoalHint.textContent, '击破敌方灵玉获胜');
-  assert.ok(byId.get('hud-blue-base-hp').textContent.includes('1680'));
-  assert.ok(byId.get('hud-red-base-hp').textContent.includes('1680'));
+  assert.ok(byId.get('hud-blue-base-hp').textContent.includes('1200'));
+  assert.ok(byId.get('hud-red-base-hp').textContent.includes('1200'));
 
   world.state = 'gameover';
   world.gameoverVictory = true;

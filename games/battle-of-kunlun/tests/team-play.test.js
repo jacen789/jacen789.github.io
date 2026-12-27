@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { battleGoal, openingHunt } from '../js/core/battle-guide.js';
+import { laneLength, lanePoint, laneWaypoint } from '../js/core/lanes.js';
 import { canTradeOutside } from '../js/core/siege.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
@@ -120,5 +121,31 @@ test('after the first breach, two side laners can split while others go for jade
     assert.equal(objective(), split ? 'siege_turret' : 'siege_base');
     jade.hp = jade.maxHp * .3;
     assert.equal(objective(), 'siege_base');
+  }
+});
+
+test('a side laner keeps the open flank while it has a wave, yielding the road once that wave is lost', () => {
+  for (const team of [0, 1]) for (const heroIdx of [1, 2]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx, team, aiEnabled: true, rosterSeed: 4 });
+    const lane = me.lane;
+    assert.equal(lane, heroIdx === 1 ? 'bottom' : 'top');
+    const jade = w.structures.find(s => s.kind === 'base' && s.team !== team);
+    for (const tower of w.structures) if (tower.team !== team && tower.lane === lane) {
+      Object.assign(tower, { hp: 0, destroyed: true });
+    }
+    const distance = laneLength(lane) - 1960;
+    Object.assign(me, lanePoint(lane, team, distance));
+    const soldier = { team, lane, alive: true, ...lanePoint(lane, team, distance + 72) };
+    Object.assign(w, { mechs: [me], simTime: 300, neutrals: [], minions: [soldier] });
+    const turn = laneWaypoint(me, { lane, x: jade.x, y: jade.y });
+    const decision = () => w.ai.decideForMech(w, me).target;
+    const target = decision();
+    assert.equal(target.kind, 'siege_base');
+    assert.deepEqual([target.x, target.y], [turn.x, turn.y]);
+    soldier.alive = false;
+    const regroup = decision();
+    assert.equal(regroup.kind, 'siege_base');
+    assert.notDeepEqual([regroup.x, regroup.y], [turn.x, turn.y]);
   }
 });

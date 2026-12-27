@@ -272,6 +272,15 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       Math.hypot(myFountain.x - self.x, myFountain.y - self.y) < 740;
     const approach = leavingHome ? null : towerApproach(snapshot, siegeObj, self);
     let waypoint = approach ?? (siegeObj.lane && ds > TOWER_APPROACH_RANGE ? laneWaypoint(self, siegeObj) : null);
+    // A destroyed side gate opens a second route all the way to the
+    // jade. Stay on the flank with a living wave. A mid-lane duel
+    // should not keep pulling the side-laner off an open road.
+    if (!waypoint && breached && siegeObj.kind === 'base' && !snapshot.practice &&
+        ds > 650 && lane !== 'mid' && !getTeamTurret(snapshot, enemyTeam, lane) &&
+        laneProjection(self, lane, selfTeam).offsetSq <= 320 ** 2 &&
+        snapshot.minions?.some(u => u.alive && u.team === selfTeam && u.lane === lane)) {
+      waypoint = laneWaypoint(self, { lane, x: siegeObj.x, y: siegeObj.y });
+    }
     // A firing circle also covers the jungle. Step onto the nearer end
     // of the road before settling into ranged attack distance.
     if (!waypoint && siegeObj.kind === 'turret' && !onTowerRoad(siegeObj, self)) {

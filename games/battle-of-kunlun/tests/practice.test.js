@@ -331,13 +331,15 @@ test('drills use the real arena on both sides and never quietly add bots after t
       assert.equal(w.portals.length, 2);
       if (scene === 'siege') {
         const tower = w.structures.find(s => s.team !== team && s.lane === 'mid' && s.role === 'outer');
+        assert.equal(tower.hp, 960);
+        assert.equal(tower.maxHp, 1500);
         assert.equal(w.minions.length, 3);
         assert.equal(hasSiegeWave(w, tower), false);
         advance(w, 150);
         assert.ok(hasSiegeWave(w, tower));
-        assert.equal(tower.hp, tower.maxHp, 'shield bearers enter before the first strike');
+        assert.equal(tower.hp, 960, 'shield bearers enter before the first strike');
         advance(w, 45);
-        assert.ok(tower.hp < tower.maxHp);
+        assert.ok(tower.hp < 960);
         assert.ok(w.minions.some(m => m.id === tower.lockedTargetId));
         const p = w.getLocalMech();
         p.targetAngle = Math.atan2(tower.y - p.y, tower.x - p.x);
@@ -393,6 +395,8 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
       const tower = w.structures.find(s => s.team !== team && s.lane === 'bottom' && s.role === 'outer');
       assert.ok(camp.alive && camp.hp > 0 && !camp.dropTime && !p.overlordBuffTimer);
       assert.ok(w.minions.length === 3 && w.minions.every(s => s.team === team && s.lane === tower.lane));
+      assert.equal(tower.hp, 960);
+      assert.equal(tower.maxHp, 1500);
       w.setBasicAttackHold(true, p);
       for (let i = 0; i < 240 && camp.alive; i++) advance(w, 1);
       w.setBasicAttackHold(false, p);
@@ -422,7 +426,7 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
         assert.ok(w.simTime < 8.8);
       }
       while (w.simTime < 8.8) advance(w, 1);
-      results.push(tower.maxHp - tower.hp);
+      results.push(960 - tower.hp);
       assert.ok(!p.siegeDamage && !p.dead);
       assert.equal(w.mechs.length, 2);
       assert.deepEqual(w.mechs.map(m => m.kind), ['local', 'remote']);
@@ -670,11 +674,13 @@ test('every beast defends its own tower against the same three enemies and an ou
   }
 });
 
-test('sidestepping saves the tower by a sliver and clearing the wave saves over a third of its health', () => {
+test('sidestepping saves the tower by a sliver and clearing the wave saves over a third of the starting health', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const hz of [24, 60]) for (const style of ['idle', 'dodge', 'clear']) {
     const w = createPracticeWorld({ heroIdx: 2, team, coreMod: 1, scene: 'defense' });
     const [pilot, archer] = w.mechs;
     const home = getTeamTurret(w, team);
+    assert.equal(home.maxHp, 1500);
+    assert.equal(home.hp, 960);
     const hp = pilot.hp;
     for (let i = 0; i < 18 * hz && !home.destroyed; i++) {
       const t = i / hz;
@@ -684,7 +690,7 @@ test('sidestepping saves the tower by a sliver and clearing the wave saves over 
       w.simulate(1 / hz);
       if (i === Math.ceil(.55 * hz)) assert.equal(pilot.hp, hp, 'the eagle has launched but not arrived');
       if (i === Math.ceil(.92 * hz)) {
-        assert.equal(home.hp, home.maxHp);
+        assert.equal(home.hp, 960);
         assert.equal(pilot.hp === hp, style === 'dodge');
       }
       if (i === 3 * hz) {
@@ -697,17 +703,17 @@ test('sidestepping saves the tower by a sliver and clearing the wave saves over 
     else {
       assert.equal(w.minions.length, 0);
       if (style === 'dodge') assert.equal(home.hp, 33);
-      else assert.ok(home.hp > home.maxHp / 3 && home.hp < home.maxHp);
+      else assert.equal(home.hp, hz === 24 ? 378 : 404);
     }
   }
 });
 
-test('the unescorted training wave leaves a sliver of tower health and grants no free tower experience', () => {
+test('the unescorted training wave leaves just 33 health on the damaged tower and grants no free tower experience', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     const w = createPracticeWorld({ heroIdx: 6, team, coreMod: 0, scene: 'siege' });
     const tower = getTeamTurret(w, 1 - team);
     advance(w, 60 * 20);
-    assert.equal(tower.maxHp, 960);
+    assert.equal(tower.maxHp, 1500);
     assert.equal(tower.hp, 33);
     assert.equal(tower.destroyed, false);
     assert.equal(w.minions.length, 0);

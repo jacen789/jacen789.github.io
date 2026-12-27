@@ -5,7 +5,7 @@ import { isOnWater, projectileHeight } from '../js/core/valley.js';
 import { damageMech } from '../js/engine/damage.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
-import { damageStructure, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
+import { checkClosingPhase, damageStructure, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { encodeStateBin, decodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
@@ -192,6 +192,82 @@ test('a defender or soldier crossing a siege stone takes the correct damage even
     assert.equal(shield.hp, shield.maxHp - (block === 'soldier' ? 25 : 0));
     if (block === 'soldier') assert.ok(shot.x < shield.x);
     assert.equal(w.barrageArrows.length, 0);
+  }
+});
+
+test('a living front rank doubles the stone only on its own road and on arrival after the three-minute mark', () => {
+  for (const team of [0, 1]) for (const mode of ['opening', 'escort', 'arriving', 'fallen', 'far', 'enemy', 'back', 'road', 'wall', 'fang', 'intercept']) {
+    const { w, shield, mate, pilot, tower, shoot, fly } = firingLine({ team, siege: true });
+    const escort = { x: tower.x, y: tower.y - 140 };
+    if (mode === 'fang') {
+      Object.assign(mate, { x: 1310, y: roadY + 70, spawnProtectTimer: 0, overlordBuffTimer: 5 });
+      w.mechs.push(mate);
+    }
+    if (mode !== 'arriving') {
+      Object.assign(shield, escort);
+      w.minions.push(shield);
+    }
+    w.simTime = 179.9;
+    const stone = shoot();
+    assert.equal(stone.lane, 'mid');
+    const start = tower.hp;
+    fly(.05);
+    assert.equal(tower.hp, start);
+    if (mode === 'arriving') {
+      Object.assign(shield, escort);
+      w.minions.push(shield);
+    }
+    if (mode === 'fallen') shield.alive = false;
+    if (mode === 'far') shield.y = tower.y - tower.attackRange - 1;
+    if (mode === 'enemy') shield.team = team;
+    if (mode === 'back') shield.ranged = true;
+    if (mode === 'road') shield.lane = 'top';
+    if (mode === 'wall') w.obstacles = [{ x: tower.x, y: tower.y - 70, r: 18 }];
+    if (mode === 'intercept') Object.assign(pilot, { x: 1440, y: roadY });
+    w.simTime = mode === 'opening' ? 179.99 : 180;
+    checkClosingPhase(w);
+    assert.equal(w.overdrivePhaseActive, mode !== 'opening');
+    fly(.5);
+    const doubled = ['escort', 'arriving', 'fang'].includes(mode);
+    assert.equal(start - tower.hp, mode === 'intercept' ? 0 : doubled ? 112 : 56, mode);
+    assert.equal(pilot.maxHp - pilot.hp, mode === 'intercept' ? 5 : 0);
+    assert.equal(w.barrageArrows.length, 0);
+  }
+});
+
+test('a stone can land on the frame the phase starts, never early and never twice', () => {
+  for (const hz of [24, 30, 60]) for (const offset of [0, .01]) {
+    const { w, tower, shield, shoot } = firingLine({ siege: true });
+    const shot = shoot();
+    Object.assign(shield, { x: tower.x, y: tower.y - 140 });
+    w.minions.push(shield);
+    // Set up the last five units of travel on this step.
+    shot.x = tower.x - tower.r - shot.radius - 5;
+    w.simTime = 180 - 1 / hz - offset;
+    w.simulate(1 / hz);
+    assert.equal(w.overdrivePhaseActive, !offset);
+    assert.equal(tower.maxHp - tower.hp, offset ? 56 : 112);
+    assert.equal(w.barrageArrows.length, 0);
+  }
+});
+
+test('both flanks can protect a stone at the jade without bypassing its shield floor', () => {
+  for (const team of [0, 1]) for (const lane of ['bottom', 'top']) for (const closed of [false, true]) {
+    const { w, shield, tower, shoot, fly } = firingLine({ team, siege: true });
+    const stone = shoot();
+    w.overdrivePhaseActive = true;
+    stone.lane = lane;
+    Object.assign(shield, { x: tower.x, y: tower.y - 140, lane });
+    w.minions.push(shield);
+    const all = new SimulationWorld();
+    all.startSolo({ team, heroIdx: 0 });
+    const jade = all.structures.find(s => s.kind === 'base' && s.team === team);
+    assert.equal(jade.maxHp, 1200);
+    Object.assign(jade, { x: tower.x, y: tower.y, hp: closed ? 2 : 200 });
+    w.structures = closed ? all.structures : [jade];
+    fly(.5);
+    assert.equal(jade.hp, closed ? 1 : 88);
+    assert.ok(!jade.destroyed);
   }
 });
 

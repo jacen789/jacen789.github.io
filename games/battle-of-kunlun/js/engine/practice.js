@@ -81,6 +81,12 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
     addUnit(heroIdx, false, x + sign * dx, y + sign * dy, Math.atan2(-sign * dy, -sign * dx));
     return world;
   }
+  // Stage the same damaged wall in all three siege drills. Only the
+  // current health changes. The next real wave still needs an escort.
+  if (scene === 'siege' || scene === 'defense' || scene === 'fang') {
+    const target = scene === 'defense' ? team : 1 - team;
+    getTeamTurret(world, target, scene === 'fang' ? 'bottom' : 'mid').hp = 960;
+  }
   if (scene === 'fang') {
     // Start at the last few hits. Both seats use the one real lair.
     // The arriving wave and the adjacent tower keep their match stats.

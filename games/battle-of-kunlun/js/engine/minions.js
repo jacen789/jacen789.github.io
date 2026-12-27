@@ -434,7 +434,7 @@ function throwLaneStone(world, unit, target) {
   const dx = unit.hitX - unit.x, dy = unit.hitY - unit.y;
   const angle = Math.atan2(dy, dx);
   world.barrageArrows.push({
-    owner: unit.id, ownerIdx: STONE_SOURCE, ownerTeam: unit.team, origin: { x: unit.x, y: unit.y },
+    owner: unit.id, ownerIdx: STONE_SOURCE, ownerTeam: unit.team, lane: unit.lane, origin: { x: unit.x, y: unit.y },
     x: unit.x, y: unit.y, angle, dirX: Math.cos(angle), dirY: Math.sin(angle),
     style: 'stone', color: teamPalette(unit.team, world.getLocalMech?.()?.team).color,
     speed, dist: 0, maxRange: Math.min(heroReach(unit), Math.hypot(dx, dy)), radius: 7,

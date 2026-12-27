@@ -619,7 +619,11 @@ def check_practice(page, touch):
     assert page.locator('#practice').is_visible()
     press(page, '#practice-reset', touch)
     press(page, '#practice-scene', touch)
-    page.wait_for_function(APP + '.practice.tower?.hp < ' + APP + '.practice.tower?.maxHp')
+    # Begin at the same damaged outer tower in all three drills. Wait for
+    # actual wave contact, not simply the opening damage on its health bar.
+    assert page.evaluate(APP + '.practice.tower?.maxHp === 1500 && ' + APP + '.practice.tower.hp === 960')
+    assert '破甲' not in page.locator('#practice-help').inner_text()
+    page.wait_for_function(APP + '.practice.tower.hp < 960')
     assert '破甲' in page.locator('#practice-help').inner_text()
     assert page.evaluate(APP + '.world.mechs.length === 2')
     press(page, '#practice-scene', touch)
@@ -653,7 +657,7 @@ def check_practice(page, touch):
         return defender.hp < defender.maxHp || w.simTime >= 1.5;
     }''')
     assert page.evaluate('.65 < ' + APP + '.world.simTime && ' + APP + '.world.simTime < 1.5')
-    assert page.evaluate(APP + '.practice.tower.hp === ' + APP + '.practice.tower.maxHp')
+    assert page.evaluate(APP + '.practice.tower.hp === 960 && ' + APP + '.practice.tower.maxHp === 1500')
     assert page.evaluate(APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
     press(page, '#practice-reset', touch)
     page.wait_for_function(APP + '.world.simTime === 0')
