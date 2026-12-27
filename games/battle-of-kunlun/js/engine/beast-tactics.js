@@ -1,3 +1,4 @@
+import { ARENA_FOUNTAINS, COMBAT_DEPTH_CONFIG, currentBasicAttack } from '../core/constants.js';
 import { evolvedArt } from '../core/beast-arts.js';
 import { planArt } from '../core/art-targets.js';
 import { inTowerRing } from '../core/lanes.js';
@@ -20,6 +21,26 @@ function safeToCoil(me, threats) {
 function exposedDive(world, me, point) {
   return world.structures?.some(s => s.kind === 'turret' && !s.destroyed && s.team !== me.team &&
     inTowerRing(s, point) && (s.lockedTargetId === me.id || !towerCover(world, s)));
+}
+
+// Reuse the same visible target and physical landing at both ends of
+// the windup. A defender can break pursuit by reaching cover in time.
+export function canFinishHunt(world, me) {
+  const { target, end, sk } = planArt(world, me, 2, null, true);
+  if (!target || target.hp > target.maxHp * .5 || (me.hp < me.maxHp * .35 && target.hp > sk.dmg)) return false;
+  const spring = ARENA_FOUNTAINS[1 - me.team];
+  return Math.hypot(end.x - spring.x, end.y - spring.y) > spring.r && !exposedDive(world, me, end);
+}
+
+// Only consider a visible opponent already chosen for the bite. A
+// mid-air bite can finish the target or set up a half-health landing.
+export function waitForPounce(world, me, preyId) {
+  if (!me.landing || preyId == null) return false;
+  const prey = world.mechs.find(unit => unit.id === preyId);
+  if (!prey || me.preyUntil?.get(prey) >= world.simTime) return false;
+  const bite = currentBasicAttack(me).dmg * getMechTier(me).basicMult * COMBAT_DEPTH_CONFIG.spellbladeDmgMult;
+  const aboveHalf = prey.hp - prey.maxHp / 2;
+  return prey.hp > bite && !(aboveHalf > 0 && aboveHalf <= bite);
 }
 
 // Bots use the same visible targets and three buttons as a person.
@@ -123,9 +144,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
         Math.hypot(a.nx1 - me.x, a.ny1 - me.y) < e.radius + 45 || Math.hypot(a.x - me.x, a.y - me.y) <= e.radius);
       // The leap selects the lowest health fraction, even behind a healthy
       // frontliner. Use that exact footprint for both the chase and its risk.
-      const leap = canF && plan.nearestOppDist <= f.dashDist && planArt(world, me, 2, null, true);
-      const chase = leap?.target && leap.target.hp <= leap.target.maxHp * .5 &&
-        (hp >= .35 || leap.target.hp <= f.dmg) && !exposedDive(world, me, leap.end);
+      const chase = canF && plan.nearestOppDist <= f.dashDist && canFinishHunt(world, me);
       const bite = canQ && !wall && range < q.dashDist + q.radius * .6 &&
         !exposedDive(world, me, planArt(world, me, 0, angle, true).end);
       if (canE && (incoming || (threatened && close))) slot = 1;

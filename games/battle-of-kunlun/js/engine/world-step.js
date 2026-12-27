@@ -1,3 +1,4 @@
+import { canFinishHunt, waitForPounce } from './beast-tactics.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { stepWeatherTrial } from './weather-trial.js';
 import { wallAttacker } from './hero-combat.js';
@@ -40,6 +41,13 @@ import {
   stepMechSkillTimers,
 } from './skills.js';
 import { checkClosingPhase, getTeamBase, stepStructuresAndNeutrals } from './objectives.js';
+
+// The landing marks prey. Spending the empowered bite in the air
+// usually consumes it before contact. Manual input remains immediate.
+function computerAttack(world, mech, plan) {
+  if (!plan.attack || mech.attackCd > 0 || waitForPounce(world, mech, plan.preyId)) return;
+  performBasicAttack(world, mech, plan.attackAim ?? null);
+}
 
 // Multiple remote presses can arrive between two host steps. Treat
 // simultaneous takeoff and drum as one airborne combo, preserving
@@ -243,7 +251,9 @@ export function simulateWorldStep(world, dt, orders = null) {
         recomputeSteer: ((world._steerTick + slot) & 1) === 0,
       });
       if (orders) orders.direct(mech, botPlan);
-      if (stepBotUltWindup(mech, dt, ultRate, Boolean(botPlan.phase))) {
+      // The windup already spent its cooldown, including a baited leap.
+      if (stepBotUltWindup(mech, dt, ultRate, Boolean(botPlan.phase)) &&
+          (mech.ownSkill !== 'hunt' || (botPlan.phase && canFinishHunt(world, mech)))) {
         mech.skillCooldowns[2] = 0;
         mech.abilityCooldown = 0;
         activateHeroSkill(world, mech, 2, botPlan?.ultAim ?? null);
@@ -325,7 +335,7 @@ export function simulateWorldStep(world, dt, orders = null) {
       if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, plan.skillAim1 ?? null);
       if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, plan.skillAim2 ?? null);
       if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(world, mech, 2, plan.ultAim ?? null);
-      if (plan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(world, mech, plan.attackAim ?? null);
+      computerAttack(world, mech, plan);
       const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
       const recThreshold = world.aiStance === 'defensive' ? 0.62 : world.aiStance === 'aggressive' ? 0.48 : 0.55;
       const inCombat = (mech.combatDelay || 0) > 0;
@@ -344,7 +354,7 @@ export function simulateWorldStep(world, dt, orders = null) {
         }
         if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, botPlan.skillAim1 ?? null);
         if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, botPlan.skillAim2 ?? null);
-        if (botPlan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(world, mech, botPlan.attackAim ?? null);
+        computerAttack(world, mech, botPlan);
         const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
         const inCombat = (mech.combatDelay || 0) > 0;
         if (!botPlan.holdRecovery && (mech.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {

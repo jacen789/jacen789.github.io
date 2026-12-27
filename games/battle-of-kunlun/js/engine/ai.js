@@ -336,6 +336,7 @@ export class ArenaAI {
       throttle: wait?.throttle ?? skills.throttle ?? 1,
       boost: false,
       attack: wantsAttack,
+      preyId: mech.ownSkill === 'hunt' && !siegeWindow ? opponent?.id : undefined,
       skill1: skills.wantsS1,
       skill2: skills.wantsS2,
       phase: skills.wantsUlt,

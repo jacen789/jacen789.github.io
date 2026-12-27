@@ -190,7 +190,7 @@ const beasts = [
       {
         name: '虎搏', tag: '扑向伤敌', cd: 5.6, aim: 'dash', dashDist: 246, dashDur: .24, radius: 132, impact: true,
         dmg: 31, bonus: 13, woundDur: 1.6, biteHeal: 19,
-        tip: '从侧面接近，把虎爪留给生命不到一半的猎物。',
+        tip: '满血就落地再咬。差一口到半血时，先咬再落地能回血。',
         summary: '前扑撕咬，停下时造成 31 点伤害和重伤。撕咬半血及以下的神兽，额外造成 13 点伤害并恢复 19 点生命，每扑限回复一次。',
       },
       {
