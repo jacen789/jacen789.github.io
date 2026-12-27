@@ -76,7 +76,7 @@ export class GameRenderer {
     this._skillAim = null;
     this._facing = new WeakMap();
     this._march = new Map();
-    this._towerTags = new WeakMap();
+    this._objectiveTags = new WeakMap();
     this.syncDpr(true);
   }
 
@@ -288,7 +288,7 @@ export class GameRenderer {
     const plan = planAim(world, local, aim);
     const view = {
       // Practice can freeze its simulation while the player aims.
-      towerTags: this._towerTags,
+      objectiveTags: this._objectiveTags,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,

@@ -6,7 +6,9 @@ import { lineBlockedByWalls } from '../js/core/math.js';
 import { leaveCampToAlly } from '../js/core/battle-guide.js';
 import { combatantName, localBattleLog, validBattleEntry } from '../js/core/battle-log.js';
 import { damageNeutral, pushNeutral, stepNeutrals } from '../js/engine/neutrals.js';
-import { createPracticeWorld } from '../js/engine/practice.js';
+import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
+import { getBasicAttackConfig, selectBasicAim } from '../js/engine/basic-attack.js';
+import { TrainingGround } from '../js/ui/practice.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -300,5 +302,85 @@ test('all twenty beasts can sidestep the first slam to either side without bumpi
     }
     assert.ok(keeper.strike?.remaining <= 0);
     assert.equal(pilot.hp, hp);
+  }
+});
+
+test('a side perch does not extend assisted aim, but a deliberate shot can open the hunt from outside', () => {
+  for (const kind of families) for (const team of [0, 1]) {
+    const { world, pilot, keeper, young: [child] } = drill(kind, team, 1);
+    world.soloAssist = true;
+    const [x, y] = kind === 'blue_buff' ? [549, 1881] : [1719, 3051];
+    Object.assign(pilot, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y });
+    const { range, speed, wallPierce } = getBasicAttackConfig(pilot);
+    const pick = () => selectBasicAim(world, pilot, range, speed, wallPierce).camp;
+    assert.ok(distance(keeper, pilot) > keeper.leashDist);
+    assert.ok(distance(child, pilot) < keeper.leashDist && world.hasSight(team, child));
+    assert.equal(pick(), null);
+    assert.ok(world.triggerBasicAttack(pilot, Math.atan2(child.y - pilot.y, child.x - pilot.x)));
+    for (let i = 0; i < 37; i++) world.simulate(1 / 60);
+    assert.ok(child.hp < child.maxHp && keeper.hp === keeper.maxHp);
+    assert.equal(keeper.aggroTargetId, pilot.id);
+    assert.equal(pick(), keeper);
+  }
+});
+
+test('when the adult returns onto an occupied nest, the free side matches in the two team views', () => {
+  for (const kind of families) {
+    const poses = [0, 1].map(team => {
+      const trial = drill(kind, team);
+      const { world, keeper, pilot, young: [child] } = trial;
+      damageNeutral(world, keeper, 999, pilot.id);
+      keeper.respawnTimer = .01;
+      Object.assign(child, { x: keeper.x, y: keeper.y });
+      stepNeutrals(world, 1 / 60);
+      assertFooting(trial);
+      const scene = sceneForTeam(world, team);
+      return scene.neutrals.find(n => n.id === keeper.id);
+    });
+    assert.ok(distance(...poses) < .01);
+  }
+});
+
+test('a practice hint only mentions visible young and the blessing currently held from this species', () => {
+  for (const kind of families) for (const team of [0, 1]) {
+    const { world, pilot, keeper } = drill(kind, team);
+    const hint = () => TrainingGround.prototype.drillHint.call({ world, camp: keeper }, pilot);
+    const buff = kind === 'blue_buff' ? '回气加快' : '疾行生效';
+    damageNeutral(world, keeper, 999, pilot.id);
+    assert.equal(hint(), buff + ' · 留意幼兽');
+    const sight = world.hasSight;
+    world.hasSight = () => false;
+    assert.equal(hint(), buff + ' · 无需拾取');
+    world.hasSight = sight;
+    pilot.blueBuffTimer = kind === 'red_buff' ? 10 : 0;
+    pilot.redBuffTimer = kind === 'blue_buff' ? 10 : 0;
+    assert.equal(hint(), '击败幼兽可得经验');
+    world.hasSight = () => false;
+    assert.equal(hint(), '归位再练');
+  }
+});
+
+test('waiting for both fledglings before leaping clears their nest sooner with less damage', () => {
+  const run = (team, leapAt) => {
+    const { world, pilot, members, young } = drill('blue_buff', team, 6);
+    let damage = 0;
+    world.setBasicAttackHold(true, pilot);
+    for (let tick = 0; tick < 600; tick++) {
+      if (tick === leapAt) assert.ok(castPracticeSkill(world, 1));
+      const before = pilot.hp;
+      world.advanceFrame(1 / 60);
+      damage += Math.max(0, before - pilot.hp);
+      if (leapAt && tick === leapAt + 18) assert.ok(young.every(c => !c.alive));
+      if (members.every(c => !c.alive)) {
+        assert.equal(earned(pilot), 500);
+        return { tick, damage };
+      }
+    }
+    assert.fail('The thunder bull must be able to finish all three animals.');
+  };
+  for (const team of [0, 1]) {
+    const early = run(team, 0);
+    const patient = run(team, 60);
+    assert.ok(patient.tick < early.tick && patient.damage < early.damage);
   }
 });

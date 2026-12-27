@@ -1,3 +1,4 @@
+import { nestKeeper } from '../core/wild-strike.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { canTargetStructure, clearStructureShot } from '../core/siege.js';
 import {
@@ -81,9 +82,13 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
   for (const camp of fieldTargets(world, team)) {
     if (!camp || !camp.alive) continue;
     const gap = Math.hypot(camp.x - sx, camp.y - sy);
-    // A marksman standing on the starting road can already reach the
-    // far edge of a camp. Require entry before an undirected press hunts.
-    if (world.soloAssist && gap > camp.leashDist && camp.aggroTargetId !== caster.id) continue;
+    // Walking past a youngster or a displaced adult does not count
+    // as entering the nest. An ongoing fight can still be answered.
+    if (world.soloAssist && camp.leashDist && camp.aggroTargetId !== caster.id) {
+      const nest = nestKeeper(world, camp);
+      const dx = (nest.homeX ?? nest.x) - sx, dy = (nest.homeY ?? nest.y) - sy;
+      if (dx * dx + dy * dy > camp.leashDist ** 2) continue;
+    }
     const dist = gap - (camp.r || 28);
     if (dist > range + 16 || world.hasSight?.(team, camp) === false) continue;
     const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y, obsList);

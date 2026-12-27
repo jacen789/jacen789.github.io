@@ -51,7 +51,7 @@ export function drawWildWarning(ctx, camp, view) {
   // Keep one edge. Let the approaching stroke hit the locked point.
   const t = Math.max(0, Math.min(1, progress));
   if (line) {
-    const tip = -length * (1 - t);
+    const tip = camp.kind === 'tyrant' ? -length * (1 - t) : 0;
     const fall = Math.min(35, length * t + radius * .55);
     for (const side of [-1, 1]) {
       polygon(ctx, [tip - fall, side * 14, tip, 0, tip - fall * .52, side * 14], '#ffefbe', '#5a2122ba', 1.6);
@@ -155,14 +155,44 @@ function drawStone(ctx, camp, x, y, t) {
   polygon(ctx, [-10, -4, -5, -12, 7, -9, 2, -1], '#efb36a');
 }
 
-function drawRay(ctx, camp, x, y, opacity) {
-  const flame = camp.kind === 'tyrant';
-  const color = flame ? '#ffa23d' : '#9cfbff';
-  const width = flame ? 14 : camp.parentId ? 4 : 7;
-  const dx = x - camp.x;
-  const dy = y - camp.y;
-  const lift = (flame ? 80 : camp.parentId ? 25 : 38) * RISE_SCALE / GROUND_SCALE;
-  // Keep the strike anchored on the paw even when the pilot has left.
+// The same locked path carries a fan from the adult or one flight
+// feather from the young. Shadows stay inside the true damage strip.
+function drawQuills(ctx, camp, x, y, flight, fade) {
+  const dx = x - camp.x, dy = y - camp.y;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  const lift = camp.parentId ? 28 : 42;
+  const peak = camp.parentId ? 16 : 23;
+  const height = (1 - flight) * (lift + peak * 4 * flight);
+  const fall = (lift + peak * 4 * (2 * flight - 1)) * RISE_SCALE;
+  const fan = camp.parentId ? 0 : 1;
+  for (let i = -fan; i <= fan; i++) {
+    const spread = i * (21 * flight + fade * 6);
+    const sx = camp.x + dx * flight - dy / length * spread;
+    const sy = camp.y + dy * flight + dx / length * spread;
+    const size = i || camp.parentId ? .75 : 1;
+    ctx.save();
+    ctx.globalAlpha *= 1 - fade;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.scale(size, size);
+    polygon(ctx, [-30, 0, -14, -5, 0, 0, -18, 5], '#15252766');
+    ctx.restore();
+    stand(ctx, sx, sy, height);
+    ctx.rotate(Math.atan2(dy * GROUND_SCALE + fall, dx) + i * (.13 + fade * .32));
+    ctx.scale(size, size);
+    ctx.lineJoin = 'round';
+    polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -29, 1, -34, 7, -15, 5],
+      '#78dce7', '#154b65', 2);
+    polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -25, 0], '#effffe');
+    polygon(ctx, [0, 0, -13, -2, -34, 1, -15, 1], '#ffecad');
+    ctx.restore();
+  }
+}
+
+function drawFire(ctx, camp, x, y, opacity) {
+  const dx = x - camp.x, dy = y - camp.y;
+  const lift = 80 * RISE_SCALE / GROUND_SCALE;
   ctx.translate(camp.x, camp.y - lift);
   ctx.rotate(Math.atan2(dy + lift, dx));
   const reach = Math.hypot(dx, dy + lift);
@@ -171,17 +201,12 @@ function drawRay(ctx, camp, x, y, opacity) {
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(reach * .5, side * width * 1.7, reach, 0);
-    ctx.lineWidth = width;
-    ctx.strokeStyle = color + '99';
+    ctx.quadraticCurveTo(reach * .5, side * 24, reach, 0);
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = '#ffa23d99';
     ctx.stroke();
   }
-  polygon(ctx, [0, 0, reach * .67, -width * .65, reach, 0, reach * .67, width * .65], '#ffffce', color);
-  if (!flame) {
-    for (const side of [-1, 1]) {
-      polygon(ctx, [reach - 12, 0, reach - 45, 14 * side, reach - 33, 0], '#efffff', '#80dbf4');
-    }
-  }
+  polygon(ctx, [0, 0, reach * .67, -9, reach, 0, reach * .67, 9], '#ffffce', '#ffa23d');
 }
 
 function drawClaws(ctx, x, y, angle, opacity) {
@@ -208,7 +233,9 @@ export function drawWildRelease(ctx, camp, view) {
   ctx.save();
   if (remaining > 0) {
     const t = 1 - remaining / windup;
-    if (!view.reduced && camp.kind === 'red_buff' && !slam && t > .16) {
+    if (line && camp.kind !== 'tyrant' && !view.reduced && t > .2) {
+      drawQuills(ctx, camp, x, y, (t - .2) / .8, 0);
+    } else if (!view.reduced && camp.kind === 'red_buff' && !slam && t > .16) {
       drawStone(ctx, camp, x, y, t);
     } else {
       const h = camp.isBoss ? 40 : camp.parentId ? 15 : 22;
@@ -219,7 +246,8 @@ export function drawWildRelease(ctx, camp, view) {
     const opacity = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
     ctx.globalAlpha *= view.crowded ? .74 : 1;
     halo(ctx, x, y, radius * 1.22, radius, camp.accent, opacity);
-    if (line) drawRay(ctx, camp, x, y, opacity);
+    if (camp.kind === 'tyrant') drawFire(ctx, camp, x, y, opacity);
+    else if (line) drawQuills(ctx, camp, x, y, 1, 1 - opacity);
     else if (camp.kind === 'young_ape') {
       ctx.translate(x, y);
       ctx.rotate(Math.atan2(y - camp.y, x - camp.x));

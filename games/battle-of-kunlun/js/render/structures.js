@@ -317,40 +317,38 @@ export function drawWild(ctx, camp, view) {
 
 const SHORT_TOWER_BAR = 52;
 
-// Keep a readable position until the crowd actually displaces it.
-// Remember a height relative to the tower, never screen coordinates.
-function towerSlot(view, tower, x, foot, positions, gap, halfWidth, above) {
+// Keep height relative to the feet. A moving youngster or the return
+// of the tower lock should not send the caption back across the figure.
+function recentHeight(view, key) {
+  const last = key && view.objectiveTags?.get(key);
+  return last && last.team === view.team && last.width === view.width &&
+    last.height === view.height && view.now - last.now < .65 ? last.y : null;
+}
+
+function towerSlot(view, tower, x, foot, positions, gap, halfWidth, above, lastY) {
   const scale = view.textScale;
   const roof = positions[0];
-  const key = tower.worldActor ?? tower;
-  const last = view.towerTags?.get(key);
-  const recent = last && last.team === view.team && last.width === view.width &&
-    last.height === view.height && view.now - last.now < .65;
   const height = beaconHeight(tower);
   const below = positions[2];
   positions.push(below - gap * .7, tower.r * .8, -height * .44, -tower.r * .26, -height * .72);
-  if (recent) positions.sort((a, b) => Math.abs(a - last.y) - Math.abs(b - last.y));
+  if (lastY != null) positions.sort((a, b) => Math.abs(a - lastY) - Math.abs(b - lastY));
 
-  const place = (cx, y, short) => {
-    view.towerTags?.set(key, { team: view.team, width: view.width, height: view.height, now: view.now, y });
-    return { x: cx, y, short };
-  };
   const room = (cx, y, w, top) => roomForLabel(view, cx, foot + y, w, top, 9);
   for (const shift of [0, -tower.r * .6, tower.r * .6]) {
     const y = positions.find(h => (!shift || (h <= tower.r && h >= roof)) && room(x + shift, h, halfWidth, above));
-    if (y != null) return place(x + shift, y, false);
+    if (y != null) return { x: x + shift, y, short: false };
   }
 
   // The hero bars and controls have priority. Look for an unoccupied
   // strip down the roof or at the foot before omitting tower HP.
   const half = SHORT_TOWER_BAR / 2 + 2;
   for (const cx of [x, x - tower.r, x + tower.r]) {
-    if (recent && room(cx, last.y, half, 4)) return place(cx, last.y, true);
+    if (lastY != null && room(cx, lastY, half, 4)) return { x: cx, y: lastY, short: true };
     for (let h = tower.r * 1.65; h >= roof - gap * 1.8; h -= 6 * scale) {
-      if (room(cx, h, half, 4)) return place(cx, h, true);
+      if (room(cx, h, half, 4)) return { x: cx, y: h, short: true };
     }
     const y = positions.find(h => room(cx, h, half, 4));
-    if (y != null) return place(cx, y, true);
+    if (y != null) return { x: cx, y, short: true };
   }
   return null;
 }
@@ -381,9 +379,11 @@ export function drawObjectiveTag(ctx, tag, view) {
     : [tag.y, tag.y - gap, below, below + gap, tag.y - gap * 2];
   let above = fang ? 13 * boost : font + 10;
   const lower = fang ? 13 * boost : 9;
+  const key = tower || s.hasYoung ? s.worldActor ?? s : null;
+  const lastY = recentHeight(view, key);
   let y, short = false;
   if (tower) {
-    const slot = towerSlot(view, s, x, foot, positions, gap, halfWidth, above);
+    const slot = towerSlot(view, s, x, foot, positions, gap, halfWidth, above, lastY);
     if (!slot) return;
     ({ x, y, short } = slot);
     if (short) {
@@ -392,9 +392,11 @@ export function drawObjectiveTag(ctx, tag, view) {
       above = 4;
     }
   } else {
+    if (lastY != null) positions.sort((a, b) => Math.abs(a - lastY) - Math.abs(b - lastY));
     y = positions.find(h => roomForLabel(view, x, foot + h, halfWidth, above, lower));
     if (y == null) return;
   }
+  if (key) view.objectiveTags?.set(key, { team: view.team, width: view.width, height: view.height, now: view.now, y });
   bars.push({ objective: s, x, y: foot + y, halfWidth, above, below: lower });
   ctx.save();
   stand(ctx, x, s.y);

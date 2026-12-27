@@ -24,6 +24,13 @@ export const WILD_STRIKES = Object.freeze({
 export const WILD_IMPACT_SECONDS = .24;
 export const BOSS_ROAM_RADIUS = 72;
 
+export function nestKeeper(world, animal) {
+  if (!animal.parentId) return animal;
+  const keeper = world.neutrals[animal.parentIndex];
+  if (keeper?.id === animal.parentId) return keeper;
+  return world.neutrals.find(n => n.id === animal.parentId) ?? animal;
+}
+
 // Keep the two crossing exits outside the alert rings.
 export function alertRadius(camp) {
   return Math.min(camp.atkRange, camp.isBoss ? 206 : 175);

@@ -1,21 +1,14 @@
-import { HEAD_R } from '../core/constants.js';
+import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { holdsGround } from '../core/valley.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
-import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, nestKeeper, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { damageMech } from './damage.js';
 import { damageMinion } from './minions.js';
 
 function seen(world, camp, hero) {
   return !isMechIntangible(hero) && !world.isMechStealthedFrom?.(hero, -1) &&
     !lineBlockedByWalls(camp.x, camp.y, hero.x, hero.y, world.obstacles);
-}
-
-function nestKeeper(world, animal) {
-  if (!animal.parentId) return animal;
-  const keeper = world.neutrals[animal.parentIndex];
-  if (keeper?.id === animal.parentId) return keeper;
-  return world.neutrals.find(n => n.id === animal.parentId) ?? animal;
 }
 
 function lockTarget(camp, id) {
@@ -140,9 +133,12 @@ export function moveAnimal(world, camp, dx, dy, chasing = false) {
 export function placeAtNest(world, camp) {
   const { homeX, homeY } = camp;
   if (!Number.isFinite(homeX) || !Number.isFinite(homeY)) return;
+  // Rotate the search with the nest so a tie resolves the same way
+  // in either side's view, including when the two young trade places.
+  const sign = homeX <= WORLD_W / 2 ? 1 : -1;
   for (let d = 0; d <= 96; d += 8) {
     for (let i = 0; i < (d ? 12 : 1); i++) {
-      const x = homeX + d * Math.cos(i * Math.PI / 6), y = homeY + d * Math.sin(i * Math.PI / 6);
+      const x = homeX + sign * d * Math.cos(i * Math.PI / 6), y = homeY + sign * d * Math.sin(i * Math.PI / 6);
       if (world.neutrals.some(n => n !== camp && n.alive && (x - n.x) ** 2 + (y - n.y) ** 2 < (n.r + camp.r) ** 2)) continue;
       if (!clearGround(world, camp, x, y)) continue;
       camp.x = x;

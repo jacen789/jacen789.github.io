@@ -29,7 +29,7 @@ import { onTowerRoad } from '../js/core/lanes.js';
 import { drawObjectiveTag, drawStructure, drawTowerLock, drawTowerReach, drawWild } from '../js/render/structures.js';
 import { drawDomains, drawHeroTags } from '../js/render/entities.js';
 import { drawCampSigns } from '../js/render/valley-floor.js';
-import { drawWildWarning } from '../js/render/wild-strike.js';
+import { drawWildRelease, drawWildWarning } from '../js/render/wild-strike.js';
 import { alertRadius, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { drawGroundLabel, roomForLabel } from '../js/render/nameplate.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -150,6 +150,26 @@ test('a locked wild attack keeps one accurate stationary footprint until impact'
   }
 });
 
+test('the adult throws three feathers and its young throw one, with shadows inside the locked path', () => {
+  for (const kind of ['blue_buff', 'fledgling']) {
+    const { ctx } = createFakeCtx();
+    const { windup, radius } = WILD_STRIKES[kind];
+    const camp = { kind, parentId: kind === 'fledgling' ? 'nest' : null, x: 160, y: 200,
+      strike: { x: 320, y: 200, remaining: windup * .4 } };
+    const points = [];
+    ctx.translate = (x, y) => points.push({ x, y });
+    drawWildRelease(ctx, camp, {});
+    // The feather and its ground shadow share the same x. The raised
+    // feather projects higher than its shadow on the tilted plane.
+    assert.equal(points.length, camp.parentId ? 2 : 6);
+    for (let i = 0; i < points.length; i += 2) {
+      const shadow = points[i], feather = points[i + 1];
+      assert.ok(Math.abs(shadow.x - 240) < .01 && feather.x === shadow.x);
+      assert.ok(Math.abs(shadow.y - camp.y) < radius && feather.y < shadow.y);
+    }
+  }
+});
+
 test('song follows visible recipients and persistent buffs draw no permanent perimeter', () => {
   const caster = { heroIdx: 9, team: 0, x: 400, y: 800, angle: 0, greedTimer: 2 };
   const friend = { heroIdx: 3, team: 0, x: 200, y: 800 };
@@ -236,25 +256,39 @@ test('damage numbers give up their spot to health bars and still fit when the ca
   assert.equal(fillTextCalls.length, 1);
 });
 
-test('a mirrored tower keeps its legible height between frames, but not across views', () => {
-  const { ctx } = createFakeCtx();
-  const tower = { x: 0, y: 0, kind: 'turret', r: 45, hp: 627, maxHp: 770 };
-  const view = { textScale: 1, width: 640, height: 360, team: TEAM_RED, now: 5, towerTags: new WeakMap() };
-  const height = (occupied = false) => {
-    view.bars = occupied ? [{ x: 0, y: -145, above: 10, below: 10, halfWidth: 130 }] : [];
-    const target = { ...tower, worldActor: tower };
-    drawObjectiveTag(ctx, { target, title: '外塔', y: -145, value: tower.hp }, view);
-    return view.bars.find(bar => bar.objective === target).y;
-  };
-  for (const change of [{ now: 9 }, { width: 560 }, { height: 320 }, { team: TEAM_BLUE }]) {
-    const clear = height();
-    const displaced = height(true);
-    assert.notEqual(displaced, clear);
-    view.now += .1;
-    assert.equal(height(), displaced);
-    Object.assign(view, change);
-    assert.equal(height(), clear);
-  }
+for (const kind of ['turret', 'blue_buff', 'red_buff']) {
+  test(`a mirrored ${kind} label keeps its height when a blocker leaves, until the view changes`, () => {
+    const { ctx } = createFakeCtx();
+    const landmark = { x: 0, y: 0, kind, hasYoung: kind !== 'turret', r: 45, hp: 627, maxHp: 770 };
+    const view = { textScale: 1, width: 640, height: 360, team: TEAM_RED, now: 5, objectiveTags: new WeakMap() };
+    const height = (occupied = false) => {
+      view.bars = occupied ? [{ x: 0, y: -145, above: 10, below: 10, halfWidth: 130 }] : [];
+      const target = { ...landmark, worldActor: landmark };
+      drawObjectiveTag(ctx, { target, title: kind === 'turret' ? '外塔' : '大兽', y: -145, value: landmark.hp }, view);
+      return view.bars.find(bar => bar.objective === target).y;
+    };
+    for (const change of [{ now: 9 }, { width: 560 }, { height: 320 }, { team: TEAM_BLUE }]) {
+      const clear = height();
+      const displaced = height(true);
+      assert.notEqual(displaced, clear);
+      view.now += .1;
+      assert.equal(height(), displaced);
+      Object.assign(view, change);
+      assert.equal(height(), clear);
+    }
+  });
+}
+
+test('a crowded roof can still place the short HP bar in the lower overflow slot', () => {
+  const { ctx, fillRectCalls, fillTextCalls } = createFakeCtx();
+  const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };
+  const view = { textScale: 1, width: 640, height: 360, team: TEAM_BLUE, now: 1,
+    objectiveTags: new WeakMap(), bars: [{ x: 0, y: -40, above: 260, below: 136, halfWidth: 200 }] };
+  drawObjectiveTag(ctx, { target, title: '外塔', value: target.hp, y: -145, large: true }, view);
+  const mark = view.bars.find(bar => bar.objective === target);
+  assert.ok(mark.y > 100 && mark.halfWidth < 32);
+  assert.equal(view.objectiveTags.get(target).y, mark.y);
+  assert.ok(fillRectCalls.length && !fillTextCalls.length);
 });
 
 test('a besieged tower can yield its caption without covering a hero or the controls', () => {

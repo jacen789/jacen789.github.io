@@ -400,11 +400,13 @@ export class TrainingGround {
     }
     if (!tower) {
       if (camp?.kind === 'flood_ape' || camp?.kind === 'earth_boar') return '经验已结算 · 无需拾取';
-      if (camp?.hasYoung && world.neutrals.some(n => n.alive && n.parentId === camp.id)) {
-        return (pilot.blueBuffTimer > 0 ? '回气加快' : '疾行生效') + ' · 留意幼兽';
+      if (camp?.hasYoung) {
+        const young = world.neutrals.some(n => n.alive && n.parentId === camp.id && world.hasSight(pilot.team, n));
+        const blessing = camp.kind === 'blue_buff' ? pilot.blueBuffTimer > 0 && '回气加快'
+          : pilot.redBuffTimer > 0 && '疾行生效';
+        if (blessing) return blessing + (young ? ' · 留意幼兽' : ' · 无需拾取');
+        return young ? '击败幼兽可得经验' : '归位再练';
       }
-      if (pilot.blueBuffTimer > 0) return '回气加快 · 无需拾取';
-      if (pilot.redBuffTimer > 0) return '疾行生效 · 无需拾取';
       if (pilot.tyrantBuffTimer > 0) return '全队加速增伤';
       if (pilot.overlordBuffTimer > 0) return '已夺牙 · 近兵攻城翻倍';
       return '归位再练';
