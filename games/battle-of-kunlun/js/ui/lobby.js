@@ -90,7 +90,7 @@ export class LobbyView {
         const extra = skill.id === 'shield' ? seal?.shieldBonus || 0 : 0;
         parts.push('持续 ' + Number((skill.duration + extra).toFixed(2)) + ' 秒');
       }
-      if (skill.waterDashDist) parts.push('陆地 ' + skill.dashDist + ' · 水上 ' + skill.waterDashDist);
+      if (skill.waterDashDist) parts.push('短跃 ' + skill.dashDist + ' · 远飞 ' + skill.waterDashDist);
       else if (skill.stoneReach) parts.push('越墙 ' + skill.dashDist + ' · 借石 ' + skill.stoneReach);
       else if (skill.coiledRange) parts.push('移动 ' + skill.range + ' · 盘尾 ' + skill.coiledRange);
       else if (skill.focus) parts.push('交点距离 ' + skill.focus);

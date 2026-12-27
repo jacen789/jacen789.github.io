@@ -1,3 +1,4 @@
+import { quietGround } from '../core/river-weather.js';
 import { visibleCastTime } from '../core/beast-motion.js';
 import {
   CORE_MODULES,
@@ -394,7 +395,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     // Only footprints and time remaining cross the wire. The moving
     // crest's hit ledger and the identity of the prey stay on the host.
     areas: (world.zones || [])
-      .filter(z => z.team !== -1 || !rival || world.hasSight?.(rival.team, z) !== false)
+      .filter(z => !rival || !quietGround(z) || z.team === rival.team || world.hasSight?.(rival.team, z) !== false)
       .map(z => ({
         ...(seesOffering(z, rival?.team) ? { twig: true } : {}),
         artId: z.artId, kind: z.kind, x: rnd(z.x), y: rnd(z.y), team: z.team, radius: z.radius,

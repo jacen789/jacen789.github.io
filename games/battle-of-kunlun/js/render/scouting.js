@@ -1,3 +1,4 @@
+import { quietGround } from '../core/river-weather.js';
 import { hiddenFrom, seesOffering } from '../core/team-sight.js';
 import { pointToSegmentDistSq } from '../core/math.js';
 
@@ -53,8 +54,8 @@ export function observedField(world, team) {
   for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'groundMarks']) {
     if (world[key]?.length) out[key] = world[key].filter(warning);
   }
-  // A spent wild strike leaves harmless ground. It has no warning to reveal through cover.
-  if (world.zones?.length) out.zones = world.zones.filter(z => z.team === -1 ? seen(z) : warning(z));
+  // A spent strike or drumbeat leaves a surface, with no tell to expose through cover.
+  if (world.zones?.length) out.zones = world.zones.filter(z => quietGround(z) ? known(z) : warning(z));
   if (out.zones?.some(z => z.twig && !seesOffering(z, team))) {
     out.zones = out.zones.map(z => z.twig && !seesOffering(z, team) ? { ...z, twig: false } : z);
   }

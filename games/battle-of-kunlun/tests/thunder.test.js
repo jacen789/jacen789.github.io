@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SKILL_CONFIG, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { hasWaterPath, isOnWater } from '../js/core/valley.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
+import { wildFootprint } from '../js/engine/wild-hunt.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
 import { stepGroundSkills } from '../js/engine/ground-skills.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
@@ -221,4 +222,46 @@ test('fast and full snapshots carry only the marked endpoints, mirror both, and 
     effects.push(event);
   } }, w.drainEvents().netEvents);
   assert.equal(effects.filter(e => e.c.style === 'fizzle').length, 1);
+});
+
+test('a rain landing joins two waters only after impact, then either side can borrow or cut its path', () => {
+  for (const team of [0, 1]) for (const interrupt of [false, true]) {
+    const { w, bull, front, back, place, surface, point } = crossing(team);
+    // The front stands on dry ground beside a pool covering the back.
+    // A charged strike reaches the first body only. A fresh patch would
+    // connect them if it were created before damage resolution.
+    w.weather = { rain: 1, night: 0, level: 1, front: 120 };
+    w.practice.observation = { index: 1 };
+    place(front, 265);
+    place(back, 461);
+    w.zones.push(wildFootprint('flood_ape', 'flood_ape_0', point(382)));
+    assert.ok(!isOnWater(w, front) && isOnWater(w, back));
+    const rearHp = back.hp, nearHp = front.hp;
+    assert.ok(activateHeroSkill(w, bull, 1, team ? Math.PI : 0));
+    for (let i = 0; i < 8; i++) w.advanceFrame(1 / 60);
+    assert.ok(activateHeroSkill(w, bull, 0));
+    for (let i = 0; i < 22; i++) w.advanceFrame(1 / 60);
+    assert.ok(front.hp < nearHp);
+    assert.equal(back.hp, rearHp);
+    assert.equal(w.groundMarks.filter(m => m.source).length, 0);
+    assert.equal(w.zones.filter(z => z.artId === 'pulse_e').length, 1);
+    assert.ok(hasWaterPath(w, point(265), back));
+    // A second, opposing drummer can now carry thunder across the seam.
+    const other = createMech({ id: 'rival-drum', heroIdx: 6, team: 1 - team, ...point(100) });
+    syncMechMaxHp(other, true);
+    other.skillCooldowns.fill(0);
+    w.mechs.push(other);
+    place(bull, 265);
+    place(front, -180, 140);
+    place(back, -200, 210);
+    const recipient = w.mechs[3];
+    recipient.team = team;
+    place(recipient, 461);
+    assert.ok(activateHeroSkill(w, other, 0));
+    assert.equal(w.groundMarks.filter(m => m.source).length, 1);
+    const hp = recipient.hp;
+    if (interrupt) surface('bank', 285, 20);
+    stepGroundSkills(w, windup + .02);
+    assert.equal(recipient.hp < hp, !interrupt);
+  }
 });

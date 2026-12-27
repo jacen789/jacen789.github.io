@@ -217,7 +217,7 @@ const HERO_ROSTER_BASE = [
   }),
   Object.freeze({
     idx: 8, id: 'lime_barrage', name: '文鳐鱼', skill: 'barrage', basicWallPierce: false,
-    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'plume', title: '出水远跃，贴身散射',
+    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'plume', title: '夜飞昼游，贴身散射',
     light: '#d9f99d', main: '#84cc16', dark: '#3f6212', headDark: '#4d7c0f',
     glow: 'rgba(132, 204, 22, 0.72)', spine: 'rgba(132, 204, 22, 0.36)', spineCore: 'rgba(217, 249, 157, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(163, 230, 53, 0.95)', radarFill: 'rgba(63, 98, 18, 0.85)',

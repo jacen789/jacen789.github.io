@@ -1,3 +1,4 @@
+import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { normalizeAngle } from '../core/math.js';
 import { recordNote } from '../core/battle-log.js';
@@ -26,6 +27,15 @@ function place(world, caster, sk, point, seen = null) {
   };
   world.zones.push(zone);
   return zone;
+}
+
+// Resolve the actual impact first. Even a perfect jump cannot use its
+// own future pool to reach another target with the same beat.
+export function leaveRainPool(world, caster) {
+  if (world.state !== 'playing' || !isRaining(world.weather)) return;
+  const previous = world.zones.findIndex(z => z.artId === RAIN_POOL.id && z.caster === caster);
+  if (previous >= 0) world.zones.splice(previous, 1);
+  place(world, caster, RAIN_POOL, caster);
 }
 
 function returnQuills(world, caster, skill, flight) {

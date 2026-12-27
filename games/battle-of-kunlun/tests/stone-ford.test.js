@@ -87,8 +87,10 @@ test('either team can cover the ford temporarily, but a bank or drought still cu
   }
 });
 
-test('a real leap and a shove use the water at the feet, with no wall impact against the slope', () => {
-  for (const [team, side] of teams) for (const [t, wet] of [[0, false], [37, true], [62, true], [90, false]]) {
+test('a dry ford still permits night flight but never extends a shove or counts as a wall', () => {
+  for (const [team, side] of teams) for (const [t, wet, range] of [
+    [0, false, 195], [37, true, 320], [62, true, 320], [90, false, 320], [120, false, 195],
+  ]) {
     const w = createPracticeWorld({ heroIdx: 8, team, coreMod: 0 });
     const pilot = w.getLocalMech(), rock = fordPoint(0, 0, side);
     w.mechs = [pilot];
@@ -101,7 +103,7 @@ test('a real leap and a shove use the water at the feet, with no wall impact aga
     assert.ok(Math.abs(distance(rock, end) - (wet ? 76.8 : 48)) < 1e-6);
     assert.ok(castPracticeSkill(w, 1, Math.atan2(.6 * side, .8 * side)));
     advance(w, 33);
-    assert.ok(Math.abs(distance(rock, pilot) - (wet ? 320 : 195)) < 1e-6);
+    assert.ok(Math.abs(distance(rock, pilot) - range) < 1e-6);
   }
 });
 

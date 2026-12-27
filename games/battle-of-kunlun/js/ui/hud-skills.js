@@ -1,3 +1,5 @@
+import { isRaining } from '../core/river-weather.js';
+import { glideSource } from '../core/valley.js';
 import { canStartRecall } from '../engine/recall.js';
 import { drawEmblem } from './emblems.js';
 import { SKILL_TIPS } from './battle-tips.js';
@@ -17,6 +19,18 @@ import { skillCooldown } from '../core/roster.js';
 function cooldownText(seconds) {
   if (seconds > 3) return Math.ceil(seconds) + 's';
   return (Math.ceil(seconds * 10) / 10).toFixed(1) + 's';
+}
+
+// Trade the icon for one short, actionable cue inside the same button.
+// The original name, key, hit box and cooldown all remain in place.
+function skyCue(world, local, skill) {
+  if (skill.id === 'barrage_e') {
+    const source = glideSource(world, local);
+    return source === 'night' ? '夜飞' : source === 'water' ? '借水' : '';
+  }
+  if (skill.id === 'pulse_e' && !local.landing && isRaining(world.weather) && !(local.skillCooldowns?.[0] > 0)) return '借雨';
+  if (skill.id === 'pulse_q' && local.landing?.skill.id === 'pulse_e' && !local.landing.charged) return '接鼓';
+  return '';
 }
 
 export function clearHudKillFeed(hud) {
@@ -145,14 +159,16 @@ export function syncHudSkillPads(hud, world) {
     const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
     const coiled = sk.id === 'coil_q' && !disabled && !cooling && local?.tailReadyTimer > 0;
-    const status = cooling ? cooldownText(cdVal) : coiled ? '已盘尾，长钩就绪' : '就绪';
+    const cue = local && !disabled && !cooling ? skyCue(world, local, sk) : '';
+    const status = cooling ? cooldownText(cdVal) : coiled ? '已盘尾，长钩就绪' : cue || '就绪';
     const flags =
       (coiled ? 1 : 0) |
       (cooling ? 2 : 0) |
       (ready ? 4 : 0) |
       (denied ? 8 : 0) |
       (queued ? 16 : 0) |
-      (disabled ? 32 : 0);
+      (disabled ? 32 : 0) |
+      (cue ? 64 : 0);
     const dash = String(Math.round(326.73 * Math.min(1, cdVal / Math.max(1, effCd))));
     const keySig = `${hero.idx}:${sk.id}`;
 
@@ -172,6 +188,7 @@ export function syncHudSkillPads(hud, world) {
     if (c.skillFlags[s] !== flags) {
       c.skillFlags[s] = flags;
       ui.btn.classList.toggle('coiled', coiled);
+      ui.btn.classList.toggle('sky-cue', Boolean(cue));
       ui.btn.classList.toggle('cooling', cooling);
       ui.btn.classList.toggle('ready-flash', ready);
       ui.btn.classList.toggle('denied', denied);

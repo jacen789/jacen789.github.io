@@ -1,6 +1,23 @@
 import { WORLD_H, WORLD_W } from './constants.js';
 import { clamp } from './math.js';
 
+// Rain wets the ground locally. Night changes takeoff, never the
+// waterline. The animals and the two related skills share these cues.
+export function isNight(sky) {
+  return sky?.night >= .5;
+}
+
+export function isRaining(sky) {
+  return sky?.rain >= .25;
+}
+
+export const RAIN_POOL = Object.freeze({ id: 'pulse_e', field: 'flood', radius: 102, duration: 3.2 });
+
+// A quiet patch gives no attack warning across a ridge.
+export function quietGround(zone) {
+  return zone.team === -1 || zone.artId === RAIN_POOL.id;
+}
+
 // Physical landmarks on the south-east bend. Its partner uses a half turn.
 // Only the lip between the spring and the main river will overflow.
 export const POOL = Object.freeze({ x: 2412, y: 2120 });

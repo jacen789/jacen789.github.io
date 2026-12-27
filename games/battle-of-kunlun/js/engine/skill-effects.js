@@ -1,6 +1,6 @@
 import { startCastMotion } from '../core/beast-motion.js';
 import { startThunder, recordThunderHit, carryThunder } from './thunder.js';
-import { landBeastSkill } from './beast-skills.js';
+import { landBeastSkill, leaveRainPool } from './beast-skills.js';
 import { applyTacticalBuff, forEachAllyInRadius } from './tactical-buffs.js';
 import { settleFooting } from '../core/footing.js';
 import {
@@ -423,6 +423,7 @@ export function finishLanding(world, caster) {
   blastOpposingRadius(world, caster.x, caster.y, caster.id, caster.team, {
     ...skill, radius, style, conducts: skill.id === 'pulse_e', landingBody: caster, charged: landing.charged, clearArrows: skill.clearArrows || skill.kind === 'dash_nova',
   });
+  if (skill.id === 'pulse_e' && landing.charged) leaveRainPool(world, caster);
   // The impact can destroy the last jade, ending the tick before the
   // ordinary walk/decoy pass. A landing must finish even in that frame.
   settleFooting(world, caster);

@@ -1,5 +1,5 @@
 import { hiddenFrom } from '../core/team-sight.js';
-import { waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
+import { alertRadius, waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround } from '../core/valley.js';
 import {
@@ -33,6 +33,8 @@ export function createThreatScratch() {
     arrows: [],
     sniperRays: [],
     bossAoes: [],
+    nests: [],
+    avoidNests: false,
     fountainHazards: [],
     structureHazards: [],
   };
@@ -52,6 +54,8 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const arrows = out.arrows; arrows.length = 0;
   const sniperRays = out.sniperRays; sniperRays.length = 0;
   const bossAoes = out.bossAoes; bossAoes.length = 0;
+  const nests = out.nests; nests.length = 0;
+  out.avoidNests = false;
   const fountainHazards = out.fountainHazards; fountainHazards.length = 0;
   const structureHazards = out.structureHazards; structureHazards.length = 0;
 
@@ -217,9 +221,16 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const neutrals = snapshot.neutrals || [];
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];
-    // Idle animals cannot telegraph a hit. Do not scan an entire
-    // side's observers for each of them on every hero decision.
-    if (!camp?.alive || !(camp.strike?.remaining > 0 || camp.aoeWindup > 0) ||
+    if (!camp?.alive) continue;
+    // Avoid the heart of a visible, quiet nest while passing through.
+    // Cull before checking team sight. Only the keeper starts a hunt.
+    if (camp.habit && !camp.parentId) {
+      const x = camp.homeX, y = camp.homeY, r = alertRadius(camp);
+      if ((hx - x) ** 2 + (hy - y) ** 2 < (r + maxRange + 20) ** 2 &&
+          snapshot.hasSight?.(selfTeam, camp) !== false) nests.push({ x, y, r });
+      continue;
+    }
+    if (!(camp.strike?.remaining > 0 || camp.aoeWindup > 0) ||
         snapshot.hasSight?.(selfTeam, camp) === false) continue;
     if (camp.strike?.remaining > 0 &&
         camp.strike.remaining <= WILD_STRIKES[camp.kind].windup - REACTION_SECONDS) {

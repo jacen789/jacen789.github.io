@@ -13,9 +13,52 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle } from '../core/math.js';
-import { isOnWater } from '../core/valley.js';
+import { dashEnd, dashRange, isOnWater } from '../core/valley.js';
+import { isRaining, RAIN_POOL } from '../core/river-weather.js';
+import { inTowerRing } from '../core/lanes.js';
 import { getMechTier } from '../core/roster.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
+
+function guarded(world, self, point) {
+  return world.structures?.some(s => s.team !== self.team && !s.destroyed && inTowerRing(s, point));
+}
+
+// Night can carry a leap right past the intended clearing. Look from
+// both sides of the pursuer, using the same landing geometry as a drag.
+export function escapeGlide(world, self, focus, threats, skill) {
+  const away = Math.atan2(self.y - focus.y, self.x - focus.x);
+  const max = dashRange(world, self, skill);
+  let best;
+  for (const distance of [max, max * .72, max * .46]) {
+    for (const offset of [.48, -.48, 0, 1, -1, 1.42, -1.42]) {
+      const angle = away + offset;
+      const end = dashEnd(world, self, angle, distance, skill, true);
+      let safety = Math.hypot(end.x - focus.x, end.y - focus.y);
+      for (const enemy of threats.enemies) {
+        if (!enemy.intangible) safety = Math.min(safety, Math.hypot(end.x - enemy.x, end.y - enemy.y));
+      }
+      // A diagonal turn keeps an archer out of the original line of fire.
+      let score = safety - (offset === 0 ? 52 : 0);
+      if (guarded(world, self, end)) score -= 950;
+      for (const group of [threats.fountainHazards, threats.bossAoes, threats.nests]) {
+        if (group.some(n => (end.x - n.x) ** 2 + (end.y - n.y) ** 2 < (n.r + 8) ** 2)) score -= 490;
+      }
+      if (!best || score > best.score + .01) best = { angle, distance, score };
+    }
+  }
+  return best;
+}
+
+// In rain land just beyond a close opponent. The heavy beat can push
+// them back towards the team, leaving water where the chase continues.
+export function drumReach(world, self, focus, skill, angle) {
+  if (!isRaining(world.weather) || self.skillCooldowns?.[0] > 0 || !Number.isFinite(angle)) return null;
+  const reach = focus.dist + RAIN_POOL.radius * .62;
+  if (!(reach < skill.dashDist)) return null;
+  const end = dashEnd(world, self, angle, reach, skill, true);
+  if (guarded(world, self, end) || Math.hypot(end.x - focus.x, end.y - focus.y) > RAIN_POOL.radius) return null;
+  return reach;
+}
 
 export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle, stance = 'balanced') {
   const cds = self.skillCooldowns || [0, 0, 0];

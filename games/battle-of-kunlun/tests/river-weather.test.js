@@ -234,9 +234,12 @@ test('the same patch of silt changes takeoff, feather clearance and elemental da
     const bird = { ...dragon, ownSkill: 'blaze' };
     const lip = teamPoint(POOL.x - 17, POOL.y + 44, team);
     const upland = teamPoint(POOL.x + 116, POOL.y - 93, team);
-    for (const [t, wet] of [[0, false], [19, false], [44, true], [62, true], [88, false]]) {
+    for (const [t, wet, range] of [
+      [0, false, 195], [19, false, 195], [44, true, 320], [62, true, 320], [88, false, 320],
+    ]) {
       updateMatchWeather(w.weather, t);
-      assert.equal(dashRange(w, lip, leap), wet ? 320 : 195);
+      // Night flight off the exposed lip is not a new water source.
+      assert.equal(dashRange(w, lip, leap), range);
       assert.equal(canFlyOverWall(w, lip, feather), wet);
       assert.equal(heroDamage(w, dragon, lip, 50, {}), wet ? 60 : 50);
       assert.equal(heroDamage(w, bird, lip, 50, {}), wet ? 50 : 60);

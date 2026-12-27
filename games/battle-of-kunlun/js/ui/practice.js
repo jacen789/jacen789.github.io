@@ -1,3 +1,4 @@
+import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { inWildStrike, waveConnected } from '../core/wild-strike.js';
@@ -7,7 +8,7 @@ import { planArt } from '../core/art-targets.js';
 import { getHeroKit, laneName, SKILL_CONFIG } from '../core/constants.js';
 import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
-import { GROUND_SCALE, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
+import { GROUND_SCALE, glideSource, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
 import { changeSky, daylight, viewingOrder } from '../engine/observation.js';
 import { ComboLesson } from '../engine/combo-lesson.js';
@@ -144,7 +145,7 @@ function groundHint(world, pilot, camp, field) {
   if (!wet && !isOnWater(world, field)) return '水洼中心已干';
   switch (skill) {
     case 'sniper': return wet ? '掠水翎可穿墙' : '入水再放掠水翎';
-    case 'barrage': return wet ? '出水凌空可远跃' : '入水再用出水凌空';
+    case 'barrage': return wet ? '出水凌空可远跃' : glideSource(world, pilot) ? '夜飞 · 岸上也能远跃' : '入水再用出水凌空';
     case 'flood': return wet ? '已入水 · 移速提高' : '走进水洼能加速';
     case 'frost': return isOnWater(world, camp) ? '回澜能推得更远' : '引它入水再回澜';
     case 'pulse': return '命中水中目标可传雷';
@@ -441,11 +442,11 @@ export class TrainingGround {
       this.fan = arrows[arrows.length - 1]?.volley;
       this.fanAt = this.world.simTime;
     } else if (pilot.ownSkill === 'barrage' && slot === 1) {
-      if (this.camp?.kind === 'flood_ape') this.glideUntil = this.world.simTime + .9;
+      if (this.camp?.kind === 'flood_ape' || this.world.practice.observation) this.glideUntil = this.world.simTime + .9;
       const hits = this.fan && this.world.simTime - this.fanAt < .8 ? Math.max(0, ...this.fan.values()) : 0;
+      const short = Number.isFinite(aimDistance) && aimDistance < getSkillAimSpec(pilot, 1, this.world).range;
       this.glideHint = pilot.shortGlide ? '岸上短跃 · 入水再试' :
-        Number.isFinite(aimDistance) && aimDistance < getSkillAimSpec(pilot, 1, this.world).range
-          ? '借水短跃' : '借水长跃';
+        glideSource(this.world, pilot) === 'night' ? (short ? '夜飞短跃' : '夜飞远跃') : (short ? '借水短跃' : '借水长跃');
       this.help.textContent = !pilot.shortGlide && hits > 1 ? hits + ' 箭齐中 · ' + this.glideHint : this.glideHint;
       this.fan = null;
     } else if (pilot.ownSkill === 'stone' && slot === 0) {
@@ -576,6 +577,12 @@ export class TrainingGround {
         if (this.glideUntil > world.simTime) return this.glideHint;
         if (this.returnHits != null && pilot.featHits > this.returnHits && pilot.shieldCharges > 0) {
           return '归山落地 · 已得盾';
+        }
+        if (world.practice.observation && pilot.ownSkill === 'pulse') {
+          if (pilot.landing?.skill.id === 'pulse_e' && !pilot.landing.charged) return '落地前按 Q';
+          const pool = world.zones.find(z => z.artId === RAIN_POOL.id && z.caster === pilot && z.life > 0);
+          if (pool) return !isOnWater(world, pool) ? '干地截水' : pilot.pulseTimer > 0 ? '留意水中目标' : '积水 · 按 F 连震';
+          if (isRaining(world.weather) && !camp.aggroTargetId) return '雨中 E 接 Q 留水';
         }
         const field = world.zones.find(z => z.originCamp === camp.id && z.life > 0 && z.delay <= 0);
         if (field && world.hasSight(pilot.team, field)) return groundHint(world, pilot, camp, field);

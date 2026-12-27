@@ -339,7 +339,7 @@ export function simulateWorldStep(world, dt, orders = null) {
         desiredAngle = plan.angle;
       }
       if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, plan.skillAim1 ?? null, plan.skillDistance1 ?? null);
-      if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, plan.skillAim2 ?? null);
+      if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, plan.skillAim2 ?? null, plan.skillDistance2 ?? null);
       if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(world, mech, 2, plan.ultAim ?? null);
       computerAttack(world, mech, plan);
       const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
@@ -359,7 +359,7 @@ export function simulateWorldStep(world, dt, orders = null) {
           desiredAngle = botPlan.angle;
         }
         if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, botPlan.skillAim1 ?? null, botPlan.skillDistance1 ?? null);
-        if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, botPlan.skillAim2 ?? null);
+        if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, botPlan.skillAim2 ?? null, botPlan.skillDistance2 ?? null);
         computerAttack(world, mech, botPlan);
         const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
         const inCombat = (mech.combatDelay || 0) > 0;

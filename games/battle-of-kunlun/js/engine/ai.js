@@ -1,3 +1,4 @@
+import { drumReach, escapeGlide } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
@@ -189,6 +190,11 @@ export class ArenaAI {
     }
     const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
     const ignoreHazards = isMechIntangible(mech);
+    const goal = strat.target;
+    threats.avoidNests = Boolean(threats.nests?.length && goal && !goal.campObj &&
+      !goal.inPosition && !crossing && !goal.kind?.startsWith('neutral') &&
+      (retreat || strat.nearestOppDist > 360) && !world.isMechStealthedFrom?.(mech, -1) &&
+      !threats.nests.some(n => Math.hypot(goal.x - n.x, goal.y - n.y) < n.r));
 
     const urgent =
       isHuman || retreat ||
@@ -275,15 +281,18 @@ export class ArenaAI {
     const skillAim1 = skills.wantsS1 && (skills.siegeAim || skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
       ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, canFlyOverWall(world, mech, skills.sk0), obstacles)
       : null;
+    let skillDistance2 = null;
     let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
       ? this._computePredictiveAim(mech, rangedTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce), obstacles)
       : null;
     if (skills.wantsS2 && skills.sk1?.id === 'pulse_e' && focus && focus.dist <= 360) {
       skillAim2 = this._computePredictiveAim(mech, focus, skills.sk1.dashDist / skills.sk1.dashDur, true, obstacles);
+      skillDistance2 = drumReach(world, mech, focus, skills.sk1, skillAim2);
     }
     if (skills.wantsS2 && skills.sk1?.id === 'barrage_e' && focus) {
-      const away = Math.atan2(mech.y - focus.y, mech.x - focus.x);
-      skillAim2 = away + .48;
+      const glide = escapeGlide(world, mech, focus, threats, skills.sk1);
+      skillAim2 = glide.angle;
+      skillDistance2 = glide.distance;
     }
     const ultAim = skills.wantsUlt && (mech.ownSkill === 'barrage' || mech.ownSkill === 'sniper' || mech.ownSkill === 'decoy')
       ? this._computePredictiveAim(mech, skills.ultSiegeAim || focus || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper', obstacles)
@@ -357,6 +366,7 @@ export class ArenaAI {
       phase: skills.wantsUlt,
       attackAim,
       skillDistance1: skills.distance,
+      skillDistance2,
       skillAim1: skills.sk0.aim ? skills.aim : skillAim1,
       skillAim2: skills.sk1.aim ? skills.aim : skillAim2,
       ultAim: skills.sk0.aim ? skills.aim : ultAim,

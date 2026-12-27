@@ -37,6 +37,14 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
 
   const falloff = stepIdx === 0 ? 1.0 : stepIdx === 1 ? 0.58 : 0.34;
   if (!ignoreHazards) {
+    // A sleeping family can be skirted more closely. Treat a detour as
+    // a preference only, never as an incoming hit or a reason to cast.
+    if (threats.avoidNests) for (const nest of threats.nests) {
+      const dx = px - nest.x, dy = py - nest.y;
+      if (Math.abs(dx) >= nest.r || Math.abs(dy) >= nest.r) continue;
+      const depth = nest.r - Math.sqrt(dx * dx + dy * dy);
+      if (depth > 0) score -= Math.min(82, 16 + depth * 1.8) * falloff;
+    }
     for (let i = 0; i < walls.length; i++) {
       const obs = walls[i];
       if (!obs) continue;

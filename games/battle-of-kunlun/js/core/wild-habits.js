@@ -1,3 +1,4 @@
+import { isNight, isRaining } from './river-weather.js';
 import { WORLD_W } from './constants.js';
 
 // An action is visible only on a visible animal. No separate day clock,
@@ -27,8 +28,8 @@ export function resting(camp) {
 
 export function dailyActivity(kind, sky) {
   if (!sky) return null;
-  const night = sky.night >= .5;
-  const rain = sky.rain >= .25;
+  const night = isNight(sky);
+  const rain = isRaining(sky);
   switch (kind) {
     case 'blue_buff': return night ? 'sleep' : rain ? 'shelter' : 'seek';
     case 'red_buff': return !night ? 'sleep' : rain ? 'shelter' : 'seek';

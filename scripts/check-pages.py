@@ -207,6 +207,7 @@ def check_body_block(page, touch):
 
 
 def check_observation(page, touch):
+    press(page, 'button.hero-card[data-hero-idx="8"]', touch)
     press(page, '#guide-btn', touch)
     press(page, '#manual-wild', touch)
     check_hit(page, '#manual-observe')
@@ -215,11 +216,20 @@ def check_observation(page, touch):
     for now, after in [('晴·灌灌', '雨·灌灌'), ('夜·狌狌', '晴·狌狌'),
                        ('雨·长右', '夜雨·长右'), ('晴·狸力', '雨·狸力')]:
         assert page.locator('#practice-title').inner_text() == now
+        assert page.locator('#btn-skill-2 .skill-keycap').is_visible()
+        if now == '夜·狌狌':
+            page.locator('#btn-skill-2.sky-cue').wait_for()
+            assert page.locator('#skill2-status').inner_text() == '夜飞'
+            press(page, '#practice-reset', touch)
+            assert page.locator('#practice-title').inner_text() == now
         check_hit(page, '#practice-tide')
         check_hit(page, '#practice-scene')
         page.evaluate('window.beforeSky = ' + APP + '.world')
         press(page, '#practice-tide', touch)
         assert page.locator('#practice-title').inner_text() == after
+        if after == '晴·狌狌':
+            page.locator('#btn-skill-2.sky-cue').wait_for(state='detached')
+            assert page.locator('#skill2-status').text_content() == '就绪'
         assert page.evaluate(APP + '.world === window.beforeSky')
         assert page.evaluate('''() => {
             const w = window.beforeSky, pilot = w.getLocalMech();
@@ -279,6 +289,7 @@ def check_guide(page, touch):
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
     check_observation(page, touch)
+    press(page, 'button.hero-card[data-hero-idx="12"]', touch)
     camps = ['blue_buff', 'red_buff', 'flood_ape', 'heluo', 'earth_boar', 'tyrant', 'overlord']
     trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal'), ('terrain', 'weather')]

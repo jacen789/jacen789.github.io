@@ -1,5 +1,5 @@
 import { aboveWater, cutsFord } from './stone-ford.js';
-import { inRunoff } from './river-weather.js';
+import { inRunoff, isNight } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
@@ -103,13 +103,17 @@ export function naturalWater(sky, x, y) {
   return isInRiver(x, y) ? !aboveWater(sky, x, y) : Boolean(sky && inRunoff(sky, x, y));
 }
 
+function sealsWater(zone) {
+  return zone.kind === 'bank' || zone.kind === 'dry';
+}
+
 // Temporary banks and drought take precedence over every source. A
 // natural ledge can still be flooded by either team.
 export function isOnWater(world, target) {
   let flooded = false;
   for (const zone of world?.zones || []) {
     if (!zoneContains(zone, target)) continue;
-    if (zone.kind === 'bank' || zone.kind === 'dry') return false;
+    if (sealsWater(zone)) return false;
     if (zone.kind === 'flood' || zone.kind === 'marsh') flooded = true;
   }
   if (flooded) return true;
@@ -136,7 +140,7 @@ export function hasWaterPath(world, start, end) {
   if (!isOnWater(world, start) || !isOnWater(world, end) ||
       lineBlockedByWalls(x, y, end.x, end.y, world.obstacles || ARENA_OBSTACLES)) return false;
   for (const zone of world.zones || []) {
-    if (zone.kind !== 'bank' && zone.kind !== 'dry' || zone.delay > 0 || !(zone.life > 0)) continue;
+    if (!sealsWater(zone) || zone.delay > 0 || !(zone.life > 0)) continue;
     if (pointToSegmentDistSq(zone.x, zone.y, x, y, end.x, end.y) <= zone.radius ** 2) return false;
   }
   if (world.weather && cutsFord(world, start, end, isOnWater)) return false;
@@ -342,8 +346,19 @@ export function chosenReach(range, distance) {
   return Number.isFinite(distance) ? clamp(distance, Math.min(range, 8), range) : range;
 }
 
+// 文鳐鱼「夜飞而昼游」. A temporary bank or drought can still
+// deny the long takeoff. Neither night nor drizzle turns a path wet.
+export function glideSource(world, caster) {
+  if (isOnWater(world, caster)) return 'water';
+  if (!isNight(world?.weather)) return null;
+  for (const z of world.zones || []) {
+    if (sealsWater(z) && zoneContains(z, caster)) return null;
+  }
+  return 'night';
+}
+
 export function dashRange(world, caster, skill) {
-  return skill.waterDashDist && isOnWater(world, caster) ? skill.waterDashDist : skill.dashDist;
+  return skill.waterDashDist && glideSource(world, caster) ? skill.waterDashDist : skill.dashDist;
 }
 
 export function hasLandingImpact(skill) {

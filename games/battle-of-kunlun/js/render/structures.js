@@ -368,6 +368,10 @@ export function drawWild(ctx, camp, view) {
     const idle = camp.hp >= camp.maxHp;
     const watching = view.world.practice?.observation && view.world.practice.camp.id === camp.id;
     const state = resting(camp) || watching ? habitText(camp) : '';
+    if (view.world.practice?.observation && !watching && camp.habit && idle) {
+      ctx.restore();
+      return;
+    }
     const title = state ? name + ' · ' + state : CAMP_LABELS[kind];
     view.tags.push({
       target: camp, title: idle ? title : name, color: SELF,
