@@ -1,3 +1,4 @@
+import { drawSurfaceTrail } from './surface-trails.js';
 import { drawChangedGround, drawFieldWarnings } from './spell-fields.js';
 import { drawBlazeZones, drawGroundMarks, drawStreams } from './ground-effects.js';
 import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
@@ -44,6 +45,10 @@ export function drawBattlefield(ctx, w, view) {
   }
   const strikes = [];
   for (const c of w.neutrals) {
+    if (c.kind === 'heluo') {
+      if (c.obscured || !inView(c.x, c.y, 72)) view.surfaces?.delete(c.worldActor ?? c);
+      else drawSurfaceTrail(ctx, view, c);
+    }
     if (c.obscured) continue;
     if (c.alive && (c.strike || c.aoeWindup > 0) && inView(c.x, c.y, 900)) strikes.push(c);
     if (!inView(c.x, c.y, 325)) continue;
@@ -63,10 +68,12 @@ export function drawBattlefield(ctx, w, view) {
   for (const d of w.decoys) {
     if (inView(d.x, d.y)) bodies.push({ depth: d.y, draw: drawFoxSpirit, body: d });
   }
+  if (local?.dead) view.surfaces?.delete(local.worldActor ?? local);
   for (const m of view.visible) {
     drawDomains(ctx, m, view);
     if (!inView(m.x, m.y, 264)) continue;
     const hero = heroActor(m, view);
+    if (hero.self) drawSurfaceTrail(ctx, view, m, hero.height > 1);
     drawFootprint(ctx, hero, view);
     if (m === local) heroes.unshift(hero);
     else heroes.push(hero);

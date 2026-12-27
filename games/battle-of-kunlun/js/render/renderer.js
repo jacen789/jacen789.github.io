@@ -6,6 +6,7 @@ import { drawObjectiveCue, planThumbAlerts, stickBounds } from './edge-indicator
 import { isAssisted } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
+import { prepareRiver } from './river-weather.js';
 import { prepareFigures, releaseFigures, SpriteAtlas } from './sprites.js';
 import { drawBattlefield, drawTags } from './scene.js';
 import {
@@ -76,6 +77,8 @@ export class GameRenderer {
     this._skillAim = null;
     this._facing = new WeakMap();
     this._march = new Map();
+    this._surfaces = new WeakMap();
+    this._surfaceFrame = 0;
     this._objectiveTags = new WeakMap();
     this.syncDpr(true);
   }
@@ -213,6 +216,7 @@ export class GameRenderer {
     if (local && this._lastPilot !== local) {
       this._lastPilot = local;
       prepareFigures(world.mechs, local);
+      if (world.weather) prepareRiver();
     }
     if (local) this.headAngle = local.angle;
 
@@ -292,6 +296,7 @@ export class GameRenderer {
     const plan = planAim(world, local, aim);
     const view = {
       // Practice can freeze its simulation while the player aims.
+      surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame,
       objectiveTags: this._objectiveTags,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),

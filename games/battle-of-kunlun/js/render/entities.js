@@ -1,7 +1,7 @@
 import { FORD, fordOutline } from '../core/stone-ford.js';
 import { publicMark } from '../core/combat-status.js';
 import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
-import { beastMotion, foxMotion, spriteBearing } from '../core/beast-motion.js';
+import { beastMotion, foxMotion, isAirborne, spriteBearing } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
@@ -240,7 +240,7 @@ export function drawFootprint(ctx, actor, view) {
     ctx.restore();
   }
   halo(ctx, 0, 1, shadow * .84, shadow * .63, '#062126', .8 / (1 + height / 24));
-  if (wet && height < 30) {
+  if (wet && height < 1 && !isAirborne(m) && !(m.ghostTimer > 0)) {
     const wave = view.reduced ? .39 : (view.time * 1.9 + m.heroIdx * .25) % 1;
     const r = 23 + 27 * wave;
     ctx.save();

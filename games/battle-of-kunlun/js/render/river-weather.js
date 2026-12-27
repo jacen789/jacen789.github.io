@@ -10,6 +10,13 @@ const shelf = new SpriteSheet(new URL('../../art/stone-ford.webp?v=211', import.
 const relief = new SpriteSheet(new URL('../../art/headwater.webp?v=207', import.meta.url), { deferred: true });
 const angle = Math.atan2(GULLY.y - POOL.y, GULLY.x - POOL.x);
 
+// Warm the two views when a match opens. Waiting for camera contact
+// would briefly replace the stone with a flat patch on a cold device.
+export function prepareRiver() {
+  shelf.prepare();
+  relief.prepare();
+}
+
 function channel(ctx, sky, side, time) {
   ctx.save();
   const heading = angle + (side < 0 ? Math.PI : 0);

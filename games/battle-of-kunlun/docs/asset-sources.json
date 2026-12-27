@@ -163,7 +163,7 @@
     "files": {
       "games/battle-of-kunlun/vendor/peerjs-1.5.5.min.js": "7604d8c31bec4f134b0d15c2d80b1d095ea18af005354f439f14291fcd7b4168",
       "games/battle-of-kunlun/vendor/peerjs-LICENSE": "9407807dba7f47a79bfb3ac55759d63d77c9371ebd0616d5a093e97d3e810397",
-      "games/battle-of-kunlun/vendor/third-party-notices.html": "b4be94108d428ef15cf28cf1931b5bb67cd4e355b4c5f913a5f5034a9ef920a2"
+      "games/battle-of-kunlun/vendor/third-party-notices.html": "72d80315102a32b0ee48a522eeb575ae4384055a24ab4006c7486e131b1a4c1b"
     }
   },
   "sound": {
