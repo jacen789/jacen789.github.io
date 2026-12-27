@@ -1,3 +1,4 @@
+import { updateMatchWeather } from '../core/river-weather.js';
 import { openBend } from './weather-trial.js';
 import { createMulberry32 } from '../../../../shared/rng.js';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
@@ -72,6 +73,12 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
     const sites = world.neutrals.filter(c => c.kind === campKind);
     const camp = sites[flip ? sites.length - 1 : 0];
     world.practice.camp = camp;
+    // Sample the real ford at dawn or under rain. Only the waterline
+    // and light are held still. Fish, knockback and spells run normally.
+    if (camp.kind === 'heluo') {
+      world.practice.ford = true;
+      world.weather = updateMatchWeather({ wetStart }, 0);
+    }
     // Each boss has one real pit. Rotate its approach with the camera
     // instead of placing the other species in a mirrored pit.
     if (camp.isBoss) Object.assign(camp, { alive: true, hp: camp.maxHp, respawnTimer: 0 });

@@ -8,7 +8,9 @@ import { hasWaterPath, isOnWater } from '../js/core/valley.js';
 import { alertRadius, inWildStrike, waveConnected } from '../js/core/wild-strike.js';
 import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
 import { wildFootprint } from '../js/engine/wild-hunt.js';
-import { createPracticeWorld } from '../js/engine/practice.js';
+import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
+import { updateMatchWeather } from '../js/core/river-weather.js';
+import { TrainingGround } from '../js/ui/practice.js';
 import { validBattleEntry } from '../js/core/battle-log.js';
 
 const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -126,4 +128,76 @@ test('a witnessed hunt pays once, leaves no buff or pickup and respawns without 
   pilot.x = pilot.y = WORLD_W / 2;
   for (let i = 0; i < 361; i++) stepNeutrals(w, .1);
   assert.ok(fish.alive && !fish.strike && fish.hp === fish.maxHp);
+});
+
+
+function fordTrial(team, heroIdx, wetStart, hz = 30) {
+  const w = createPracticeWorld({ heroIdx, team, coreMod: 0, scene: 'jungle', campKind: 'heluo', wetStart });
+  const pilot = w.getLocalMech(), fish = w.practice.camp;
+  const trial = Object.assign(Object.create(TrainingGround.prototype), { world: w, camp: fish, help: {} });
+  const until = seconds => {
+    while (w.simTime + 1e-7 < seconds) w.advanceFrame(1 / hz);
+    trial.feedback(pilot);
+    return trial.help.textContent;
+  };
+  return { w, pilot, fish, until };
+}
+
+test('the first wave leaves both pilots at the same point but only submerged rock lets the fish pursue', () => {
+  for (const team of [0, 1]) for (const hz of [30, 60]) {
+    const dry = fordTrial(team, 10, false, hz);
+    const wet = fordTrial(team, 10, true, hz);
+    assert.match(dry.until(1.5), /踏上白石/);
+    assert.match(wet.until(1.5), /水漫白石/);
+    assert.ok(d(dry.pilot, wet.pilot) < .01);
+    for (const scene of [dry, wet]) {
+      const { w, pilot, fish, until } = scene;
+      assert.ok(w.practice.ford && !w.practice.weather);
+      assert.equal(pilot.maxHp - pilot.hp, 12);
+      assert.equal(isOnWater(w, pilot), scene === wet);
+      assert.equal(hasWaterPath(w, fish, pilot), scene === wet);
+      assert.equal(Boolean(fish.aggroTargetId), scene === wet);
+      until(3);
+      assert.equal(pilot.maxHp - pilot.hp, scene === wet ? 24 : 12);
+      // Run past the point where the match waterline would be changing.
+      w.simTime = 28;
+      w.advanceFrame(1 / hz);
+      const sky = updateMatchWeather({}, scene === wet ? 40 : 0);
+      for (const key of ['phase', 'rain', 'night', 'level', 'front']) assert.equal(w.weather[key], sky[key]);
+    }
+  }
+});
+
+test('a spell can restore the fish route or cut a wave in flight, but cannot undo a hit', () => {
+  for (const team of [0, 1]) {
+    for (const [hero, slot, cue] of [[10, 0, '衔石'], [13, 1, '蒸泽']]) {
+      for (const late of [false, true]) {
+        const { w, pilot, fish, until } = fordTrial(team, hero, true);
+        assert.ok(until(late ? 2.6 : 2.1).includes(cue));
+        assert.ok(fish.strike.remaining > 0);
+        assert.ok(castPracticeSkill(w, slot));
+        until(3.1);
+        assert.ok(!hasWaterPath(w, fish, pilot));
+        assert.equal(pilot.maxHp - pilot.hp, late ? 24 : 12);
+      }
+    }
+    for (const [hero, slot, cue] of [[4, 0, '引水'], [15, 1, '涌泉']]) {
+      const { w, pilot, fish, until } = fordTrial(team, hero, false);
+      assert.ok(until(1.4).includes(cue));
+      assert.ok(!hasWaterPath(w, fish, pilot));
+      assert.ok(castPracticeSkill(w, slot));
+      assert.match(until(1.85), /水漫白石/);
+      assert.ok(hasWaterPath(w, fish, pilot));
+      until(3.1);
+      assert.equal(pilot.maxHp - pilot.hp, 24);
+    }
+  }
+});
+
+test('no offscreen fish advice or weather leak after changing drills', () => {
+  const { w, until } = fordTrial(0, 10, true);
+  w.hasSight = () => false;
+  assert.equal(until(.4), '回石梁找鱼');
+  const other = createPracticeWorld({ heroIdx: 10, team: 0, coreMod: 0, scene: 'jungle', campKind: 'flood_ape', wetStart: true });
+  assert.ok(!other.weather && !other.practice.ford && !other.practice.weather);
 });

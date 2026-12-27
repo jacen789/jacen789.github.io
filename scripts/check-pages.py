@@ -331,6 +331,20 @@ def check_guide(page, touch):
             assert page.evaluate(camp + '.hp === ' + camp + '.maxHp')
             press(page, '#practice-reset', touch)
             assert page.evaluate(camp + '.kind') == key
+            if key == 'heluo':
+                tide = page.locator('#practice-tide')
+                assert tide.inner_text() == '候雨'
+                check_hit(page, '#practice-tide')
+                press(page, '#practice-tide', touch)
+                assert tide.inner_text() == '候晴'
+                assert page.evaluate(APP + '.world.weather.level') == 1
+                press(page, '#practice-reset', touch)
+                assert tide.inner_text() == '候晴'
+                press(page, '#practice-tide', touch)
+                assert page.evaluate(APP + '.world.weather.level') == 0
+                assert tide.inner_text() == '候雨'
+            else:
+                assert not page.locator('#practice-tide').is_visible()
         if scene == 'portal':
             check_hit(page, '#btn-portal')
             assert page.evaluate(APP + '.world.portals.every(p => p.cd === 0)')

@@ -1,3 +1,4 @@
+import { aboveWater } from '../core/stone-ford.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { inWildStrike, waveConnected } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
@@ -69,7 +70,7 @@ export function firstThrowHint(world, pilot) {
 
 function openingHunt(camp, pilot) {
   if (camp.kind === 'earth_boar') return pilot.ownSkill === 'stone' ? '躲开拱土再归山' : '引它拱土 · 盖住弱水';
-  if (camp.kind === 'heluo') return '十身收拢 · 横移避浪';
+  if (camp.kind === 'heluo') return '听到短吠 · 横移避浪';
   if (camp.kind === 'flood_ape') return '引它拍水 · 借水出招';
   return '击败' + CAMP_LABELS[camp.kind];
 }
@@ -87,6 +88,28 @@ function nearbyStrike(world, camp, pilot) {
   }
   if (!threat || threat === camp) return null;
   return threat.name + ' · ' + dodgeHints[threat.kind];
+}
+
+const lowWater = Object.freeze({ level: 0 });
+
+function fordHint(world, pilot, fish) {
+  const rock = aboveWater(world.weather, pilot.x, pilot.y);
+  if (!isOnWater(world, pilot)) {
+    if (!rock) return '脚下已干 · 浪上不来';
+    if (pilot.ownSkill === 'frost') return '白石挡浪 · 试引水';
+    if (pilot.ownSkill === 'flood') return '白石挡浪 · 试涌泉';
+    return '踏上白石 · 浪上不来';
+  }
+  if (fish.strike?.remaining > 0) {
+    if (!waveConnected(world, fish)) return '水路已断 · 可以反击';
+    if (!inWildStrike(fish, pilot, world)) return '已出范围 · 可以反击';
+    if (pilot.ownSkill === 'stone') return '横移或衔石截浪';
+    if (pilot.ownSkill === 'drought') return '横移或蒸泽断水';
+    return '横移或上岸';
+  }
+  if (!hasWaterPath(world, fish, pilot)) return '水路已断 · 可以反击';
+  if (aboveWater(lowWater, pilot.x, pilot.y)) return '水漫白石 · 浪能通过';
+  return fish.aggroTargetId === pilot.id ? '还在水中 · 留意短吠' : '十身收拢 · 横移避浪';
 }
 
 function moundHint(world, pilot, mound) {
@@ -184,7 +207,8 @@ export class TrainingGround {
   }
 
   changeTide() {
-    const sky = this.world.practice.weather;
+    const { weather, ford } = this.world.practice;
+    const sky = ford ? this.world.weather : weather;
     if (sky) this.settings.wetStart = sky.level < .5;
     else if (this.world.practice.exchange && this.world.getLocalMech().ownSkill === 'hunt') {
       const { cover } = this.world.practice.exchange;
@@ -236,9 +260,9 @@ export class TrainingGround {
     this.waitForTide = this.fan = null;
     this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
       jungle ? openingHunt(this.camp, pilot) : scene.hint;
-    const { exchange, weather } = this.world.practice;
+    const { exchange, weather, ford } = this.world.practice;
     const hunt = exchange && pilot.ownSkill === 'hunt';
-    this.tide.hidden = !weather && !hunt;
+    this.tide.hidden = !weather && !hunt && !ford;
     this.title.textContent = jungle ? this.camp.name + '试招' : scene.title;
     if (hunt) {
       const { cover } = exchange;
@@ -249,9 +273,16 @@ export class TrainingGround {
         this.title.textContent = (wet ? '水中' : '坡上') + (settings.frontline ? '前排' : '后排');
         this.hint = '虎搏后等蛫让开';
       }
-    } else this.tide.title = '切换晴雨并归位';
+    } else {
+      this.tide.title = '切换晴雨并归位';
+      if (ford) {
+        const high = this.world.weather.level >= .5;
+        this.title.textContent = this.camp.name + (high ? '·雨' : '·晴');
+        this.tide.textContent = high ? '候晴' : '候雨';
+      }
+    }
     this.help.textContent = this.hint;
-    document.getElementById('practice-rule').textContent = weather || hunt ? '' : settings.scene === 'combo'
+    document.getElementById('practice-rule').textContent = !this.tide.hidden ? '' : settings.scene === 'combo'
       ? '实战冷却' : settings.scene === 'portal'
       ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
     document.getElementById('practice-scene').textContent = settings.defending ? '换夔' : scene.action;
@@ -449,6 +480,15 @@ export class TrainingGround {
     if (camp && !tower) {
       const danger = nearbyStrike(world, camp, pilot);
       if (danger) return danger;
+      if (world.practice.ford) {
+        if (!world.hasSight(pilot.team, camp)) return '回石梁找鱼';
+        if (camp.alive) {
+          // Hold one readable cue through the short shove. The landing
+          // can change from open water to exposed rock during this step.
+          if (pilot.pulsePushTime > 0 && this.help.textContent) return this.help.textContent;
+          return fordHint(world, pilot, camp);
+        }
+      }
     }
     if (camp?.alive) {
       if (camp.aoeWindup > 0) return '退出震地圈';
@@ -458,7 +498,6 @@ export class TrainingGround {
         if (camp.kind === 'earth_boar' && pilot.ownSkill === 'stone') return this.hint;
         if (camp.kind === 'flood_ape') return '躲开拍水 · 留意水洼';
         if (camp.kind === 'earth_boar') return '躲开拱土 · 留意干地';
-        if (camp.kind === 'heluo' && !waveConnected(world, camp)) return '水路已断 · 可以反击';
         if (!tower && !inWildStrike(camp, pilot, world)) return '已出范围 · 可以反击';
         return dodgeHints[camp.kind];
       }

@@ -72,7 +72,7 @@ const riverForecast = {
 
 function updateEffects(list, count, world) {
   const rows = visibleStatuses(world);
-  const sky = world.weather;
+  const sky = world.practice?.ford ? null : world.weather;
   if (sky) rows.unshift({
     side: 'weather', hero: '弱水 · ' + sky.phase, time: timeLeft(sky.remaining),
     effect: { name: '至' + sky.next, color: '#8ce3dc' }, detail: riverForecast[sky.phase],
