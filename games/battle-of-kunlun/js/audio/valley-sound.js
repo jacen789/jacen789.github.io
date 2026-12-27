@@ -1,3 +1,4 @@
+import { stubbleAt } from '../core/reeds.js';
 import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
 import { bedUnderfoot } from '../core/riverbed.js';
@@ -19,6 +20,7 @@ export function fieldMix(world, me) {
   if (night && rain < 1) {
     for (const b of world.bushes || []) {
       const gap = Math.hypot(b.x - me.x, b.y - me.y) - b.r;
+      if (gap >= 244 || stubbleAt(world, b, me.team)) continue;
       insects = Math.max(insects, 1 - Math.max(0, gap) / 244);
     }
   }

@@ -210,13 +210,29 @@ export function drawGroundMarks(ctx, groundMarks, view) {
   }
 }
 
-function fireLine(ctx, spots, enemy) {
+// The pilot can see a footprint's reach without drawing a second
+// danger contour. Scatter the sparks only on outward-facing edges.
+function fireSparks(ctx, spots, time) {
+  spots.forEach(({ x, y, r }, i) => {
+    for (const [a, b] of exposedArcs(spots, i)) {
+      for (let t = a + .21; t < b - .11; t += .84) {
+        const u = Math.cos(t), v = Math.sin(t);
+        const h = time ? 2 + 4 * Math.sin(4 * time + t * 5 + x) : 2;
+        const px = x + u * (r - 3), py = y + v * (r - 3);
+        polygon(ctx, [px - v * 4, py + u * 4, px + v * 4, py - u * 4,
+          px - u * 6, py - v * 6 - h], '#ffe2a9', '#74341d', 1.5);
+      }
+    }
+  });
+}
+
+function fireLine(ctx, spots) {
   ctx.beginPath();
   for (const z of spots) {
     ctx.moveTo(z.x + z.r, z.y);
     ctx.arc(z.x, z.y, z.r, 0, TAU);
   }
-  ctx.fillStyle = enemy ? '#de3f2647' : '#ffb75024';
+  ctx.fillStyle = '#de3f2647';
   ctx.fill();
   const teeth = [];
   ctx.beginPath();
@@ -224,7 +240,6 @@ function fireLine(ctx, spots, enemy) {
     for (const [a, b] of exposedArcs(spots, i)) {
       ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
       ctx.arc(x, y, r, a, b);
-      if (!enemy) continue;
       for (let t = a + .22; t < b - .1; t += .68) {
         const u = Math.cos(t), v = Math.sin(t);
         teeth.push([x + u * r + v * 7, y + v * r - u * 7, x + u * r - v * 7, y + v * r + u * 7,
@@ -232,11 +247,11 @@ function fireLine(ctx, spots, enemy) {
       }
     }
   });
-  ctx.lineWidth = enemy ? 7 : 5;
+  ctx.lineWidth = 7;
   ctx.strokeStyle = INK + '9a';
   ctx.stroke();
-  ctx.lineWidth = enemy ? 4 : 2.6;
-  ctx.strokeStyle = enemy ? ENEMY : ALLY;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = ENEMY;
   ctx.stroke();
   for (const tri of teeth) polygon(ctx, tri, '#ffebb5');
 }
@@ -288,23 +303,30 @@ export function drawBlazeZones(ctx, zones, view) {
     } else (team === view.team ? friends : foes).push(z);
   }
   ctx.save();
-  // Show the union per side, never merge a hostile flame into a safe one.
-  if (friends.length) fireLine(ctx, friends, false);
-  if (foes.length) fireLine(ctx, foes, true);
+  // Only a dangerous flame needs a full, toothed outline.
+  const clock = view.reduced ? 0 : view.time;
+  if (friends.length) fireSparks(ctx, friends, clock);
+  if (foes.length) fireLine(ctx, foes);
   for (const spots of [friends, foes]) {
-    const color = spots === foes ? '#ff5033' : '#35ccee';
+    const hostile = spots === foes;
+    const color = hostile ? '#ff5033' : '#ff9c40';
     for (const z of spots) {
       const t = 1 - z.fuse / z.maxFuse;
-      disk(ctx, z.x, z.y, 19, '#411d24a6', color, 3);
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, 20, -Math.PI / 2, t * TAU - Math.PI / 2);
-      ctx.strokeStyle = '#fff1b7';
-      ctx.lineWidth = 4.5;
-      ctx.stroke();
       ctx.save();
-      stand(ctx, z.x, z.y);
-      halo(ctx, 0, -14, 24, 33, color, .84);
-      flame(ctx, 0, 0, 26 + 22 * t, view.time + z.x, color);
+      ctx.translate(z.x, z.y);
+      // Bi Fang's single three-toed print carries the team colour.
+      // The lit quill shortens towards the heel as the delay runs out.
+      const edge = hostile ? ENEMY : ALLY;
+      halo(ctx, 0, 0, 36, 28, INK, .8);
+      polygon(ctx, [-4, 6, -23, -7, -20, -11, -6, -6, 0, -23, 5, -6,
+        20, -11, 23, -7, 4, 6, 0, 11], edge, INK, 2.5);
+      const length = Math.max(2, 36 * (1 - t));
+      polygon(ctx, [-19, 10, 19, 10, 15, 16, -15, 16], INK);
+      polygon(ctx, [-length / 2, 11, length / 2, 11, length / 2 - 1, 15,
+        1 - length / 2, 15], '#fff2bd');
+      stand(ctx, 0, 0);
+      halo(ctx, 0, -17, 33, 38, color, .86);
+      flame(ctx, 0, 1, 30 + 22 * t, clock + z.x, color);
       ctx.restore();
     }
   }

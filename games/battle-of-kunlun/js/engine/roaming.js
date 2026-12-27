@@ -19,6 +19,8 @@ const home = {
 function entrance(key, heroIdx) {
   const skill = HERO_ROSTER[heroIdx].skill;
   if (key === 'grove' && skill === 'dance') return { x: 2035, y: 617, bearing: 2.84 };
+  // The outer left ember lands on the reeds, the other two on water.
+  if (key === 'ford' && skill === 'blaze') return { ...LANDMARKS.ford, bearing: -Math.PI / 2 };
   if (key === 'mulberry' && skill === 'pulse') return { x: 306, y: 260, bearing: Math.atan2(118, 143) };
   return LANDMARKS[key];
 }

@@ -4,6 +4,7 @@ import { stepRoamSky } from './roaming.js';
 import { stepWeatherTrial } from './weather-trial.js';
 import { wallAttacker } from './hero-combat.js';
 import { stepRecall } from './recall.js';
+import { stubbleAt } from '../core/reeds.js';
 import { isBrushExposed } from '../core/team-sight.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { stepBeastSkills } from './beast-skills.js';
@@ -82,7 +83,7 @@ export function isWorldMechInBush(world, mech) {
   for (const b of world.bushes || ARENA_BUSHES) {
     const dx = mech.x - b.x;
     const dy = mech.y - b.y;
-    if (dx * dx + dy * dy <= b.r * b.r) return b;
+    if (dx * dx + dy * dy <= b.r * b.r && !stubbleAt(world, b)) return b;
   }
   return false;
 }

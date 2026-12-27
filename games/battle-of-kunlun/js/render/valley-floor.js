@@ -1,3 +1,4 @@
+import { stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { drawValleyLife } from './phenology.js';
 import { drawRiverWeather } from './river-weather.js';
@@ -7,7 +8,7 @@ import { hashCoords } from '../../../../shared/rng.js';
 import { lanePoint, laneProjection } from '../core/lanes.js';
 import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, hasWaterPath, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
-import { drawProp, terrainSheet } from './sprites.js';
+import { drawProp, drawRootStage, terrainSheet } from './sprites.js';
 import { drawLairReliefs } from './lair-marks.js';
 import { drawGroundLabel } from './nameplate.js';
 import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, polygon } from './space.js';
@@ -245,6 +246,37 @@ export function drawArenaDeck(ctx, w, view) {
   ctx.restore();
 }
 
+// No canopy, cover ring or fireflies until the reeds have grown back.
+function drawLowReeds(ctx, b, patch, time, reduced) {
+  const growth = 1 - patch.life / patch.maxLife;
+  ctx.save();
+  halo(ctx, b.x, b.y, b.r * 1.28, b.r * 1.28, '#201c21', .76);
+  stand(ctx, b.x, b.y);
+  if (!drawRootStage(ctx, growth, b.r / 90)) {
+    // A brief fallback while the small, deferred root sheet decodes.
+    ctx.scale(1, GROUND_SCALE);
+    for (let i = 0; i < 46; i++) {
+      const x = Math.cos(i * 2.4) * Math.sqrt(i / 46) * b.r;
+      const y = Math.sin(i * 2.4) * Math.sqrt(i / 46) * b.r;
+      disk(ctx, x, y, 13, i % 2 ? '#382f29' : '#242528');
+      polygon(ctx, [x - 3, y, x + 5, y - 12, x + 2, y], i / 50 < growth ? '#a8ca5a' : '#dca574');
+    }
+  }
+  ctx.restore();
+  // Sparks fall over the blackened roots, never beyond their footprint.
+  if (reduced || patch.maxLife - patch.life > 2) return;
+  const age = patch.maxLife - patch.life;
+  ctx.save();
+  ctx.globalAlpha = .86 * (1 - age / 2);
+  for (let i = 0; i < 11; i++) {
+    const x = b.x + Math.cos(i * 2.4) * i * 6 + Math.sin(time * 4 + i) * 4;
+    const y = b.y + Math.sin(i * 2.4) * i * 6 - 9 - (i * 7 + age * 26) % 33;
+    halo(ctx, x, y, 8, 9, '#f86b30', .68);
+    disk(ctx, x, y, 1.7, '#ffdb8b');
+  }
+  ctx.restore();
+}
+
 // A patch of tall reeds has a fixed footprint. The upper fronds part for
 // players standing inside it. Hidden enemies are never passed to this layer.
 function drawReeds(ctx, b, local, time, sky, reduced) {
@@ -335,7 +367,12 @@ function drawGateFlow(ctx, gate, exit, distance, time) {
 
 export function drawFieldObjects(ctx, w, view) {
   const { inView, local, team, time } = view;
-  for (const b of w.bushes) if (inView(b.x, b.y, 180)) drawReeds(ctx, b, local, time, w.weather, view.reduced);
+  for (const b of w.bushes) {
+    if (!inView(b.x, b.y, 180)) continue;
+    const patch = stubbleAt(w, b);
+    if (patch) drawLowReeds(ctx, b, patch, time, view.reduced);
+    else drawReeds(ctx, b, local, time, w.weather, view.reduced);
+  }
   for (const f of w.fountains) {
     if (!inView(f.x, f.y, f.r + 110)) continue;
     const safe = f.team === team;

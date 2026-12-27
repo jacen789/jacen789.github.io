@@ -376,7 +376,7 @@ export const HERO_KITS = Object.freeze({
       slot: 1, key: 'E', id: 'blaze_e', name: '独足布火', icon: '🔥', cd: 10.5, color: '#fb923c',
       kind: 'mine_cluster', radius: 96, stride: 142, offset: 72, fuse: 2.1, dmg: 28, shieldDur: 1.25, speedDur: 1.55, pulseRadius: 160, push: 85, slowDur: .48, pulseDmg: 18,
       tag: '横火封路',
-      summary: '震开近敌，获得短暂护盾与加速。朝前方横排落下三处足火，各造成 28 点伤害。在干地踩近或到时会爆。水上冒汽，只有自己的双翎能点燃。水退会复燃。',
+      summary: '震开近敌，获得短暂护盾与加速。朝前方横排落下三处足火，各造成 28 点伤害。在干地踩近或到时会爆。水上冒汽，只有自己的双翎能点燃。水退会复燃。足火在干草里炸开会烧掉掩护，雨中不烧草。',
     }),
     _ultSlot('blaze'),
   ]),

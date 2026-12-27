@@ -1,3 +1,4 @@
+import { dryReeds } from '../core/reeds.js';
 import { jointAt } from '../core/riverbed.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { planArt } from '../core/art-targets.js';
@@ -260,6 +261,16 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
       const r = Math.round(sk.radius * getMechTier(pilot).scale);
       const dry = steps.filter(p => !isOnWater(world, p));
       if (dry.length) outlineEchoes(ctx, dry, r, '#ffb450');
+      for (const p of dry) {
+        const root = dryReeds(world, p, pilot.team);
+        if (!root) continue;
+        ctx.save();
+        stand(ctx, root.x, root.y);
+        polygon(ctx, [-14, -1, -16, -16, -9, -12, -2, -36, 11, -17,
+          15, -23, 17, -7, 12, 3, 0, 8], '#f58632', INK, 3);
+        polygon(ctx, [-7, 0, -1, -18, 8, -4, 6, 3, 0, 6], '#ffe8a1');
+        ctx.restore();
+      }
       for (const p of steps) if (!dry.includes(p)) drawEmber(ctx, p.x, p.y, 1, false, 0);
     }
     if (points.length > 1) outlineEchoes(ctx, points, radius);

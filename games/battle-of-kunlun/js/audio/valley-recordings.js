@@ -1,3 +1,4 @@
+import { stubbleAt } from '../core/reeds.js';
 import { MIGU_TREES, onScree } from '../core/landmarks.js';
 import { isOnWater } from '../core/valley.js';
 import { clamp } from '../core/math.js';
@@ -48,7 +49,10 @@ export function birdsByDay(world, me) {
   if (night >= .71 || rain >= .7) return 0;
   let gap = 280;
   for (const t of MIGU_TREES) gap = Math.min(gap, Math.hypot(me.x - t.x, me.y - t.y) - 90);
-  for (const b of world.bushes || []) gap = Math.min(gap, Math.hypot(me.x - b.x, me.y - b.y) - b.r);
+  for (const b of world.bushes || []) {
+    const d = Math.hypot(me.x - b.x, me.y - b.y) - b.r;
+    if (d < gap && !stubbleAt(world, b, me.team)) gap = d;
+  }
   return .19 * clamp(1 - gap / 280, 0, 1) * (1 - (night || 0) / .71) * (1 - (rain || 0) / .7);
 }
 

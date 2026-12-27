@@ -1,3 +1,4 @@
+import { stubbleAt } from '../core/reeds.js';
 import { exposedPieces } from '../core/stone-ford.js';
 import { GULLY, POOL } from '../core/river-weather.js';
 import { portalAt, canTravel } from '../core/battle-guide.js';
@@ -50,6 +51,13 @@ function drawCover(ctx, world, sx, sy, detail) {
   }
   if (detail) for (const bush of world.bushes || ARENA_BUSHES) {
     const x = bush.x * sx, y = bush.y * sy, r = (bush.r || 85) * sx;
+    if (stubbleAt(world, bush)) {
+      ctx.fillStyle = '#4f3934';
+      ctx.fillRect(x - r * .69, y - r * .37, r * 1.38, r * .74);
+      ctx.fillStyle = '#e3a569';
+      for (const dx of [-.37, 0, .37]) ctx.fillRect(x + r * dx - .8, y - r * .25, 1.6, r * .44);
+      continue;
+    }
     ctx.fillStyle = '#0c463c';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);

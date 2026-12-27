@@ -1,3 +1,4 @@
+import { stubbleAt } from '../core/reeds.js';
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { clearStructureShot, hasSiegeWave, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
 import {
@@ -449,7 +450,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     for (let i = 0; i < bushes.length; i++) {
       const b = bushes[i];
       const db = Math.hypot(b.x - hx, b.y - hy);
-      if (db < bestBushDist) {
+      if (db < bestBushDist && !stubbleAt(snapshot, b, self.team)) {
         const enemyNearBush = nearestOpp && Math.hypot(nearestOpp.x - b.x, nearestOpp.y - b.y) < b.r + 140;
         if (!enemyNearBush) {
           bestBushDist = db;

@@ -1,3 +1,4 @@
+import { STUBBLE } from '../core/reeds.js';
 import { FORD } from '../core/stone-ford.js';
 import { RIVERBED } from '../core/riverbed.js';
 import { RAIN_POOL } from '../core/river-weather.js';
@@ -8,6 +9,7 @@ import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
   STONE_SOURCE,
   ARENA_BASES,
+  ARENA_BUSHES,
   ARENA_WILDLIFE,
   ARENA_TURRETS,
   FANG_DROP_SECONDS,
@@ -46,11 +48,11 @@ export const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 // Five bits identify the cast or wild strike. The next two hold
 // blue, red, or neutral. Only the exposed offering can set the top bit.
 const wildFields = Object.keys(WILD_STRIKES).filter(id => WILD_STRIKES[id].field);
-export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED)];
-const fieldKind = id => id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
+export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED), STUBBLE.id];
+const fieldKind = id => id === STUBBLE.id ? STUBBLE.field : id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
 // Nine jaws, one poison pool and one settled pool per caster, plus
-// one independent notch at each of the valley's two natural crossings.
-export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 +
+// one notch per natural crossing and at most one scar per clump.
+export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 + ARENA_BUSHES.length +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer'];
 
@@ -133,6 +135,8 @@ function validArea(a) {
       !inArena(a.x, a.y) || !num(a.radius) || a.radius <= 0 || a.radius > 400 ||
       !num(a.delay) || a.delay < 0 || a.delay > 2 || !num(a.life) || a.life <= 0 ||
       !num(a.maxLife) || a.maxLife < a.life) return false;
+  if (a.artId === STUBBLE.id) return a.team === -1 && a.delay === 0 && a.maxLife === STUBBLE.duration &&
+    a.twig === undefined && ARENA_BUSHES.some(b => a.x === b.x && a.y === b.y && a.radius === b.r);
   if (a.artId === 'notch' && !((a.x === FORD.x && a.y === FORD.y) ||
       (a.x === WORLD_W - FORD.x && a.y === WORLD_H - FORD.y))) return false;
   const bed = RIVERBED[a.artId];
@@ -149,8 +153,15 @@ function validArea(a) {
 }
 function validAreas(areas) {
   let notches = 0;
+  let roots;
   for (const area of areas) {
     if (!validArea(area)) return false;
+    if (area.artId === STUBBLE.id) {
+      roots ??= new Set();
+      const key = area.y * WORLD_W + area.x;
+      if (roots.has(key)) return false;
+      roots.add(key);
+    }
     if (area.artId === 'notch') {
       const bit = area.x === FORD.x ? 1 : 2;
       if (notches & bit || area.life !== area.maxLife) return false;

@@ -1,3 +1,5 @@
+import { regrowthRate, STUBBLE } from '../core/reeds.js';
+import { isRaining } from '../core/river-weather.js';
 import { beastPassage } from './field-notes.js';
 import { aboveWater, fordPoint } from '../core/stone-ford.js';
 import { isOnWater } from '../core/valley.js';
@@ -15,7 +17,7 @@ export const TRAILS = {
   shield: ['对战时迎着水波按 E。盾在身上就推不走你。再迎一次直射飞弹，看它往哪儿飞。'],
   ghost: ['站上章莪碎石，开音效按 Q。换到碎石外再试，听一听哪边有第二声。', 'crag', '站上碎石按 Q 听回声'],
   frost: ['朝岸上拖 Q，数水流能留多久。等雨下稳再试一次，看看哪道水先退。', 'ford', '晴雨各试一次 Q'],
-  blaze: ['在弱水边拖 E，让一排足火一半沾水、一半落岸。看哪边在冒汽，再用 Q 擦过水中的火。', 'ford', 'E 布火 · Q 擦过水汽'],
+  blaze: ['弱水晴天原地点 E，等两秒。水里冒汽，岸上草低。点「候雨」看草长回，或换应龙朝焦茬拖 Q。', 'ford', '晴天点 E 看草和水'],
   pulse: ['汤谷原地点 E，落地前按 Q。白石开裂，留意何罗鱼的反击。换精卫合卷，点 Q 补回去。', 'mulberry', '点 E，空中按 Q'],
   decoy: ['去招摇，等雨歇入夜。在狌狌空手觅食时按 F，再去青丘试试灌灌。谁会循声而来？', 'grove', '晴夜等狌狌空手再按 F'],
   barrage: ['在岸上把 E 拖到底。入夜再飞，比比落点。白天从水里飞呢？', 'mulberry', '日夜各拖一次 E'],
@@ -37,6 +39,22 @@ const labels = { mulberry: [13, 13], grove: [48, 18], jade: [17, 41], crag: [22,
 const $ = id => document.getElementById('atlas-' + id);
 function write(element, text) {
   if (element.textContent !== text) element.textContent = text;
+}
+
+function reedHint(world, pilot) {
+  const fire = pilot.ownSkill === 'blaze';
+  if (!fire && pilot.ownSkill !== 'frost') return null;
+  const nearby = world.zones.find(z => z.artId === STUBBLE.id && z.life > 0 &&
+    Math.hypot(z.x - pilot.x, z.y - pilot.y) < 355 && world.hasSight(pilot.team, z));
+  if (nearby) {
+    if (regrowthRate(world, nearby) > 1) return '根部浸水，正在返青';
+    if (!fire) return '朝焦茬拖 Q 引水';
+    return world.weather.next === '降雨' ? '草低了，点候雨' : '草低了，暂时藏不住';
+  }
+  if (!fire || !atPier(world, pilot)) return null;
+  if (isRaining(world.weather)) return '雨中草湿，烧不着';
+  if (world.blazeZones.some(z => z.owner === pilot.id)) return '看草丛和水上的火';
+  return null;
 }
 
 function crossingHint(world, pilot) {
@@ -224,6 +242,6 @@ export class ValleyAtlas {
     const localCue = site === key ? cue : null;
     const hint = bed?.artId === 'causeway' ? '石堤 · 夫诸能冲开'
       : info ? info.name + ' · ' + info.change : localCue || spot?.hint || '打开山海图看风物';
-    write(help, crossingHint(world, pilot) || hint);
+    write(help, reedHint(world, pilot) || crossingHint(world, pilot) || hint);
   }
 }

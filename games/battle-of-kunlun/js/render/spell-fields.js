@@ -432,7 +432,7 @@ function warning(ctx, z, color, hostile, compact, group) {
 export function drawFieldWarnings(ctx, zones, view) {
   const allies = [], enemies = [], pending = new Map();
   for (const z of zones) {
-    if (z.artId === 'notch') continue;
+    if (z.artId === 'notch' || z.artId === 'stubble') continue;
     if (!view.inView(z.x, z.y, z.radius + 68)) continue;
     if (z.delay <= 0 && surfaces.includes(z.kind) && z.artId !== 'drought') continue;
     (z.team === view.team ? allies : enemies).push(z);

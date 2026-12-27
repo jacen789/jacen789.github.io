@@ -378,6 +378,26 @@ export class SpriteAtlas {
 // Terrain embellishments and units have the same camera and foot pivot as
 // the arena. One row of large props sits above the six small figures.
 const props = new SpriteSheet(new URL('../../art/shrines.webp?v=196', import.meta.url), { shared: true });
+const roots = new SpriteSheet(new URL('../../art/reed-roots.webp?v=242', import.meta.url), { deferred: true });
+
+export function drawRootStage(ctx, growth, size) {
+  if (!ready(roots)) return false;
+  const tile = roots.width / 5;
+  const side = 256 * size;
+  const stage = Math.max(0, Math.min(4, growth * 4.5));
+  const from = Math.floor(stage);
+  const paint = index => stamp(ctx, roots, index * tile, 0, tile, -side / 2, -side / 2 - 24 * size, side, side);
+  paint(from);
+  // The root geometry is identical between cells. Cross-fade only
+  // when new leaves appear. Only mature reeds can conceal a traveller.
+  if (from < 4 && stage - from > .72) {
+    ctx.save();
+    ctx.globalAlpha *= (stage - from - .72) / .28;
+    paint(from + 1);
+    ctx.restore();
+  }
+  return true;
+}
 
 export function drawProp(ctx, id, size = 1) {
   if (!ready(props)) return false;
