@@ -214,7 +214,8 @@ def check_observation(page, touch):
     press(page, '#manual-observe', touch)
     page.wait_for_function(APP + '.world?.practice?.observation && ' + APP + '.world.simTime > 0')
     for now, after in [('晴·灌灌', '雨·灌灌'), ('夜·狌狌', '晴·狌狌'),
-                       ('雨·长右', '夜雨·长右'), ('晴·狸力', '雨·狸力')]:
+                       ('雨·长右', '夜雨·长右'), ('晴·狸力', '雨·狸力'),
+                       ('夜·烛龙', '晴·烛龙'), ('晴·穷奇', '雨·穷奇')]:
         assert page.locator('#practice-title').inner_text() == now
         assert page.locator('#btn-skill-2 .skill-keycap').is_visible()
         if now == '夜·狌狌':

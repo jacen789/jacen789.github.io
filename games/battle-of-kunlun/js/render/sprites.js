@@ -107,8 +107,8 @@ const figureUrls = [
 ];
 const figures = new Map();
 const wilds = {
-  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=196', import.meta.url)),
-  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=196', import.meta.url)),
+  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=224', import.meta.url)),
+  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=224', import.meta.url)),
 };
 
 function dropFigure(id) {
@@ -275,7 +275,7 @@ function figureFrame(id, angle, pose, turn) {
   }
   return {
     sheet: !beast ? sheets : looking ? sheets.turns : sheets?.base,
-    cols: !beast ? 8 : looking ? 18 : 12,
+    cols: looking ? 18 : 12,
     row: facingRow(angle, 4), pose, flip, angle,
   };
 }

@@ -4,7 +4,7 @@ import { WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { updateMatchWeather } from '../js/core/river-weather.js';
 import { isOnWater } from '../js/core/valley.js';
-import { feedingSite, resting, WILD_HABITS } from '../js/core/wild-habits.js';
+import { feedingSite, habitText, resting, WILD_HABITS } from '../js/core/wild-habits.js';
 import { alertRadius } from '../js/core/wild-strike.js';
 import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
 import { changeSky, daylight, viewingOrder } from '../js/engine/observation.js';
@@ -12,6 +12,7 @@ import { createPracticeWorld } from '../js/engine/practice.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
+import { wildMotion } from '../js/core/field-motion.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 
 const clearing = (campKind, skyIndex, team = 0) =>
@@ -47,10 +48,63 @@ test('both observation clearings are in sight, out of tower fire and quiet throu
       assert.deepEqual([camp.x, camp.y, camp.hp, w.simTime], old);
     }
     assert.deepEqual([me.x, me.y, observation.index], start);
-    assert.ok(seen.has('sleep'));
-    if (camp.hasYoung) {
+    assert.ok(seen.has(kind === 'tyrant' ? 'vigil' : 'sleep'));
+    if (camp.isBoss) assert.ok(seen.has('prowl'));
+    else if (camp.hasYoung) {
       for (const action of ['eat', 'carry', 'share', 'shelter']) assert.ok(seen.has(action), camp.id + action);
     } else assert.ok(seen.has('work'));
+  }
+});
+
+test('a closed eye and a folded wing narrow the watch until daybreak, nightfall or an attack', () => {
+  for (const [kind, sky, sign] of [['tyrant', 3, '瞑目'], ['overlord', 1, '伏眠']]) {
+    for (const team of [0, 1]) for (const disturb of [false, true]) {
+      const w = clearing(kind, sky, team);
+      const camp = w.practice.camp, me = w.getLocalMech();
+      advance(w, .5);
+      const gap = Math.hypot(me.x - camp.x, me.y - camp.y);
+      me.x = camp.x + (me.x - camp.x) * 175 / gap;
+      me.y = camp.y + (me.y - camp.y) * 175 / gap;
+      advance(w, .5);
+      assert.equal(habitText(camp), sign);
+      assert.equal(camp.aggroTargetId, null);
+      assert.ok(alertRadius(camp) < 175);
+      const view = { march: new Map(), world: w, visible: w.mechs, time: w.elapsed };
+      assert.ok(wildMotion(camp, view).pose >= 10);
+      if (disturb) damageNeutral(w, camp, 8, me.id);
+      else changeSky(w);
+      advance(w, .1);
+      assert.equal(camp.aggroTargetId, me.id, kind);
+      assert.ok(!camp.habit && alertRadius(camp) > 175);
+      assert.ok(wildMotion(camp, view).pose < 8);
+    }
+  }
+});
+
+test('watching a guardian rise and settle shows intermediate poses unless motion is reduced', () => {
+  for (const [kind, sky] of [['tyrant', 3], ['overlord', 1]]) {
+    const w = clearing(kind, sky);
+    const camp = w.practice.camp;
+    const view = { world: w, march: new Map(), visible: w.mechs };
+    const reduced = { ...view, march: new Map(), reduced: true };
+    function sample(count) {
+      const poses = new Set();
+      for (let i = 0; i < count; i++) {
+        advance(w, 1 / 30);
+        view.time = reduced.time = w.elapsed;
+        poses.add(wildMotion(camp, view).pose);
+        assert.equal(wildMotion(camp, reduced).pose, resting(camp) ? 10 : 0);
+      }
+      return poses;
+    }
+    assert.ok([...sample(15)].every(pose => pose >= 10));
+    changeSky(w);
+    const up = sample(30);
+    assert.equal(camp.habit, 'prowl');
+    assert.ok(up.has(8) && up.has(9) && [...up].some(pose => pose < 8));
+    while (w.practice.observation.index !== sky) changeSky(w);
+    const down = sample(50);
+    assert.ok(resting(camp) && down.has(8) && down.has(9) && [...down].some(pose => pose >= 10));
   }
 });
 
@@ -158,7 +212,8 @@ test('one natural day moves both families symmetrically, keeps solid feet and re
   }
   assert.deepEqual([...changes].sort(), ['earth_boar_0', 'earth_boar_1', 'flood_ape_0', 'flood_ape_1']);
   for (const kind of ['tyrant', 'overlord']) {
-    assert.ok(actions.has(kind + '/prowl') && actions.has(kind + '/sleep'));
+    assert.ok(actions.has(kind + '/prowl'));
+    assert.ok(actions.has(kind + (kind === 'tyrant' ? '/vigil' : '/sleep')));
   }
   for (const kind of ['blue_buff', 'red_buff', 'fledgling', 'young_ape']) {
     assert.ok(actions.has(kind + '/eat') && actions.has(kind + '/share'));
@@ -213,6 +268,7 @@ test('guests see real habits and ground in both snapshots, reject impossible act
   damageNeutral(host, parent, 1, host.getLocalMech().id);
   const state = send(false);
   for (const [kind, phase] of [['fledgling', 'carry'], ['blue_buff', 'work'], ['heluo', 'shelter'],
+    ['tyrant', 'sleep'], ['overlord', 'vigil'], ['blue_buff', 'vigil'],
     ['earth_boar', 'eat'], ['tyrant', 'share'], ['flood_ape', 'prowl']]) {
     const hunts = state.hunts.slice();
     hunts[host.neutrals.findIndex(n => n.kind === kind)] = { phase };

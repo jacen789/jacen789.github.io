@@ -94,6 +94,28 @@ function habitPose(camp, view, state, phase) {
   }
 }
 
+// At first sight show a settled guardian immediately. If we watched it
+// come home, fold in stages. An attack always takes priority over rising.
+function guardianRest(camp, view, state, phase) {
+  const still = resting(camp);
+  if (!still && camp.habit !== 'prowl') {
+    state.fold = 0;
+    return null;
+  }
+  const goal = Number(still);
+  if (state.fold == null || view.reduced) state.fold = goal;
+  else if (state.fold !== goal) {
+    const step = state.dt / .44;
+    state.fold = still ? Math.min(1, state.fold + step) : Math.max(0, state.fold - step);
+  }
+  if (!state.fold) return null;
+  if (state.fold < .37) return 8;
+  if (state.fold < .78) return 9;
+  // Only the crown fire flickers on the closed-eyed serpent.
+  const rate = camp.kind === 'tyrant' ? 4.1 : 2;
+  return !view.reduced && Math.sin(view.time * rate + phase) > .33 ? 11 : 10;
+}
+
 export function wildMotion(camp, view) {
   const actor = camp.worldActor ?? camp;
   const s = sample(camp, view, actor);
@@ -142,6 +164,7 @@ export function wildMotion(camp, view) {
   else if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);
   else if (striking || (!big && camp.hitFlashTimer > 0)) pose = big ? 7 : 5;
   else if (bird && !view.reduced) pose = Math.floor(view.time * 5 + phase) % 5;
+  if (big) pose = guardianRest(camp, view, s, phase) ?? pose;
   const habit = !big && !fish ? habitPose(camp, view, s, phase) : null;
   const flying = bird && (habit === null || camp.habit === 'carry');
   const lift = flying && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;

@@ -27,7 +27,6 @@
       "games/battle-of-kunlun/art/striped-horse.webp": "9ae1184f88c3e9c5111d4cfd5d254f19a345e1a4e680c2c126c505e4c22bd2ed",
       "games/battle-of-kunlun/art/thunder-bull.webp": "613b00cd2abb6d5bbee91d4b22db1c78ee77198a1907ba2e09cab58204839d0e",
       "games/battle-of-kunlun/art/tiger-horse.webp": "0a08b44821f1bc51b43d1bbc42f25a6471fb7e3e69a7621ba55774922a210ce1",
-      "games/battle-of-kunlun/art/torch-dragon.webp": "c3e7986206e48304535414ee9c5899ae528c848497297a366e6cfb79f78b9c70",
       "games/battle-of-kunlun/art/turns/coil-leopard.webp": "502748dda4ccabc19372ee3f5c3c06d5b60800a4424d29b3102e704d597549b4",
       "games/battle-of-kunlun/art/turns/dancing-sun.webp": "1975d0638dd4ae5fcba487c0ff3402583571d028f8a5c650a3065898ba3d6b0c",
       "games/battle-of-kunlun/art/turns/fire-crane.webp": "a783ce0b213f5d26c308ed391b01215ce058b42246fc2c68a20d1e77eb336557",
@@ -49,8 +48,7 @@
       "games/battle-of-kunlun/art/turns/tiger-horse.webp": "5c06065a56eef9991c6ea844d2db47d81c301d1e290ab7efaa9166f6f14ac779",
       "games/battle-of-kunlun/art/turns/twin-serpent.webp": "783b221157dbeb4b0b840cbef12ab66385829a73fba5f3afee1f635dba56c8d6",
       "games/battle-of-kunlun/art/twin-serpent.webp": "567654b75cf37714ee4eaa813c4dec4bcc7903189495f0603d19cbe89852c947",
-      "games/battle-of-kunlun/art/valley.webp": "dba0366275c22ab5eaa30af75dcf0d77f3ac1707e057ce722ef261783ff6c388",
-      "games/battle-of-kunlun/art/winged-tiger.webp": "9200d4490ffe0fbc7efb5aec366ce83806c36946e659fd1f3630d303a4a307a7"
+      "games/battle-of-kunlun/art/valley.webp": "dba0366275c22ab5eaa30af75dcf0d77f3ac1707e057ce722ef261783ff6c388"
     }
   },
   "kunlun-wild-families": {
@@ -72,6 +70,17 @@
     },
     "files": {
       "games/battle-of-kunlun/art/wild-habits.webp": "31d347a96fde17ba827d7a08bfa4f03b3426072f031738c1c6f07d704238b3e1"
+    }
+  },
+  "kunlun-guardians": {
+    "source": "烛龙与穷奇的巡守、攻击、瞑目和伏眠动作及投影 · 自制 Blender 工程与生成脚本",
+    "review": "九个朝向各十二姿态与两套投影，已重新渲染并核对两份发布文件字节",
+    "reference": {
+      "kunlun-guardians.zip": "9c753dc79dfc3d9b4a1b58217921813fe7bea97d5decaeda06fd3a383360b0cb"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/torch-dragon.webp": "f685c0162e74c9f891052ec53ce0a787d7dd52e8db43624868bb33b61b3f4604",
+      "games/battle-of-kunlun/art/winged-tiger.webp": "31a8c3a388a1f062cf144bfdeb927f707db02a74f30ce731a65ecb6162b48dcf"
     }
   },
   "kunlun-heluo": {

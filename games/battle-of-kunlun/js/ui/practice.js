@@ -591,12 +591,17 @@ export class TrainingGround {
           if (pilot.landing?.skill.id === 'pulse_e' && !pilot.landing.charged) return '落地前按 Q';
           const pool = world.zones.find(z => z.artId === RAIN_POOL.id && z.caster === pilot && z.life > 0);
           if (pool) return !isOnWater(world, pool) ? '干地截水' : pilot.pulseTimer > 0 ? '留意水中目标' : '积水 · 按 F 连震';
-          if (isRaining(world.weather) && !camp.aggroTargetId) return '雨中 E 接 Q 留水';
+          if (isRaining(world.weather) && !camp.isBoss && !camp.aggroTargetId) return '雨中 E 接 Q 留水';
         }
         const field = world.zones.find(z => z.originCamp === camp.id && z.life > 0 && z.delay <= 0);
         if (field && world.hasSight(pilot.team, field)) return groundHint(world, pilot, camp, field);
         if (world.practice.observation) {
-          if (camp.aggroTargetId) return '惊动了 · 退到爪印外';
+          if (camp.aggroTargetId != null) return '惊动了 · ' + dodgeHints[camp.kind];
+          if (camp.isBoss) {
+            if (camp.habit === 'home' || camp.returning) return '正在回到祭坛';
+            if (camp.kind === 'tyrant') return camp.habit === 'vigil' ? '瞑目不眠 · 靠近会反击' : '昼巡夜守 · 看眼睛';
+            return camp.habit === 'sleep' ? '收翼伏眠 · 贴边过' : '入夜展翼巡山';
+          }
           if (camp.habit === 'sleep' || camp.habit === 'shelter') return '警戒变小 · 贴边过';
           if (camp.habit === 'carry') return camp.kind === 'blue_buff' ? '看喙上的果子' : '看手上的果子';
           if (camp.habit === 'share') return '幼兽凑近分食';

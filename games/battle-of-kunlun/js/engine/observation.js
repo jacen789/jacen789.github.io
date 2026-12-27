@@ -8,6 +8,8 @@ const clearings = {
   red_buff: [152, 152, 3],
   flood_ape: [152, 152, 1],
   earth_boar: [-186, 108, 0],
+  tyrant: [100, 193, 3],
+  overlord: [-100, -193, 0],
 };
 
 export const viewingOrder = Object.keys(clearings);
@@ -50,11 +52,16 @@ export function changeSky(world) {
 export function openClearing(world, addUnit, team, heroIdx, kind, skyIndex) {
   const [dx, dy, start] = clearings[kind];
   const index = skyIndex ?? start;
-  const camp = world.neutrals.filter(c => c.kind === kind)[team];
+  const sites = world.neutrals.filter(c => c.kind === kind);
+  const camp = sites[team] || sites[0];
+  // A boss has a single den on the map. This local visit begins after
+  // its normal entry. Neither a change of sky nor a defeat respawns it.
+  if (camp.isBoss) Object.assign(camp, { alive: true, hp: camp.maxHp, respawnTimer: 0 });
   const { x, y } = teamPoint(camp.homeX, camp.homeY, team);
+  const sign = camp.isBoss && team ? -1 : 1;
   world.practice.camp = camp;
   world.practice.observation = { index };
   world.weather = updateMatchWeather({}, daylight[index].at);
   world.soloAssist = false;
-  addUnit(heroIdx, false, x + dx, y + dy, Math.atan2(-dy, -dx));
+  addUnit(heroIdx, false, x + sign * dx, y + sign * dy, Math.atan2(-sign * dy, -sign * dx));
 }

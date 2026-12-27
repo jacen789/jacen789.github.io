@@ -111,12 +111,13 @@ export function setPracticeFrame(world, tower) {
   const width = world._viewLogicalW || CANVAS_W;
   const height = world._viewLogicalH || CANVAS_H;
   if (lesson.observation) {
-    // Give young on the far side of the nest some space above and
-    // beside them. Only zoom in while watching from the clearing.
+    // Keep the whole patrol arc clear of the thumb pad. At smaller
+    // nests leave room for the young on the far side of the parent.
+    const { homeX, homeY, isBoss, hasYoung } = lesson.camp;
     lesson.frame = {
-      zoom: Math.min(getCameraModeConfig(world).zoomScale * 1.82, height / 330, width / 635),
-      x: (lesson.camp.homeX - box.x) * .45,
-      y: (lesson.camp.homeY - box.y) * (lesson.camp.hasYoung ? .63 : .47),
+      zoom: Math.min(getCameraModeConfig(world).zoomScale * 1.82, height / (isBoss ? 398 : 330), width / 635),
+      x: (homeX - box.x) * (isBoss ? .86 : .45),
+      y: (homeY - box.y) * (hasYoung ? .63 : .47),
     };
     return;
   }

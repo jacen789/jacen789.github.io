@@ -4,14 +4,17 @@ import { WORLD_W } from './constants.js';
 // An action is visible only on a visible animal. No separate day clock,
 // random spawn, team bonus or tracked target is needed on the client.
 export const WILD_HABITS = Object.freeze([
-  'home', 'sleep', 'shelter', 'seek', 'eat', 'carry', 'share', 'work', 'prowl',
+  'home', 'sleep', 'shelter', 'seek', 'eat', 'carry', 'share', 'work', 'prowl', 'vigil',
 ]);
 
 // A phase received over the network can only describe this species.
 // The river shoal already has its own flood-following movement.
 export function validHabit(animal, phase) {
   if (animal.kind === 'heluo') return false;
-  if (animal.isBoss) return phase === 'sleep' || phase === 'home' || phase === 'prowl';
+  if (animal.isBoss) {
+    const still = animal.kind === 'tyrant' ? 'vigil' : 'sleep';
+    return phase === still || phase === 'home' || phase === 'prowl';
+  }
   switch (phase) {
     case 'prowl': return false;
     case 'carry': return Boolean(animal.hasYoung);
@@ -23,7 +26,7 @@ export function validHabit(animal, phase) {
 }
 
 export function resting(camp) {
-  return camp.habit === 'sleep' || camp.habit === 'shelter';
+  return camp.habit === 'sleep' || camp.habit === 'shelter' || camp.habit === 'vigil';
 }
 
 export function dailyActivity(kind, sky) {
@@ -35,7 +38,7 @@ export function dailyActivity(kind, sky) {
     case 'red_buff': return !night ? 'sleep' : rain ? 'shelter' : 'seek';
     case 'flood_ape': return rain ? 'seek' : night ? 'sleep' : 'home';
     case 'earth_boar': return rain ? 'shelter' : night ? 'sleep' : 'seek';
-    case 'tyrant': return night ? 'sleep' : 'prowl';
+    case 'tyrant': return night ? 'vigil' : 'prowl';
     case 'overlord': return night ? 'prowl' : 'sleep';
     default: return null;
   }
@@ -53,7 +56,8 @@ const sites = { blue_buff: [-9, 77], red_buff: [77, 15], flood_ape: [61, 52], ea
 export function habitText(camp) {
   switch (camp.habit) {
     case 'home': return Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) < 1 ? '守巢' : '归巢';
-    case 'sleep': return '酣睡';
+    case 'vigil': return '瞑目';
+    case 'sleep': return camp.isBoss ? '伏眠' : '酣睡';
     case 'shelter': return '避雨';
     case 'seek': return camp.kind === 'flood_ape' ? '寻水' : camp.kind === 'earth_boar' ? '探泥' : '觅食';
     case 'eat': return camp.kind === 'blue_buff' ? '啄食' : '采果';
