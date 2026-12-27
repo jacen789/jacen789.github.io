@@ -310,11 +310,12 @@ test('both packet sizes reproduce a chase, lock, hit and cancellation on both si
       Object.assign(camp, { hp: camp.maxHp, alive: true, respawnTimer: 0, chasing: true });
       send();
       assert.equal(other.chasing, true);
-      const aim = { x: camp.x - 125, y: camp.y + 76, remaining: .35 };
+      const aim = { x: camp.x - 125, y: camp.y + 76, remaining: WILD_STRIKES[camp.kind].windup };
       Object.assign(camp, { strike: aim, chasing: false });
       const snapshot = send();
+      assert.equal(other.strike.remaining, aim.remaining);
       for (const bad of [{ phase: 'trace' }, { ...aim, phase: 'strike', x: WORLD_W + 1 },
-        { ...aim, phase: 'strike', remaining: 6 }, { phase: 'push', x: 7 }]) {
+        { ...aim, phase: 'strike', remaining: aim.remaining + .01 }, { phase: 'push', x: 7 }]) {
         const hunts = snapshot.hunts.slice();
         hunts[i] = bad;
         assert.equal(validWorld({ ...snapshot, hunts }), false);
@@ -325,9 +326,11 @@ test('both packet sizes reproduce a chase, lock, hit and cancellation on both si
       const view = { time: 0, now: 0, march: new Map(), team, visible: [] };
       const pose = wildMotion(onScreen, view);
       assert.ok(Math.cos(pose.angle) * (team ? 1 : -1) > .7);
-      camp.strike.remaining = -.08;
-      send();
-      assert.equal(other.strike.remaining, -.08);
+      for (const [actual, displayed] of [[.35, .35], [.28, .28], [.001, .01], [0, 0], [-.001, 0], [-.08, -.08]]) {
+        camp.strike.remaining = actual;
+        send();
+        assert.equal(other.strike.remaining, displayed);
+      }
       camp.strike = null;
       send();
       assert.equal(other.strike, null);

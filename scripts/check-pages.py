@@ -103,6 +103,11 @@ def check_gate(page, cold=True):
 def check_positioning(page, touch, contest=False):
     # Use the actual camera and projected targets to drag from the river
     # to the bank, or from outside the lair onto the centre stone.
+    # A resize clears the old projections until the next practice paint.
+    page.wait_for_function("""() => {
+        const d = window.__BATTLE_OF_KUNLUN__.practice;
+        return d.renderer.targets.some(t => t.actor === d.world.mechs[1]);
+    }""")
     x, y, tx, ty, original = page.evaluate("""() => {
         const d = window.__BATTLE_OF_KUNLUN__.practice;
         const target = d.world.mechs[1];
@@ -252,6 +257,8 @@ def check_guide(page, touch):
         elif tab in ('lane', 'wild'):
             # The three lane drills and six camp encounters should be
             # reachable before the browser scrolls a focused button.
+            # Measure the open dialog, not an intermediate spring scale.
+            page.locator('#controls-guide').evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")
             assert page.locator(trial).evaluate('''el => {
                 const panel = el.closest('[role=tabpanel]');
                 const area = panel.getBoundingClientRect();

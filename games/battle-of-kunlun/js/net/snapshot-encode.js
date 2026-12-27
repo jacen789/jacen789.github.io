@@ -77,7 +77,12 @@ function encodeHunts(world) {
     if (camp.pushTime > 0) return { phase: 'push' };
     if (camp.strike) {
       const { x, y, remaining } = camp.strike;
-      return { phase: 'strike', x: rnd(x), y: rnd(y), remaining: Math.ceil(remaining * 100) / 100 };
+      // Round a partial tick up so a visitor never sees an early hit.
+      // Compare in seconds: .56 * 100 is just above 56, and a 57-tick
+      // opening feather would invalidate the whole snapshot.
+      const ticks = Math.round(remaining * 100);
+      const extra = ticks / 100 < remaining ? 1 : 0;
+      return { phase: 'strike', x: rnd(x), y: rnd(y), remaining: (ticks + extra) / 100 };
     }
     if (camp.aoeFlashTimer > 0) return { phase: 'shock' };
     if (camp.chasing) return { phase: 'chase' };
