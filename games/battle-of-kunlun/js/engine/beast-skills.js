@@ -1,9 +1,8 @@
 import { recordNote } from '../core/battle-log.js';
 import { rivalWitnessed } from '../core/team-sight.js';
-import { isInRiver } from '../core/constants.js';
 import { planArt, artLine } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
-import { isOnWater, zoneContains } from '../core/valley.js';
+import { naturalWater, isOnWater, zoneContains } from '../core/valley.js';
 import { strikeLines, strikeArea, blessCircle } from './art-impact.js';
 import { fieldTargets } from './objectives.js';
 import { queuePulseKnockback, triggerUnitDash } from './unit.js';
@@ -96,7 +95,7 @@ function impact(world, zone) {
   const { caster, sk, seen } = zone;
   // Water must already be present when a wave pushes. Evaporation reads
   // the previous surface and dries it only after that damage is computed.
-  if (sk.id === 'stone_q' && isInRiver(zone.x, zone.y)) {
+  if (sk.id === 'stone_q' && naturalWater(world.weather, zone.x, zone.y)) {
     const prior = caster.lastRiverStone;
     const visible = rivalWitnessed(world, caster, zone);
     if (prior && Math.hypot(zone.x - prior.x, zone.y - prior.y) < zone.radius) {

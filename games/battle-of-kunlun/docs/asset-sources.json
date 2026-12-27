@@ -84,6 +84,16 @@
       "games/battle-of-kunlun/art/headwater.webp": "9a107ccf145dce8febd0db1bbe1aefc684694c1dbba61444756a5325871c48ed"
     }
   },
+  "kunlun-stone-ford": {
+    "source": "双向石梁及水下暗礁 · 原创 Blender 程序建模与日照渲染",
+    "review": "已核对采样与导出图，保留地形剖面、脚本和可复现工程",
+    "reference": {
+      "kunlun-stone-ford.zip": "615a6e2b274d60886ae761a7c45a935f646329b98ea82098bfdc9e0386a2e0f0"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/stone-ford.webp": "725626457c5485cf7348aa21398a2cfbcf86355e9e9fb03dee543460503a9a91"
+    }
+  },
   "map-reduction": {
     "source": "地图预览 · 来自战场谷地",
     "review": "已对照构图，保留缩放与压缩记录",

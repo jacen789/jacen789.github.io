@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=2');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v210`;
+const CACHE_NAME = `${CACHE_PREFIX}v211`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -35,6 +35,7 @@ const APP_SHELL = [
   './art/shrines.webp',
   './art/heluo.webp',
   './art/headwater.webp',
+  './art/stone-ford.webp',
   './art/stone-crow.webp',
   './art/striped-horse.webp',
   './art/sun-cast.webp',
@@ -106,6 +107,7 @@ const APP_SHELL = [
   './js/core/footing.js',
   './js/core/valley.js',
   './js/core/river-weather.js',
+  './js/core/stone-ford.js',
   './js/core/team-sight.js',
   './js/core/beast-arts.js',
   './js/core/art-targets.js',

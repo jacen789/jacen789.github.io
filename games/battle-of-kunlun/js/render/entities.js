@@ -1,3 +1,4 @@
+import { FORD, fordOutline } from '../core/stone-ford.js';
 import { publicMark } from '../core/combat-status.js';
 import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
 import { beastMotion, foxMotion, spriteBearing } from '../core/beast-motion.js';
@@ -29,6 +30,20 @@ function reflect(ctx, actor, view) {
   }
   ctx.save();
   ctx.clip(river);
+  const side = m.x < WORLD_W / 2 ? 1 : -1;
+  if (view.world.weather &&
+      Math.abs((side > 0 ? m.x : WORLD_W - m.x) - FORD.x) < 250 &&
+      Math.abs((side > 0 ? m.y : WORLD_H - m.y) - FORD.y) < 250) {
+    const rim = fordOutline(view.world.weather, side);
+    if (rim.length) {
+      ctx.beginPath();
+      ctx.rect(0, 0, WORLD_W, WORLD_H);
+      ctx.moveTo(rim[0].x, rim[0].y);
+      for (const point of rim) ctx.lineTo(point.x, point.y);
+      ctx.closePath();
+      ctx.clip('evenodd');
+    }
+  }
   stand(ctx, m.x, m.y, -height);
   ctx.scale(1, -1);
   ctx.globalAlpha = (m.ghostTimer > 0 ? .09 : .23) * (1 - height / 106);

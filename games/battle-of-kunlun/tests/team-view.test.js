@@ -21,7 +21,7 @@ function terraceLines(world, team) {
   const lines = [];
   const ctx = {
     save() {}, restore() {}, fillRect() {}, lineTo() {}, moveTo() {}, fill() {}, setLineDash() {},
-    translate() {}, rotate() {},
+    translate() {}, rotate() {}, closePath() {},
     beginPath() { this.corner = null; },
     arc(x, y, r, start, end) { this.corner = { x, y, r, start, end }; },
     stroke() {

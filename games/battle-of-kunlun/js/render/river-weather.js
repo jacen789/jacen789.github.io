@@ -1,10 +1,12 @@
 import { hashCoords } from '../../../../shared/rng.js';
 import { SpriteSheet, sheetReady } from './sprite-sheet.js';
+import { FORD, fordOutline, fordTip } from '../core/stone-ford.js';
 import { GULLY, POOL, basin } from '../core/river-weather.js';
 import { VALLEY_MARGIN, WORLD_H, WORLD_W, riverPoint } from '../core/constants.js';
 import { halo } from './space.js';
 import { GROUND_SCALE, isOnWater } from '../core/valley.js';
 
+const shelf = new SpriteSheet(new URL('../../art/stone-ford.webp?v=211', import.meta.url), { deferred: true });
 const relief = new SpriteSheet(new URL('../../art/headwater.webp?v=207', import.meta.url), { deferred: true });
 const angle = Math.atan2(GULLY.y - POOL.y, GULLY.x - POOL.x);
 
@@ -56,6 +58,54 @@ function channel(ctx, sky, side, time) {
   ctx.restore();
 }
 
+// Clip both sides of the baked rock at the exact wet/dry boundary.
+// Leave a faint submerged silhouette to predict the next ebb.
+function drawShelf(ctx, sky, side, x, y, time) {
+  ctx.save();
+  const rim = fordOutline(sky, side);
+  const mid = rim.length / 2;
+  if (sheetReady(shelf)) {
+    const cut = fordTip(sky);
+    ctx.save();
+    ctx.translate(x, y);
+    const angle = Math.atan2(.8 * side, -.6 * side);
+    for (const wet of [false, true]) {
+      if (wet ? sky.level <= .08 : !mid) continue;
+      ctx.save();
+      if (mid && sky.level > .08) {
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.rect(cut, -300, wet ? 480 : -480, 600);
+        ctx.clip();
+        ctx.rotate(-angle);
+      }
+      if (wet) ctx.globalAlpha *= .36;
+      ctx.drawImage(shelf.source, wet ? 600 : 0, side > 0 ? 0 : 516, 600, 516, -150, -150, 300, 300);
+      ctx.restore();
+    }
+    ctx.restore();
+  } else if (mid) {
+    ctx.fillStyle = '#abac8a';
+    ctx.beginPath();
+    for (const p of rim) ctx.lineTo(p.x, p.y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (mid && sky.level > .08) {
+    const a = rim[mid - 1], b = rim[mid];
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#c4fff1';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    for (let i = 1; i <= 9; i++) {
+      const wave = Math.sin(2 * i + 3 * time) * 2;
+      ctx.lineTo(a.x + (b.x - a.x) * i / 9 + wave, a.y + (b.y - a.y) * i / 9 - wave);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function firstDrop(position, start, period) {
   return position + Math.ceil((start - position) / period) * period;
 }
@@ -98,6 +148,9 @@ export function drawRiverWeather(ctx, w, view) {
   const sky = w.weather;
   const time = view.reduced ? 0 : view.time;
   for (const side of [1, -1]) {
+    const x = side > 0 ? FORD.x : WORLD_W - FORD.x;
+    const y = side > 0 ? FORD.y : WORLD_H - FORD.y;
+    if (view.inView(x, y, 175)) drawShelf(ctx, sky, side, x, y, time);
     if (view.inView(side > 0 ? POOL.x : WORLD_W - POOL.x, side > 0 ? POOL.y : WORLD_H - POOL.y, 230)) {
       channel(ctx, sky, side, time);
     }

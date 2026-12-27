@@ -1,3 +1,4 @@
+import { aboveWater, cutsFord } from './stone-ford.js';
 import { inRunoff } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
@@ -98,8 +99,12 @@ export function zoneContains(zone, point) {
     (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius + 1e-8;
 }
 
-// A temporary shore always wins over water, including rain cast later.
-// Neither team's boots, shots or pathfinding treat a shoal as a wall.
+export function naturalWater(sky, x, y) {
+  return isInRiver(x, y) ? !aboveWater(sky, x, y) : Boolean(sky && inRunoff(sky, x, y));
+}
+
+// Temporary banks and drought take precedence over every source. A
+// natural ledge can still be flooded by either team.
 export function isOnWater(world, target) {
   let flooded = false;
   for (const zone of world?.zones || []) {
@@ -108,9 +113,7 @@ export function isOnWater(world, target) {
     if (zone.kind === 'flood' || zone.kind === 'marsh') flooded = true;
   }
   if (flooded) return true;
-  if (isInRiver(target.x, target.y)) return true;
-  const sky = world?.weather;
-  if (sky && inRunoff(sky, target.x, target.y)) return true;
+  if (naturalWater(world?.weather, target.x, target.y)) return true;
   for (const stream of world?.streams || []) {
     if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,
       stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2) return true;
@@ -136,6 +139,7 @@ export function hasWaterPath(world, start, end) {
     if (zone.kind !== 'bank' && zone.kind !== 'dry' || zone.delay > 0 || !(zone.life > 0)) continue;
     if (pointToSegmentDistSq(zone.x, zone.y, x, y, end.x, end.y) <= zone.radius ** 2) return false;
   }
+  if (world.weather && cutsFord(world, start, end, isOnWater)) return false;
   const dx = end.x - x, dy = end.y - y, steps = Math.ceil(Math.hypot(dx, dy) / 6);
   const sample = {};
   for (let i = 1; i < steps; i++) {

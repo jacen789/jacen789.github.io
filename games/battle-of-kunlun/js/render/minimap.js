@@ -1,3 +1,4 @@
+import { fordOutline } from '../core/stone-ford.js';
 import { GULLY, POOL } from '../core/river-weather.js';
 import { portalAt, canTravel } from '../core/battle-guide.js';
 import { teamPalette } from '../core/roster.js';
@@ -104,6 +105,13 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   if (detail && world.weather) {
     const level = world.weather.level;
     for (const side of [1, -1]) {
+      const rim = fordOutline(world.weather, side);
+      if (rim.length) {
+        ctx.fillStyle = '#e8d7a6';
+        ctx.beginPath();
+        for (const p of rim) ctx.lineTo(p.x * sx, p.y * sy);
+        ctx.fill();
+      }
       const x = side > 0 ? POOL.x : WORLD_W - POOL.x;
       const y = side > 0 ? POOL.y : WORLD_H - POOL.y;
       if (level > 0) {
