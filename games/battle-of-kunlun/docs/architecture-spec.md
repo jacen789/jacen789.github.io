@@ -2,6 +2,8 @@
 
 适用范围：`games/battle-of-kunlun/` 七层模块边界、渲染管线、AI 寻路、音频资源管理、存储契约与 WebRTC 同步协议。总览见 [昆仑对战总览](../README.md)，玩法设计见 [玩法与系统设计规格书](design-spec.md)。
 
+运行时联机包与[第三方声明](../vendor/third-party-notices.html) 一起进入离线清单。来源台账和[原创设计与权利核对](originality-plan.md) 是维护资料，进入战斗不需要加载它们。
+
 ## 七层模块架构
 
 1. **启动与编排**：[app.js](../js/app.js)（平台环境适配与离线脚本注册）、[game-controller.js](../js/game-controller.js) 与 `js/game-session.js`（`BattleOfKunlunApp` 主循环协调与单人/示范/结算/生涯会话流程分治，完整维护 `destroy()` / `pagehide` 生命周期清理）。

@@ -1063,7 +1063,7 @@ def check_invite_layout(page, url):
         assert field.evaluate('e => e.selectionStart === 0 && e.selectionEnd === e.value.length')
 
 
-def check_offline(context, page, url):
+def check_offline(context, page, url, touch):
     page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
     context.set_offline(True)
     try:
@@ -1071,6 +1071,19 @@ def check_offline(context, page, url):
         assert response.ok and response.from_service_worker
         page.wait_for_function(APP + '?.lobby')
         assert count_visible_screen_controls(page) == 1
+        press(page, '#guide-btn', touch)
+        with context.expect_page() as tab:
+            press(page, '.manual-credits a', touch)
+        notices = tab.value
+        try:
+            assert notices.locator('h1').inner_text() == '联机与字体许可'
+            assert notices.locator('details').count() == 6
+            press(notices, 'details:last-child summary', touch)
+            assert 'SIL OPEN FONT LICENSE' in notices.locator('details[open] pre').inner_text()
+            assert notices.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        finally:
+            notices.close()
+        assert page.locator('#controls-guide').is_visible()
         page.goto(url + 'classic.html?demo=1#lobby')
         page.wait_for_url(url + '?demo=1#lobby')
         page.wait_for_function(APP + '?.world.simTime > .1')
@@ -1141,7 +1154,7 @@ def check(browser, base, touch):
     training = check_practice(page, touch)
     resize(page, *((640, 360) if touch else (1366, 768)))
     check_match(page, touch, training)
-    check_offline(context, page, url)
+    check_offline(context, page, url, touch)
     assert not errors, errors
     context.close()
     print('PASS', 'touch' if touch else 'desktop', 'practice, play, rotation, fullscreen, offline and invitations', flush=True)

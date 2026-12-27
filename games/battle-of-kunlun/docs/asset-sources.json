@@ -1,0 +1,157 @@
+{
+  "kunlun-valley-models": {
+    "source": "山谷、建筑及神兽动作 · Blender 工程包中交付的渲染图",
+    "review": "已核对导出图字节，保留工程和创作记录",
+    "reference": {
+      "kunlun-valley-models.zip": "d61e0d8c27c7257437f667b14fffce665bd0f2345d91718f0cc8a717c01cae46"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/coil-leopard.webp": "c5c09e1222b6cd8a6ce8f67960225c1d0a1322347496ac19b310aa41a9b4ffaa",
+      "games/battle-of-kunlun/art/dancing-sun.webp": "dd48ab10a087e2214ee08407c6ef021a9aae3d62378245416880449155f28710",
+      "games/battle-of-kunlun/art/fire-crane.webp": "a5ffaf4295bb1e11f86454d67b17cfdf8101640e4154940f07ad750fc82cbd06",
+      "games/battle-of-kunlun/art/five-tails.webp": "cf3eb3172c3c960cccd1a21e706bed1bb0d255538531992ce184acdca115a1d9",
+      "games/battle-of-kunlun/art/flood-stag.webp": "692983cd8bedfb7c99508f4a2304f79af62f13ea48047c31aee644d07908ae38",
+      "games/battle-of-kunlun/art/flying-fish.webp": "9b4506a1bc8660457f9952f381fc8bec229eb4503b0e6985d66950e1271ad101",
+      "games/battle-of-kunlun/art/gate-tiger.webp": "82854aa6467bc5b138dd0704efcf2c562c95a69d1829e38d0bb2f9a8fe70011e",
+      "games/battle-of-kunlun/art/horned-eagle.webp": "7a0395a450f5ccfda05bc19e3ffd6a9ca05c59a113f533bce6e4936f12804529",
+      "games/battle-of-kunlun/art/horned-fox.webp": "3bc5933ddf5998dcfece9e447c7d3fb4874990e6acba82c2b8a1443a918cc179",
+      "games/battle-of-kunlun/art/nine-heads.webp": "0d2d0ac3c03d59843a7a291efaa6f9e875de4b4fb04222d3aac52fb6b5045c9a",
+      "games/battle-of-kunlun/art/nine-tails.webp": "1b45d97cdf291e726f448c59910d46a778894f12e155b38fd53a25e0ab28c98e",
+      "games/battle-of-kunlun/art/quill-boar.webp": "aa651a17596cb8ab49e6d32ff1336649aba8f83dc98ae0c57829c7fa6470186f",
+      "games/battle-of-kunlun/art/rain-dragon.webp": "dda8172c7330d813cf17a7008b9a5e1708c5b9e1bdda7ba3ef91d87cbb4add27",
+      "games/battle-of-kunlun/art/sanctuaries.webp": "f9584c95396ef56d573dc52cefbe0ba61d281eb1ef08d35f113974dfde0de2e6",
+      "games/battle-of-kunlun/art/scarlet-bird.webp": "ed77444ea9f625543fa69e46c8f342da0ecf0fb870e8e78c41ee379581dad0e3",
+      "games/battle-of-kunlun/art/shield-turtle.webp": "b106c7e91490b39405569c7c2f6c27551829f2ca553c0f32a3c92501fb5a51e2",
+      "games/battle-of-kunlun/art/spirits.webp": "4d940baeb69f373ec796e078263125b60b5d1b245ea7038fffc417d334e6b392",
+      "games/battle-of-kunlun/art/stone-crow.webp": "dfbe2fe9c575e105a98dedc5fad8c347f391dfff002064e027ea535f602130b0",
+      "games/battle-of-kunlun/art/striped-horse.webp": "9ae1184f88c3e9c5111d4cfd5d254f19a345e1a4e680c2c126c505e4c22bd2ed",
+      "games/battle-of-kunlun/art/thunder-bull.webp": "613b00cd2abb6d5bbee91d4b22db1c78ee77198a1907ba2e09cab58204839d0e",
+      "games/battle-of-kunlun/art/tiger-horse.webp": "0a08b44821f1bc51b43d1bbc42f25a6471fb7e3e69a7621ba55774922a210ce1",
+      "games/battle-of-kunlun/art/torch-dragon.webp": "c3e7986206e48304535414ee9c5899ae528c848497297a366e6cfb79f78b9c70",
+      "games/battle-of-kunlun/art/turns/coil-leopard.webp": "502748dda4ccabc19372ee3f5c3c06d5b60800a4424d29b3102e704d597549b4",
+      "games/battle-of-kunlun/art/turns/dancing-sun.webp": "1975d0638dd4ae5fcba487c0ff3402583571d028f8a5c650a3065898ba3d6b0c",
+      "games/battle-of-kunlun/art/turns/fire-crane.webp": "a783ce0b213f5d26c308ed391b01215ce058b42246fc2c68a20d1e77eb336557",
+      "games/battle-of-kunlun/art/turns/five-tails.webp": "98dd1c4cb1a9cdaed5061235c9524a206dbfd703f59451172aeb832d79b34e18",
+      "games/battle-of-kunlun/art/turns/flood-stag.webp": "fb0e138a7e0a394756d6d1ce047817a4e3c23e26d40796e373c2fdee58a32d21",
+      "games/battle-of-kunlun/art/turns/flying-fish.webp": "bc509c128db995bf3036ebf5fe08a004958d782b88f7419f7db854d7bb7b3a7d",
+      "games/battle-of-kunlun/art/turns/gate-tiger.webp": "ca6af7fe35b372c91aa575f7d8060543f29fb7b302b8053653bf2970b8b05247",
+      "games/battle-of-kunlun/art/turns/horned-eagle.webp": "2e1060f511e1bb29b0edb4cb626e4fe760170358845bb106f372d7237458a024",
+      "games/battle-of-kunlun/art/turns/horned-fox.webp": "2e12d1c5cec081db1cf56d01feac62df3390afec72198df438114deda3cba01e",
+      "games/battle-of-kunlun/art/turns/nine-heads.webp": "cade9f2fa8ca256df17dd3b37361e7002b6cba43cc723ba14335630846fe8c59",
+      "games/battle-of-kunlun/art/turns/nine-tails.webp": "8425d3d6c540b5c7b9e5368c639dbe6528fd6a1cb150dc7e3aa268018ddd7b06",
+      "games/battle-of-kunlun/art/turns/quill-boar.webp": "9f172c2acc2d2e15299e33b939f2e6b7c9337047a96b2dc89ba7a0bdbb545f43",
+      "games/battle-of-kunlun/art/turns/rain-dragon.webp": "222438459567ad42dbe37a62e38f16d47344cb771cc2f83b73497e037f0d9a8c",
+      "games/battle-of-kunlun/art/turns/scarlet-bird.webp": "19576f209b360253410ebc7246200530381e96f7c57169828cf80fb97c2e4edb",
+      "games/battle-of-kunlun/art/turns/shield-turtle.webp": "2f64e98c689e416cb4b155a8d3969b58fca89de93e221eeca20d334d4c4df029",
+      "games/battle-of-kunlun/art/turns/stone-crow.webp": "c9d46d791fd10f7d09a1bb5dffdacca682b9c26603ce49583b70ef1a931c28fd",
+      "games/battle-of-kunlun/art/turns/striped-horse.webp": "a7468012ceb7f3f6a06076446df35060dee64e019c84472eda66daa11d96292d",
+      "games/battle-of-kunlun/art/turns/thunder-bull.webp": "cbae753a27fbf20db21cb0f1623fe52a5f82426eb3377e9ccbc8fed53c195950",
+      "games/battle-of-kunlun/art/turns/tiger-horse.webp": "5c06065a56eef9991c6ea844d2db47d81c301d1e290ab7efaa9166f6f14ac779",
+      "games/battle-of-kunlun/art/turns/twin-serpent.webp": "783b221157dbeb4b0b840cbef12ab66385829a73fba5f3afee1f635dba56c8d6",
+      "games/battle-of-kunlun/art/twin-serpent.webp": "567654b75cf37714ee4eaa813c4dec4bcc7903189495f0603d19cbe89852c947",
+      "games/battle-of-kunlun/art/valley.webp": "dba0366275c22ab5eaa30af75dcf0d77f3ac1707e057ce722ef261783ff6c388",
+      "games/battle-of-kunlun/art/winged-tiger.webp": "9200d4490ffe0fbc7efb5aec366ce83806c36946e659fd1f3630d303a4a307a7"
+    }
+  },
+  "kunlun-wild-families": {
+    "source": "群居营地与姿态投影 · Blender 工程包中交付的渲染图",
+    "review": "已核对导出图字节，保留工程和创作记录",
+    "reference": {
+      "kunlun-wild-families.zip": "47072a0f259ffcb63b1d8f6221aed8838cdd91104df62d10b82f81ab508e5494"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/shrines.webp": "3d78c2bf9c194d5f4b6a5e8ee86f2cc5b6db369b12ad90a157cf6e9469a5b0dd",
+      "games/battle-of-kunlun/art/sun-cast.webp": "f9f430ab46edbfa432dd6f4402a1edb124c144b32a7ca5b404ab001aacf2a944"
+    }
+  },
+  "kunlun-heluo": {
+    "source": "何罗鱼游姿、蓄势与投影 · Blender 工程包中交付的渲染图",
+    "review": "已核对导出图字节，保留工程和创作记录",
+    "reference": {
+      "kunlun-heluo.zip": "0d0e869ed1642405fa5c7e1556ca7f049b680401adf32b629ed8b8f43f9b3d1f"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/heluo.webp": "f9ed659b3ccf9ca097bf1ab990f3bc8bfcdb285801541797e95b3a7ccd776182"
+    }
+  },
+  "map-reduction": {
+    "source": "地图预览 · 来自战场谷地",
+    "review": "已对照构图，保留缩放与压缩记录",
+    "reference": {
+      "art/valley.webp": "dba0366275c22ab5eaa30af75dcf0d77f3ac1707e057ce722ef261783ff6c388"
+    },
+    "files": {
+      "portal/images/valley.webp": "5044e05c2b752f926555bcac8d86597621897405d94c61a98afe4952023696ce"
+    }
+  },
+  "portrait-art": {
+    "source": "二十只神兽立绘 · OpenAI 生成图，上下各两排",
+    "review": "已逐组对照原图，待补生成记录、输入授权和人工编排记录",
+    "reference": {
+      "portraits-top.png": "d8412d8f121a7b7296c20f193b7e1428467f0a8ccfab0dc7087cb87387bd2f0a",
+      "portraits-bottom.png": "34ec8e9c1b2984030c68d35af5cbe60bcb4368ade7dc201ddade9f1568af8a74"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/portraits.webp": "8ea8d6a380e897fb5b10f1cc1c570f1708f9df7bc8a9b99a091376fa002f1eb6"
+    }
+  },
+  "mountain-art": {
+    "source": "备战山景 · OpenAI 生成图",
+    "review": "已对照原图，待补生成记录和使用条款存档",
+    "reference": {
+      "kunlun.png": "7aee8e97af8e47f4254f9504518c1ff27f7b89af33568c5e3df882207ad10068"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/kunlun.webp": "bb8f023c53f06b19c9e7b0e3776b02631724e4b9c26e8e8d1157882afa4e4e5f"
+    }
+  },
+  "cover-art": {
+    "source": "首页和分享封面 · 工作区生成图",
+    "review": "已对照原图，待补生成记录和使用条款存档",
+    "reference": {
+      "cover.png": "060149d81bfde60b6843a26256db41e49a4364e75ac5e7b720cd72c727e888bc"
+    },
+    "files": {
+      "portal/images/battle-of-kunlun-768.webp": "0a96f07e7a22fa3b25a62453984e7051f9686cb4ae4c6be23cf602ce6645f938",
+      "shared/battle-of-kunlun.webp": "a65eb471fb3daaff327e2a023680a46d9b19078174720e7ce63073a3898cee6f"
+    }
+  },
+  "icons": {
+    "source": "站点与游戏图标 · 项目内矢量和位图",
+    "review": "仓库留有 SVG，待核对设计者与授权",
+    "files": {
+      "games/battle-of-kunlun/icons/icon-192.png": "3755aba39b40890b9541af494ad1b6042683c4e8982af136de97230ca526b057",
+      "games/battle-of-kunlun/icons/icon-512.png": "b4c705bca1c68661da7e2ec4e546f25b5246f95acf1bf9dbc89c1fd90ed57521",
+      "games/battle-of-kunlun/icons/icon.svg": "984c17acd1656e53a0d7cb83ed0a33dfd50c537bad1483998a166fba80b95895",
+      "portal/icons/icon.svg": "86404bb5e3e8a2afce926356d4a7a86b0503f230142e459878db32cdb6b220f0"
+    }
+  },
+  "font": {
+    "source": "标题七字 · Noto Serif CJK SC Bold 2.003",
+    "review": "SIL OFL 1.1，七字轮廓和上游署名已核对",
+    "reference": {
+      "NotoSerifCJKsc-Bold.otf": "8af07d4b6c2e82bcc72a30e066eaf295f11b9424f4aad2eaa9fe0e9c3b38fc73"
+    },
+    "files": {
+      "portal/fonts/kunlun.woff2": "8a52f9f0edb6d8befcc4af30380b8375ada34f676a7bbec06b218b81223d3143",
+      "portal/fonts/ofl.txt": "804e7107c4305d2ea459c283d0ad5923daa8b7eb3843bf35f2bb70ecc158e1e5"
+    }
+  },
+  "peer": {
+    "source": "PeerJS 1.5.5 浏览器包、上游许可和第三方声明",
+    "review": "对照 npm 发布件和源码映射，附 MIT、BSD-3-Clause 和标题字体声明",
+    "files": {
+      "games/battle-of-kunlun/vendor/peerjs-1.5.5.min.js": "7604d8c31bec4f134b0d15c2d80b1d095ea18af005354f439f14291fcd7b4168",
+      "games/battle-of-kunlun/vendor/peerjs-LICENSE": "9407807dba7f47a79bfb3ac55759d63d77c9371ebd0616d5a093e97d3e810397",
+      "games/battle-of-kunlun/vendor/third-party-notices.html": "b4be94108d428ef15cf28cf1931b5bb67cd4e355b4c5f913a5f5034a9ef920a2"
+    }
+  },
+  "sound": {
+    "source": "Web Audio 合成器和声音编排",
+    "review": "仓库留有源码，待核对作曲、编写和授权记录",
+    "files": {
+      "games/battle-of-kunlun/js/audio/sound-engine.js": "4e1757e645dcb7cd20882501a5052e5fbd03f19bd496b485f31711645eb77f03",
+      "shared/synth.js": "01e472b14feed02ef97c9b36413e749beb1dd704d29e7a9d50b4b1cf1a8d3d24"
+    }
+  }
+}

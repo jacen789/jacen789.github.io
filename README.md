@@ -38,6 +38,8 @@ Node.js 24 运行 `npm test`，覆盖战斗、网络协议、存储与静态资�
 
 ## 素材与许可
 
-代码沿用 MIT License。随游戏分发的 [PeerJS](games/battle-of-kunlun/vendor/peerjs-LICENSE) 使用 MIT 许可。标题使用 [Noto Serif CJK SC Bold](https://github.com/notofonts/noto-cjk) 的七字子集，附 [SIL Open Font License 1.1](portal/fonts/ofl.txt)。
+本站代码沿用 MIT License 的原有声明。仓库根目录尚缺完整许可文本和权利人署名，正式再分发前请先核实。该声明不替代素材和第三方组件各自的许可。
 
-[山谷与多朝向角色](games/battle-of-kunlun/art/) 由原创 Blender 场景及动画预渲染，首页地图为缩略图。神兽立绘与昆仑山景使用 OpenAI 生成的素材，见[使用条款](https://openai.com/policies/terms-of-use/)。游戏运行时读取本地素材。
+联机使用 [PeerJS](games/battle-of-kunlun/vendor/peerjs-LICENSE)，标题使用 [Noto Serif CJK SC Bold](https://github.com/notofonts/noto-cjk/tree/Serif2.003/Serif) 的七字子集，附 [SIL Open Font License 1.1](portal/fonts/ofl.txt)。游戏内「操作说明 → 出招」可离线查看联机包及字体的[完整第三方声明](games/battle-of-kunlun/vendor/third-party-notices.html)。
+
+[山谷与多朝向角色](games/battle-of-kunlun/art/) 由原创 Blender 场景及动画预渲染，首页地图为缩略图。神兽立绘、封面与昆仑山景使用 OpenAI 生成的素材，见[使用条款](https://openai.com/policies/terms-of-use/)。游戏运行时读取本地素材。核对方法和仍待核实的材料见[原创设计与权利核对](games/battle-of-kunlun/docs/originality-plan.md)。
