@@ -44,6 +44,7 @@ import {
   measureTopBarClearance,
   needsAppLeaveConfirm,
   openAppCareerModal,
+  openAppPractice,
   recordMultiplayerCareerSession,
   requestAppRestartFromHotkey,
   saveAppPreferences,
@@ -205,7 +206,7 @@ export class BattleOfKunlunApp {
     this.multiplayer.bindDOM();
 
     if (opts.autoDemo !== false) {
-      this._checkAutoDemoParam();
+      this._checkLaunchParam();
     }
     if (opts.startLoop !== false) {
       this._startLoop();
@@ -734,12 +735,18 @@ export class BattleOfKunlunApp {
   closeCareerModal() { closeAppCareerModal(); }
   _drainWorldAudioAndHaptics() { return drainAppWorldAudioAndHaptics(this); }
 
-  _checkAutoDemoParam() {
-    if (typeof window === 'undefined') return;
+  _checkLaunchParam() {
+    if (typeof window === 'undefined' || this.multiplayer.active || this._screenBlocked) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('demo') === '1' || params.get('ai') === '1') {
-      this.startGame(true);
-    }
+    if (params.get('demo') === '1' || params.get('ai') === '1') return this.startGame(true);
+    if (params.getAll('lesson').length + params.getAll('observe').length !== 1) return;
+    if (params.get('observe') === '1') return openAppPractice(this, 'observe');
+    const name = params.get('lesson');
+    const hero = HERO_ROSTER.find(h => h.name === name);
+    if (!hero) return;
+    // Leave the card selected on return, without replacing the saved hero.
+    this.selectHero(hero.idx, false);
+    openAppPractice(this, 'combo', undefined, 'watch');
   }
 
   _startLoop() {

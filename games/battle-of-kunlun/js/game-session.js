@@ -72,6 +72,13 @@ export function saveAppPreferences(app) {
   );
 }
 
+// Opening a shared lesson is not a sound-unlocking user gesture.
+export function openAppPractice(app, scene, campKind, lessonMode) {
+  if (app._screenBlocked || app.practice || app.world.state !== 'menu' || app.multiplayer.active) return;
+  app.practice = new TrainingGround(app);
+  app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode);
+}
+
 export function bindToolbarAndOverlayButtons(app) {
   const bindBtn = (id, fn) => {
     const el = document.getElementById(id);
@@ -83,10 +90,8 @@ export function bindToolbarAndOverlayButtons(app) {
   };
 
   const startPractice = (scene, campKind, lessonMode) => {
-    if (app._screenBlocked || app.practice || app.world.state !== 'menu' || app.multiplayer.active) return;
     app.sound.unlock();
-    app.practice = new TrainingGround(app);
-    app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode);
+    openAppPractice(app, scene, campKind, lessonMode);
   };
   bindBtn('try-skill', startPractice);
   bindBtn('learn-combo', () => startPractice('combo', undefined, 'watch'));

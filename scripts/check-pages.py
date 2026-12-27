@@ -1235,6 +1235,29 @@ def check_invite_layout(page, url):
         assert field.evaluate('e => e.selectionStart === 0 && e.selectionEnd === e.value.length')
 
 
+def check_study_links(page, url, touch):
+    # Offline links use the existing shell. A lesson is a temporary hero choice.
+    page.goto(url)
+    press(page, 'button.hero-card[data-hero-idx="7"]', touch)
+    response = page.goto(url + '?lesson=夔')
+    assert response.ok and response.from_service_worker
+    page.wait_for_function(APP + '?.practice?.lesson?.mode === "watch"')
+    assert page.locator('#combo-keys kbd').all_text_contents() == ['E', 'Q']
+    press(page, '#practice-close', touch)
+    assert page.evaluate(APP + '.soloHeroIdx === 6')
+    page.goto(url + '?observe=1')
+    page.wait_for_function(APP + '?.practice?.camp?.kind === "blue_buff"')
+    assert page.evaluate(APP + '.soloHeroIdx === 7')
+    press(page, '#practice-close', touch)
+    for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳']:
+        page.goto(url + query)
+        page.wait_for_function(APP + '?.lobby')
+        assert page.evaluate('!' + APP + '.practice && ' + APP + '.soloHeroIdx === 7')
+    page.goto(url + '?lesson=夔#room=AB12')
+    page.locator('#duel-room').wait_for()
+    assert not page.evaluate(APP + '.practice')
+
+
 def check_offline(context, page, url, touch):
     page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
     context.set_offline(True)
@@ -1256,6 +1279,7 @@ def check_offline(context, page, url, touch):
         finally:
             notices.close()
         assert page.locator('#controls-guide').is_visible()
+        check_study_links(page, url, touch)
         page.goto(url + 'classic.html?demo=1#lobby')
         page.wait_for_url(url + '?demo=1#lobby')
         page.wait_for_function(APP + '?.world.simTime > .1')
