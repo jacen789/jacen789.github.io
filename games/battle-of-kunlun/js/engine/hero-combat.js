@@ -1,7 +1,7 @@
-import { HEAD_R, SKILL_CONFIG } from '../core/constants.js';
+import { favorsWater, HEAD_R, SKILL_CONFIG } from '../core/constants.js';
 import { pointToSegmentDistSq } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
-import { isOnWater } from '../core/valley.js';
+import { isOnWater, naturalWater } from '../core/valley.js';
 
 // A pursuit belongs to the beast actually struck. A dash into empty
 // ground, a shield block or hitting the creep in front earns nothing.
@@ -16,7 +16,7 @@ function pursuit(attacker, target, at, basic, enhanced, tier) {
   return 0;
 }
 
-function roleDamage(world, attacker, target, amount, opts) {
+function roleDamage(world, attacker, target, amount, opts, ground) {
   const basic = opts.dmgSource === 'basic';
   const tier = getMechTier(attacker).tier;
   // Growth here affects only heroes. Basic attacks already grow with
@@ -29,24 +29,33 @@ function roleDamage(world, attacker, target, amount, opts) {
     // a point-blank hit into a long shot.
     if (Math.hypot(target.x - opts.origin.x, target.y - opts.origin.y) >= 290) power *= 1.35;
   } else if (attacker.role === 'mage' && !basic) {
-    const water = attacker.ownSkill === 'frost' || attacker.ownSkill === 'venom';
-    if (water === isOnWater(world, target)) power *= 1.2;
+    const wet = isOnWater(world, target);
+    const boosted = favorsWater(attacker.ownSkill) === wet;
+    // Keep the opposite surface only if a temporary source or bank
+    // changed these feet. Rain, the stone ford and the tide stay put.
+    if (ground && wet !== naturalWater(world.weather, target.x, target.y)) {
+      ground.wet = wet;
+      ground.power = boosted ? power : power * 1.2;
+    }
+    if (boosted) power *= 1.2;
   }
   return power;
 }
 
 // Only the later projectiles of this fan share its falloff. Two spells
 // arriving together, an ordinary attack or another enemy's fan do not.
-export function heroDamage(world, attacker, target, amount, opts) {
-  let power = roleDamage(world, attacker, target, amount, opts);
+export function heroDamage(world, attacker, target, amount, opts, ground = null) {
+  let power = roleDamage(world, attacker, target, amount, opts, ground);
   if (opts.salvo) {
     const previous = opts.salvo.get(target.id) || 0;
     opts.salvo.set(target.id, previous + 1);
     if (previous > 0) {
       // The channeled fan repeats automatically and can grow to seven
       // arrows. Keep the central shot strong without rewarding overlap.
-      if (opts.sustained) power *= previous === 1 ? .5 : previous === 2 ? .25 : .1;
-      else power *= previous === 1 ? .82 : .65;
+      const scale = opts.sustained ? (previous === 1 ? .5 : previous === 2 ? .25 : .1)
+        : previous === 1 ? .82 : .65;
+      power *= scale;
+      if (ground?.power) ground.power *= scale;
     }
   }
   return power;
@@ -54,7 +63,7 @@ export function heroDamage(world, attacker, target, amount, opts) {
 
 // Compare *different* contributors before recording the current hit.
 // Ordinary trades by one beast must not get slower as its rhythm rises.
-export function softenFocus(world, target, attacker, power) {
+export function softenFocus(world, target, attacker, power, commit = true) {
   const threshold = target.maxHp * SKILL_CONFIG.focusThreshold;
   const spent = target.focusDamage || 0;
   if (spent > 0 && target.recentDamageTimer > 0 && target._recentDamagers) {
@@ -65,7 +74,7 @@ export function softenFocus(world, target, attacker, power) {
       break;
     }
   }
-  target.focusDamage = Math.min(threshold, spent + power);
+  if (commit) target.focusDamage = Math.min(threshold, spent + power);
   return power;
 }
 

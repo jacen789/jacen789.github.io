@@ -1,4 +1,5 @@
 import { heroDamage, softenFocus } from './hero-combat.js';
+import { recordNote } from '../core/battle-log.js';
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import {
@@ -190,11 +191,18 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
     : 1;
 
   const duel = !opts.ignoreBurstCap && opts.dmgSource !== 'env' && attacker && !isSameTeam(attacker, target);
-  const power = duel ? heroDamage(world, attacker, target, amount, opts) : amount;
+  const ground = duel && attacker.role === 'mage' && opts.dmgSource !== 'basic' &&
+    world.battleLogs && !world.practice && !(target.graceTimer > 0) ? {} : null;
+  const power = duel ? heroDamage(world, attacker, target, amount, opts, ground) : amount;
   let scaled = power * modDmgMult * tyrantDmgMult;
   if (!opts.ignoreBurstCap) {
     const limit = Math.max(1, Math.round(target.maxHp * SKILL_CONFIG.maxSingleHitRatio));
     if (duel) {
+      if (ground?.power) {
+        // Query the pre-hit budget. Never spend focus or count a second projectile.
+        const base = Math.min(ground.power * modDmgMult * tyrantDmgMult, limit);
+        ground.normal = Math.max(1, Math.round(softenFocus(world, target, attacker, base, false)));
+      }
       scaled = softenFocus(world, target, attacker, Math.min(scaled, limit));
       target.recentHits = (target.recentDamageTimer > 0 ? target.recentHits || 0 : 0) + 1;
       target.recentDamageTimer = SKILL_CONFIG.burstWindow;
@@ -211,6 +219,11 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   const dmg = Math.max(1, Math.round(scaled));
   const exchange = world?.practice?.exchange;
   const before = target.hp ?? target.maxHp;
+  if (ground?.normal && (dmg >= before) !== (ground.normal >= before)) {
+    recordNote(world, attacker, ground.wet ? 'wetted' : 'dried', target, {
+      defender: target.heroIdx, hp: Math.ceil(before), damage: dmg, normal: ground.normal,
+    });
+  }
   target.hp = Math.max(0, (target.hp ?? target.maxHp) - dmg);
   // One lethal hit consumes the bond. No resurrection, kill reward,
   // invulnerability or reset of an existing displacement.

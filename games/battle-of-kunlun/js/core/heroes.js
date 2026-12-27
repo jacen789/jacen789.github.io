@@ -6,6 +6,11 @@ export const ROLE_ORDER = Object.freeze(['marksman', 'mage', 'warrior', 'assassi
 export const ROLE_BASE_HP = Object.freeze({ warrior: 205, support: 162, mage: 158, assassin: 162, marksman: 145 });
 export const HP_PER_LEVEL = 6;
 
+// The same preference governs a mage's strike and its field note.
+export function favorsWater(skill) {
+  return skill === 'frost' || skill === 'venom';
+}
+
 export function attackColor(hero, empowered, spellblade) {
   return spellblade ? '#fde047' : empowered ? hero.light : hero.main;
 }

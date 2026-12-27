@@ -1,4 +1,4 @@
-import { ARENA_WILDLIFE, HERO_ROSTER, TEAM_BLUE, TEAM_RED } from './constants.js';
+import { ARENA_WILDLIFE, favorsWater, HERO_ROSTER, TEAM_BLUE, TEAM_RED } from './constants.js';
 import { hiddenFrom, rivalWitnessed, seesOffering } from './team-sight.js';
 
 // Capture the decision at the time of the hit. A later reveal, death,
@@ -70,13 +70,25 @@ const witnessed = new Map([
   ['scatter', 'hunt'], ['echo', 'pulse'], ['mound', 'stone'], ['twig', 'stone'], ['shore', 'stone'],
 ]);
 
-function validNote(actor, event) {
-  return isHero(actor) && (soldiers.has(event) || event === 'ultimate' || witnessed.get(event) === HERO_ROSTER[actor].skill);
+function validNote(actor, event, ground) {
+  if (!isHero(actor)) return false;
+  const hero = HERO_ROSTER[actor];
+  if (event === 'wetted' || event === 'dried') {
+    if (hero.role !== 'mage' || !ground || !isHero(ground.defender)) return false;
+    const { hp, damage, normal } = ground;
+    if (![hp, damage, normal].every(n => Number.isInteger(n) && n > 0 && n < 1000)) return false;
+    const advantage = favorsWater(hero.skill) === (event === 'wetted');
+    return advantage ? damage >= hp && normal < hp : normal >= hp && damage < hp;
+  }
+  return ground === undefined && (soldiers.has(event) || event === 'ultimate' || witnessed.get(event) === hero.skill);
 }
 
-export function recordNote(world, caster, event, point = caster) {
+export function recordNote(world, caster, event, point = caster, ground) {
   const actor = caster?.heroIdx, team = caster?.team;
-  if (world.practice || !world.battleLogs || !isTeam(team) || !validNote(actor, event)) return;
+  if (world.practice || !world.battleLogs || !isTeam(team) || !validNote(actor, event, ground)) return;
+  // A ground note names the victim. A stray hit beyond our own sight
+  // must not identify a hidden opponent, even after the battle.
+  if (ground && (point.heroIdx !== ground.defender || point.team !== 1 - team)) return;
   // Only the last hitter reads a soldier's page. Never disclose a
   // farming route to the other side, even if they can see the wave.
   const lastHit = soldiers.has(event);
@@ -84,10 +96,13 @@ export function recordNote(world, caster, event, point = caster) {
   for (const viewer of [TEAM_BLUE, TEAM_RED]) {
     if (viewer !== team && (lastHit || !rivalWitnessed(world, caster, point))) continue;
     if (event === 'twig' && !seesOffering(point, viewer)) continue;
+    if (ground && viewer === team && hiddenFrom(world, point, team)) continue;
     const log = world.battleLogs[viewer];
     if (log.some(row => row.kind === 'note' && row.actor === actor &&
         row.target === event && row.team === team)) continue;
-    append(world, log, { kind: 'note', team, actor, target: event });
+    const entry = { kind: 'note', team, actor, target: event };
+    if (ground) entry.ground = ground;
+    append(world, log, entry);
   }
 }
 
@@ -98,7 +113,8 @@ export function validBattleEntry(row, since) {
   const { kind, actor, target, badge, minionStrike } = row;
   if (minionStrike !== undefined &&
       (kind !== 'hero' || actor !== 'minion' || badge !== '' || !laneStrike(minionStrike))) return false;
-  if (kind === 'note') return validNote(actor, target);
+  if (kind === 'note') return validNote(actor, target, row.ground);
+  if (row.ground !== undefined) return false;
   if (kind === 'hero') {
     return isHero(target) && (isHero(actor) || (fieldNames.has(actor) && actor !== 'team') || camps.has(actor)) &&
       ['', 'first', 'shutdown', 'double', 'triple', 'quad', 'penta'].includes(badge);

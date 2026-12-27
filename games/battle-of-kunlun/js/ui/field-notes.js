@@ -1,4 +1,4 @@
-import { HERO_ROSTER, getHeroKit } from '../core/constants.js';
+import { favorsWater, HERO_ROSTER, getHeroKit } from '../core/constants.js';
 import { portraitPosition } from '../core/heroes.js';
 import { combatantName, isLaneNote, laneStrike } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
@@ -105,6 +105,20 @@ function creatureNote(row, species) {
   };
 }
 
+function groundMoment(row, local) {
+  const { defender, hp, damage, normal } = row.ground;
+  const name = HERO_ROSTER[defender].name;
+  const result = damage >= hp ? '击倒了' + name : name + '撑过了这一击';
+  const change = row.target === 'wetted' ? '脚下积水' : '地面变干';
+  const water = favorsWater(HERO_ROSTER[row.actor].skill);
+  const tactic = row.team === local.team
+    ? (water ? '等对手踏进水里再出手。' : '先把对手逼到干地上。')
+    : (water ? '下次躲这招，往干地走。' : '下次躲这招，往有水的地方走。');
+  const shift = damage > normal ? '增至' : '降至';
+  return [result, name + '还剩 ' + hp + ' 点血。' + change + '，伤害从 ' +
+    normal + ' ' + shift + ' ' + damage + '。' + tactic];
+}
+
 export function selectFieldNotes(log, local) {
   const chosen = new Map();
   for (const row of log) {
@@ -120,10 +134,12 @@ export function selectFieldNotes(log, local) {
     const { team, actor, target } = row;
     const hero = HERO_ROSTER[actor];
     const mine = team === local.team && actor === local.heroIdx;
-    const rank = (mine ? 4 : 0) + (target === 'twig' ? 3 : target === 'ultimate' ? 0 : target === 'shore' ? 1 : 2);
+    const struck = team !== local.team && row.ground?.defender === local.heroIdx;
+    const importance = row.ground ? 4 : target === 'twig' ? 3 : target === 'ultimate' ? 0 : target === 'shore' ? 1 : 2;
+    const rank = (mine || struck ? 4 : 0) + importance;
     if (chosen.get(actor)?.rank >= rank) continue;
     const [quote, tactic, gloss] = passages[hero.skill];
-    const [event, idea] = moments[target] || ['使出「' + getHeroKit(actor)[2].name + '」', tactic];
+    const [event, idea] = row.ground ? groundMoment(row, local) : moments[target] || ['使出「' + getHeroKit(actor)[2].name + '」', tactic];
     chosen.set(actor, {
       rank, actor, team, name: hero.name, time: formatElapsed(row.at),
       side: mine ? '我' : team === local.team ? '我方' : '敌方',
