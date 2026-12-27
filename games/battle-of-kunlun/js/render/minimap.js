@@ -138,7 +138,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   }
 
   drawCover(ctx, world, sx, sy, detail);
-  const structs = world.structures?.length ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
+  const structs = world.structures?.length || world.practice?.roam ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
   for (const st of structs) {
     if (!st) continue;
     const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : teamPalette(st.team, myTeam).color;

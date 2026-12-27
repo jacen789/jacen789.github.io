@@ -1,5 +1,6 @@
 import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
+import { onScree } from '../core/landmarks.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
 import { shareMoment } from '../core/wild-habits.js';
@@ -36,7 +37,7 @@ export function hearsCall(world, me, fish) {
 }
 
 const layers = ['river', 'rain', 'reeds'];
-const queue = ['bark', 'splash', 'hoof', ...layers, 'chick', 'cub'];
+const queue = ['bark', 'splash', 'hoof', ...layers, 'chick', 'cub', 'scree'];
 
 function nearNest(world, me, animal) {
   return Math.hypot(animal.x - me.x, animal.y - me.y) < 320 &&
@@ -181,14 +182,18 @@ export class ValleySound {
     const walked = Math.hypot(me.x - this.x, me.y - this.y);
     this.x = me.x;
     this.y = me.y;
-    // No steps from a portal jump, drag, wing beat or shove.
-    if (dt > .25 || walked > dt * 380 + 6 || me.pulsePushTime > 0 ||
-        me.ghostTimer > 0 || isAirborne(me) || !isOnWater(world, me)) {
-      this.travel = 0;
-    } else {
+    // Water over the mineral shelf replaces the clatter immediately.
+    // Never inherit part of a step from dry ground or a portal jump.
+    const contact = dt <= .25 && walked <= dt * 380 + 6 && !(me.pulsePushTime > 0) &&
+      !(me.ghostTimer > 0) && !isAirborne(me);
+    const ground = !contact ? null : isOnWater(world, me) ? 'splash' : onScree(me.x, me.y) ? 'scree' : null;
+    if (ground !== this.ground) this.travel = 0;
+    this.ground = ground;
+    if (ground) {
       this.travel += walked;
       if (this.travel >= 55) {
-        this.play('splash', me.combatDelay > 0 ? .049 : .113, false, 0, ++this.step % 2 ? 1.11 : .91);
+        const gain = ground === 'scree' ? .095 : .113;
+        this.play(ground, me.combatDelay > 0 ? gain * .43 : gain, false, 0, ++this.step % 2 ? 1.11 : .91);
         this.travel = 0;
       }
     }

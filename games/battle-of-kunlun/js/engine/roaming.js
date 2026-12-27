@@ -1,0 +1,64 @@
+import { HERO_ROSTER, MATCH_DAY_SECONDS, TEAM_BLUE } from '../core/constants.js';
+import { LANDMARKS } from '../core/landmarks.js';
+import { teamPoint } from '../core/valley.js';
+import { updateMatchWeather } from '../core/river-weather.js';
+import { restoreAt } from './death-respawn.js';
+
+// Familiar ground for the chosen animal. Walking away never triggers a scene change.
+const home = {
+  frost: 'grove', frenzy: 'grove', dance: 'grove', greed: 'grove',
+  decoy: 'jade', coil: 'jade', longevity: 'jade',
+  ghost: 'crag', quill: 'crag', warden: 'crag', hunt: 'crag',
+  blaze: 'ford', barrage: 'mulberry', shield: 'ford', flood: 'ford',
+  pulse: 'bend', stone: 'bend', drought: 'bend', venom: 'bend', sniper: 'bend',
+};
+
+export function beginRoam(world, addUnit, team, heroIdx) {
+  const key = home[HERO_ROSTER[heroIdx].skill];
+  const site = LANDMARKS[key];
+  // Visit the valley before the armies arrive. The bare plinths remain on the paths.
+  world.structures = [];
+  world.practice.roam = { site: key, hour: 4, hold: false };
+  world.weather = updateMatchWeather({}, world.practice.roam.hour);
+  addUnit(heroIdx, false, site.x, site.y, site.bearing);
+}
+
+export function stepRoamSky(world, dt) {
+  const visit = world.practice.roam;
+  if (!visit.hold) visit.hour = (visit.hour + dt) % MATCH_DAY_SECONDS;
+  updateMatchWeather(world.weather, visit.hour);
+}
+
+// Skip the sky, never the simulation. A burning feather keeps the same
+// fuse, a fish still has to swim and a stone bank stays underfoot.
+const watches = [
+  [4, '候晴'], [29, '候雨'], [46, '入夜'], [64, '雨歇'], [89, '退水'], [111, '破晓'],
+];
+
+function nextWatch(world) {
+  const now = world.practice.roam.hour;
+  return watches.find(([at]) => at > now + 2) || watches[0];
+}
+
+export function skyAction(world) {
+  return nextWatch(world)[1];
+}
+
+export function turnSky(world) {
+  world.practice.roam.hour = nextWatch(world)[0];
+  stepRoamSky(world, 0);
+}
+
+export function visitSite(world, key) {
+  if (!world.practice?.roam || !Object.hasOwn(LANDMARKS, key)) return false;
+  const pilot = world.getLocalMech();
+  const { x, y, bearing } = LANDMARKS[key];
+  const point = teamPoint(x, y, pilot.team);
+  point.angle = bearing + (pilot.team === TEAM_BLUE ? 0 : Math.PI);
+  restoreAt(world, pilot, point);
+  pilot.spawnProtectTimer = 0;
+  world.practice.roam.site = key;
+  world.practice.opening = null;
+  world.practice.frame = null;
+  return true;
+}

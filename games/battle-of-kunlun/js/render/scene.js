@@ -24,7 +24,6 @@ function addTarget(view, actor, height, radius) {
 
 export function drawBattlefield(ctx, w, view) {
   const { inView, local, team } = view;
-  drawArenaDeck(ctx, w, view);
   const bodies = [];
   const heroes = [];
   view.visible = w.mechs.filter(m => m && !m.dead && inView(m.x, m.y, 515) &&
@@ -32,6 +31,7 @@ export function drawBattlefield(ctx, w, view) {
   const active = view.visible.filter(m => inView(m.x, m.y, 68)).length;
   const bursts = w.shockwaves?.filter(s => inView(s.x, s.y, 180)).length || 0;
   view.crowded = active >= 7 || bursts >= 5;
+  drawArenaDeck(ctx, w, view);
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawFieldObjects(ctx, w, view);

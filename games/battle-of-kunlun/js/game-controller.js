@@ -740,7 +740,14 @@ export class BattleOfKunlunApp {
     if (typeof window === 'undefined' || this.multiplayer.active || this._screenBlocked) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('demo') === '1' || params.get('ai') === '1') return this.startGame(true);
-    if (params.getAll('lesson').length + params.getAll('observe').length !== 1) return;
+    if (['lesson', 'observe', 'roam'].reduce((n, key) => n + params.getAll(key).length, 0) !== 1) return;
+    if (params.has('roam')) {
+      const name = params.get('roam');
+      const hero = HERO_ROSTER.find(h => h.name === name);
+      if (!hero && name !== '1') return;
+      if (hero) this.selectHero(hero.idx, false);
+      return openAppPractice(this, 'roam');
+    }
     const campKind = observationKind(params.get('observe'));
     if (campKind) return openAppPractice(this, 'observe', campKind);
     const name = params.get('lesson');

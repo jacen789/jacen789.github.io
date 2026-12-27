@@ -374,3 +374,128 @@
 @media (max-width: 380px) {
   .manual-bar [role=tab] { padding: 0; min-width: 34px }
 }
+
+
+/* A folded map on the left, notes on the right. The controls stay put
+   when the reader scrolls a longer passage at large text sizes. */
+#valley-atlas {
+  --pad: clamp(9px, 2vw, 20px);
+  --gold: #ffdc99;
+  --rule: #8abec343;
+  width: min(830px, 96vw);
+  height: min(452px, 95dvh);
+  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 10px);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 10px);
+  margin: auto;
+  padding: 0;
+  background: linear-gradient(118deg, #102f38, #0b1c26 64%, #10232d);
+  color: #e5f4f4;
+  border: 1px solid var(--rule);
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: 0 14px 80px #0008;
+  &[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) }
+  &::backdrop { background: #030b14bb }
+  & button {
+    cursor: pointer;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: #193841;
+    color: #d6ecef;
+    font: 650 clamp(12px, 2vw, 15px) var(--fx-font-sans);
+    padding: 0 12px;
+    touch-action: manipulation;
+  }
+  & button:hover { border-color: #87dace }
+  & button[aria-pressed="true"] { background: #17665e; color: #d8fff0; border-color: #76e4c5 }
+}
+.atlas-head {
+  display: flex;
+  align-items: center;
+  gap: var(--pad);
+  border-bottom: 1px solid var(--rule);
+  padding: 5px var(--pad);
+  & h2 { font: 750 21px/1.3 var(--story-font); color: var(--gold); letter-spacing: .12em; margin: 0 }
+  & span { color: #90bbbf; font-size: 12px; margin-right: auto }
+}
+.atlas-body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  container-type: size;
+  grid-template-columns: 51% minmax(0, 1fr);
+  gap: var(--pad);
+  padding: var(--pad);
+  min-height: 0;
+}
+.atlas-terrain {
+  position: relative;
+  place-self: center;
+  width: min(100%, 116cqh);
+  max-height: 100%;
+  min-height: 0;
+  aspect-ratio: 4096 / 3523;
+  border-radius: 10px;
+  background: linear-gradient(#06141e40, #06141e22), url('../art/valley.webp?v=233') center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 30px #00121fb0;
+}
+#valley-atlas #atlas-spots button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0 10px;
+  min-height: 34px;
+  border: 1px solid #d3edd88c;
+  color: #eefffb;
+  background: #092028ed;
+  border-radius: 5px;
+  white-space: nowrap;
+  letter-spacing: .12em;
+  font-family: var(--story-font);
+  box-shadow: 0 3px 8px #07121e8c;
+  &::after { content: ""; position: absolute; inset: -6px 0 }
+  &[aria-pressed=true] { background: #ffe0a4; color: #152931; border-color: #ffe6af }
+  &:hover { border-color: #ffe0a4 }
+}
+#atlas-position {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #19eed6;
+  border: 2px solid #effff6;
+  box-shadow: 0 0 0 3px #052d3ca6;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.atlas-leaf { min-height: 0; display: flex; flex-direction: column; gap: 6px }
+.atlas-note {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #d8e7eb;
+  font: 500 clamp(13px, 2.16vw, 16px)/1.65 var(--fx-font-sans);
+  & h3 {
+    display: flex;
+    align-items: baseline;
+    gap: .3em;
+    margin: 0 0 .35em;
+    color: var(--gold);
+    font: 740 clamp(20px, 3.6vw, 30px)/1.3 var(--story-font);
+    letter-spacing: .12em;
+  }
+  & small { font-size: .55em; letter-spacing: .05em; color: #98e0cc }
+  & q { color: #faebcb; quotes: "「" "」"; font-family: var(--story-font) }
+  & p { margin: .8em 0 }
+}
+#atlas-beast { font-size: .88em; color: #9ebfc6 }
+.atlas-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+#valley-atlas #atlas-go { color: #281e14; background: #ffdb92; border-color: #ffe098 }
+@media (height < 335px), (width < 580px) {
+  .atlas-head { padding-block: 0 }
+  .atlas-head h2 { font-size: 17px }
+  .atlas-head span { font-size: 11px }
+  .atlas-note { font-size: 12px; line-height: 1.48 }
+  #valley-atlas button, #valley-atlas #atlas-spots button { padding-inline: 5px }
+  #valley-atlas #atlas-spots button { min-height: 28px; letter-spacing: 0 }
+}

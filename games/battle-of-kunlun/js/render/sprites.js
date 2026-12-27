@@ -152,7 +152,7 @@ export function prepareFigures(mechs, local) {
   own?.turns.prepare();
 }
 
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=196', import.meta.url), { shared: true });
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=233', import.meta.url), { shared: true });
 const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=196', import.meta.url));
 const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=196', import.meta.url));
 

@@ -108,6 +108,7 @@ export function bindToolbarAndOverlayButtons(app) {
     openAppPractice(app, scene, campKind, lessonMode);
   };
   bindBtn('try-skill', startPractice);
+  bindBtn('roam-valley', () => startPractice('roam'));
   bindBtn('learn-combo', () => startPractice('combo', undefined, 'watch'));
   bindPracticeButton('combo-show', () => app.practice?.showDemo());
   bindPracticeButton('combo-follow', () => app.practice?.startLesson('follow'));
@@ -273,7 +274,10 @@ export function bindViewportObservers(app) {
     app._handleSkillAim(null);
     app.world.setCameraPeek?.(null);
     if (app.practice) {
-      if (detail.blocked) app.practice.suspend();
+      if (detail.blocked) {
+        app.practice.atlas?.close();
+        app.practice.suspend();
+      }
     } else if (app.multiplayer.active) {
       app.multiplayer.setViewportBlocked(detail.blocked);
     } else if (detail.blocked && app.world.state === 'playing') {

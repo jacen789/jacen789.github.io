@@ -335,7 +335,8 @@ export function drawWild(ctx, camp, view) {
   const { angle, pose, lift, big, habit, activity } = wildMotion(camp, view);
   const col = camp.color || SELF;
   const frame = big ? null : wildFrame(wildFrames[kind], angle, pose, habit);
-  const watching = view.world.practice?.observation && view.world.practice.camp.id === camp.id;
+  const visit = view.world.practice;
+  const watching = visit?.roam ? !camp.parentId : visit?.observation && visit.camp.id === camp.id;
   const scale = camp.parentId ? .73 : kind === 'heluo' ? .88 : 1;
   ctx.save();
   if (big) {

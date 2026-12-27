@@ -84,6 +84,11 @@
     padding-block: 8px max(8px, env(safe-area-inset-bottom));
   }
   .moba-footer button { white-space: nowrap }
+  #roam-valley {
+    color: #b6f3e5;
+    border-color: #7cdac058;
+    background: #15575654;
+  }
   #learn-combo {
     display: inline-flex;
     align-items: center;

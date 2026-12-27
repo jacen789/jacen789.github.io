@@ -68,6 +68,7 @@ export function watchTerritory(world, camp, offset) {
     lockTarget(camp, intruder.id);
     return intruder;
   }
+  if (world.practice?.roam) return null;
   let nearest = null;
   let best = alertRadius(camp) ** 2;
   for (const hero of world.mechs || []) {

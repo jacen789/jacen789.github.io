@@ -1,4 +1,5 @@
 import { aboveWater } from '../core/stone-ford.js';
+import { drawValleyLife } from './phenology.js';
 import { drawRiverWeather } from './river-weather.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { alertRadius } from '../core/wild-strike.js';
@@ -168,6 +169,7 @@ export function drawCampSigns(ctx, w, view) {
     const hy = camp.homeY ?? camp.y;
     if (!view.inView(hx, hy, camp.leashDist + 36)) continue;
     const engaged = !!(camp.aggroTargetId || camp.chasing || camp.alert || camp.strike || camp.aoeWindup > 0);
+    if (w.practice?.roam && !engaged) continue;
     const radius = engaged ? camp.leashDist : alertRadius(camp);
     const dx = pilot.x - hx, dy = pilot.y - hy;
     const distance = Math.hypot(dx, dy);
@@ -213,6 +215,7 @@ export function drawArenaDeck(ctx, w, view) {
   }
   drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
   if (w.weather) drawRiverWeather(ctx, w, view);
+  if (w.weather && sheet) drawValleyLife(ctx, w, view);
   drawLairReliefs(ctx, w.neutrals, view);
   drawCampSigns(ctx, w, view);
   if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);

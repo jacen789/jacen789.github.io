@@ -85,7 +85,7 @@ function graze(world, camp, dt) {
 
 export function stepRoutine(world, camp, dt) {
   // Before the match clock starts even a spawned family holds its positions.
-  if (!(world.simTime > 0) || !world.weather || (world.practice && !world.practice.observation) || camp.kind === 'heluo' ||
+  if (!(world.simTime > 0) || !world.weather || (world.practice && !world.practice.observation && !world.practice.roam) || camp.kind === 'heluo' ||
       camp.returning || camp.combatDelay > 0 || camp.settleTimer > 0) return false;
   if (camp.parentId) return followParent(world, camp, dt);
   const activity = dailyActivity(camp.kind, world.weather);

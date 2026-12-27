@@ -212,9 +212,17 @@ export function getRespawnDelay(simTime = 0) {
 
 export function respawnHumanMech(world, mech) {
   if (!world || !mech) return;
-  const prevLen = getMechLength(mech);
-
   const pt = getFountainSpawnPoint(mech.team, 0, [...world.mechs, ...world.pendingSpawns]);
+  restoreAt(world, mech, pt);
+  if (mech.id === world.localMechId) {
+    world.snapCameraToLocal?.();
+    const msg = mech.autoFollow ? '已复生 · 继续跟队' : '已复生 · 从泉水出发';
+    world.showBanner?.(msg, '#38bdf8', 1.8);
+  }
+}
+
+export function restoreAt(world, mech, pt) {
+  const prevLen = getMechLength(mech);
   const angle = pt.angle;
   mech.dead = false;
   mech.respawnTimer = 0;
@@ -301,9 +309,6 @@ export function respawnHumanMech(world, mech) {
   if (mech.id === world.localMechId) {
     world.comboCount = 0;
     world.comboTimer = 0;
-    world.snapCameraToLocal?.();
-    const msg = mech.autoFollow ? '已复生 · 继续跟队' : '已复生 · 从泉水出发';
-    world.showBanner?.(msg, '#38bdf8', 1.8);
   }
 }
 

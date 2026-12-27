@@ -3,7 +3,7 @@ import { createMulberry32 } from '../../../../shared/rng.js';
 // Short mono textures synthesised in small slices. Never borrow
 // the simulation's random stream, even when sound is switched on mid-match.
 export const FIELD_RATE = 22050;
-const seconds = { river: 3.7, rain: 4.3, reeds: 5.6, splash: .43, bark: .32, hoof: .28, chick: .18, cub: .27 };
+const seconds = { river: 3.7, rain: 4.3, reeds: 5.6, splash: .43, bark: .32, hoof: .28, chick: .18, cub: .27, scree: .24 };
 const turn = Math.PI * 2;
 
 function* water(data, rand, kind) {
@@ -123,11 +123,33 @@ function* answer(data, rand, chick) {
   }
 }
 
+// Short dry scrape followed by three smaller chips. A non-tonal
+// contact sound, with independent envelopes for the sliding grains.
+function* scree(data, rand) {
+  let prev = 0, mid = 0;
+  const delays = [.015, .039, .107];
+  for (let i = 0; i < data.length; i++) {
+    if (i && !(i % 2048)) yield;
+    const t = i / FIELD_RATE;
+    const raw = rand() * 2 - 1;
+    mid += (raw - mid) * .29;
+    const initial = Math.min(1, 460 * t) * Math.exp(-39 * t);
+    let grains = 0;
+    for (const delay of delays) {
+      if (t > delay) grains += Math.exp(-137 * (t - delay));
+    }
+    const impact = (raw - prev) * .19 + mid * .48;
+    data[i] = initial * impact * .87 + grains * ((raw - mid) * .108 + mid * .34);
+    prev = raw;
+  }
+}
+
 export function* fieldSamples(kind) {
   const data = new Float32Array(Math.round(FIELD_RATE * seconds[kind]));
   const rand = createMulberry32(2617 + data.length);
   if (kind === 'bark') yield* bark(data, rand);
   else if (kind === 'hoof') yield* hoof(data, rand);
+  else if (kind === 'scree') yield* scree(data, rand);
   else if (kind === 'chick' || kind === 'cub') yield* answer(data, rand, kind === 'chick');
   else if (kind === 'reeds') yield* reeds(data, rand);
   else yield* water(data, rand, kind);

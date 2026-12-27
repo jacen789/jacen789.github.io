@@ -275,7 +275,7 @@ export function announceClosingPhase(world) {
 // Close on the very step that crosses the mark, before a flying stone
 // lands. A direct objective tick without a world step also checks it.
 export function checkClosingPhase(world) {
-  if (!world.overdrivePhaseActive && world.simTime + 1e-8 >= COMBAT_DEPTH_CONFIG.overdrivePhaseSec) {
+  if (!world.practice?.roam && !world.overdrivePhaseActive && world.simTime + 1e-8 >= COMBAT_DEPTH_CONFIG.overdrivePhaseSec) {
     world.overdrivePhaseActive = true;
     announceClosingPhase(world);
   }
@@ -283,6 +283,7 @@ export function checkClosingPhase(world) {
 
 export function stepStructuresAndNeutrals(world, dt) {
   if (!world || world.state !== 'playing' || !(dt > 0)) return;
+  if (world.practice?.roam) return stepNeutrals(world, dt);
   checkClosingPhase(world);
 
   // 1. Fountain zones: ally high-speed regen + debuff cleanse; enemy fountain high-DPS defense laser

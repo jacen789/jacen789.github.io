@@ -11,6 +11,7 @@ import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, glideSource, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
 import { feedingChannel, shoalActivity } from '../core/wild-habits.js';
+import { ValleyAtlas } from './atlas.js';
 import { changeSky, viewingOrder } from '../engine/observation.js';
 import { ComboAttempt, ComboLesson } from '../engine/combo-lesson.js';
 import { ComboCoach, fanTip } from './combo-coach.js';
@@ -50,6 +51,7 @@ const dodgeHints = {
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
+  roam: { title: '游山海', hint: '点山海图看风物', action: '山海图' },
   observe: { title: '观兽', hint: '站在巢外观察', action: '换一处' },
   weather: { title: '河湾', hint: '击鼓震鱼', action: '换精卫' },
   combo: { title: '满血后排', hint: '对手受伤后还击', action: '换前排' },
@@ -218,6 +220,7 @@ export class TrainingGround {
     this.lessonMode = lessonMode;
     this.lastWins = new Map();
     this.settings = { heroIdx, team, coreMod, scene, campKind };
+    if (scene === 'roam') this.atlas = new ValleyAtlas(this);
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
     this.reset();
@@ -240,6 +243,7 @@ export class TrainingGround {
   }
 
   switchScene() {
+    if (this.atlas) return this.atlas.open();
     if (this.lesson) return this.startLesson('manual');
     if (this.lessonMode === 'manual') return this.startLesson(null);
     if (this.world.practice.observation) {
@@ -271,6 +275,7 @@ export class TrainingGround {
   }
 
   changeTide() {
+    if (this.atlas) return this.atlas.turn();
     if (this.world.practice.observation) {
       changeSky(this.world);
       this.settings.skyIndex = this.world.practice.observation.index;
@@ -304,6 +309,7 @@ export class TrainingGround {
   }
 
   reset() {
+    if (this.atlas && this.world) return this.atlas.returnToSite();
     this.clearInput();
     this.showResult(false);
     const { app, settings } = this;
@@ -327,7 +333,7 @@ export class TrainingGround {
     this.camp = this.world.practice.camp;
     const jungle = settings.scene === 'jungle';
     this.suspended = false;
-    this.running = settings.scene === 'weather' || this.world.practice.observation ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
+    this.running = this.atlas || settings.scene === 'weather' || this.world.practice.observation ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
       (settings.scene === 'river' || manual) && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
@@ -344,7 +350,7 @@ export class TrainingGround {
     const { exchange, weather, ford } = this.world.practice;
     const hunt = exchange && pilot.ownSkill === 'hunt';
     const comparison = exchange?.comparison;
-    this.tide.hidden = !weather && !hunt && !ford && !comparison;
+    this.tide.hidden = !this.atlas && !weather && !hunt && !ford && !comparison;
     this.title.textContent = jungle ? this.camp.name + '试招' : scene.title;
     if (comparison) {
       this.tide.textContent = comparison.action;
@@ -374,6 +380,10 @@ export class TrainingGround {
     if (this.world.practice.observation) {
       this.showClearing();
       document.getElementById('practice-rule').textContent = '';
+    }
+    if (this.atlas) {
+      this.tide.title = '去下一个时辰，保留地上的水和石';
+      this.atlas.sync();
     }
     if (this.world.practice.weather) this.feedback(pilot);
     app.hud.clearKillFeed();
@@ -757,6 +767,7 @@ export class TrainingGround {
   }
 
   feedback(pilot) {
+    if (this.atlas) return this.atlas.sync();
     const round = this.world.practice?.exchange;
     if (round) return this.exchangeFeedback(pilot, round);
     const sky = this.world.practice.weather;
@@ -895,6 +906,7 @@ export class TrainingGround {
 
   destroy() {
     this.abort.abort();
+    this.atlas?.close();
     this.speaker.classList.remove('icon-btn');
     document.getElementById('btn-lobby-bgm').before(this.speaker);
     this.clearInput();
@@ -908,6 +920,6 @@ export class TrainingGround {
   close() {
     this.destroy();
     this.app.returnToMenu();
-    document.getElementById(this.fromLesson ? 'learn-combo' : 'try-skill').focus({ preventScroll: true });
+    document.getElementById(this.atlas ? 'roam-valley' : this.fromLesson ? 'learn-combo' : 'try-skill').focus({ preventScroll: true });
   }
 }

@@ -1358,8 +1358,26 @@ def check_study_links(page, url, touch):
     assert page.evaluate(APP + '.soloHeroIdx === 7')
     assert page.locator('#practice-tide').inner_text() == '雨歇'
     press(page, '#practice-close', touch)
+    response = page.goto(url + '?roam=文鳐鱼')
+    assert response.ok and response.from_service_worker
+    page.wait_for_function(APP + '?.world.practice?.roam?.site === "mulberry"')
+    press(page, '#practice-scene', touch)
+    page.locator('#valley-atlas[open]').wait_for()
+    t = page.evaluate(APP + '.world.simTime')
+    press(page, '#atlas-hour', touch)
+    press(page, '#atlas-spots [data-site="jade"]', touch)
+    assert page.locator('#atlas-name').inner_text() == '青丘'
+    assert t == page.evaluate(APP + '.world.simTime')
+    press(page, '#atlas-go', touch)
+    page.wait_for_function(APP + '.world.simTime > ' + str(t))
+    assert page.evaluate(APP + '.world.practice.roam.site === "jade"')
+    press(page, '#practice-tide', touch)
+    assert page.evaluate(APP + '.world.weather.rain === 1')
+    press(page, '#practice-reset', touch)
+    assert page.evaluate(APP + '.world.weather.rain === 1 && ' + APP + '.world.practice.roam.hold')
+    press(page, '#practice-close', touch)
     for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳',
-                  '?observe=鱼', '?observe=穷奇&observe=1']:
+                  '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1']:
         page.goto(url + query)
         page.wait_for_function(APP + '?.lobby')
         assert page.evaluate('!' + APP + '.practice && ' + APP + '.soloHeroIdx === 7')
@@ -1438,7 +1456,7 @@ def check(browser, base, touch):
     page.wait_for_function(APP + '?.lobby')
     for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
-        for selector in ['#btn-start', '#try-skill', '#learn-combo', '#btn-start-ai', '#btn-multiplayer', TOGGLE]:
+        for selector in ['#btn-start', '#try-skill', '#learn-combo', '#roam-valley', '#btn-start-ai', '#btn-multiplayer', TOGGLE]:
             check_hit(page, selector)
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();

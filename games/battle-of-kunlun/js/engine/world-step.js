@@ -1,5 +1,6 @@
 import { canFinishHunt, waitForPounce } from './beast-tactics.js';
 import { updateMatchWeather } from '../core/river-weather.js';
+import { stepRoamSky } from './roaming.js';
 import { stepWeatherTrial } from './weather-trial.js';
 import { wallAttacker } from './hero-combat.js';
 import { stepRecall } from './recall.js';
@@ -177,8 +178,7 @@ export function simulateWorldStep(world, dt, orders = null) {
   world.simTime += dt;
   checkClosingPhase(world);
   if (world.practice?.weather) stepWeatherTrial(world, dt);
-  // Only the river bend runs a live practice clock. All other exercises
-  // hold their chosen sky while the real combat timers keep advancing.
+  else if (world.practice?.roam) stepRoamSky(world, dt);
   else if (world.weather && !world.practice) updateMatchWeather(world.weather, world.simTime);
 
   for (const po of world.portals) {

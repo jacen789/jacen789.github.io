@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v232`;
+const CACHE_NAME = `${CACHE_PREFIX}v233`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -109,6 +109,7 @@ const APP_SHELL = [
   './js/core/footing.js',
   './js/core/valley.js',
   './js/core/river-weather.js',
+  './js/core/landmarks.js',
   './js/core/stone-ford.js',
   './js/core/team-sight.js',
   './js/core/beast-arts.js',
@@ -145,6 +146,7 @@ const APP_SHELL = [
   './js/engine/objectives.js',
   './js/engine/practice.js',
   './js/engine/observation.js',
+  './js/engine/roaming.js',
   './js/engine/weather-trial.js',
   './js/engine/progression.js',
   './js/engine/projectiles.js',
@@ -191,6 +193,7 @@ const APP_SHELL = [
   './js/render/valley-floor.js',
   './js/render/surface-trails.js',
   './js/render/river-weather.js',
+  './js/render/phenology.js',
   './js/render/structures.js',
   './js/render/wild-strike.js',
   './js/render/scene.js',
@@ -229,6 +232,7 @@ const APP_SHELL = [
   './js/ui/lobby.js',
   './js/ui/battle-tips.js',
   './js/ui/practice.js',
+  './js/ui/atlas.js',
   './js/ui/scoreboard-view.js',
   './js/ui/touch-aim.js',
   '../../shared/app-kit.js',

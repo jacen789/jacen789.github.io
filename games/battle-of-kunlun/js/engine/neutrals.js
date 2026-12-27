@@ -127,6 +127,7 @@ export function damageFieldTarget(world, target, amount, attackerId, opts) {
 }
 
 function announceBoss(world, camp, phase, team = null) {
+  if (world.practice?.roam) return;
   const data = { index: world.neutrals.indexOf(camp), phase, team, enraged: Boolean(camp.overdrive) };
   if (world.duelMode) world.pushNetFx('boss', -1, camp.x, camp.y, data);
   showBossEvent(world, camp, data);

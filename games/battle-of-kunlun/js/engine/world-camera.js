@@ -48,13 +48,13 @@ export function setCameraSkillAim(world, aim) {
 function frameCamera(world, x, y, width, height) {
   const peek = world._camPeek;
   if (peek?.active) {
-    peek.followX = frameAxis(x, width, WORLD_W);
-    peek.followY = frameAxis(y, height, WORLD_H);
+    peek.followX = frameAxis(x, width, WORLD_W, world.practice?.roam);
+    peek.followY = frameAxis(y, height, WORLD_H, world.practice?.roam);
     x = peek.x;
     y = peek.y;
   }
-  world.camX = frameAxis(x, width, WORLD_W);
-  world.camY = frameAxis(y, height, WORLD_H);
+  world.camX = frameAxis(x, width, WORLD_W, world.practice?.roam);
+  world.camY = frameAxis(y, height, WORLD_H, world.practice?.roam);
 }
 
 export function setCameraPeek(world, point) {
@@ -77,8 +77,8 @@ export function setCameraPeek(world, point) {
 
 // Keep the pilot clear of the screen edge at a fountain. There is a rim of
 // actual scenery beyond the edge of the playable area, even at wide zoom.
-function frameAxis(value, extent, size) {
-  const pad = Math.min(VALLEY_MARGIN - 30, extent * .3);
+function frameAxis(value, extent, size, roaming) {
+  const pad = Math.min(VALLEY_MARGIN - 24, extent * (roaming ? .54 : .3));
   const lower = extent / 2 - pad;
   return lower < size / 2 ? clamp(value, lower, size - lower) : size / 2;
 }
@@ -111,6 +111,18 @@ export function setPracticeFrame(world, tower) {
   const box = lesson.opening;
   const width = world._viewLogicalW || CANVAS_W;
   const height = world._viewLogicalH || CANVAS_H;
+  if (lesson.roam?.site === 'mulberry') {
+    // The nine low suns are behind the minimap if framed like a battle.
+    // Ease back to the player's lens as soon as they walk away.
+    const reach = 1200 - getCameraModeConfig(world).zoomScale * 375;
+    lesson.frame = { zoom: Math.min(height / 368, width / reach),
+      x: -sign * 122, y: 0 };
+    return;
+  }
+  if (lesson.roam) {
+    lesson.frame = { zoom: Math.min(getCameraModeConfig(world).zoomScale * 1.43, width / 690), x: 0, y: 0 };
+    return;
+  }
   if (lesson.observation) {
     const channel = feedingChannel(lesson.camp);
     if (channel) {
@@ -234,8 +246,8 @@ export function updateWorldCamera(world, dt) {
   world._camBaseX += (baseTargetX - world._camBaseX) * baseLerp;
   world._camBaseY += (baseTargetY - world._camBaseY) * baseLerp;
 
-  const targetCamX = frameAxis(world._camBaseX + world._camAimPanX, viewW, WORLD_W);
-  const targetCamY = frameAxis(world._camBaseY + world._camAimPanY + offsetY, viewH, WORLD_H);
+  const targetCamX = frameAxis(world._camBaseX + world._camAimPanX, viewW, WORLD_W, world.practice?.roam);
+  const targetCamY = frameAxis(world._camBaseY + world._camAimPanY + offsetY, viewH, WORLD_H, world.practice?.roam);
   const camLerp = 1 - Math.exp(-dt * (aimActive ? 21 : 9));
   const x = world._camPeek?.followX ?? world.camX;
   const y = world._camPeek?.followY ?? world.camY;

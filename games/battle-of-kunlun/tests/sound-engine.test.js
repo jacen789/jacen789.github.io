@@ -256,7 +256,7 @@ test('field textures reproduce without consuming match randomness or clipping a 
   };
   try {
     Math.random = () => { throw new Error('simulation RNG'); };
-    for (const kind of ['bark', 'rain', 'river', 'splash', 'reeds', 'hoof', 'chick', 'cub']) {
+    for (const kind of ['bark', 'rain', 'river', 'splash', 'reeds', 'hoof', 'chick', 'cub', 'scree']) {
       const pcm = sample(kind);
       assert.ok(pcm.length > 2000 && pcm.every(x => Math.abs(x) < 1));
       assert.ok(pcm.some(x => Math.abs(x) > .05));
@@ -286,9 +286,9 @@ function shore() {
     w.simTime += .05;
     engine.listenToValley(w);
   };
-  for (let i = 0; i < 180 && engine.field?.buffers.size !== 8; i++) step();
+  for (let i = 0; i < 180 && engine.field?.buffers.size !== 9; i++) step();
   step();
-  assert.equal(engine.field.buffers.size, 8);
+  assert.equal(engine.field.buffers.size, 9);
   assert.ok(!engine.fieldFailed);
   return { engine, w, me, fish, step, ctx, nodes, sources, voices: engine.field.voices };
 }
@@ -483,6 +483,30 @@ test('splashes follow actual travel on water, skipping banks, wings, leaps and t
   walk();
   assert.ok(voices.has('splash'));
   engine.dispose();
+});
+
+test('only the listener on foot disturbs scree and water over the same stone replaces its sound', () => {
+  for (const mirror of [false, true]) {
+    const { me, w, voices, step, engine } = shore();
+    me.x = mirror ? 2770 : 830;
+    me.y = mirror ? 1310 : 2290;
+    me.ownSkill = 'barrage';
+    const walk = () => {
+      for (let i = 0; i < 11; i++) {
+        me.x += 6;
+        step();
+      }
+    };
+    walk();
+    assert.ok(!voices.has('scree'));
+    me.ownSkill = 'ghost';
+    walk();
+    assert.ok(voices.has('scree') && !voices.has('splash'));
+    w.zones = [{ kind: 'flood', x: me.x, y: me.y, radius: 136, life: 3, delay: 0 }];
+    walk();
+    assert.ok(voices.has('splash'));
+    engine.dispose();
+  }
 });
 
 test('mute, pause, listener death, backgrounding and disposal leave no environmental sources connected', () => {

@@ -47,8 +47,7 @@
       "games/battle-of-kunlun/art/turns/thunder-bull.webp": "cbae753a27fbf20db21cb0f1623fe52a5f82426eb3377e9ccbc8fed53c195950",
       "games/battle-of-kunlun/art/turns/tiger-horse.webp": "5c06065a56eef9991c6ea844d2db47d81c301d1e290ab7efaa9166f6f14ac779",
       "games/battle-of-kunlun/art/turns/twin-serpent.webp": "783b221157dbeb4b0b840cbef12ab66385829a73fba5f3afee1f635dba56c8d6",
-      "games/battle-of-kunlun/art/twin-serpent.webp": "567654b75cf37714ee4eaa813c4dec4bcc7903189495f0603d19cbe89852c947",
-      "games/battle-of-kunlun/art/valley.webp": "dba0366275c22ab5eaa30af75dcf0d77f3ac1707e057ce722ef261783ff6c388"
+      "games/battle-of-kunlun/art/twin-serpent.webp": "567654b75cf37714ee4eaa813c4dec4bcc7903189495f0603d19cbe89852c947"
     }
   },
   "kunlun-wild-families": {
@@ -117,10 +116,10 @@
     "source": "地图预览 · 来自战场谷地",
     "review": "已对照构图，保留缩放与压缩记录",
     "reference": {
-      "art/valley.webp": "dba0366275c22ab5eaa30af75dcf0d77f3ac1707e057ce722ef261783ff6c388"
+      "art/valley.webp": "56e37e5a0d4f5b3b15ade9ce9ed0da527c0d756bd1f8f6c27b87fb04a268baad"
     },
     "files": {
-      "portal/images/valley.webp": "5044e05c2b752f926555bcac8d86597621897405d94c61a98afe4952023696ce"
+      "portal/images/valley.webp": "d045b41bd5cad3b0a20745725f9d3056619335aff7065b3b8742ebaed9e6d0fd"
     }
   },
   "portrait-art": {
@@ -194,11 +193,21 @@
     }
   },
   "field-sound": {
-    "source": "按水面、振动、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。自有代码现场合成，没有录音采样。",
+    "source": "按水面、振动、碎石、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。自有代码现场合成，没有录音采样。",
     "review": "保留算法与种子，核对项目代码的发布授权",
     "files": {
-      "games/battle-of-kunlun/js/audio/field-samples.js": "d652a94cf605bbedb7198212ac343c4538107775a35dd1e0f5be710e766c3caf",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "a4e34061acbe936c8fb66aacf80f3104ed1433ba727f572569c2040e0651e282"
+      "games/battle-of-kunlun/js/audio/field-samples.js": "8956ee8ece5ebc0f0e2b9d61575c7e192ffe7dccbbc31885d3f880329f8016c7",
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "8ff5b218a14540725ef1ea5f5b6e77a8c84cdf0492e87102a416574ff08e89fa"
+    }
+  },
+  "kunlun-regions": {
+    "source": "谷地石脉、草木、祭山遗迹与扶桑。在昆仑建模工程上按本作地图和古籍意象重新生成。",
+    "review": "保留三维脚本、输入地图、实际导出和前景遮挡投影。镜头与碰撞使用同一套世界坐标。",
+    "reference": {
+      "kunlun-regions.zip": "c9e6e4a70f019ddce34f3953cf39f242af0a4177f0c04e0ce58a73a7923c65d0"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/valley.webp": "56e37e5a0d4f5b3b15ade9ce9ed0da527c0d756bd1f8f6c27b87fb04a268baad"
     }
   }
 }
