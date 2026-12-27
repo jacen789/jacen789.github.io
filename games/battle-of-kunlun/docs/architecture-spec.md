@@ -260,7 +260,7 @@ AI 先排除未在准备攻击的野怪，再对可能威胁它的预警核对�
 ## 数据契约与全仓约束
 
 - **本地存储键**（统一声明于 [shared/battle-of-kunlun-storage.js](../../../shared/battle-of-kunlun-storage.js)）：`battle_of_kunlun_career_v1`、`battle_of_kunlun_best_kills`、`battle_of_kunlun_prefs`、`battle_of_kunlun_profile`。遵循开发阶段仅维护当前版本存储键规范，不兼容旧目录前缀存储键；其中生涯与最佳击杀纳入 [首页统一备份](../../../portal/js/portal-records.js)。
-- **单入口控屏与常亮约束**：禁止任何私有全屏或方向锁调用，禁止竖屏自动旋转；全屏由 [shared/mobile.js](../../../shared/mobile.js) 在大厅、试招、战斗、弹窗与竖屏提示间移动同一个控件；对局中借 [shared/screen-awake.js](../../../shared/screen-awake.js) 申请常亮，暂停、结算、切后台与 `pagehide` 立即释放。
+- **单入口控屏与常亮约束**：禁止任何私有全屏或方向锁调用，禁止竖屏自动旋转；全屏由 [shared/mobile.js](../../../shared/mobile.js) 在大厅、试招、战斗、弹窗与竖屏提示间移动同一个控件；对局中借 [shared/screen-awake.js](../../../shared/screen-awake.js) 申请常亮，暂停、结算、切后台与 `pagehide` 立即释放。战斗按钮的换行与字体一起回退到 HUD 样式层，其他面板仍用单行。横屏测试同时测量四字的实际排版与触控范围。
 - **离线缓存**：[sw.js](../sw.js) 预缓存全部运行脚本、视觉图集与本地 PeerJS 依赖，更新任何代码或资源后同步刷新缓存版本。游戏入口的导入映射与首页预览必须引用相同版本的共享地图和图示。未启用离线缓存时，浏览器也要同时拿到新的营地位置和标记。[首页更新检查](../../../portal/js/portal-updates.js) 只检查游戏入口已有的注册，保留浏览器原生导航。缓存查询、下载和激活都不能阻挡跳转。中断等待只结束本页的提示和监听，安装仍由浏览器处理。旧页面可能正在加载模块或进行对战。新离线包完整下载后，按浏览器默认生命周期等待旧版页面全部退出，再激活并清理旧缓存，避免一次启动读到不同版本的脚本。
 
 ## 图集、战报与兼容性

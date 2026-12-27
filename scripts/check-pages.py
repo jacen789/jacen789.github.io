@@ -987,6 +987,20 @@ def check_fullscreen(page, touch):
     page.wait_for_function("!!document.fullscreenElement && document.documentElement.dataset.screenMode === 'active'")
     toggle = page.locator(TOGGLE)
     assert '退出全屏' in toggle.inner_text()
+    # Check the actual caption in combat. A visible 48px button can still
+    # paint its last character outside the hit area when nowrap wins.
+    assert toggle.evaluate("""button => {
+        const bounds = button.getBoundingClientRect(), range = document.createRange();
+        range.selectNodeContents(button);
+        const lines = Array.from(range.getClientRects());
+        return bounds.width >= 44 && bounds.height >= 44
+            && button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight
+            && lines.length === 2 && lines[1].top > lines[0].top
+            && Math.abs(lines[0].width - lines[1].width) <= 1
+            && lines.every(r => r.left >= bounds.left && r.right <= bounds.right
+                && r.top >= bounds.top && r.bottom <= bounds.bottom
+                && Math.abs(r.left + r.width / 2 - bounds.left - bounds.width / 2) < 1);
+    }"""), page.viewport_size
     assert toggle.get_attribute('aria-pressed') == 'true'
     assert count_visible_screen_controls(page) == 1
     assert page.evaluate('screenRequests === 1')

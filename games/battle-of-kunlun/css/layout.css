@@ -244,6 +244,7 @@
 }
 .top-actions .screen-mode-btn {
   font: revert-layer;
+  white-space: revert-layer;
   padding: revert-layer;
   border: revert-layer;
   border-radius: revert-layer;
