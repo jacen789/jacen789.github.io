@@ -855,6 +855,9 @@ def check_tactical_map(page):
             assert tab.get_attribute('aria-pressed') == 'true'
             if kind == 'status':
                 assert page.locator('#log-list').get_attribute('aria-label') == '当前可见状态'
+                river = page.locator('#log-list .status-line').first
+                assert '弱水' in river.inner_text()
+                assert river.evaluate('line => [...line.children].every(s => s.scrollWidth <= s.clientWidth + 1)')
         toggle.tap()
         assert page.locator('#lb-body').is_visible()
         assert page.locator('#battle-log').is_hidden()

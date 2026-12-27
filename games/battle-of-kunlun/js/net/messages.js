@@ -1,3 +1,4 @@
+import { updateMatchWeather } from '../core/river-weather.js';
 import { receiveBattleUpdates } from './events.js';
 import {
   CORE_MODULES,
@@ -390,7 +391,10 @@ export function handleNetMessage(ctrl, m) {
     ctrl.match = meta;
     // The guest never simulates combat, but its AI needs the same
     // opening and objective clock as the host.
-    if (ctrl.world) ctrl.world.simTime = meta.simTime / 1000;
+    if (ctrl.world) {
+      ctrl.world.simTime = meta.simTime / 1000;
+      if (ctrl.world.weather) updateMatchWeather(ctrl.world.weather, ctrl.world.simTime);
+    }
     if (Array.isArray(m.wins) && m.wins.length === 2 && m.wins.every((n) => Number.isSafeInteger(n) && n >= 0)) {
       ctrl.wins = m.wins;
     }

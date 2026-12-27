@@ -1,3 +1,4 @@
+import { GULLY, POOL } from '../core/river-weather.js';
 import { portalAt, canTravel } from '../core/battle-guide.js';
 import { teamPalette } from '../core/roster.js';
 import {
@@ -97,6 +98,28 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   ctx.beginPath();
   for (const p of RIVER_BANKS) ctx.lineTo(p.x * sx, p.y * sy);
   ctx.fill();
+
+  // Only the large board can resolve the gully. Show the natural
+  // waterline, never a private skill or a fish hidden from view.
+  if (detail && world.weather) {
+    const level = world.weather.level;
+    for (const side of [1, -1]) {
+      const x = side > 0 ? POOL.x : WORLD_W - POOL.x;
+      const y = side > 0 ? POOL.y : WORLD_H - POOL.y;
+      if (level > 0) {
+        ctx.beginPath();
+        ctx.moveTo(x * sx, y * sy);
+        ctx.lineTo((x + side * level * (GULLY.x - POOL.x)) * sx, (y + side * level * (GULLY.y - POOL.y)) * sy);
+        ctx.lineWidth = 52 * sx;
+        ctx.strokeStyle = '#57c5bf';
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#71ddd2';
+      ctx.beginPath();
+      ctx.ellipse(x * sx, y * sy, 60 * sx, 32 * sy, .2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   for (const f of world.fountains || ARENA_FOUNTAINS) {
     const col = teamPalette(f.team, myTeam).color;

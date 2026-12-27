@@ -3,7 +3,7 @@ import { inWildStrike, waveConnected } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
 import { planArt } from '../core/art-targets.js';
-import { laneName, SKILL_CONFIG } from '../core/constants.js';
+import { getHeroKit, laneName, SKILL_CONFIG } from '../core/constants.js';
 import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
@@ -29,6 +29,8 @@ function bendHint(world, pilot) {
   if (camp.strike) return '十身收拢 · 躲浪';
   if (hiddenFrom(world, bird, pilot.team)) return '靠近看水路';
   if (Math.hypot(camp.x - bird.x, camp.y - bird.y) > SKILL_CONFIG.waterEcho.reach) return '已离开传雷范围';
+  if (!sky.defending && Math.hypot(pilot.x - camp.x, pilot.y - camp.y) >
+      getHeroKit(pilot.heroIdx)[0].radius + camp.r) return '靠近鱼再击鼓';
   if (hasWaterPath(world, camp, bird)) return sky.defending ? '看夔何时抬足' : '水通 · 击鼓震鱼';
   if (sky.defending) return isOnWater(world, pilot) ? '沟断 · 潭里安全' : '高岸不传雷';
   return '沟断 · 试击鼓';

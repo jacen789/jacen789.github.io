@@ -21,13 +21,15 @@ function terraceLines(world, team) {
   const lines = [];
   const ctx = {
     save() {}, restore() {}, fillRect() {}, lineTo() {}, moveTo() {}, fill() {}, setLineDash() {},
+    translate() {}, rotate() {},
     beginPath() { this.corner = null; },
     arc(x, y, r, start, end) { this.corner = { x, y, r, start, end }; },
     stroke() {
       if (this.corner) lines.push({ ...this.corner, color: this.strokeStyle });
     },
   };
-  drawArenaDeck(ctx, world, { team, inView: (x, y) => x !== WORLD_W / 2 });
+  drawArenaDeck(ctx, world, { team, camera: { camX: 0, camY: 0, camZoom: 1 },
+    time: 0, inView: (x, y) => x !== WORLD_W / 2 });
   return lines;
 }
 

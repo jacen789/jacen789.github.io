@@ -1,3 +1,4 @@
+import { updateMatchWeather } from '../core/river-weather.js';
 import { teamSees } from '../core/team-sight.js';
 import { createFieldScore } from '../core/match-score.js';
 import { setRecall } from './recall.js';
@@ -358,6 +359,7 @@ export class SimulationWorld {
   _resetMatchState(withArena = true) {
     this.ai.reset();
     this.simTime = 0;
+    this.weather = withArena ? updateMatchWeather({}, 0) : null;
     this.stepSeconds = 0;
     this.elapsed = 0;
     this.teamKills = [0, 0];

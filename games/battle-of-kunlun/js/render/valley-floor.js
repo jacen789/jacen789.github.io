@@ -211,7 +211,7 @@ export function drawArenaDeck(ctx, w, view) {
     drawSurvey(ctx, w);
   }
   drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
-  if (w.practice?.weather) drawRiverWeather(ctx, w, view);
+  if (w.weather) drawRiverWeather(ctx, w, view);
   drawLairReliefs(ctx, w.neutrals, view);
   drawCampSigns(ctx, w, view);
   if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);

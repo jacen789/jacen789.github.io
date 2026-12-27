@@ -28,17 +28,36 @@ function ramp(t, a, b) {
   return f * f * (3 - 2 * f);
 }
 
+const stages = [
+  [4, '晴', '降雨'], [9, '涨水', '夜雨'], [15, '夜雨', '雨歇'],
+  [17, '雨歇', '退水'], [22, '退水', '水落'], [26, '夜', '黎明'], [32, '黎明', '天晴'],
+];
+
 // Dawn, clouds, the first run-off, a dark but legible night, then ebb.
 // The rain stops before the water retreats. No wall-clock or random input.
-export function updateWeather(sky, elapsed) {
-  const t = (elapsed + (sky.wetStart ? 10 : 0)) % 32;
+export function updateWeather(sky, elapsed, pace = 1) {
+  const t = (elapsed / pace + (sky.wetStart ? 10 : 0)) % 32;
   sky.rain = ramp(t, 4, 6) - ramp(t, 13, 15);
   sky.night = ramp(t, 6, 15) - ramp(t, 23, 31);
   sky.level = ramp(t, 5, 9) - ramp(t, 17, 22);
   sky.front = RUN * sky.level;
-  sky.phase = t < 4 ? '晴' : t < 9 ? '涨水' : t < 15 ? '夜雨' : t < 17 ? '雨歇' :
-    t < 22 ? '退水' : t < 26 ? '夜' : '黎明';
+  sky.foraging = ramp(t, 15.25, 17) - ramp(t, 17.5, 20);
+  for (const [end, phase, next] of stages) {
+    if (end <= t) continue;
+    sky.phase = phase;
+    sky.next = next;
+    sky.remaining = (end - t) * pace;
+    break;
+  }
   return sky;
+}
+
+// Matches run the same sequence more slowly. Only accepted host time
+// drives a guest's terrain. Lost frames cannot add a second clock.
+export function updateMatchWeather(sky, elapsed) {
+  // Use the wire clock's millisecond resolution on both sides, including
+  // the exact tick when the lip is first covered.
+  return updateWeather(sky, Math.round(elapsed * 1000) / 1000, 4);
 }
 
 export function inRunoff(sky, x, y) {

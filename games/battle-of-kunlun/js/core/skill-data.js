@@ -140,7 +140,7 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(125, 211, 252, 0.76)',
     cd: 21.0,
     duration: 4.8,
-    summary: '应龙身边降雨，雨中对手移动变慢，招式恢复也更慢。雨水和弱水相同，双方受到的击退最多加长六成，遇山壁或建筑会停下。',
+    summary: '应龙在身边唤雨，高地也能积水。雨区内对手移动变慢，招式恢复也更慢。双方受到的击退最多加长六成，遇山壁或建筑会停下。',
     perLevel: '雨区半径从 255 逐级扩大到 408。',
     counter: '应龙也在雨中。绕到他背后，把他推向你的队友。',
     milestones: Object.freeze({
@@ -421,7 +421,7 @@ export const HERO_KITS = Object.freeze({
       slot: 1, key: 'E', id: 'barrage_e', name: '出水凌空', icon: '🌊', cd: 8.5, color: '#8ff3d0',
       kind: 'dash_nova', dashDist: 195, overfly: true, waterDashDist: 320, dashDur: .34, wallPass: true, speedDur: 1.4, radius: 165, push: 105, slowDur: .5, dmg: 20, stripSegs: 1, clearArrows: true, clearStun: true,
       tag: '借水远跃',
-      summary: '从弱水、长右的水洼、雨区、水道、洪水或毒泽起飞，飞越人群与山壁的距离从 195 增至 320。落地扫去飞箭，推开身边的对手并造成 20 点伤害。',
+      summary: '从弱水、积水、应龙雨区、水道、洪水或毒泽起飞，飞越人群与山壁的距离从 195 增至 320。落地扫去飞箭，推开身边的对手并造成 20 点伤害。',
     }),
     _ultSlot('barrage'),
   ]),

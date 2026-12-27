@@ -20,7 +20,8 @@ export function openBend(world, addUnit, team, defending, wetStart) {
   const camp = world.neutrals.filter(c => c.kind === 'heluo').sort((a, b) => distance(a) - distance(b))[0];
   world.neutrals = [camp];
   world.practice.camp = camp;
-  world.practice.weather = updateWeather({ wetStart, defending, lift: 0 }, 0);
+  world.weather = updateWeather({ wetStart, defending, lift: 0 }, 0);
+  world.practice.weather = world.weather;
 }
 
 export function stepWeatherTrial(world, dt) {

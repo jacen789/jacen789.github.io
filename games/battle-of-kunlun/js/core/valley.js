@@ -109,7 +109,7 @@ export function isOnWater(world, target) {
   }
   if (flooded) return true;
   if (isInRiver(target.x, target.y)) return true;
-  const sky = world?.practice?.weather;
+  const sky = world?.weather;
   if (sky && inRunoff(sky, target.x, target.y)) return true;
   for (const stream of world?.streams || []) {
     if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,

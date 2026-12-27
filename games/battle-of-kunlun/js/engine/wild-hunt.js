@@ -1,4 +1,5 @@
-import { HEAD_R, WORLD_W } from '../core/constants.js';
+import { POOL } from '../core/river-weather.js';
+import { HEAD_R, WORLD_H, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { hasWaterPath, holdsGround, isOnWater } from '../core/valley.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
@@ -138,8 +139,20 @@ export function swimBend(world, camp, dt) {
   const sign = camp.homeX < WORLD_W / 2 ? 1 : -1;
   const phase = (world.simTime || 0) * .68 + Math.abs(camp.homeX - WORLD_W / 2) * .008;
   const along = Math.cos(phase) * 23, across = Math.sin(phase) * 17;
-  const dx = camp.homeX + sign * (along - across) - camp.x;
-  const dy = camp.homeY + sign * (along + across) - camp.y;
+  let x = sign * (along - across), y = sign * (along + across);
+  const food = world.weather?.foraging;
+  if (food > 0) {
+    // Only shoals near a tributary follow the last run-off. A bank
+    // laid across the channel cuts them off, without moving the nest.
+    const pool = sign < 0 ? POOL : { x: WORLD_W - POOL.x, y: WORLD_H - POOL.y };
+    const gap = Math.hypot(pool.x - camp.homeX, pool.y - camp.homeY);
+    if (gap > 0 && gap <= camp.leashDist && hasWaterPath(world, camp, pool)) {
+      x = x * (1 - .55 * food) + (pool.x - camp.homeX) / gap * 72 * food;
+      y = y * (1 - .55 * food) + (pool.y - camp.homeY) / gap * 72 * food;
+    }
+  }
+  const dx = camp.homeX + x - camp.x;
+  const dy = camp.homeY + y - camp.y;
   const fraction = Math.min(1, 34 * dt / Math.max(.01, Math.hypot(dx, dy)));
   moveAnimal(world, camp, dx * fraction, dy * fraction, true);
   return true;

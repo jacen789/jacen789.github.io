@@ -1,3 +1,4 @@
+import { updateMatchWeather } from '../core/river-weather.js';
 import { stepWeatherTrial } from './weather-trial.js';
 import { wallAttacker } from './hero-combat.js';
 import { stepRecall } from './recall.js';
@@ -161,6 +162,7 @@ export function simulateWorldStep(world, dt, orders = null) {
   world.stepSeconds = dt;
   world.simTime += dt;
   if (world.practice?.weather) stepWeatherTrial(world, dt);
+  else if (world.weather) updateMatchWeather(world.weather, world.simTime);
 
   for (const po of world.portals) {
     if (po.cd > 0) po.cd = Math.max(0, po.cd - dt);
