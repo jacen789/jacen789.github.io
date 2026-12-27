@@ -1,3 +1,4 @@
+import { jointAt } from '../core/riverbed.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { planArt } from '../core/art-targets.js';
 import { drawEmber } from './ground-effects.js';
@@ -269,6 +270,15 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
       const extended = sk.waterDashDist && Math.hypot(end.x - pilot.x, end.y - pilot.y) > sk.dashDist + 2;
       arrow(ctx, pilot, end, extended ? ALLY : SELF, 11, extended ? sk.dashDist : null);
       landingMarker(ctx, end, pilot.team, danger);
+    }
+    // The split stone shows where a charged landing could cut a waterway.
+    if (sk.id === 'pulse_e' || (sk.id === 'pulse_q' && pilot.landing?.skill.id === 'pulse_e')) {
+      const tile = jointAt(world, points[0]);
+      if (tile && world.hasSight?.(pilot.team, tile) !== false) {
+        const { x, y } = tile;
+        polygon(ctx, [x - 6, y - 21, x + 9, y - 21, x - 2, y - 2, x + 11, y - 2,
+          x - 6, y + 23, x - 2, y + 5, x - 14, y + 5], '#fff2a3', INK, 3);
+      }
     }
     markPushes(ctx, pushes, strength, pilot);
   }

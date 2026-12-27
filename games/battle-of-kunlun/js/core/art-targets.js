@@ -1,4 +1,4 @@
-import { pierTarget, spanRiver } from './riverbed.js';
+import { gapAt, pierTarget, spanRiver } from './riverbed.js';
 import { hiddenFrom } from './team-sight.js';
 import { canTargetStructure } from './siege.js';
 import { normalizeAngle, pointToSegmentDistSq } from './math.js';
@@ -158,6 +158,7 @@ export function planArt(world, me, slot, input = null, preview = false, aimDista
     const inset = target && sk.pullOffset ? Math.min(reach / 2, sk.pullOffset) : 0;
     const end = shotEnd(world, me, angle, reach - inset, 22, sk.id === 'stone_q');
     plan.points.push({ x: end.x, y: end.y, delay: sk.windup });
+    if (sk.id === 'stone_q') plan.repair = gapAt(world, end, me.team);
   } else if (sk.aim === 'path') {
     plan.points = pathCenters(world, me, sk, angle);
     if (sk.id === 'stone') plan.crossing = spanRiver(world, me, plan.points.at(-1));

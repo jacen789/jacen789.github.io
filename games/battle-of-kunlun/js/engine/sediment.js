@@ -1,4 +1,4 @@
-import { RIVERBED } from '../core/riverbed.js';
+import { RIVERBED, gapAt, jointAt } from '../core/riverbed.js';
 import { isRaining } from '../core/river-weather.js';
 import { isOnWater, zoneContains } from '../core/valley.js';
 import { lineBlockedByWalls } from '../core/math.js';
@@ -15,6 +15,46 @@ function fedByWater(world, zone) {
         !lineBlockedByWalls(zone.x, zone.y, x, y, world.obstacles)) return true;
   }
   return false;
+}
+
+// The same section changes in place. A repair never spends a second
+// area slot, takes ownership, resets the water cycle or renews a timer.
+function changeSection(tile, artId) {
+  tile.artId = artId;
+  tile.kind = RIVERBED[artId].field;
+}
+
+export function mendRiverbed(world, stone) {
+  const gap = gapAt(world, stone, stone.team);
+  if (!gap) return false;
+  const trip = world.practice?.roam;
+  if (trip) trip.mended = { x: gap.x, y: gap.y, artId: gap.artId, at: world.simTime };
+  if (gap.artId === 'breach') {
+    if (!trip && eroded(world, gap)) return false;
+    changeSection(gap, 'causeway');
+  } else {
+    gap.life = 0;
+  }
+  stone.caster.lastRiverStone = null;
+  return true;
+}
+
+// Only the foot actually landing on a joint may split it. The wider
+// shock wave can reach several stones without destroying them all.
+export function breakFooting(world, foot) {
+  if (!world.zones) return false;
+  const centre = jointAt(world, foot);
+  if (!centre) return false;
+  if (centre.artId === 'causeway') {
+    changeSection(centre, 'breach');
+    return true;
+  }
+  const cut = RIVERBED.notch;
+  world.zones.push({
+    ...centre, team: -1, artId: 'notch', kind: cut.field, radius: cut.radius, delay: 0,
+    life: cut.duration, maxLife: cut.duration,
+  });
+  return true;
 }
 
 const washes = {
@@ -35,7 +75,8 @@ export function washAway(world, zone, types) {
   let changed = false;
   for (const bed of world.zones) {
     if (bed.life > 0 && types.includes(bed.artId) && zoneContains(zone, bed)) {
-      bed.life = 0;
+      if (bed.artId === 'causeway') changeSection(bed, 'breach');
+      else bed.life = 0;
       changed = true;
     }
   }
@@ -69,7 +110,7 @@ export function settleRiverbed(world, zone) {
 
 export function eroded(world, bed) {
   if (bed.artId === 'parched') return isRaining(world.weather);
-  if (bed.artId !== 'sandbar' && bed.artId !== 'causeway') return false;
+  if (bed.artId !== 'sandbar' && bed.artId !== 'causeway' && bed.artId !== 'breach') return false;
   const level = world.weather?.level ?? 0;
   if (level <= .2) bed.lowWater = true;
   return bed.lowWater && level >= .98;

@@ -10,8 +10,8 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '240';
-export const ROOM_PROTOCOL = 'kunlun-140';
+export const APP_VERSION = '241';
+export const ROOM_PROTOCOL = 'kunlun-141';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,

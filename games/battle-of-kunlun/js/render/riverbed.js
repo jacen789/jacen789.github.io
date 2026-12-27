@@ -213,6 +213,26 @@ export function paintCrossing(ctx, tiles, view, branch) {
   }
 }
 
+// A wash leaves paired remnants and a run of foam, never a flat
+// traversable-looking deck. The river, reflections and fish show through.
+function brokenSlabs(ctx, seed, t) {
+  for (const sign of [-1, 1]) {
+    const x = (hashCoords(seed, sign, 81) - .5) * 34;
+    const y = sign * 48;
+    halo(ctx, x, y + 3, 39, 19, '#123e40', .65);
+    slab(ctx, x - 13, y, 9, seed + sign, 3);
+    slab(ctx, x + 6, y + 3, 11, seed, 3);
+    slab(ctx, x + 19, y - 3, 5, seed + sign, 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#acffeed1';
+    ctx.beginPath();
+    for (let i = -3; i <= 3; i++) {
+      ctx.lineTo(x + i * 10, y + sign * (12 + Math.sin(i + 3 * t) * 3));
+    }
+    ctx.stroke();
+  }
+}
+
 export function paintRiverbed(ctx, tile, view, branch) {
   const { x, y, radius: r, artId } = tile;
   const seed = Math.round(x + y);
@@ -220,7 +240,8 @@ export function paintRiverbed(ctx, tile, view, branch) {
   ctx.save();
   ctx.translate(x, y);
   ctx.globalAlpha *= Math.min(1, tile.life) * .94;
-  if (artId === 'backwater') backwater(ctx, r, seed, t);
+  if (artId === 'breach') brokenSlabs(ctx, seed, t);
+  else if (artId === 'backwater') backwater(ctx, r, seed, t);
   else if (artId === 'parched') driedMud(ctx, r, seed);
   else {
     halo(ctx, 1, 4, r * 1.24, r * 1.31, '#24695a', .57);

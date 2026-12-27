@@ -391,7 +391,7 @@ export const HERO_KITS = Object.freeze({
       slot: 1, key: 'E', id: 'pulse_e', name: '独足落雷', icon: '📢', cd: 11, color: '#b396ff',
       kind: 'team_haste', dashDist: 185, overfly: true, dashDur: .48, wallPass: true, teamRadius: 340, speedDur: 1.7, clearStun: true, pulseRadius: 220, push: 85, slowDur: .6, dmg: 21,
       tag: '越墙重鼓',
-      summary: '按 E 越墙，起跳时为队友加速并解除减速。落地震退并造成 21 点伤害。落地前按 Q 合成重鼓，伤害升至 40 点，推得更远。雨中重鼓落地后留下水洼。接 F 震到水中目标，雷能沿连通的水面传开。',
+      summary: '按 E 越墙，起跳时为队友加速并解除减速。落地震退并造成 21 点伤害。落地前按 Q 合成重鼓，伤害升至 40 点，推得更远。重鼓正中白石梁中缝或石堤段心能砸开水路。雨中落地后留下水洼。接 F 震到水中目标，雷能沿连通的水面传开。',
     }),
     _ultSlot('pulse'),
   ]),

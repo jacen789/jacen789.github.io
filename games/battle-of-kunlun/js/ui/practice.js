@@ -104,7 +104,7 @@ function nearbyStrike(world, camp, pilot) {
 const lowWater = Object.freeze({ level: 0 });
 
 function fordHint(world, pilot, fish) {
-  const rock = aboveWater(world.weather, pilot.x, pilot.y);
+  const rock = aboveWater(world.weather, pilot.x, pilot.y, world.zones);
   if (!isOnWater(world, pilot)) {
     if (!rock) return '脚下已干 · 浪上不来';
     if (pilot.ownSkill === 'frost') return '白石挡浪 · 试引水';
@@ -119,7 +119,7 @@ function fordHint(world, pilot, fish) {
     return '横移或上岸';
   }
   if (!hasWaterPath(world, fish, pilot)) return '水路已断 · 可以反击';
-  if (aboveWater(lowWater, pilot.x, pilot.y)) return '水漫白石 · 浪能通过';
+  if (aboveWater(lowWater, pilot.x, pilot.y, world.zones)) return '水漫白石 · 浪能通过';
   return fish.aggroTargetId === pilot.id ? '还在水中 · 留意短吠' : '十身收拢 · 横移避浪';
 }
 

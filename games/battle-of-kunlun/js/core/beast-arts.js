@@ -11,8 +11,8 @@ const beasts = [
       {
         name: '衔石', field: 'bank', tag: '落石成滩', cd: 5.2, aim: 'spot', range: 450, radius: 116, windup: .32, duration: 4.5,
         dmg: 27, slowDur: .75,
-        tip: '同一处天然水面投两次，树枝露出后留下沙洲，涨水冲开。',
-        summary: '投下木石，短暂蓄势后造成 27 点伤害并减速。石滩上水势消退，双方的击退都恢复到陆地距离。',
+        tip: '天然水面同处投两次，留下沙洲，涨水冲开。对准断口见两枚金石，松手补一段。',
+        summary: '投下木石，短暂蓄势后造成 27 点伤害并减速。石滩上水势消退，双方的击退都恢复到陆地距离。落在断梁或残堤上会修补缺口，消耗木石。',
       },
       {
         name: '归山', tag: '借石折返', cd: 8.5, aim: 'dash', dashDist: 220, stoneReach: 540,
@@ -150,7 +150,7 @@ const beasts = [
       {
         name: '洪流', field: 'flood', tag: '沿路冲退', cd: 20, aim: 'path', range: 480, radius: 138, windup: .17,
         step: .15, duration: 4.2, dmg: 37, push: 142, growth: ['push', 13, '陆地击退距离', ''],
-        tip: '推走追兵。对准沙洲、石堤或旱痕中心冲开水路。',
+        tip: '推走追兵。对准沙洲、石堤或旱痕中心冲开水路。残堤可用精卫 Q 修补。',
         summary: '向前掀起三段洪水，沿水流方向冲退敌人，造成 37 点伤害。每个敌人至多受击一次。退潮前仍可借水。',
         counter: '向两侧躲开水头，或立足石滩减弱冲击。',
       },

@@ -228,9 +228,9 @@ export function drawArenaDeck(ctx, w, view) {
       const u = (i * 193 + time * 39) % run - run / 2;
       const v = (hashCoords(i, 45) - .5) * riverWidth(u) * 1.75;
       const start = riverPoint(u, v);
-      if (!inView(start.x, start.y, 26) || aboveWater(w.weather, start.x, start.y)) continue;
+      if (!inView(start.x, start.y, 26) || aboveWater(w.weather, start.x, start.y, w.zones)) continue;
       const end = riverPoint(u + 13 + 11 * Math.sin(i + time * 2), v);
-      if (aboveWater(w.weather, end.x, end.y)) continue;
+      if (aboveWater(w.weather, end.x, end.y, w.zones)) continue;
       ctx.moveTo(start.x, start.y);
       ctx.lineTo(end.x, end.y);
     }

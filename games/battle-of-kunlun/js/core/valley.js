@@ -99,8 +99,8 @@ export function zoneContains(zone, point) {
     (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius + 1e-8;
 }
 
-export function naturalWater(sky, x, y) {
-  return isInRiver(x, y) ? !aboveWater(sky, x, y) : Boolean(sky && inRunoff(sky, x, y));
+export function naturalWater(sky, x, y, zones) {
+  return isInRiver(x, y) ? !aboveWater(sky, x, y, zones) : Boolean(sky && inRunoff(sky, x, y));
 }
 
 function sealsWater(zone) {
@@ -117,7 +117,7 @@ export function isOnWater(world, target) {
     if (zone.kind === 'flood' || zone.kind === 'marsh') flooded = true;
   }
   if (flooded) return true;
-  if (naturalWater(world?.weather, target.x, target.y)) return true;
+  if (naturalWater(world?.weather, target.x, target.y, world?.zones)) return true;
   for (const stream of world?.streams || []) {
     if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,
       stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2) return true;

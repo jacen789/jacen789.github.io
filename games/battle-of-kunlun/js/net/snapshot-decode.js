@@ -1,3 +1,4 @@
+import { FORD } from '../core/stone-ford.js';
 import { RIVERBED } from '../core/riverbed.js';
 import { RAIN_POOL } from '../core/river-weather.js';
 import { validHabit, WILD_ACTIONS } from '../core/wild-habits.js';
@@ -47,8 +48,9 @@ export const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 const wildFields = Object.keys(WILD_STRIKES).filter(id => WILD_STRIKES[id].field);
 export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED)];
 const fieldKind = id => id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
-// Nine jaws, one poison pool and one settled pool per caster.
-export const MAX_AREAS = MAX_ARENA_MECHS * 11 +
+// Nine jaws, one poison pool and one settled pool per caster, plus
+// one independent notch at each of the valley's two natural crossings.
+export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer'];
 
@@ -131,6 +133,8 @@ function validArea(a) {
       !inArena(a.x, a.y) || !num(a.radius) || a.radius <= 0 || a.radius > 400 ||
       !num(a.delay) || a.delay < 0 || a.delay > 2 || !num(a.life) || a.life <= 0 ||
       !num(a.maxLife) || a.maxLife < a.life) return false;
+  if (a.artId === 'notch' && !((a.x === FORD.x && a.y === FORD.y) ||
+      (a.x === WORLD_W - FORD.x && a.y === WORLD_H - FORD.y))) return false;
   const bed = RIVERBED[a.artId];
   if (bed) return a.team === -1 && a.delay === 0 && a.radius === bed.radius &&
     a.maxLife === bed.duration && a.twig === undefined;
@@ -142,6 +146,18 @@ function validArea(a) {
     a.maxLife === wild.duration && a.twig === undefined;
   return (a.team === 0 || a.team === 1) &&
     (a.twig === undefined || (a.twig === true && a.artId === 'stone_q' && a.delay === 0 && a.life <= 2));
+}
+function validAreas(areas) {
+  let notches = 0;
+  for (const area of areas) {
+    if (!validArea(area)) return false;
+    if (area.artId === 'notch') {
+      const bit = area.x === FORD.x ? 1 : 2;
+      if (notches & bit || area.life !== area.maxLife) return false;
+      notches |= bit;
+    }
+  }
+  return true;
 }
 function validGroundMark(mark) {
   if (!validZone(mark) || mark.life > 2 || !inArena(mark.x, mark.y)) return false;
@@ -561,9 +577,9 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           delay: u8() / 100, life: u16() / 100, maxLife: u16() / 100,
         };
         if (tag & 128) area.twig = true;
-        if (!validArea(area)) return null;
         areas.push(area);
       }
+      if (!validAreas(areas)) return null;
     }
 
     let nuP;
@@ -816,7 +832,7 @@ export function validWorld(w) {
     w.d.every((d) => d && num(d.x) && num(d.y) && num(d.a) && nums(d.b, 512)) &&
     (w.po === undefined || nums(w.po, 6)) &&
     (w.ar === undefined || (nums(w.ar, 256) && w.ar.length % 4 === 0 && w.ar.every((n, i) => i % 4 !== 3 || validArrowMeta(n)))) &&
-    (w.areas === undefined || (Array.isArray(w.areas) && w.areas.length <= MAX_AREAS && w.areas.every(validArea))) &&
+    (w.areas === undefined || (Array.isArray(w.areas) && w.areas.length <= MAX_AREAS && validAreas(w.areas))) &&
     (w.streams === undefined || (Array.isArray(w.streams) && w.streams.length <= MAX_ARENA_MECHS && w.streams.every(validStream))) &&
     (w.groundMarks === undefined || (Array.isArray(w.groundMarks) && w.groundMarks.length <= MAX_ARENA_MECHS && w.groundMarks.every(validGroundMark))) &&
     (w.heights === undefined || (Array.isArray(w.heights) && (!w.heights.length ||

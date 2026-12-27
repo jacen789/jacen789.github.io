@@ -11,6 +11,20 @@ export const SECTIONS = Object.freeze([
 ].map(Object.freeze));
 const crest = SECTIONS[0][0], foot = SECTIONS[SECTIONS.length - 1][0];
 const epsilon = 1e-7;
+// Two existing survey cuts bound the weak joint. Carry only the centre
+// through the network. Both banks use the same geometry under a half turn.
+export const JOINT = Object.freeze({ start: SECTIONS[3][0], end: SECTIONS[5][0] });
+export function hasNotch(zones, side) {
+  return zones?.some(z => z.artId === 'notch' && z.life > 0 && (z.x < WORLD_W / 2) === (side > 0)) || false;
+}
+
+export function fordJoint(x, y) {
+  const side = x < WORLD_W / 2 ? 1 : -1;
+  const centre = fordPoint(0, 0, side);
+  const along = side * (-.6 * (x - centre.x) + .8 * (y - centre.y));
+  return along > JOINT.start + epsilon && along < JOINT.end - epsilon &&
+    Math.hypot(x - centre.x, y - centre.y) < 62 ? centre : null;
+}
 
 export function fordPoint(s, t, side = 1) {
   const x = FORD.x - .6 * s + .8 * t;
@@ -27,7 +41,7 @@ function edge(a, b, s, column) {
   return a[column] + (b[column] - a[column]) * (s - a[0]) / (b[0] - a[0]);
 }
 
-export function aboveWater(sky, x, y) {
+export function aboveWater(sky, x, y, zones) {
   if (!sky || sky.level >= .9) return false;
   const turn = x > WORLD_W / 2;
   const dx = (turn ? WORLD_W - x : x) - FORD.x;
@@ -36,6 +50,7 @@ export function aboveWater(sky, x, y) {
   if (Math.abs(dy) > 126) return false;
   const s = -.6 * dx + .8 * dy;
   if (s < crest - epsilon || s > fordTip(sky) + epsilon) return false;
+  if (s > JOINT.start + epsilon && s < JOINT.end - epsilon && hasNotch(zones, turn ? -1 : 1)) return false;
   const t = .8 * dx + .6 * dy;
   for (let i = 1; i < SECTIONS.length; i++) {
     const a = SECTIONS[i - 1], b = SECTIONS[i];
@@ -48,18 +63,25 @@ export function aboveWater(sky, x, y) {
 
 // Visit the exposed cross-sections, cutting the lowest at the current depth.
 // The renderer also uses the last one for a short breaking wave at the edge.
-export function fordOutline(sky, side) {
-  const end = fordTip(sky);
-  if (end <= crest) return [];
+export function fordOutline(sky, side, from = crest, to = foot) {
+  const end = Math.min(fordTip(sky), to);
+  if (end <= from) return [];
   const left = [], right = [];
   for (let i = 0; i < SECTIONS.length; i++) {
     const a = SECTIONS[Math.max(0, i - 1)], b = SECTIONS[i];
+    if (b[0] < from) continue;
     const s = Math.min(end, b[0]);
     left.push(fordPoint(s, s === b[0] ? b[1] : edge(a, b, s, 1), side));
     right.push(fordPoint(s, s === b[0] ? b[2] : edge(a, b, s, 2), side));
     if (s === end) break;
   }
   return left.concat(right.reverse());
+}
+
+export function exposedPieces(world, side) {
+  if (!hasNotch(world.zones, side)) return [fordOutline(world.weather, side)];
+  return [fordOutline(world.weather, side, crest, JOINT.start),
+    fordOutline(world.weather, side, JOINT.end, foot)];
 }
 
 // A six-unit path sample can miss a corner. Clip to each convex strip
@@ -73,6 +95,7 @@ export function cutsFord(world, from, to, wet) {
     const cy = side > 0 ? FORD.y : WORLD_H - FORD.y;
     if (Math.min(from.y, to.y) > cy + 126 || Math.max(from.y, to.y) < cy - 126) continue;
     const ax = side * (from.x - cx), ay = side * (from.y - cy);
+    const split = hasNotch(world.zones, side);
     const bx = side * (to.x - cx), by = side * (to.y - cy);
     const s = -.6 * ax + .8 * ay, t = .8 * ax + .6 * ay;
     const u = -.6 * bx + .8 * by, v = .8 * bx + .6 * by;
@@ -87,6 +110,7 @@ export function cutsFord(world, from, to, wet) {
     for (let i = 1; i < SECTIONS.length; i++) {
       const a = SECTIONS[i - 1], b = SECTIONS[i];
       if (a[0] >= tip) break;
+      if (split && a[0] >= JOINT.start && b[0] <= JOINT.end) continue;
       low = 0;
       high = 1;
       const end = Math.min(b[0], tip);

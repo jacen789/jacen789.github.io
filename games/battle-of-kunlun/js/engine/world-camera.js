@@ -8,6 +8,7 @@ import {
 } from '../core/constants.js';
 import { feedingChannel } from '../core/wild-habits.js';
 import { clamp } from '../core/math.js';
+import { fordPoint } from '../core/stone-ford.js';
 import { GROUND_SCALE, VALLEY_MARGIN, viewSign } from '../core/valley.js';
 
 export function getCameraModeConfig(world) {
@@ -131,6 +132,15 @@ export function setPracticeFrame(world, tower) {
     return;
   }
   if (lesson.roam?.site === 'mulberry') {
+    // On the upstream ledge the joint would sit under Q and E, out of
+    // sight before take-off. Keep the resting suns framed at the tree.
+    const beam = fordPoint(0, 0, sign);
+    const dx = beam.x - box.x, dy = beam.y - box.y;
+    if (Math.hypot(dx, dy) < 220 && (local.ownSkill === 'pulse' || local.ownSkill === 'stone')) {
+      const reach = 1180 - getCameraModeConfig(world).zoomScale * 210;
+      lesson.frame = { zoom: Math.min(height / 450, width / reach), x: dx + sign * 18, y: dy + sign * HEADROOM };
+      return;
+    }
     // The nine low suns are behind the minimap if framed like a battle.
     // Ease back to the player's lens as soon as they walk away.
     const reach = 1200 - getCameraModeConfig(world).zoomScale * 375;

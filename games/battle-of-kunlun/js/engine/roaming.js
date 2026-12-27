@@ -11,14 +11,16 @@ const home = {
   decoy: 'jade', coil: 'jade', longevity: 'jade',
   ghost: 'crag', quill: 'crag', warden: 'crag', hunt: 'crag',
   blaze: 'ford', barrage: 'mulberry', shield: 'ford', flood: 'ford',
-  pulse: 'bend', stone: 'ford', drought: 'bend', venom: 'bend', sniper: 'bend',
+  pulse: 'mulberry', stone: 'ford', drought: 'bend', venom: 'bend', sniper: 'bend',
 };
 
 // The usual grove path passes right by a sleeping family. Start the
 // dance on the grass slope where a full step cannot hit the young.
 function entrance(key, heroIdx) {
-  return key === 'grove' && HERO_ROSTER[heroIdx].skill === 'dance'
-    ? { x: 2035, y: 617, bearing: 2.84 } : LANDMARKS[key];
+  const skill = HERO_ROSTER[heroIdx].skill;
+  if (key === 'grove' && skill === 'dance') return { x: 2035, y: 617, bearing: 2.84 };
+  if (key === 'mulberry' && skill === 'pulse') return { x: 306, y: 260, bearing: Math.atan2(118, 143) };
+  return LANDMARKS[key];
 }
 
 export function beginRoam(world, addUnit, team, heroIdx) {
@@ -66,6 +68,7 @@ export function visitSite(world, key) {
   restoreAt(world, pilot, point);
   pilot.spawnProtectTimer = 0;
   world.practice.roam.site = key;
+  world.practice.roam.mended = null;
   world.practice.roam.placement = null;
   world.practice.opening = null;
   world.practice.frame = null;

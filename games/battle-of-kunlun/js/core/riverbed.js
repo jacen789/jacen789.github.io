@@ -1,5 +1,6 @@
 import { naturalWater, teamPoint, zoneContains } from './valley.js';
 import { MATCH_DAY_SECONDS, WORLD_H, WORLD_W, riverBend, riverWidth } from './config.js';
+import { aboveWater, fordJoint, hasNotch } from './stone-ford.js';
 import { LANDMARKS } from './landmarks.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 
@@ -10,7 +11,37 @@ export const RIVERBED = Object.freeze({
   backwater: { field: 'flood', radius: 106, duration: MATCH_DAY_SECONDS / 2, name: '余泽', change: '清水无毒' },
   parched: { field: 'dry', radius: 145, duration: MATCH_DAY_SECONDS / 2, name: '旱痕', change: '雨来复湿' },
   causeway: { field: 'bank', radius: 86, duration: MATCH_DAY_SECONDS, name: '石堤', change: '涨水冲开' },
+  breach: { field: 'rubble', radius: 86, duration: MATCH_DAY_SECONDS, name: '断堤', change: '精卫 Q 补堤' },
+  notch: { field: 'channel', radius: 62, duration: MATCH_DAY_SECONDS, name: '断梁', change: '精卫 Q 补梁' },
 });
+
+// The landing and its preview use the same footprint. A wider attack
+// radius cannot take out several joints with a single landing.
+export function jointAt(world, foot) {
+  let nearest, reach = 72;
+  for (const tile of world.zones || []) {
+    if (tile.artId !== 'causeway' || !(tile.life > 0)) continue;
+    const d = Math.hypot(tile.x - foot.x, tile.y - foot.y);
+    if (d <= reach) { nearest = tile; reach = d; }
+  }
+  if (nearest) return nearest;
+  const centre = fordJoint(foot.x, foot.y);
+  if (!centre || !aboveWater(world.weather, foot.x, foot.y) ||
+      hasNotch(world.zones, centre.x < WORLD_W / 2 ? 1 : -1)) return null;
+  return centre;
+}
+
+export function gapAt(world, location, viewer, reach = 56) {
+  let nearest = null;
+  for (const bed of world.zones || []) {
+    if (!(bed.life > 0) || (bed.artId !== 'breach' && bed.artId !== 'notch')) continue;
+    const d = Math.hypot(location.x - bed.x, location.y - bed.y);
+    if (d > reach || world.hasSight?.(viewer, bed) === false) continue;
+    nearest = bed;
+    reach = d;
+  }
+  return nearest;
+}
 
 // Prefer the dry footprint when a fresh source runs into a bank.
 export function bedUnderfoot(world, pilot) {
@@ -32,6 +63,10 @@ export function atPier(world, me) {
 }
 
 export function pierTarget(world, me, sk) {
+  if (sk.id === 'stone_q' && world.practice?.roam) {
+    const gap = gapAt(world, me, me.team, sk.range);
+    if (gap) return gap;
+  }
   if (!atPier(world, me)) return null;
   if (sk.id === 'flood') {
     // Face the middle of the visible stones in reach from the pier.
@@ -43,7 +78,7 @@ export function pierTarget(world, me, sk) {
   const close = p => p && Math.hypot(me.x - p.x, me.y - p.y) <= sk.range;
   if (sk.id === 'stone') return world.zones.find(z => z.artId === 'sandbar' && close(z)) || null;
   const mark = me.lastRiverStone;
-  if (close(mark) && naturalWater(world.weather, mark.x, mark.y)) return mark;
+  if (close(mark) && naturalWater(world.weather, mark.x, mark.y, world.zones)) return mark;
   const { x, y } = LANDMARKS.ford;
   return teamPoint(x + 180, y, me.team);
 }

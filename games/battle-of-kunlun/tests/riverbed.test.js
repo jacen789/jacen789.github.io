@@ -7,6 +7,8 @@ import { updateMatchWeather } from '../js/core/river-weather.js';
 import { getSkillAimSpec } from '../js/core/skill-targeting.js';
 import { planAim } from '../js/render/aim-guides.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
+import { breakFooting } from '../js/engine/sediment.js';
+import { activateHeroSkill } from '../js/engine/skills.js';
 import { changeTraveller, visitSite } from '../js/engine/roaming.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
 import { observedField } from '../js/render/scouting.js';
@@ -227,10 +229,74 @@ test('Q Q F at the pier completes a dry crossing on either side, even after seve
     assert.deepEqual(relics(w), path);
     assert.ok(castPracticeSkill(w, 2));
     later(w, 340);
-    assert.deepEqual(relics(w), [a], 'the first step upstream of the wave is still dry');
+    assert.deepEqual(relics(w).filter(z => z.kind === 'bank'), [a], 'the first step upstream of the wave is still dry');
+    assert.deepEqual(relics(w).map(z => z.artId), ['causeway', 'breach', 'breach']);
     assert.equal(isOnWater(w, b), true);
     assert.equal(hasWaterPath(w, north, south), true, 'the breach reopens the water path');
   }
+});
+
+test('after a flood a tap patches exactly one stone at a time, including on the rotated shore', () => {
+  for (const team of [0, 1]) {
+    const { w, change } = shoreToShore(team);
+    const path = relics(w);
+    const original = path.map(z => ({ ...z }));
+    change('flood');
+    assert.ok(castPracticeSkill(w, 2));
+    later(w, 340);
+    change('stone');
+    const pilot = w.getLocalMech();
+    for (const [index, stone] of path.entries()) {
+      if (!index) continue;
+      assert.equal(stone.artId, 'breach');
+      const plan = planAim(w, pilot, { slot: 0 });
+      assert.equal(plan.repair, stone);
+      assert.ok(castPracticeSkill(w, 0));
+      later(w, 12);
+      assert.equal(stone.artId, 'breach');
+      later(w, 12);
+      assert.equal(stone.artId, 'causeway');
+      assert.equal(w.zones.some(z => z.artId === 'stone_q'), false);
+      assert.equal(w.zones.filter(z => z.artId === 'breach').length, 2 - index);
+      assert.equal(pilot.lastRiverStone, null);
+      assert.ok(pilot.skillCooldowns[0] > 0);
+      later(w, 300);
+    }
+    assert.deepEqual(relics(w), original);
+  }
+});
+
+test('breaking and repairing a battle section keeps its owner, neighbours and remaining tide', () => {
+  const { w } = shoreToShore();
+  const pilot = w.getLocalMech();
+  w.practice = null;
+  const [a, b, c] = relics(w);
+  stepBeastSkills(w, 119);
+  const old = { ...b };
+  assert.ok(breakFooting(w, b));
+  assert.deepEqual(relics(w).map(z => z.artId), ['causeway', 'breach', 'causeway']);
+  assert.equal(isOnWater(w, b), true);
+  assert.ok(!isOnWater(w, a) && !isOnWater(w, c));
+  for (const includeSlow of [true, false]) {
+    const payload = encodeWorldSnapshot(w, { includeSlow }, 0);
+    const copy = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 5, simTime: 121000 }, world: payload }, { includeSlow })).world;
+    assert.ok(validWorld(copy));
+    const gap = copy.areas.find(z => z.artId === 'breach');
+    assert.equal(gap.maker, undefined);
+    assert.equal(gap.kind, 'rubble');
+    assert.equal(gap.team, -1);
+    assert.equal(isOnWater({ zones: copy.areas }, gap), true);
+  }
+  pilot.team = 1;
+  const distance = b.x - pilot.x;
+  assert.notEqual(planAim(w, pilot, { slot: 0 }).target, b, 'no auto repair in a battle');
+  assert.equal(planAim(w, pilot, { slot: 0, angle: 0, manual: true, distance }).repair, b);
+  assert.ok(activateHeroSkill(w, pilot, 0, 0, distance));
+  stepBeastSkills(w, .5);
+  assert.deepEqual(b, { ...old, life: old.life - .5 });
+  assert.equal(w.zones.some(z => z.artId === 'stone_q'), false);
+  stepBeastSkills(w, 10);
+  assert.equal(relics(w).length, 0);
 });
 
 test('a short, hidden, eroded or misaligned anchor cannot extend the spell into a crossing', () => {

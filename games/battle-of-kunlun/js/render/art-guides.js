@@ -75,7 +75,11 @@ export function drawArtGuide(ctx, world, pilot, plan) {
     outline(ctx, center, sk.radius, SELF, false);
     if (sk.aim === 'spot') {
       arrow(ctx, pilot, center, SELF, 6);
-      gem(ctx, center.x, center.y, 7, 11, sk.color, INK);
+      if (plan.repair) {
+        const { x, y } = plan.repair;
+        beam(ctx, center.x, center.y, x, y, '#ffe6a2', 3, .95);
+        for (const d of [-1, 1]) gem(ctx, x + d * 10, y, 9, 14, '#ffe6a2', INK);
+      } else gem(ctx, center.x, center.y, 7, 11, sk.color, INK);
     }
     if (sk.id === 'coil') outline(ctx, center, sk.radius / 2, '#d6a5ff', true);
   }

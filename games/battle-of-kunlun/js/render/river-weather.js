@@ -1,10 +1,10 @@
 import { hashCoords } from '../../../../shared/rng.js';
 import { SpriteSheet, sheetReady } from './sprite-sheet.js';
-import { FORD, fordOutline, fordTip } from '../core/stone-ford.js';
+import { FORD, JOINT, fordOutline, fordTip, hasNotch } from '../core/stone-ford.js';
 import { DRIFT_SLOTS, FEED_AT, driftDistance } from '../core/field-motion.js';
 import { GULLY, POOL, RUN, basin } from '../core/river-weather.js';
 import { VALLEY_MARGIN, WORLD_H, WORLD_W, riverPoint } from '../core/constants.js';
-import { halo } from './space.js';
+import { halo, polygon } from './space.js';
 import { GROUND_SCALE, hasWaterPath, isOnWater } from '../core/valley.js';
 
 const shelf = new SpriteSheet(new URL('../../art/stone-ford.webp?v=211', import.meta.url), { deferred: true });
@@ -108,10 +108,82 @@ function channel(ctx, world, side, time) {
   ctx.restore();
 }
 
+// The joint is a crack in the exposed stone, not a radius around it.
+// After a drum strike the two broken faces flank the live water texture.
+function drawJoint(ctx, side, x, y, tip, split, time) {
+  if (tip <= JOINT.start) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(.8 * side, -.6 * side));
+  if (split) {
+    for (const end of [JOINT.start, JOINT.end]) {
+      if (end > tip) continue;
+      const direction = end === JOINT.start ? 1 : -1;
+      const far = side * direction > 0;
+      for (let j = -4; j < 4; j++) {
+        const v = j * 10;
+        const l = 2 + hashCoords(j, end, 54) * 5;
+        const a = end - direction * l;
+        const b = end + direction * (far ? 6 : 2);
+        polygon(ctx, [a, v, end, v + 1, b, v + 4, b, v + 10, a, v + 11],
+          far ? '#685047' : '#8b8570', '#504438', 1.1);
+        polygon(ctx, [a, v, end, v + 1, end, v + 8, a, v + 11],
+          j % 2 ? '#c2b798' : '#edd7ac');
+      }
+      ctx.lineWidth = 2.3;
+      ctx.strokeStyle = '#d9ffffcd';
+      ctx.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const s = end + direction * (8 + 2.8 * Math.sin(i + 3 * time));
+        ctx.lineTo(s, -40 + 10 * i);
+      }
+      ctx.stroke();
+    }
+    // Foam streams across the gap. Frozen time keeps the cut readable
+    // under reduced motion, and the water still rises over the lower lip.
+    for (let i = 0; i < 5; i++) {
+      const u = ((time * .7 + hashCoords(i, 5, 19)) % 1);
+      const v = u * 104 - 52;
+      const a = -16 + i * 9 + 2 * Math.sin(u * 5 + i);
+      ctx.strokeStyle = '#c6fffc99';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(a, v);
+      ctx.lineTo(a - 2, v + 10);
+      ctx.lineTo(a + 1, v + 15);
+      ctx.stroke();
+    }
+  } else if (tip > 9) {
+    for (const line of [-1, 0]) {
+      ctx.beginPath();
+      for (let i = -4; i <= 4; i++) ctx.lineTo((i % 2 ? -3 : 4) + line * 3, i * 9);
+      ctx.strokeStyle = line ? '#ffefc2' : '#4f493fb0';
+      ctx.lineWidth = line ? 1.8 : 3;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // Clip both sides of the baked rock at the exact wet/dry boundary.
 // Leave a faint submerged silhouette to predict the next ebb.
-function drawShelf(ctx, sky, side, x, y, time) {
+function drawShelf(ctx, world, side, x, y, time) {
+  const { weather: sky } = world;
+  const split = hasNotch(world.zones, side);
   ctx.save();
+  if (split) {
+    // Clip the dry and submerged sprites, the fallback silhouette and the
+    // tide line together. Leave the river underneath the notch untouched.
+    const angle = Math.atan2(.8 * side, -.6 * side);
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.rect(-250, -250, 500, 500);
+    ctx.rect(JOINT.start, -220, JOINT.end - JOINT.start, 440);
+    ctx.clip('evenodd');
+    ctx.rotate(-angle);
+    ctx.translate(-x, -y);
+  }
   const rim = fordOutline(sky, side);
   const mid = rim.length / 2;
   if (sheetReady(shelf)) {
@@ -154,6 +226,7 @@ function drawShelf(ctx, sky, side, x, y, time) {
     ctx.stroke();
   }
   ctx.restore();
+  drawJoint(ctx, side, x, y, fordTip(sky), split, time);
 }
 
 function firstDrop(position, start, period) {
@@ -200,7 +273,7 @@ export function drawRiverWeather(ctx, w, view) {
   for (const side of [1, -1]) {
     const x = side > 0 ? FORD.x : WORLD_W - FORD.x;
     const y = side > 0 ? FORD.y : WORLD_H - FORD.y;
-    if (view.inView(x, y, 175)) drawShelf(ctx, sky, side, x, y, time);
+    if (view.inView(x, y, 175)) drawShelf(ctx, w, side, x, y, time);
     if (view.inView(side > 0 ? POOL.x : WORLD_W - POOL.x, side > 0 ? POOL.y : WORLD_H - POOL.y, 230)) {
       channel(ctx, w, side, time);
     }

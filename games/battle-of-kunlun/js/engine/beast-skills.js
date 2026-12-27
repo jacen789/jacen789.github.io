@@ -1,4 +1,4 @@
-import { eroded, settleRiverbed, touchRiverbed, washAway } from './sediment.js';
+import { eroded, mendRiverbed, settleRiverbed, touchRiverbed, washAway } from './sediment.js';
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { normalizeAngle } from '../core/math.js';
@@ -108,7 +108,8 @@ function impact(world, zone) {
   const { caster, sk, seen } = zone;
   // Water must already be present when a wave pushes. Evaporation reads
   // the previous surface and dries it only after that damage is computed.
-  if (sk.id === 'stone_q' && naturalWater(world.weather, zone.x, zone.y)) {
+  const repaired = sk.id === 'stone_q' && mendRiverbed(world, zone);
+  if (!repaired && sk.id === 'stone_q' && naturalWater(world.weather, zone.x, zone.y, world.zones)) {
     const prior = caster.lastRiverStone;
     const visible = rivalWitnessed(world, caster, zone);
     if (prior && Math.hypot(zone.x - prior.x, zone.y - prior.y) < zone.radius) {
@@ -122,6 +123,10 @@ function impact(world, zone) {
   strikeArea(world, caster, sk, zone, { seen, origin: zone.origin, forceFrom: fromCaster ? zone.origin : zone });
   zone.delay = 0;
   if (sk.id !== 'venom' || zone.center) wave(world, zone, sk);
+  // Repair keeps the ordinary hit but spends the stone on the joint.
+  // Do not leave a second, wider dry patch hovering over the surface.
+  if (repaired) zone.life = 0;
+  return repaired;
 }
 
 // Only the host advances timers and deals damage. The network view gets
@@ -137,13 +142,14 @@ export function stepBeastSkills(world, dt) {
       if (z.delay > dt + 1e-8) { z.delay -= dt; continue; }
       active = Math.max(0, dt - z.delay);
       const wash = touchRiverbed(world, z);
-      impact(world, z);
+      if (impact(world, z)) prune = true;
       if (wash && washAway(world, z, wash)) prune = true;
       if (world.state !== 'playing') return;
     }
     // A neutral print has no caster, delayed proc or hit ledger.
     if (z.team === -1) {
-      if (z.artId === 'causeway' && world.practice?.roam && z.life > 0) continue;
+      if (z.life > 0 && (z.artId === 'notch' ||
+          (world.practice?.roam && (z.artId === 'causeway' || z.artId === 'breach')))) continue;
       z.life -= active;
       if (z.life <= 1e-8 || eroded(world, z)) zones.splice(i, 1);
       continue;

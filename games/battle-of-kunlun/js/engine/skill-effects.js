@@ -1,3 +1,4 @@
+import { breakFooting } from './sediment.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { startThunder, recordThunderHit, carryThunder } from './thunder.js';
 import { landBeastSkill, leaveRainPool } from './beast-skills.js';
@@ -419,6 +420,8 @@ export function finishLanding(world, caster) {
   if (skill.id === 'pulse_e' && caster.pulseTimer > 0 && caster.pulseCd <= 0) {
     caster.pulseCd = getMechTier(caster).pulseCd || SKILL_CONFIG.pulseCd;
   }
+  // Open the channel before checking whether this beat can carry.
+  if (skill.id === 'pulse_e' && landing.charged) breakFooting(world, caster);
   const style = { pulse_e: 'thunder', shield_q: 'shield', frenzy_q: 'emp', barrage_e: 'tide' }[skill.id];
   blastOpposingRadius(world, caster.x, caster.y, caster.id, caster.team, {
     ...skill, radius, style, conducts: skill.id === 'pulse_e', landingBody: caster, charged: landing.charged, clearArrows: skill.clearArrows || skill.kind === 'dash_nova',

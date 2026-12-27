@@ -7,7 +7,7 @@ import { HERO_KITS } from '../core/skill-data.js';
 import { artLine } from '../core/art-targets.js';
 import { ALLY, ENEMY, INK, SELF, TAU, disk, exposedArcs, gem, halo, polygon, stand } from './space.js';
 
-const surfaces = ['flood', 'marsh', 'bank', 'dry'];
+const surfaces = ['flood', 'marsh', 'rubble', 'bank', 'dry'];
 const colors = {
   bank: ['#c194598a', '#8e643bd9', '#ffedb9'],
   dry: ['#c880459b', '#a653348e', '#ffbb6e'],
@@ -432,6 +432,7 @@ function warning(ctx, z, color, hostile, compact, group) {
 export function drawFieldWarnings(ctx, zones, view) {
   const allies = [], enemies = [], pending = new Map();
   for (const z of zones) {
+    if (z.artId === 'notch') continue;
     if (!view.inView(z.x, z.y, z.radius + 68)) continue;
     if (z.delay <= 0 && surfaces.includes(z.kind) && z.artId !== 'drought') continue;
     (z.team === view.team ? allies : enemies).push(z);

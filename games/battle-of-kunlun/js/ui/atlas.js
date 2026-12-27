@@ -1,7 +1,9 @@
 import { beastPassage } from './field-notes.js';
-import { atPier, bedUnderfoot, RIVERBED } from '../core/riverbed.js';
+import { aboveWater, fordPoint } from '../core/stone-ford.js';
+import { isOnWater } from '../core/valley.js';
+import { atPier, bedUnderfoot, gapAt, RIVERBED } from '../core/riverbed.js';
 import { openDialog, closeDialog } from '../../../../shared/app-kit.js';
-import { HERO_ROSTER, WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
+import { getHeroKit, HERO_ROSTER, WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
 import { RANGE_NAMES, LANDMARKS, landmarkAt } from '../core/landmarks.js';
 import { changeTraveller, skyAction, turnSky, visitSite } from '../engine/roaming.js';
 
@@ -14,16 +16,16 @@ export const TRAILS = {
   ghost: ['站上章莪碎石，开音效按 Q。换到碎石外再试，听一听哪边有第二声。', 'crag', '站上碎石按 Q 听回声'],
   frost: ['朝岸上拖 Q，数水流能留多久。等雨下稳再试一次，看看哪道水先退。', 'ford', '晴雨各试一次 Q'],
   blaze: ['在弱水边拖 E，让一排足火一半沾水、一半落岸。看哪边在冒汽，再用 Q 擦过水中的火。', 'ford', 'E 布火 · Q 擦过水汽'],
-  pulse: ['河湾下雨时，用 E 跳向两片水之间，落地前按 Q。看看脚下的水路怎样连起来。', 'bend', '雨中 E 跳起 · 空中按 Q'],
+  pulse: ['汤谷原地点 E，落地前按 Q。白石开裂，留意何罗鱼的反击。换精卫合卷，点 Q 补回去。', 'mulberry', '点 E，空中按 Q'],
   decoy: ['去招摇，等雨歇入夜。在狌狌空手觅食时按 F，再去青丘试试灌灌。谁会循声而来？', 'grove', '晴夜等狌狌空手再按 F'],
   barrage: ['在岸上把 E 拖到底。入夜再飞，比比落点。白天从水里飞呢？', 'mulberry', '日夜各拖一次 E'],
   greed: ['晴天到青丘。等亲鸟低头啄食时按 E，看幼鸟能不能在回巢前吃到这一口。', 'jade', '亲鸟啄食时按 E'],
-  stone: ['弱水渡口原地轻点 Q，冷却好再点 Q。沙洲露出后点 F。换夫诸，朝堤心拖 F。', 'ford', '原地 Q 两次 · 等沙洲露出'],
+  stone: ['弱水原地点 Q，冷却好再点 Q。沙洲露出后点 F。换夫诸点 F 冲堤，再换回精卫，点 Q 一段段补。', 'ford', '原地 Q 两次 · 等沙洲露出'],
   quill: ['对章莪山壁拖 Q，找停下的白毫。侧移一步再按 F，看收回的毫尖走哪条线。', 'crag', '朝山墙拖 Q · 侧移按 F'],
   venom: ['在干岸与河边各放一次 Q。毒散后，哪片地还留着水？换肥遗用 E 试试。', 'bend', '在岸边放 Q · 等毒散'],
   drought: ['晴天在河湾朝水面拖 F，等热浪退去再去看干裂的河床。等到天雨再看。', 'bend', '晴天朝水面拖 F'],
   warden: ['对战时进窄口按 E，站在阵中抵挡水推。敌人追来再朝路口拖 F，守住退路。'],
-  flood: ['先让精卫在弱水修出石堤，再换回夫诸，朝堤心拖 F。看看河水从哪儿穿过。', 'ford', '朝堤心拖 F 冲开水口'],
+  flood: ['先让精卫在弱水修出石堤，再换夫诸，朝堤心拖 F。水退后留下的残石，精卫能用 Q 补好。', 'ford', '朝堤心拖 F 冲开水口'],
   coil: ['沿山口移动时拖住 Q，看准尾尖。停步半秒后再瞄一次，留意长尾能多够到哪里。', 'jade', '停步半秒 · 再瞄 Q'],
   hunt: ['对战时找被小兽围住的敌方神兽，拖 Q 扑中它。留意谁被鼓声惊开，再出手咬。'],
   dance: ['去招摇，等雨歇天黑。在草边按 F，看流萤聚成几翼。每听到一拍，就能再按一次 Q。', 'grove', '雨歇夜里 · 草边按 F'],
@@ -38,15 +40,38 @@ function write(element, text) {
 }
 
 function crossingHint(world, pilot) {
-  if (pilot.ownSkill !== 'stone') return null;
+  const skill = pilot.ownSkill;
+  if (skill !== 'stone' && skill !== 'flood' && skill !== 'pulse') return null;
+  const reach = skill === 'stone' ? getHeroKit(pilot.heroIdx)[0].range : 450;
+  const near = p => Math.hypot(p.x - pilot.x, p.y - pilot.y) <= reach;
+  const gap = gapAt(world, pilot, pilot.team, reach);
+  if (skill !== 'stone') {
+    if (gap) return RIVERBED[gap.artId].name + ' · 换精卫补';
+    if (skill !== 'pulse') return null;
+    const beam = fordPoint(0, 0, pilot.x < WORLD_W / 2 ? 1 : -1);
+    if (!near(beam)) return null;
+    if (!aboveWater(world.weather, beam.x, beam.y)) return '等退水 · 再砸白石';
+    if (pilot.landing) return pilot.landing.charged ? '重鼓落下' : '现在按 Q';
+    if (pilot.skillCooldowns[1] > 0 || pilot.skillCooldowns[0] > 0) return '归位再试 · E 接 Q';
+    return TRAILS.pulse[2];
+  }
   const pier = atPier(world, pilot);
-  const zones = world.zones.filter(z => Math.hypot(z.x - pilot.x, z.y - pilot.y) <= 490);
+  const zones = world.zones.filter(near);
   const road = zones.find(z => z.artId === 'causeway');
+  const stone = zones.find(z => z.artId === 'stone_q');
+  if (stone?.delay > 0) return '等石头落水';
+  const last = world.practice.roam.mended;
+  if (last && world.simTime - last.at < 2.6 && near(last)) {
+    if (last.artId === 'notch') return isOnWater(world, last) ? '梁已修好 · 等退水' : '白石合拢，挡住水浪';
+    return gap ? '补好一段，仍有缺口' : '石堤重新接通';
+  }
+  if (gap) {
+    if (pilot.skillCooldowns[0] > 0) return '等 Q · ' + Math.ceil(pilot.skillCooldowns[0]) + '秒';
+    return gap.artId === 'notch' ? '点 Q 补石梁' : '点 Q 补一段堤';
+  }
   const building = zones.find(z => z.crossing);
   if (building) return '石堤合拢 · ' + Math.ceil(building.life + building.delay) + '秒';
   if (road) return '石堤 · 换夫诸冲开';
-  const stone = zones.find(z => z.artId === 'stone_q');
-  if (stone?.delay > 0) return '等石头落水';
   if (stone?.sharedTwig !== undefined) return '沙洲露出 · ' + Math.ceil(stone.life) + '秒';
   if (zones.some(z => z.artId === 'sandbar')) {
     if (pilot.skillCooldowns[2] > 0) return '等 F · ' + Math.ceil(pilot.skillCooldowns[2]) + '秒';
