@@ -8,6 +8,52 @@ const finishTips = {
   dance: '等第三拍落下', drought: '看完三轮灼伤',
 };
 
+// Free play never stops to ask for an input. Reading a jump or volley
+// here allows the outcome to change after the player's last release.
+export function attemptHint(world, pilot) {
+  const { attempt, exchange: round, echoHits } = world.practice;
+  const { index, steps, fan, jump } = attempt;
+  if (!index && attempt.started) return '试从 ' + steps[0].key + ' 起手';
+  if (jump) {
+    if (pilot.landing === jump) return jump.charged ? '已合鼓 · 等落地' : '落地前按 Q';
+    if (!jump.charged) return index > 1 ? 'Q 晚了 · 起跳就按' : '错过合鼓 · 起跳按 Q';
+    if (!round.rear) return pilot.featHits > attempt.beforeJump ? '合鼓命中' : '已合鼓 · 调整落点';
+    if (echoHits > attempt.echoes) return '余雷命中';
+    if (round.rival.shieldTimer > 0) return '护盾还在 · 跳近些';
+    if (index === 2) return '落地了 · 按 F';
+    if (world.groundMarks.some(mark => mark.source)) return '余雷沿水传开';
+    return hasWaterPath(world, round.rival, round.rear) ? '留意震地范围' : '水路未接通';
+  }
+  if (fan) {
+    const hits = fan.get(round.rival.id) || 0;
+    if (hits) {
+      const next = steps[index];
+      return 'Q 射中 ' + hits + ' 箭' + (next ? ' · 按 ' + next.key : '');
+    }
+    if (!world.barrageArrows.some(a => a.volley === fan)) return 'Q 落空 · 贴近再试';
+  }
+  if (index < steps.length) {
+    const { key, hint } = steps[index];
+    return key === 'J' && !hint.includes('普攻') ? 'J 普攻 · ' + hint : key + ' · ' + hint;
+  }
+  if (pilot.allyHealing > 0) return '为同伴恢复 ' + Math.round(pilot.allyHealing) + ' 血';
+  const seconds = (attempt.lastAt - attempt.firstAt).toFixed(2);
+  return steps.length + ' 键用时 ' + seconds + ' 秒';
+}
+
+// A long glide still misses at either end. Wait for the side arrows
+// before suggesting a correction. A later salvo has its own hit map.
+export function fanTip(world, pilot) {
+  const { attempt, exchange } = world.practice;
+  const fan = attempt?.fan;
+  if (!fan) return '';
+  const hits = fan.get(exchange.rival.id);
+  if (!hits || hits >= 3 || world.barrageArrows.some(a => a.volley === fan)) return '';
+  if (!attempt.firedInAir) return 'Q 晚了 · 落地会推远';
+  if (pilot.shortGlide) return '岸上短跃 · 试入夜';
+  return attempt.index < attempt.steps.length ? '出箭时还没飞近' : '下次飞近再按 Q';
+}
+
 // The normal pads and their real targeting preview double as the visual cue.
 // Never put a prompt over the player, a projectile or the landing position.
 export class ComboCoach {
@@ -38,14 +84,27 @@ export class ComboCoach {
     this.show.textContent = 'AI 示范';
     this.follow.textContent = '跟练';
     this.hint.textContent = 'J 普攻 · 按顺序出招';
-    this.row.setAttribute('aria-label', comboKeys(pilot.ownSkill, lesson?.round));
-    this.keys = comboSteps(pilot.ownSkill, lesson?.round).map(step => {
+    const round = this.ground.world.practice.exchange;
+    this.row.setAttribute('aria-label', comboKeys(pilot.ownSkill, round));
+    this.keys = comboSteps(pilot.ownSkill, round).map(step => {
       const k = document.createElement('kbd');
       k.textContent = step.key;
       return k;
     });
     this.row.replaceChildren(...this.keys);
     if (lesson) this.sync();
+    else if (this.ground.world.practice.attempt) this.review(pilot);
+  }
+
+  review(pilot) {
+    const { world } = this.ground;
+    const { attempt } = world.practice;
+    if (this.state !== attempt.index) {
+      this.state = attempt.index;
+      this.keys.forEach((key, i) => key.classList.toggle('complete', i < attempt.index));
+    }
+    const hint = attemptHint(world, pilot);
+    if (this.hint.textContent !== hint) this.hint.textContent = hint;
   }
 
   sync(afterFinish = 0) {

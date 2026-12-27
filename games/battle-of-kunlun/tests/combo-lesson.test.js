@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { HERO_ROSTER, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { glideSource, hasWaterPath } from '../js/core/valley.js';
 import { observedField } from '../js/render/scouting.js';
-import { ComboLesson, comboKeys } from '../js/engine/combo-lesson.js';
-import { createPracticeWorld } from '../js/engine/practice.js';
+import { ComboAttempt, ComboLesson, comboKeys } from '../js/engine/combo-lesson.js';
+import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
+import { attemptHint, fanTip } from '../js/ui/combo-coach.js';
 
 function start(hero, mode, options) {
   const world = createPracticeWorld({ scene: 'combo', team: TEAM_BLUE, coreMod: 0, heroIdx: hero.idx, teaching: true, ...options });
@@ -81,6 +82,125 @@ test('at match speed there is no extra wait or lost fraction of a frame between 
     assert.equal(demo.phase, 'finished');
     assert.equal(demo.firstCastAt, times[0]);
     assert.equal(demo.round.hits, slow.round.hits);
+  }
+});
+
+function manual(skill, options = {}) {
+  const hero = HERO_ROSTER.find(h => h.skill === skill);
+  const world = createPracticeWorld({ heroIdx: hero.idx, team: 0, coreMod: 0, scene: 'combo', teaching: true, ...options });
+  const attempt = world.practice.attempt = new ComboAttempt(world);
+  const pilot = world.getLocalMech();
+  const cast = (slot, angle) => castPracticeSkill(world, slot, angle);
+  const hint = () => attemptHint(world, pilot);
+  const wait = frames => {
+    for (let i = 0; i < frames; i++) world.advanceFrame(1 / 60);
+  };
+  return { world, pilot, attempt, wait, cast, hint };
+}
+
+test('free practice only credits real releases, including a queued J and a buffered skill', () => {
+  const { world, attempt, wait, cast } = manual('hunt');
+  assert.equal(cast(0), true);
+  wait(18);
+  assert.equal(cast(-1), true);
+  assert.equal(cast(-1), false);
+  assert.equal(attempt.index, 2);
+  assert.ok(world.getLocalMech().input.attackQueued);
+  wait(30);
+  assert.equal(attempt.index, 3);
+  assert.equal(cast(2), true);
+  wait(23);
+  assert.equal(cast(-1), true);
+  assert.equal(attempt.index, 5);
+  assert.ok(world.practice.exchange.rival.dead);
+
+  const shield = manual('shield');
+  shield.pilot.skillCooldowns[1] = .06;
+  assert.equal(shield.cast(1), false);
+  assert.equal(shield.attempt.index, 0);
+  shield.wait(8);
+  assert.equal(shield.attempt.index, 1);
+  shield.wait(18);
+  assert.equal(shield.cast(1), false);
+  assert.equal(shield.attempt.index, 1);
+  assert.equal(shield.cast(2), true);
+  assert.equal(shield.attempt.index, 0);
+  assert.ok(shield.pilot.skillCooldowns[2] > 0);
+});
+
+test('a correct key sequence can miss the landing, the opponent, or the water', () => {
+  for (const team of [0, 1]) {
+    const late = manual('pulse', { team });
+    late.cast(1);
+    late.wait(35);
+    late.cast(0);
+    assert.equal(late.attempt.index, 2);
+    assert.match(late.hint(), /Q 晚了/);
+
+    const miss = manual('pulse', { team });
+    miss.cast(1, team ? 0 : Math.PI);
+    miss.wait(10);
+    miss.cast(0);
+    miss.wait(30);
+    assert.ok(miss.attempt.jump.charged);
+    assert.equal(miss.world.practice.exchange.hits, 0);
+    assert.match(miss.hint(), /调整落点/);
+
+    for (const skyIndex of [1, 2]) {
+      const river = manual('pulse', { team, skyIndex });
+      river.cast(1);
+      river.wait(13);
+      river.cast(0);
+      river.wait(33);
+      assert.ok(river.attempt.jump.charged);
+      assert.match(river.hint(), /按 F/);
+      river.cast(2);
+      river.wait(48);
+      assert.equal(river.attempt.index, 3);
+      assert.match(river.hint(), skyIndex === 1 ? /余雷命中/ : /水路未接通/);
+      const rear = river.world.practice.exchange.rear;
+      assert.equal(rear.hp < rear.maxHp, skyIndex === 1);
+    }
+  }
+});
+
+test('a self-directed volley and care for a wounded ally read the resulting hits and healing', () => {
+  for (const skyIndex of [0, 1]) {
+    const archer = manual('barrage', { skyIndex });
+    archer.cast(1);
+    archer.wait(16);
+    archer.cast(0);
+    archer.wait(18);
+    assert.match(archer.hint(), skyIndex ? /3 箭/ : /1 箭/);
+    assert.match(archer.hint(), /按 J/);
+    archer.cast(-1);
+    archer.wait(19);
+    assert.match(archer.hint(), /按 F/);
+    archer.cast(2);
+    assert.doesNotMatch(archer.hint(), /按 /);
+  }
+  const singer = manual('greed');
+  const patient = singer.world.mechs[2];
+  const before = patient.hp;
+  for (const slot of [0, 1, 2]) {
+    singer.cast(slot);
+    singer.wait(21);
+  }
+  assert.ok(patient.hp > before && singer.pilot.allyHealing > 0);
+  assert.ok(singer.hint().includes(String(Math.round(singer.pilot.allyHealing))));
+});
+
+test('the night fan can be too early or too late and the feedback distinguishes them', () => {
+  for (const [delay, skyIndex, count, tip] of [[6, 1, 1, /飞近/], [17, 1, 3, /^$/],
+    [27, 1, 1, /落地/], [16, 0, 1, /入夜/]]) {
+    const { world, wait, cast, pilot, attempt } = manual('barrage', { skyIndex });
+    cast(1);
+    wait(delay);
+    cast(0);
+    assert.equal(fanTip(world, pilot), '');
+    wait(40);
+    assert.equal(attempt.fan.get(world.practice.exchange.rival.id), count);
+    assert.match(fanTip(world, pilot), tip);
   }
 });
 

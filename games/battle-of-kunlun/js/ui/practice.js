@@ -11,8 +11,8 @@ import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, glideSource, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
 import { changeSky, daylight, viewingOrder } from '../engine/observation.js';
-import { ComboLesson } from '../engine/combo-lesson.js';
-import { ComboCoach } from './combo-coach.js';
+import { ComboAttempt, ComboLesson } from '../engine/combo-lesson.js';
+import { ComboCoach, fanTip } from './combo-coach.js';
 import { setPracticeFrame } from '../engine/world-camera.js';
 import { clearQueuedActions } from '../engine/unit.js';
 import { OPENING_HINTS } from './battle-tips.js';
@@ -218,7 +218,8 @@ export class TrainingGround {
   }
 
   switchScene() {
-    if (this.lesson) return this.startLesson(null);
+    if (this.lesson) return this.startLesson('manual');
+    if (this.lessonMode === 'manual') return this.startLesson(null);
     if (this.world.practice.observation) {
       const i = viewingOrder.indexOf(this.camp.kind);
       this.settings.campKind = viewingOrder[(i + 1) % viewingOrder.length];
@@ -256,8 +257,9 @@ export class TrainingGround {
       this.dirty = true;
       return;
     }
-    if (this.lesson?.round.comparison) {
-      this.settings.skyIndex = this.lesson.round.comparison.next;
+    const comparison = this.world.practice.exchange?.comparison;
+    if (comparison) {
+      this.settings.skyIndex = comparison.next;
       return this.reset();
     }
     const { weather, ford } = this.world.practice;
@@ -285,7 +287,9 @@ export class TrainingGround {
     const { app, settings } = this;
     this.coach.clear();
     this.world = app.world = createPracticeWorld({ ...settings, teaching: Boolean(this.lessonMode) });
-    this.lesson = this.lessonMode ? new ComboLesson(this.world, this.lessonMode) : null;
+    const manual = this.lessonMode === 'manual';
+    this.lesson = this.lessonMode && !manual ? new ComboLesson(this.world, this.lessonMode) : null;
+    if (manual) this.world.practice.attempt = new ComboAttempt(this.world);
     this.world.setCameraMode(this.menu.cameraMode);
     const scene = settings.frontline && settings.scene === 'combo'
       ? { ...scenes.combo, title: '满血前排', action: '换后排' }
@@ -302,7 +306,7 @@ export class TrainingGround {
     const jungle = settings.scene === 'jungle';
     this.suspended = false;
     this.running = settings.scene === 'weather' || this.world.practice.observation ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
-      settings.scene === 'river' && pilot.ownSkill === 'coil' ? .6 : 0;
+      (settings.scene === 'river' || manual) && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
     this.echoHits = 0;
@@ -353,7 +357,13 @@ export class TrainingGround {
     app.hud.clearKillFeed();
     this.renderer.reset(0);
     if (exchange) {
-      if (this.lesson) {
+      if (manual) {
+        document.getElementById('practice-scene').textContent = '练单挑';
+        const sky = comparison?.sky?.title;
+        this.title.textContent = sky ? sky + '·自由练' : '自由练';
+        this.hint = pilot.role === 'support' ? '试着救助同伴' : exchange.rear ? '留意蛊雕的血条' : scene.hint;
+        this.help.textContent = this.hint;
+      } else if (this.lesson) {
         document.getElementById('practice-scene').textContent = '自由练';
         document.getElementById('practice-rule').textContent = '';
       }
@@ -672,7 +682,7 @@ export class TrainingGround {
     document.getElementById('exchange-skill').textContent = total - basic;
     document.getElementById('exchange-bar').style.width = (total ? 100 * basic / total : 0) + '%';
     let comparison = '';
-    if (won) {
+    if (won && !this.world.practice.attempt) {
       const time = Math.round((round.lastAt - round.firstAt) * 100);
       const key = round.rival.heroIdx + '/' + round.cover;
       const previous = this.lastWins.get(key);
@@ -689,21 +699,34 @@ export class TrainingGround {
 
   exchangeFeedback(pilot, round) {
     const rival = round.rival;
+    const { attempt, echoHits } = this.world.practice;
+    if (attempt) this.coach.review(pilot);
     if (rival.dead || pilot.dead) {
       const title = rival.dead ? (pilot.dead ? '同时倒下' : '击倒对手') : '对练落败';
       this.title.textContent = title;
-      document.getElementById('practice-rule').textContent = this.tide.hidden ? '归位再练' : '';
-      this.help.textContent = rival.dead && round.hits
-        ? round.hits + ' 击 · ' + (round.lastAt - round.firstAt).toFixed(2) + ' 秒'
-        : '对手剩 ' + Math.ceil(rival.hp) + ' 血';
+      document.getElementById('practice-rule').textContent = !attempt && this.tide.hidden ? '归位再练' : '';
+      // One clock per exercise. The coach times releases. Only the
+      // independent duel measures time from the first hit to a kill.
+      this.help.textContent = !rival.dead || !round.hits ? '对手剩 ' + Math.ceil(rival.hp) + ' 血'
+        : attempt ? '共命中 ' + round.hits + ' 次'
+        : round.hits + ' 击 · ' + (round.lastAt - round.firstAt).toFixed(2) + ' 秒';
       round.done = true;
       this.showExchange(round, rival.dead && !pilot.dead && round.hits > 0);
       this.fade = resultFade;
       this.clearInput();
       return;
     }
-    const guarded = round.blockedAt != null && this.world.simTime - round.blockedAt < 1.1;
-    const note = guarded ? '蛫挡下虎齿' : round.hits ? round.hits + ' 击 · 剩 ' + Math.ceil(rival.hp) + ' 血' : this.hint;
+    const rear = round.rear;
+    let note = fanTip(this.world, pilot);
+    if (attempt && pilot.allyHealing > 0 && attempt.index < attempt.steps.length) {
+      note = '同伴恢复 ' + Math.round(pilot.allyHealing) + ' 血';
+    } else if (round.blockedAt != null && this.world.simTime - round.blockedAt < 1.1) {
+      note = '蛫挡下虎齿';
+    } else if (rear && attempt && (echoHits > 0 || attempt.index === attempt.steps.length)) {
+      note = rear.name + ' ' + Math.ceil(rear.maxHp) + ' → ' + Math.ceil(rear.hp);
+    } else if (!note) {
+      note = round.hits ? round.hits + ' 击 · 剩 ' + Math.ceil(rival.hp) + ' 血' : this.hint;
+    }
     if (this.help.textContent !== note) this.help.textContent = note;
     if (round.hits || pilot.recoverCd > 0 || pilot.skillCooldowns.some(cd => cd > 0)) this.resume(.3);
   }

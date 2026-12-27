@@ -148,6 +148,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   caster.attackCombo = empowered ? 0 : (caster.attackCombo || 0) + 1;
 
   caster.attackCd = cfg.cd;
+  world.practice?.attempt?.record(world, caster, -1);
   caster.attackAnimTimer = 0.16;
   caster.basicAfterCast = caster.castAnimTimer > 0;
   caster.recallTimer = 0;

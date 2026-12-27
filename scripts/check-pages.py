@@ -491,6 +491,7 @@ def check_lesson(page, touch):
 
 def check_weather_lesson(page, touch):
     lesson = APP + '.practice.lesson'
+    formation = APP + '.world.mechs.map(m => [m.heroIdx, m.x, m.y, m.hp, m.shieldTimer])'
     for hero, action, keys, outcome in [(6, '雨中练', 'EQF', '余雷传到后排'), (8, '入夜', 'EQJF', 'Q 射中 3 箭')]:
         press(page, f'button.hero-card[data-hero-idx="{hero}"]', touch)
         press(page, '#learn-combo', touch)
@@ -500,8 +501,33 @@ def check_weather_lesson(page, touch):
         press(page, '#practice-tide', touch)
         assert page.locator('#combo-keys kbd').all_text_contents() == list(keys)
         assert page.evaluate(lesson + '.mode === "follow"')
+        opening = page.evaluate(formation)
         follow_keys(page, touch, keys)
         assert outcome in page.locator('#combo-hint').inner_text()
+        press(page, '#practice-scene', touch)
+        assert page.evaluate('!' + lesson + ' && !!' + APP + '.world.weather')
+        assert page.evaluate(formation) == opening
+        assert page.locator('#combo-keys kbd').all_text_contents() == list(keys)
+        assert page.locator('#practice-scene').inner_text() == '练单挑'
+        # In free practice release Q after landing. Kui misses the drum
+        # and the fish pushes the target out of the two side arrows.
+        if touch:
+            press(page, '#btn-skill-2', True)
+        else:
+            page.keyboard.press('e')
+        page.wait_for_function(APP + '.world.simTime > 0.65')
+        if touch:
+            press(page, '#btn-skill-1', True)
+        else:
+            page.keyboard.press('q')
+        tip = 'Q 晚了' if hero == 6 else 'Q 射中 1 箭'
+        page.wait_for_function("tip => document.getElementById('combo-hint').textContent.includes(tip)", arg=tip)
+        if hero == 8:
+            page.wait_for_function("document.getElementById('practice-help').textContent.includes('落地会推远')")
+        assert page.locator('#combo-keys .complete').all_text_contents() == list('EQ')
+        press(page, '#practice-reset', touch)
+        assert page.evaluate(formation) == opening
+        assert not page.locator('#combo-keys .complete').count()
         press(page, '#practice-scene', touch)
         assert page.evaluate('!' + APP + '.world.weather && ' + APP + '.world.mechs.length === 2')
         assert not page.locator('#practice-tide').is_visible()

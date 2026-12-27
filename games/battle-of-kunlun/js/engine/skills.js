@@ -85,6 +85,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
     mech.recallTimer = 0;
     enterCombat(mech);
     applySkillToMech(world, mech, skillId, aimAngle, aimDistance);
+    world.practice?.attempt?.record(world, mech, s);
     mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
     if (mech.id === world.localMechId) world.pushSound?.('spellblade');
     return true;
@@ -100,6 +101,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
   mech.recallTimer = 0;
   enterCombat(mech);
   executeTacticalSkill(world, mech, skillDef, aimAngle, aimDistance);
+  world.practice?.attempt?.record(world, mech, s);
   mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
   if (mech.id === world.localMechId) world.pushSound?.('spellblade');
   return true;

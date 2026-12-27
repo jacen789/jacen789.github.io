@@ -36,7 +36,8 @@ const recipes = {
     tap('F', '放出两只狐影'), tap('E', '趁狐影还在拉回', .2), tap('Q', '穿身留影', .3), tap('J', '回头补一击', .24, hasLanded),
   ],
   barrage: [
-    tap('E', '从岸边跃近'), tap('Q', '落地马上散射', .35, hasLanded), tap('J', '穿插普攻', .26), tap('F', '飞鳞追射', .28),
+    // Both side arrows can miss a few frames after the landing push.
+    tap('E', '从岸边跃近'), tap('Q', '飞近，在空中射', .26), tap('J', '落地接普攻', .26, hasLanded), tap('F', '飞鳞追射', .28),
   ],
   greed: [
     tap('Q', '唱退追兵'), tap('E', '接唱疗伤', .34), tap('F', '留在伤员身边', .31),
@@ -86,6 +87,41 @@ export function comboSteps(skill, round) {
 
 export function comboKeys(skill, round) {
   return comboSteps(skill, round).map(step => step.key).join(' → ');
+}
+
+// Read only successful releases. A queued press may fire several ticks
+// later or be cancelled. This observer must never decide when to cast.
+export class ComboAttempt {
+  constructor(world) {
+    const { exchange } = world.practice;
+    this.steps = comboSteps(world.getLocalMech().ownSkill, exchange);
+    this.index = 0;
+    this.started = false;
+  }
+
+  record(world, pilot, slot) {
+    if (pilot.id !== world.localMechId || world.practice.exchange.done) return;
+    const first = this.steps[0].slot === slot;
+    if (this.index === this.steps.length && !first) return;
+    this.started = true;
+    if (slot !== this.steps[this.index]?.slot) this.index = 0;
+    if (!this.index) {
+      this.fan = this.jump = null;
+      if (!first) return;
+      this.firstAt = world.simTime;
+      this.echoes = world.practice.echoHits || 0;
+    }
+    if (pilot.ownSkill === 'pulse' && slot === 1) {
+      this.jump = pilot.landing;
+      this.beforeJump = pilot.featHits || 0;
+    }
+    if (pilot.ownSkill === 'barrage' && slot === 0) {
+      this.fan = world.barrageArrows.at(-1)?.volley;
+      this.firedInAir = pilot.dashTimer > 0;
+    }
+    this.index++;
+    this.lastAt = world.simTime;
+  }
 }
 
 // Some finishers keep firing after the last key. Read the live casts and
