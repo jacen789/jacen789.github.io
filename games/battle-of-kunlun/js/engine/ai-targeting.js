@@ -366,6 +366,10 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         bossScore
       );
     } else if (firstHunt || dc < (hunter ? 950 : 650)) {
+      // Finish a nearby pack only while hunting it. A lone youngster
+      // must not pull a laner away from the wave or call a bot across a wall.
+      if (camp.parentId && (!hunter || camp.aggroTargetId !== self.id ||
+          dc > aaCfg.range + camp.r || lineBlockedByWalls(hx, hy, camp.x, camp.y, obstacles))) continue;
       if (!snapshot.practice && !firstHunt && camp.aggroTargetId !== self.id &&
           (snapshot.simTime < 18 || (!hunter && (pressure || dc > 360)))) continue;
       if (leaveCampToAlly(camp, self)) continue;
@@ -382,7 +386,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       const needsBlue = camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) < 4 && (role === 'mage' || role === 'support' || totalCd >= 5);
       const needsRed = camp.kind === 'red_buff' && (self.redBuffTimer || 0) < 4 && (role === 'marksman' || role === 'assassin' || role === 'warrior');
       const alreadyHas = (camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) > 6) || (camp.kind === 'red_buff' && (self.redBuffTimer || 0) > 6);
-      const campBonus = (needsBlue || needsRed) ? 260 : alreadyHas ? -280 : 120;
+      const campBonus = camp.parentId ? -225 : (needsBlue || needsRed) ? 260 : alreadyHas ? -280 : 120;
       const score = firstHunt ? 1360 - dc * .1 : (hunter ? 1040 : 830) + campBonus + (camp.aggroTargetId === self.id ? 260 : 0) - dc * 0.34;
       const stand = campStandPoint(camp, dc, false);
       consider(

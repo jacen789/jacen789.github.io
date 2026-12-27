@@ -278,7 +278,13 @@ def check_guide(page, touch):
         if scene == 'jungle':
             camp = APP + '.practice.camp'
             assert page.evaluate(camp + '.kind') == key
+            family = 'window.__BATTLE_OF_KUNLUN__.world.neutrals.filter(n => n.parentId === ' + camp + '.id)'
+            expected = 2 if key in ('blue_buff', 'red_buff') else 0
+            assert page.evaluate(family + '.length') == expected
             page.wait_for_function(pilot + '.hp < ' + pilot + '.maxHp')
+            if expected:
+                page.wait_for_function(family + '.some(n => n.strike?.remaining > 0)')
+                assert page.evaluate(family + '.every(n => n.alive && n.hp === n.maxHp)')
             assert page.evaluate(camp + '.hp === ' + camp + '.maxHp')
             press(page, '#practice-reset', touch)
             assert page.evaluate(camp + '.kind') == key
@@ -619,6 +625,9 @@ def check_practice(page, touch):
     page.keyboard.up('j')
     assert page.locator('#hud-tier-badge').inner_text() == '2级'
     assert page.locator('#hud-length').inner_text() == '1/6'
+    # The thunder sweep clears both small birds without a second blessing.
+    assert page.evaluate(APP + '.world.neutrals.filter(n => n.parentId === ' +
+                         APP + '.practice.camp.id && !n.alive).length') == 2
     assert page.evaluate(APP + '.practice.camp.dropTime === 0')
     assert origin == page.evaluate('[{0}.world.getLocalMech().x, {0}.world.getLocalMech().y]'.format(APP))
     assert '回气加快' in page.locator('#practice-help').inner_text()

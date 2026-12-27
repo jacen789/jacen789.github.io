@@ -88,7 +88,7 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
     if (dist > range + 16 || world.hasSight?.(team, camp) === false) continue;
     const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y, obsList);
     const aggroBonus = camp.aggroTargetId === caster.id ? -35 : 0;
-    const score = Math.max(0, dist) + 135 + aggroBonus + (blocked ? 280 : 0);
+    const score = Math.max(0, dist) + 135 + (camp.parentId ? 105 : 0) + aggroBonus + (blocked ? 280 : 0);
     if (score < bestScore) {
       bestScore = score;
       bestAng = Math.atan2(camp.y - sy, camp.x - sx);

@@ -460,13 +460,26 @@ test('an undirected attack held on a neutral hunts it without marching away, inc
     w.triggerBasicAttack(p);
     for (let i = 0; i < 450 && camp.alive; i++) w.simulate(1 / 30);
     assert.ok(!camp.alive && !camp.dropTime);
-    assert.equal(p.powerLen, 10);
+    const young = w.neutrals.filter(n => n.parentId === camp.id && n.alive);
+    // The thunder sweep also catches the two young. A directed single
+    // attack leaves them available to hunt on the next press.
+    assert.equal(young.length, heroIdx === 6 ? 0 : 2);
+    assert.equal(p.powerLen, young.length ? 9 : 10);
     assert.equal(p.huntTarget, camp);
     assert.ok(!p.following);
     assert.ok(p.blueBuffTimer > 24);
     assert.deepEqual([p.x, p.y], [x, y]);
     w.setBasicAttackHold(false, p);
     assert.equal(p.huntTarget, null);
+    if (young.length) {
+      w.setBasicAttackHold(true, p);
+      assistPilot(w, p, .4);
+      assert.equal(p.huntTarget?.parentId, camp.id);
+      assert.equal(p.following, false);
+      w.setBasicAttackHold(false, p);
+      for (const child of young) damageNeutral(w, child, 999, p.id);
+    }
+    assert.equal(p.powerLen, 10);
     w.setBasicAttackHold(true, p);
     assistPilot(w, p, .4);
     assert.equal(p.following, true);

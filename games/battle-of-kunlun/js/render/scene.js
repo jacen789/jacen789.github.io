@@ -52,7 +52,7 @@ export function drawBattlefield(ctx, w, view) {
       // The lair shares its central stone with standing heroes. A tiny
       // change in projected depth must not hide a whole sparring target.
       bodies.push({ depth: c.isBoss ? c.y - c.r : c.y, draw: drawWild, body: c });
-      addTarget(view, c, 33, c.r);
+      addTarget(view, c, c.parentId ? 21 : 33, c.r);
     }
   }
   for (const u of w.minions || []) {
@@ -121,5 +121,14 @@ export function drawBattlefield(ctx, w, view) {
 
 export function drawTags(ctx, view) {
   drawHeroTags(ctx, view.heroes, view);
+  // Guard the visible young from the adult's label and damage numbers.
+  // Hero health and controls still get first choice of space.
+  for (const c of view.world.neutrals) {
+    if (!c.parentId || !c.alive || c.obscured || !view.inView(c.x, c.y, 85)) continue;
+    view.bars.push({
+      body: c, x: c.x, y: c.y * GROUND_SCALE - 19, halfWidth: 23 / view.textScale,
+      above: (c.hp < c.maxHp ? 34 : 22) / view.textScale, below: 29 / view.textScale,
+    });
+  }
   for (const tag of view.tags) drawObjectiveTag(ctx, tag, view);
 }

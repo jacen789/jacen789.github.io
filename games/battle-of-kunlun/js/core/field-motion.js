@@ -75,7 +75,7 @@ export const GUARDIAN_SCALE = 1.48;
 export function wildMotion(camp, view) {
   const actor = camp.worldActor ?? camp;
   const s = sample(camp, view, actor);
-  const bird = camp.kind === 'blue_buff';
+  const bird = camp.kind === 'blue_buff' || camp.kind === 'fledgling';
   const tiger = camp.kind === 'overlord';
   const big = tiger || camp.kind === 'tyrant';
   const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;

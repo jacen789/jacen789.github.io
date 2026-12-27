@@ -8,6 +8,7 @@ import {
   ARENA_BASES,
   ARENA_FOUNTAINS,
   ARENA_NEUTRAL_CAMPS,
+  ARENA_WILDLIFE,
   ARENA_OBSTACLES,
   ARENA_TURRETS,
   CONTROL_TUNING,
@@ -365,7 +366,10 @@ test('lane and jungle stay clear of free bonuses from time, walking or player de
   const rival = world.mechs.find(m => m.team !== pilot.team);
   const portals = world.portals.map(({ x, y }) => [x, y]);
   const minors = world.neutrals.filter(c => !c.isBoss);
-  assert.deepEqual(minors.map(c => c.name).sort(), ['狌狌', '狌狌', '灌灌', '灌灌', '长右', '长右', '狸力', '狸力'].sort());
+  assert.deepEqual(minors.map(c => c.name).sort(), [
+    '狌狌', '狌狌', '灌灌', '灌灌', '长右', '长右', '狸力', '狸力',
+    '小灌灌', '小灌灌', '小灌灌', '小灌灌', '小狌狌', '小狌狌', '小狌狌', '小狌狌',
+  ].sort());
   for (const c of minors) {
     assert.ok(c.alive && c.hp === c.maxHp);
     Object.assign(pilot, { x: c.x, y: c.y });
@@ -638,7 +642,7 @@ test('wild hunts reward the killer at range exactly once, with no errand or resi
   const power = pilot.powerLen;
   damageNeutral(world, camp, 1000, pilot.id);
   damageNeutral(world, camp, 1000, pilot.id);
-  assert.equal(pilot.powerLen, power + 5);
+  assert.equal(pilot.powerLen, power + 4);
   assert.equal(pilot.redBuffTimer, WILD_BLESSING_SECONDS);
   assert.equal(computeMechSpeed(pilot, 200), normal * MOBA_BUFF_CONFIG.strideSpeedMult);
   assert.equal(camp.dropTime, 0);
@@ -906,7 +910,7 @@ test('multiplayer binary codec round-trips Base/Turret HPs, neutral camps, and d
   );
   const decoded = decodeStateBin(bin);
   assert.equal(decoded.world.stH.length, ARENA_BASES.length + ARENA_TURRETS.length);
-  assert.equal(decoded.world.nu.length, ARENA_NEUTRAL_CAMPS.length * 4);
+  assert.equal(decoded.world.nu.length, ARENA_WILDLIFE.length * 4);
   assert.equal(decoded.world.r.dead, true);
   assert.ok(Math.abs(decoded.world.r.rt - 6.4) < 0.25);
 

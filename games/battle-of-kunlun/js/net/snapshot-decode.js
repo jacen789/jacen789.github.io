@@ -4,7 +4,7 @@ import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
   STONE_SOURCE,
   ARENA_BASES,
-  ARENA_NEUTRAL_CAMPS,
+  ARENA_WILDLIFE,
   ARENA_TURRETS,
   FANG_DROP_SECONDS,
   HERO_ROSTER,
@@ -46,7 +46,7 @@ export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields];
 const fieldKind = id => (FIELD_ARTS[id] ?? WILD_STRIKES[id])?.field;
 // Nine jaws plus one poison pool is the largest possible simultaneous kit.
 export const MAX_AREAS = MAX_ARENA_MECHS * 10 +
-  ARENA_NEUTRAL_CAMPS.filter(c => wildFields.includes(c.kind)).length;
+  ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd'];
 
 export function expandBodyFlat(sampledFlat, origLen, stride = 1, outArr = null) {
@@ -97,13 +97,13 @@ function validMinion(unit) {
 
 function validCampStatus(status, index) {
   if (!Number.isInteger(status) || status < 0 || status > 1 + FANG_DROP_SECONDS * 10) return false;
-  return status <= 1 || ARENA_NEUTRAL_CAMPS[index]?.kind === 'overlord';
+  return status <= 1 || ARENA_WILDLIFE[index]?.kind === 'overlord';
 }
 
 const inArena = (x, y) => num(x) && num(y) && x >= 0 && y >= 0 && x <= WORLD_W && y <= WORLD_H;
 function validHunt(hunt, i, nu) {
   if (hunt === null) return true;
-  const origin = ARENA_NEUTRAL_CAMPS[i];
+  const origin = ARENA_WILDLIFE[i];
   if (!hunt || !origin || nu?.[i * 4 + 3] !== 1 || HUNT_PHASES.indexOf(hunt.phase) < 1) return false;
   if (hunt.phase === 'strike') {
     return nu[i * 4 + 2] === 0 && inArena(hunt.x, hunt.y) && num(hunt.remaining) &&
@@ -409,7 +409,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       for (let i = 0; i < stHCount; i++) stH[i] = u16();
       if (off < len) {
         const nuCount = u8();
-        if (nuCount > ARENA_NEUTRAL_CAMPS.length) return null;
+        if (nuCount > ARENA_WILDLIFE.length) return null;
         nu = new Array(nuCount * 4);
         for (let i = 0; i < nuCount; i++) {
           const k = i * 4;
@@ -558,7 +558,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
     let nuP;
     if (flags & 128) {
       const count = u8();
-      if (!count || count > ARENA_NEUTRAL_CAMPS.length) return null;
+      if (!count || count > ARENA_WILDLIFE.length) return null;
       nuP = new Array(count * 2);
       for (let i = 0; i < count; i++) {
         const nx = u16();
@@ -701,9 +701,9 @@ export function validEvent(e) {
       return Number.isInteger(data) && data >= 0 && data < BUILDINGS;
     }
     if (e.fx === 'boss') {
-      if (!Number.isInteger(data?.index) || !ARENA_NEUTRAL_CAMPS[data.index]?.isBoss ||
+      if (!Number.isInteger(data?.index) || !ARENA_WILDLIFE[data.index]?.isBoss ||
           typeof data.enraged !== 'boolean') return false;
-      if (data.phase === 'fang') return ARENA_NEUTRAL_CAMPS[data.index].kind === 'overlord' &&
+      if (data.phase === 'fang') return ARENA_WILDLIFE[data.index].kind === 'overlord' &&
         (data.team === 0 || data.team === 1);
       return data.phase === 'claim' ? data.team === 0 || data.team === 1 :
         (data.phase === 'soon' || data.phase === 'spawn') && data.team === null;
@@ -808,11 +808,11 @@ export function validWorld(w) {
     (w.sn === undefined || nums(w.sn, 64)) &&
     (w.st === undefined || nums(w.st, 80)) &&
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
-    (w.nu === undefined || (nums(w.nu, 4 * ARENA_NEUTRAL_CAMPS.length) && w.nu.length % 4 === 0 &&
+    (w.nu === undefined || (nums(w.nu, 4 * ARENA_WILDLIFE.length) && w.nu.length % 4 === 0 &&
       w.nu.every((v, i) => i % 4 !== 3 || validCampStatus(v, (i - 3) / 4)))) &&
     (w.hunts === undefined || (Array.isArray(w.hunts) && w.hunts.length * 4 === w.nu?.length &&
       w.hunts.every((hunt, i) => validHunt(hunt, i, w.nu)))) &&
-    (w.nuP === undefined || (nums(w.nuP, 2 * ARENA_NEUTRAL_CAMPS.length) && w.nuP.length % 2 === 0 &&
+    (w.nuP === undefined || (nums(w.nuP, 2 * ARENA_WILDLIFE.length) && w.nuP.length % 2 === 0 &&
       w.nuP.every((v, i) => i % 2 === 0 || inArena(w.nuP[i - 1], v)))) &&
     (w.minions === undefined || (Array.isArray(w.minions) && w.minions.length <= MAX_MINIONS && w.minions.every(validMinion))) &&
     (w.stM === undefined || (nums(w.stM, 5 * BUILDINGS) && w.stM.length % 5 === 0 && w.stM.every((v, i) => i % 5 || (Number.isInteger(v) && v >= 0 && v < BUILDINGS)))) &&

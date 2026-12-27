@@ -7,6 +7,8 @@ import { pointToSegmentDistSq } from './math.js';
 export const WILD_STRIKES = Object.freeze({
   blue_buff: { line: true, radius: 37, windup: .56, speed: 126, reach: 156 },
   red_buff: { line: false, radius: 55, windup: .66, speed: 175, reach: 95 },
+  fledgling: { line: true, radius: 19, windup: .48, speed: 146, reach: 156 },
+  young_ape: { line: false, radius: 33, windup: .46, speed: 212, reach: 62 },
   flood_ape: {
     line: false, radius: 56, windup: .73, speed: 137, reach: 137,
     field: 'flood', groundRadius: 103, duration: 3.8,

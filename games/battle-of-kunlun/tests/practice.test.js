@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hasSiegeWave } from '../js/core/siege.js';
 import { battleGoal, fangControl, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
-import { ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
+import { ARENA_WILDLIFE, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/core/skill-targeting.js';
 import { basicAttackPlan } from '../js/engine/basic-attack.js';
@@ -327,7 +327,7 @@ test('drills use the real arena on both sides and never quietly add bots after t
     for (const [scene, seats] of [['river', 4], ['siege', 2], ['jungle', 1]]) {
       const w = createPracticeWorld({ scene, heroIdx: 6, team, coreMod: 0 });
       assert.equal(w.structures.length, 20);
-      assert.equal(w.neutrals.length, ARENA_NEUTRAL_CAMPS.length);
+      assert.equal(w.neutrals.length, ARENA_WILDLIFE.length);
       assert.equal(w.portals.length, 2);
       if (scene === 'siege') {
         const tower = w.structures.find(s => s.team !== team && s.lane === 'mid' && s.role === 'outer');

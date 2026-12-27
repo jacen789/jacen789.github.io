@@ -5,7 +5,7 @@ import { pointToSegmentDistSq } from '../core/math.js';
 // radar blip, a tell from a distant fight, or a moving pointer target.
 function landmark(c) {
   return {
-    id: c.id, kind: c.kind, name: c.name, obscured: true, isBoss: c.isBoss,
+    id: c.id, kind: c.kind, name: c.name, parentId: c.parentId, obscured: true, isBoss: c.isBoss,
     r: c.r, color: c.color, accent: c.accent, x: c.homeX ?? c.x, y: c.homeY ?? c.y,
     atkRange: c.atkRange, leashDist: c.leashDist,
     alive: c.isBoss && c.alive, respawnTimer: c.isBoss ? c.respawnTimer : 0,

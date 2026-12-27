@@ -1,6 +1,6 @@
 import { settleFooting, slideStride } from '../core/footing.js';
 import {
-  ARENA_NEUTRAL_CAMPS,
+  ARENA_WILDLIFE,
   CONTROL_TUNING,
   HEAD_R,
   WORLD_H,
@@ -28,7 +28,7 @@ function campPositions(a, b, t, out) {
   if ((!a.nuP && !b.nuP) || t === 1) return b.nuP;
   out.length = Math.max(a.nuP?.length || 0, b.nuP?.length || 0);
   for (let i = 0; i < out.length; i += 2) {
-    const home = ARENA_NEUTRAL_CAMPS[i / 2];
+    const home = ARENA_WILDLIFE[i / 2];
     const x = a.nuP?.[i] ?? home.x, y = a.nuP?.[i + 1] ?? home.y;
     const nextX = b.nuP?.[i] ?? home.x, nextY = b.nuP?.[i + 1] ?? home.y;
     const status = i * 2 + 3;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HEAD_R, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { ARENA_NEUTRAL_CAMPS, HEAD_R, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { portalAt } from '../js/core/battle-guide.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
@@ -15,7 +15,9 @@ import { sceneForTeam } from '../js/render/team-view.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
 
-const kinds = Object.keys(WILD_STRIKES);
+// A camp guard can start a hunt, answer a long shot and run its own
+// respawn timer. The accompanying young are tested with their keeper.
+const kinds = [...new Set(ARENA_NEUTRAL_CAMPS.map(c => c.kind))];
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function ring(kind, gap = 130, team = 0) {

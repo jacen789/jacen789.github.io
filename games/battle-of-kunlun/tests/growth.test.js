@@ -127,7 +127,7 @@ test('a passing ally cannot dilute a hunt, and sharing the reward never duplicat
     w.simTime = 6;
     assert.ok(damageNeutral(w, camp, 10000, pilot.id).killed);
     damageNeutral(w, camp, 10000, pilot.id);
-    assert.equal(experience(pilot), [0, 500, 400, 300, 240, 200][count]);
+    assert.equal(experience(pilot), [0, 400, 320, 240, 192, 160][count]);
     assert.ok(pilot.redBuffTimer > 0);
     for (const a of allies.slice(1, count)) assert.equal(experience(a), experience(pilot) / 2);
     for (const a of [...allies.slice(count), enemy]) assert.equal(experience(a), 0);
@@ -147,13 +147,13 @@ test('stale, distant or defeated hunters no longer share, and a boss rewards eve
   far.x += 600;
   fallen.dead = true;
   damageNeutral(w, camp, 10000, pilot.id);
-  assert.deepEqual([pilot, late, far, fallen, nearby].map(experience), [500, 0, 0, 0, 0]);
+  assert.deepEqual([pilot, late, far, fallen, nearby].map(experience), [400, 0, 0, 0, 0]);
   const boss = w.neutrals.find(c => c.kind === 'tyrant');
   boss.alive = true;
   damageNeutral(w, boss, 10000, pilot.id);
   assert.ok(experience(far) > 0);
   assert.equal(experience(nearby), experience(far));
-  assert.equal(experience(pilot), experience(far) + 500);
+  assert.equal(experience(pilot), experience(far) + 400);
   assert.equal(experience(fallen), 0);
 });
 

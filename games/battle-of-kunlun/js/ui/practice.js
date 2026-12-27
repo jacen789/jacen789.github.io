@@ -14,6 +14,7 @@ import { artRevision } from '../render/sprites.js';
 
 const blockedHint = '被挡住了 · 斜走绕开';
 const dodgeHints = {
+  fledgling: '横移躲羽', young_ape: '后撤躲拍',
   flood_ape: '躲开拍水', earth_boar: '躲开拱土',
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
@@ -399,6 +400,9 @@ export class TrainingGround {
     }
     if (!tower) {
       if (camp?.kind === 'flood_ape' || camp?.kind === 'earth_boar') return '经验已结算 · 无需拾取';
+      if (camp?.hasYoung && world.neutrals.some(n => n.alive && n.parentId === camp.id)) {
+        return (pilot.blueBuffTimer > 0 ? '回气加快' : '疾行生效') + ' · 留意幼兽';
+      }
       if (pilot.blueBuffTimer > 0) return '回气加快 · 无需拾取';
       if (pilot.redBuffTimer > 0) return '疾行生效 · 无需拾取';
       if (pilot.tyrantBuffTimer > 0) return '全队加速增伤';
@@ -516,8 +520,9 @@ export class TrainingGround {
       this.feedback(pilot);
       this.running -= step;
       const camp = this.camp;
-      if (camp?.alive && (camp.aggroTargetId || camp.strike || camp.aoeWindup > 0 ||
-          camp.pushTime > 0 || Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25)) this.resume(.3);
+      if (camp && world.neutrals.some(n => (n === camp || n.parentId === camp.id) && n.alive &&
+          (n.aggroTargetId || n.strike || n.aoeWindup > 0 || n.pushTime > 0 ||
+           Math.hypot(n.x - n.homeX, n.y - n.homeY) > .25))) this.resume(.3);
       if (world.portals[0]?.cd > 0 || (!world.practice.firstStone && world.zones.some(z => z.team === -1))) this.resume(.2);
       if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.swoops.length)) this.resume(.3);
       if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);

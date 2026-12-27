@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_NEUTRAL_CAMPS, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { ARENA_NEUTRAL_CAMPS, ARENA_WILDLIFE, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { planArt } from '../js/core/art-targets.js';
 import { validBattleEntry } from '../js/core/battle-log.js';
 import { hasWaterPath, isOnWater } from '../js/core/valley.js';
@@ -183,7 +183,7 @@ test('both packets carry ten active camps and four unowned fields, with mirrored
     const bytes = encodeStateBin({ meta: { round: 1, tick: 3 }, world }, { includeSlow });
     const decoded = decodeStateBin(bytes).world;
     assert.ok(validWorld(decoded));
-    assert.equal(decoded.nuP.length, 20);
+    assert.equal(decoded.nuP.length, ARENA_WILDLIFE.length * 2);
     assert.deepEqual(decoded.hunts, world.hunts);
     assert.deepEqual(decoded.areas, world.areas);
     sync.applyWorldToSimulation(guest, decoded, { localId: 1, dt: .04 });

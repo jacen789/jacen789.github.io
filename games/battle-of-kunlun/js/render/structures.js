@@ -268,13 +268,14 @@ export function drawWildRange(ctx, camp, view) {
 }
 
 // The four guard and ranged rows occupy slots 2 through 5.
-const wildFrames = { blue_buff: 0, red_buff: 1, flood_ape: 6, earth_boar: 7 };
+const wildFrames = { blue_buff: 0, red_buff: 1, fledgling: 8, young_ape: 9, flood_ape: 6, earth_boar: 7 };
 
 export function drawWild(ctx, camp, view) {
   const { x, y, r, name, kind } = camp;
   const { angle, pose, lift, big } = wildMotion(camp, view);
   const col = camp.color || SELF;
   const frame = big ? null : smallFrame(wildFrames[kind], angle, pose);
+  const scale = camp.parentId ? .73 : 1;
   ctx.save();
   if (big) {
     ctx.save();
@@ -282,7 +283,7 @@ export function drawWild(ctx, camp, view) {
     drawSunShadow(ctx, kind, angle, pose, GUARDIAN_SCALE, lift);
     ctx.restore();
   } else {
-    drawSmallShadow(ctx, x, y, frame, lift);
+    drawSmallShadow(ctx, x, y, frame, lift, scale);
   }
   halo(ctx, x, y, r * 1.54, r, '#061e25', .55);
   stand(ctx, x, y, lift);
@@ -292,10 +293,19 @@ export function drawWild(ctx, camp, view) {
     }
     drawFigure(ctx, kind, angle, pose, GUARDIAN_SCALE);
   } else {
+    ctx.scale(scale, scale);
     if (!drawSmallFigure(ctx, frame)) gem(ctx, 0, -25, 19, 26, col);
   }
   if (camp.hitFlashTimer > 0) halo(ctx, 0, -30, 38, 29, '#ffffbc', .9);
-  if (big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
+  if (camp.parentId) {
+    if (camp.hp < camp.maxHp) {
+      const top = kind === 'fledgling' ? -62 : -72;
+      ctx.fillStyle = INK;
+      ctx.fillRect(-23, top, 46, 8);
+      ctx.fillStyle = camp.accent;
+      ctx.fillRect(-21, top + 2, Math.max(1, 42 * camp.hp / camp.maxHp), 4);
+    }
+  } else if (big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
     const idle = camp.hp >= camp.maxHp;
     view.tags.push({
       target: camp, title: idle ? CAMP_LABELS[kind] : name, color: SELF,

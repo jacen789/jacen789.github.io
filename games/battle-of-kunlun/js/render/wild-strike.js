@@ -42,7 +42,7 @@ export function drawWildWarning(ctx, camp, view) {
   ctx.fillStyle = '#f44c303b';
   ctx.fill();
   ctx.strokeStyle = '#35191acc';
-  const rim = 3.5 * ink;
+  const rim = (camp.parentId ? 2.1 : 3.5) * ink;
   ctx.lineWidth = rim + 2.5 * ink;
   ctx.stroke();
   ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : ENEMY;
@@ -158,10 +158,10 @@ function drawStone(ctx, camp, x, y, t) {
 function drawRay(ctx, camp, x, y, opacity) {
   const flame = camp.kind === 'tyrant';
   const color = flame ? '#ffa23d' : '#9cfbff';
-  const width = flame ? 14 : 7;
+  const width = flame ? 14 : camp.parentId ? 4 : 7;
   const dx = x - camp.x;
   const dy = y - camp.y;
-  const lift = (flame ? 80 : 38) * RISE_SCALE / GROUND_SCALE;
+  const lift = (flame ? 80 : camp.parentId ? 25 : 38) * RISE_SCALE / GROUND_SCALE;
   // Keep the strike anchored on the paw even when the pilot has left.
   ctx.translate(camp.x, camp.y - lift);
   ctx.rotate(Math.atan2(dy + lift, dx));
@@ -211,14 +211,24 @@ export function drawWildRelease(ctx, camp, view) {
     if (!view.reduced && camp.kind === 'red_buff' && !slam && t > .16) {
       drawStone(ctx, camp, x, y, t);
     } else {
-      const h = camp.isBoss ? 40 : 22;
-      halo(ctx, camp.x, camp.y - h, 12 + t * 20, 12 + t * 20, camp.accent, .74);
+      const h = camp.isBoss ? 40 : camp.parentId ? 15 : 22;
+      const size = camp.parentId ? 6 + t * 12 : 12 + t * 20;
+      halo(ctx, camp.x, camp.y - h, size, size, camp.accent, .74);
     }
   } else {
     const opacity = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
     ctx.globalAlpha *= view.crowded ? .74 : 1;
     halo(ctx, x, y, radius * 1.22, radius, camp.accent, opacity);
     if (line) drawRay(ctx, camp, x, y, opacity);
+    else if (camp.kind === 'young_ape') {
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(y - camp.y, x - camp.x));
+      ctx.globalAlpha *= opacity;
+      for (const d of [-1, 0, 1]) {
+        const h = d * 12;
+        polygon(ctx, [-18, h, 14, h - 4, 24, h, 12, h + 2], '#fff1c1', '#643727');
+      }
+    }
     else if (WILD_STRIKES[camp.kind].field) flingBank(ctx, camp, x, y, 1 - opacity, view);
     else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity);
     else {

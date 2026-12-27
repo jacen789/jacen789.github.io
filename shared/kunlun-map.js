@@ -214,22 +214,22 @@ export const ARENA_BUSHES = Object.freeze([
 export const ARENA_NEUTRAL_CAMPS = Object.freeze([
   Object.freeze({
     id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 704, y: 1660, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 704, y: 1660, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 2896, y: 1940, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 2896, y: 1940, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1940, y: 2896, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 1940, y: 2896, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({
     id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1660, y: 704, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 1660, y: 704, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({
@@ -258,4 +258,28 @@ export const ARENA_NEUTRAL_CAMPS = Object.freeze([
       atkDmg: 12, atkRange: 183, atkInterval: 1.72, leashDist: 226, color: '#e5b86b', accent: '#ffe2ab',
     }),
   ]),
+]);
+
+// The map has one landmark per camp. In combat the original guardians
+// keep their network slots, followed by each pair in the same order on
+// both peers. The open side of the triangle faces the practice approach.
+function youngAtNest(parent, index) {
+  const bird = parent.kind === 'blue_buff';
+  if (!parent.hasYoung) return [];
+  const sign = parent.id.endsWith('_1') ? -1 : 1;
+  const perches = bird ? [[-109, 38], [28, -87]] : [[-73, 53], [73, -53]];
+  return perches.map(([dx, dy], slot) => Object.freeze({
+    id: parent.id + '_young_' + slot, parentId: parent.id, parentIndex: index,
+    kind: bird ? 'fledgling' : 'young_ape', name: '小' + parent.name, isBoss: false,
+    x: parent.x + dx * sign, y: parent.y + dy * sign, r: 16,
+    maxHp: bird ? 36 : 42, experience: .5, leashDist: parent.leashDist,
+    atkDmg: bird ? 3 : 4, atkRange: bird ? 165 : 68,
+    atkInterval: parent.atkInterval * 2, firstDelay: parent.atkInterval * (.55 + slot),
+    color: parent.color, accent: parent.accent,
+  }));
+}
+
+export const ARENA_WILDLIFE = Object.freeze([
+  ...ARENA_NEUTRAL_CAMPS,
+  ...ARENA_NEUTRAL_CAMPS.flatMap(youngAtNest),
 ]);

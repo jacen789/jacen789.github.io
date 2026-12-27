@@ -63,15 +63,19 @@ const encounters = new Map([
     '留意斑纹长臂，石头离手再横移。遇水再弹，遇土就停。去「推塔」里练水漂。']],
 ]);
 
+const youngSpecies = new Map([['fledgling', 'blue_buff'], ['young_ape', 'red_buff']]);
+
 function myEncounter(row, local) {
   if (!local || row.team !== local.team) return null;
   if (isLaneNote(row)) return row.actor === local.heroIdx ? row.target : null;
   if (row.kind === 'hero' && row.target === local.heroIdx) {
     if (row.actor === 'minion') return laneStrike(row.minionStrike)?.species;
+    if (youngSpecies.has(row.actor)) return youngSpecies.get(row.actor);
     if (encounters.has(row.actor)) return row.actor;
   }
-  if ((row.kind === 'boss' || row.kind === 'wild') && row.actor === local.heroIdx &&
-      encounters.has(row.target)) return row.target;
+  if ((row.kind === 'boss' || row.kind === 'wild') && row.actor === local.heroIdx) {
+    return youngSpecies.get(row.target) ?? (encounters.has(row.target) ? row.target : null);
+  }
   return null;
 }
 
@@ -84,12 +88,17 @@ function creatureNote(row, species) {
   const strike = laneStrike(row.minionStrike);
   const boss = species === 'tyrant' || species === 'overlord';
   const lastHit = isLaneNote(row);
-  const event = lastHit ? '你完成了补刀' :
+  const animal = row.kind === 'hero' ? row.actor : row.target;
+  const young = youngSpecies.has(animal) && combatantName(animal);
+  const event = young ? (row.kind === 'hero' ? young + '击倒了你' : '你击败了' + young) : lastHit ? '你完成了补刀' :
     strike ? strike.action + '击倒了你' : row.kind === 'hero' ? '击倒了你' : '你击败了它';
   return {
-    species, name: combatantName(species), chapter, quote, idea, event,
+    species, name: combatantName(species), chapter, quote, event,
+    idea: !young ? idea : species === 'blue_buff'
+      ? '小灌灌会从侧面补上一羽。横移躲过再回身，击败大鸟才能回气。'
+      : '小狌狌得靠近才能拍你。后退一步，趁它扑空时打能让你疾行的大狌狌。',
     side: lastHit || strike ? '兵线' : boss ? '首领' : '野区', time: formatElapsed(row.at),
-    rank: lastHit ? .5 : row.minionStrike === 'skip' ? 3.5 : 2.5,
+    rank: young ? 2 : lastHit ? .5 : row.minionStrike === 'skip' ? 3.5 : 2.5,
   };
 }
 

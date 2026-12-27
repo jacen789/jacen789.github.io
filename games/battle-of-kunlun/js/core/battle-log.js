@@ -1,9 +1,9 @@
-import { ARENA_NEUTRAL_CAMPS, HERO_ROSTER, TEAM_BLUE, TEAM_RED } from './constants.js';
+import { ARENA_WILDLIFE, HERO_ROSTER, TEAM_BLUE, TEAM_RED } from './constants.js';
 import { hiddenFrom, rivalWitnessed, seesOffering } from './team-sight.js';
 
 // Capture the decision at the time of the hit. A later reveal, death,
 // respawn or team reassignment must never change an old entry.
-const camps = new Map(ARENA_NEUTRAL_CAMPS.map(camp => [camp.kind, camp]));
+const camps = new Map(ARENA_WILDLIFE.map(camp => [camp.kind, camp]));
 const isTeam = n => n === TEAM_BLUE || n === TEAM_RED;
 const isHero = n => Number.isInteger(n) && n >= 0 && n < HERO_ROSTER.length;
 const fieldNames = new Map([

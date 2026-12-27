@@ -153,7 +153,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   }
 
   for (const camp of world.neutrals || ARENA_NEUTRAL_CAMPS) {
-    if (!camp) continue;
+    if (!camp || camp.parentId) continue;
     const hx = (camp.homeX ?? camp.x) * sx;
     const hy = (camp.homeY ?? camp.y) * sy;
     const cx = camp.x * sx;
@@ -317,7 +317,7 @@ function mapVisibility(world, team) {
   }
   key += ':';
   for (const c of world.neutrals || []) {
-    if (!c) continue;
+    if (!c || c.parentId) continue;
     if (c.isBoss) key += c.dropTime > 0 ? 't' : c.alive ? (c.obscured ? 'h' : '+') : '-';
     else key += c.obscured ? '?' : c.alive ? '+' : '-';
   }

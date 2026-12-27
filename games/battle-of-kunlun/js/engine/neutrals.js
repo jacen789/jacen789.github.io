@@ -1,12 +1,12 @@
 import { recordHunt } from '../core/battle-log.js';
-import { advanceStrike, engage, watchTerritory } from './wild-hunt.js';
+import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, watchTerritory } from './wild-hunt.js';
 import { settleFooting } from '../core/footing.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { teamPalette } from '../core/roster.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { damageMinion, pushFieldTarget, pushMinion, pushNeutral, slowMinion } from './minions.js';
 import {
-  ARENA_NEUTRAL_CAMPS,
+  ARENA_WILDLIFE,
   BOSS_WARNING_SECONDS,
   CORE_MODULES,
   FANG_DROP_SECONDS,
@@ -39,7 +39,7 @@ function settleHeroesAroundNeutrals(world) {
 }
 
 export function initArenaNeutrals(world) {
-  const camps = (ARENA_NEUTRAL_CAMPS || []).map((camp) => {
+  const camps = (ARENA_WILDLIFE || []).map((camp) => {
     const firstSpawn = camp.firstSpawn || 0;
     return {
       ...camp,
@@ -86,7 +86,7 @@ function grantWildReward(world, unit, camp, team) {
   const allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
     (ally === unit || (camp.hunters?.get(ally.id) >= since &&
       (ally.x - camp.x) ** 2 + (ally.y - camp.y) ** 2 <= 520 ** 2)));
-  shareExperience(world, allies, unit, 5);
+  shareExperience(world, allies, unit, camp.experience ?? 5);
   camp.hunters?.clear();
   if (!unit || unit.dead || (camp.kind !== 'blue_buff' && camp.kind !== 'red_buff')) return;
   const wing = camp.kind === 'blue_buff';
@@ -163,14 +163,9 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   camp.settleTimer = 0;
 
   if (attacker && !attacker.dead) {
-    camp.aggroTargetId = attacker.id;
-    const range = Math.hypot(attacker.x - camp.homeX, attacker.y - camp.homeY);
-    // Someone firing from the road can draw a reply. Stepping back
-    // releases the pursuit, without bending an already announced hit.
-    camp.replyRadius = range > camp.leashDist ? Math.min(range + 32, camp.leashDist * 2) : 0;
+    alertNest(world, camp, attacker);
     camp.lastHitByTeam = attacker.team;
     if (!camp.isBoss) {
-      camp.hunterTeam = attacker.kind !== 'bot' ? attacker.team : null;
       (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
     }
     attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
@@ -200,7 +195,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   if (camp.hp <= 0) {
     camp.hp = 0;
     camp.alive = false;
-    camp.respawnTimer = camp.respawnCd || (camp.kind === 'tyrant' || camp.kind === 'overlord' ? 65 : 45);
+    camp.respawnTimer = camp.parentId ? 0 : (camp.respawnCd || (camp.isBoss ? 65 : 45));
     resetHunt(camp);
     camp.warnSent = false;
     camp.pushX = 0;
@@ -210,8 +205,8 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     const killerTeam = attacker ? attacker.team : (Number.isInteger(opts.ownerTeam) ? opts.ownerTeam : camp.lastHitByTeam);
     recordHunt(world, camp, killerTeam, attacker);
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
-    world.spawnBurst?.(camp.x, camp.y, camp.color || '#38bdf8', isBoss ? 28 : 16);
-    if (typeof world.addShockwave === 'function') {
+    world.spawnBurst?.(camp.x, camp.y, camp.color || '#38bdf8', isBoss ? 28 : camp.parentId ? 5 : 16);
+    if (!camp.parentId && typeof world.addShockwave === 'function') {
       world.addShockwave(camp.x, camp.y, isBoss ? 190 : 120, camp.color || '#38bdf8', 'ring');
     }
     if (camp.kind === 'overlord' && Number.isFinite(camp.homeX) && Number.isFinite(camp.homeY)) {
@@ -252,6 +247,33 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   return { killed: !camp.alive, dmg };
 }
 
+function reviveAnimal(world, camp) {
+  camp.respawnTimer = 0;
+  camp.hitFlashTimer = 0;
+  camp.lastHitByTeam = -1;
+  placeAtNest(world, camp);
+  camp.pushX = 0;
+  camp.pushY = 0;
+  camp.pushTime = 0;
+  camp.alive = true;
+  camp.dropTime = 0;
+  camp.hunterTeam = null;
+  const baseDef = ARENA_WILDLIFE?.find((c) => c.id === camp.id);
+  const baseMaxHp = baseDef?.maxHp || camp.maxHp;
+  if (camp.isBoss && world.overdrivePhaseActive) {
+    camp.overdrive = true;
+    camp.maxHp = Math.round(baseMaxHp * 1.25);
+  } else {
+    camp.overdrive = false;
+    camp.maxHp = baseMaxHp;
+  }
+  camp.hp = camp.maxHp;
+  camp.hunters?.clear();
+  resetHunt(camp);
+  camp.aoeCd = camp.aoeCdBase;
+  camp.warnSent = false;
+}
+
 export function stepNeutrals(world, dt) {
   if (!Array.isArray(world?.neutrals)) return;
   for (let i = 0; i < world.neutrals.length; i++) {
@@ -265,6 +287,8 @@ export function stepNeutrals(world, dt) {
     if (camp.aoeCd > 0) camp.aoeCd = Math.max(0, camp.aoeCd - dt);
 
     if (!camp.alive) {
+      // The adult owns the timer, regardless of which animal fell first.
+      if (camp.parentId) continue;
       if (camp.kind === 'overlord' && camp.dropTime > 0) {
         camp.dropTime = Math.max(0, camp.dropTime - dt);
         if (camp.dropTime > 0) takeFang(world, camp);
@@ -276,30 +300,12 @@ export function stepNeutrals(world, dt) {
         announceBoss(world, camp, 'soon');
       }
       if (camp.respawnTimer === 0) {
-        if (Number.isFinite(camp.homeX) && Number.isFinite(camp.homeY)) {
-          camp.x = camp.homeX;
-          camp.y = camp.homeY;
+        reviveAnimal(world, camp);
+        if (camp.hasYoung) {
+          for (const child of world.neutrals) {
+            if (child.parentId === camp.id && !child.alive) reviveAnimal(world, child);
+          }
         }
-        camp.pushX = 0;
-        camp.pushY = 0;
-        camp.pushTime = 0;
-        camp.alive = true;
-        camp.dropTime = 0;
-        camp.hunterTeam = null;
-        const baseDef = ARENA_NEUTRAL_CAMPS?.find((c) => c.id === camp.id);
-        const baseMaxHp = baseDef?.maxHp || camp.maxHp;
-        if (isBoss && world.overdrivePhaseActive) {
-          camp.overdrive = true;
-          camp.maxHp = Math.round(baseMaxHp * 1.25);
-        } else {
-          camp.overdrive = false;
-          camp.maxHp = baseMaxHp;
-        }
-        camp.hp = camp.maxHp;
-        camp.hunters?.clear();
-        resetHunt(camp);
-        camp.aoeCd = camp.aoeCdBase;
-        camp.warnSent = false;
         settleHeroesAroundNeutrals(world);
         if (isBoss) announceBoss(world, camp, 'spawn');
       }
@@ -313,8 +319,7 @@ export function stepNeutrals(world, dt) {
       const ratio = Math.min(1, dt / camp.pushTime);
       const mx = (camp.pushX || 0) * ratio;
       const my = (camp.pushY || 0) * ratio;
-      camp.x += mx;
-      camp.y += my;
+      if (!moveAnimal(world, camp, mx, my)) camp.pushTime = 0;
       camp.pushX = (camp.pushX || 0) - mx;
       camp.pushY = (camp.pushY || 0) - my;
       camp.pushTime = Math.max(0, camp.pushTime - dt);
@@ -343,12 +348,7 @@ export function stepNeutrals(world, dt) {
     if (!aggroTarget) {
       if (distFromHome > 0.25) {
         const returnStep = Math.min(distFromHome, (camp.isBoss ? 140 : 185) * dt);
-        camp.x += ((hx - camp.x) / distFromHome) * returnStep;
-        camp.y += ((hy - camp.y) / distFromHome) * returnStep;
-        if (Math.hypot(camp.x - hx, camp.y - hy) <= 0.3) {
-          camp.x = hx;
-          camp.y = hy;
-        }
+        moveAnimal(world, camp, (hx - camp.x) * returnStep / distFromHome, (hy - camp.y) * returnStep / distFromHome);
         settleHeroesAroundNeutrals(world);
       }
       if (camp.combatDelay <= 0 && camp.hp < camp.maxHp) {
@@ -388,7 +388,7 @@ function stepShock(world, camp, dt) {
   camp.aoeFlashTimer = 0.28;
   camp.atkCd = Math.max(camp.atkCd, .45);
   camp.aoeCd = camp.aoeCdBase || 7.5;
-  if (typeof world.addShockwave === 'function') {
+  if (!camp.parentId && typeof world.addShockwave === 'function') {
     world.addShockwave(camp.x, camp.y, aoeR, camp.color || '#f59e0b', 'ring');
   }
   for (const hero of [...(world.mechs || [])]) {

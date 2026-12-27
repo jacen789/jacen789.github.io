@@ -1,7 +1,7 @@
 import { lerp } from '../../../../shared/app-kit.js';
 import { MAX_MINIONS } from '../engine/minions.js';
 import {
-  ARENA_NEUTRAL_CAMPS,
+  ARENA_WILDLIFE,
   HERO_ROSTER,
   MAX_MECH_LENGTH,
   WORLD_H,
@@ -418,7 +418,7 @@ export function encodeStateBin(m, opts = {}) {
     u8(stH.length);
     for (let i = 0; i < stH.length; i++) u16(clamp(stH[i] || 0, 0, 65535));
     const nu = Array.isArray(w.nu) ? w.nu : [];
-    const nuCount = Math.min(ARENA_NEUTRAL_CAMPS.length, Math.floor(nu.length / 4));
+    const nuCount = Math.min(ARENA_WILDLIFE.length, Math.floor(nu.length / 4));
     u8(nuCount);
     for (let i = 0; i < nuCount; i++) {
       const k = i * 4;
@@ -536,7 +536,7 @@ export function encodeStateBin(m, opts = {}) {
     }
   }
   if (nuP) {
-    const count = Math.min(ARENA_NEUTRAL_CAMPS.length, Math.floor(nuP.length / 2));
+    const count = Math.min(ARENA_WILDLIFE.length, Math.floor(nuP.length / 2));
     u8(count);
     for (let i = 0; i < count; i++) {
       u16(clamp(Math.round(nuP[i * 2]), 0, WORLD_W));

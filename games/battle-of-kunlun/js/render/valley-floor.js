@@ -161,7 +161,7 @@ export function drawCampSigns(ctx, w, view) {
   const pilot = view.local;
   if (!pilot || pilot.dead || pilot.ghostTimer > 0) return;
   for (const camp of w.neutrals || []) {
-    if (!camp?.alive || camp.obscured || camp.returning || camp.settleTimer > 0) continue;
+    if (!camp?.alive || camp.parentId || camp.obscured || camp.returning || camp.settleTimer > 0) continue;
     const hx = camp.homeX ?? camp.x;
     const hy = camp.homeY ?? camp.y;
     if (!view.inView(hx, hy, camp.leashDist + 36)) continue;
