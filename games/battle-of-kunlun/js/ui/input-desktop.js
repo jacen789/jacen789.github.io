@@ -1,4 +1,4 @@
-import { pickGround, screenAngle } from '../core/valley.js';
+import { pickGround, screenAngle, usesAimDistance } from '../core/valley.js';
 import { CANVAS_H, CANVAS_W, CONTROL_TUNING } from '../core/constants.js';
 import { mapTouchPoint } from '../core/math.js';
 
@@ -34,8 +34,8 @@ export function cursorAim(ctrl, slot) {
   const pt = ctrl._cursorClient;
   const aim = { slot, angle: null, manual: false, cancelled: false };
   if (pt?.active && ctrl._getMouseWorldAngle) {
-    const dash = ctrl.getSkillAimSpec(slot)?.shape === 'dash';
-    const angle = ctrl._getMouseWorldAngle(pt.x, pt.y, dash ? aim : null);
+    const place = usesAimDistance(ctrl.getSkillAimSpec(slot));
+    const angle = ctrl._getMouseWorldAngle(pt.x, pt.y, place ? aim : null);
     if (Number.isFinite(angle)) {
       aim.angle = angle;
       aim.manual = true;

@@ -1,3 +1,4 @@
+import { RIVERBED } from '../core/riverbed.js';
 import { RAIN_POOL } from '../core/river-weather.js';
 import { validHabit, WILD_HABITS } from '../core/wild-habits.js';
 import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
@@ -44,10 +45,10 @@ export const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 // Five bits identify the cast or wild strike. The next two hold
 // blue, red, or neutral. Only the exposed offering can set the top bit.
 const wildFields = Object.keys(WILD_STRIKES).filter(id => WILD_STRIKES[id].field);
-export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id];
-const fieldKind = id => id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id])?.field;
-// Nine jaws plus one poison pool is the largest possible simultaneous kit.
-export const MAX_AREAS = MAX_ARENA_MECHS * 10 +
+export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED)];
+const fieldKind = id => id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
+// Nine jaws, one poison pool and one settled pool per caster.
+export const MAX_AREAS = MAX_ARENA_MECHS * 11 +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer'];
 
@@ -129,7 +130,11 @@ function validArea(a) {
   if (!a || !AREA_TYPES.includes(a.artId) || fieldKind(a.artId) !== a.kind ||
       !inArena(a.x, a.y) || !num(a.radius) || a.radius <= 0 || a.radius > 400 ||
       !num(a.delay) || a.delay < 0 || a.delay > 2 || !num(a.life) || a.life <= 0 ||
-      !num(a.maxLife) || a.maxLife < a.life || a.maxLife > 10) return false;
+      !num(a.maxLife) || a.maxLife < a.life) return false;
+  const bed = RIVERBED[a.artId];
+  if (bed) return a.team === -1 && a.delay === 0 && a.radius === bed.radius &&
+    a.maxLife === bed.duration && a.twig === undefined;
+  if (a.maxLife > 10) return false;
   if (a.artId === RAIN_POOL.id) return (a.team === 0 || a.team === 1) && a.delay === 0 &&
     a.radius === RAIN_POOL.radius && a.maxLife === RAIN_POOL.duration && a.twig === undefined;
   const wild = WILD_STRIKES[a.artId];

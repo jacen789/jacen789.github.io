@@ -119,6 +119,17 @@ export function setPracticeFrame(world, tower) {
     lesson.frame = { zoom, x: sign * (box.right / 2 + width * bias / zoom), y: 0 };
     return;
   }
+  if (lesson.roam?.placement) {
+    // Frame the spot the traveller actually chose. Keep it still after
+    // the spell is gone. Walking away smoothly returns to the usual lens.
+    const dx = lesson.roam.placement.x - box.x;
+    const dy = lesson.roam.placement.y - box.y;
+    const span = clamp(bounds.right - bounds.left, .30, .48);
+    const zoom = Math.min(getCameraModeConfig(world).zoomScale * 1.43, width / 690,
+      width * span / (Math.abs(dx) + 60), height * .58 / (Math.abs(dy) * GROUND_SCALE + 95));
+    lesson.frame = { zoom, x: dx * .5 + sign * width * .014 / zoom, y: dy * .5 };
+    return;
+  }
   if (lesson.roam?.site === 'mulberry') {
     // The nine low suns are behind the minimap if framed like a battle.
     // Ease back to the player's lens as soon as they walk away.

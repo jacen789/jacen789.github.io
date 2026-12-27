@@ -1,4 +1,4 @@
-import { screenAngle } from '../core/valley.js';
+import { screenAngle, usesAimDistance } from '../core/valley.js';
 import { CONTROL_TUNING } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 
@@ -198,7 +198,7 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     btnEl.classList.toggle('cancel-hot', cancelled);
     setCancelUI(true, cancelled);
     const spec = manual && ctrl.getSkillAimSpec?.(slotIdx);
-    aimDistance = spec?.shape === 'dash'
+    aimDistance = usesAimDistance(spec)
       ? padReach(startX, startY, clientX - startX, clientY - startY, spec.range,
         globalThis.innerWidth ?? Infinity, globalThis.innerHeight ?? Infinity) : null;
     ctrl.onSkillAim({ slot: slotIdx, angle: aimAngle, distance: aimDistance, manual, cancelled });

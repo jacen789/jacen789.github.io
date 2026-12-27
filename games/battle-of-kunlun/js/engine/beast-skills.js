@@ -1,3 +1,4 @@
+import { eroded, settleRiverbed, touchRiverbed, washAway } from './sediment.js';
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { normalizeAngle } from '../core/math.js';
@@ -127,7 +128,7 @@ function impact(world, zone) {
 // the visible area, wind-up and remaining life, never the victim sets.
 export function stepBeastSkills(world, dt) {
   const zones = world.zones;
-  let recalled = false;
+  let prune = false;
   for (let i = zones.length - 1; i >= 0; i--) {
     const z = zones[i];
     const { sk, caster, kind } = z;
@@ -135,13 +136,15 @@ export function stepBeastSkills(world, dt) {
     if (z.delay > 0) {
       if (z.delay > dt + 1e-8) { z.delay -= dt; continue; }
       active = Math.max(0, dt - z.delay);
+      const wash = touchRiverbed(world, z);
       impact(world, z);
+      if (wash && washAway(world, z, wash)) prune = true;
       if (world.state !== 'playing') return;
     }
     // A neutral print has no caster, delayed proc or hit ledger.
     if (z.team === -1) {
       z.life -= active;
-      if (z.life <= 1e-8) zones.splice(i, 1);
+      if (z.life <= 1e-8 || eroded(world, z)) zones.splice(i, 1);
       continue;
     }
     z.elapsed += active;
@@ -181,16 +184,17 @@ export function stepBeastSkills(world, dt) {
     }
     z.life -= active;
     if (z.life <= 1e-8) {
+      if ((z.twig || z.trace) && settleRiverbed(world, z)) prune = true;
       if (kind === 'recall' && !z.flight.returned) {
         returnQuills(world, caster, sk, z.flight);
-        recalled = true;
+        prune = true;
       }
       zones.splice(i, 1);
     }
     if (world.state !== 'playing') return;
   }
-  // Pins fired *after* the fan were already visited in this reverse pass.
-  if (recalled) world.zones = zones.filter(z => z.life > 0);
+  // An expired pin or eroded surface may already have taken its turn.
+  if (prune) world.zones = zones.filter(z => z.life > 0);
 }
 
 export function landBeastSkill(world, caster, sk, angle) {
@@ -200,7 +204,7 @@ export function landBeastSkill(world, caster, sk, angle) {
     if (bank) {
       applyTacticalBuff(world, caster, { shieldDur: sk.shieldDur });
       caster.featHits = (caster.featHits || 0) + 1;
-      if (bank.team === -1) recordNote(world, caster, 'mound');
+      if (bank.team === -1 && bank.artId !== 'sandbar') recordNote(world, caster, 'mound');
     }
   }
   if (sk.id === 'coil_e') {

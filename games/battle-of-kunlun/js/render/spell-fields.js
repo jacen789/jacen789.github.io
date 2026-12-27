@@ -1,5 +1,7 @@
 // Persistent ground changes paint first, then strike warnings, then bodies.
 // Overlapping stepping stones and waves share one edge, including on a guest.
+import { RIVERBED } from '../core/riverbed.js';
+import { paintRiverbed } from './riverbed.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { artLine } from '../core/art-targets.js';
@@ -40,6 +42,12 @@ function riverOffering(ctx, zone) {
   if (!zone.twig || zone.life > 2) return;
   ctx.save();
   ctx.globalAlpha *= Math.max(0, Math.min(1, (2 - zone.life) * 3, zone.life * 3));
+  branch(ctx);
+  ctx.restore();
+}
+
+function branch(ctx) {
+  ctx.save();
   ctx.translate(0, 4);
   ctx.rotate(-.25);
   ctx.lineJoin = 'round';
@@ -215,7 +223,12 @@ function paintTile(ctx, group, index, view) {
 export function drawChangedGround(ctx, zones, view) {
   // A dry cast covers a wet cast no matter which arrived first.
   for (const kind of surfaces) {
-    const group = zones.filter(z => z.kind === kind && z.delay <= 0 && view.inView(z.x, z.y, z.radius));
+    const group = [];
+    for (const z of zones) {
+      if (z.kind !== kind || z.delay > 0 || !view.inView(z.x, z.y, z.radius)) continue;
+      if (RIVERBED[z.artId]) paintRiverbed(ctx, z, view, branch);
+      else group.push(z);
+    }
     for (let i = 0; i < group.length; i++) paintTile(ctx, group, i, view);
   }
 }

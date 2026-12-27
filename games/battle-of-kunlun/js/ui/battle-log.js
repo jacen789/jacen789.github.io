@@ -1,3 +1,4 @@
+import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
 import { pilotSight } from '../core/team-sight.js';
 import { isFieldNote, renderFieldNotes } from './field-notes.js';
 import { timeLeft, visibleStatuses } from '../core/combat-status.js';
@@ -73,6 +74,15 @@ const riverForecast = {
 
 function updateEffects(list, count, world) {
   const rows = visibleStatuses(world);
+  const local = world.getLocalMech();
+  const bed = local && !local.dead && bedUnderfoot(world, local);
+  if (bed) {
+    const info = RIVERBED[bed.artId];
+    rows.unshift({
+      side: 'weather', hero: '脚下 · ' + info.name, time: timeLeft(bed.life),
+      effect: { name: '最长', color: '#f9d187' }, detail: info.change + ' · 共用',
+    });
+  }
   const sky = world.practice?.ford ? null : world.weather;
   if (sky) rows.unshift({
     side: 'weather', hero: '弱水 · ' + sky.phase, time: timeLeft(sky.remaining),

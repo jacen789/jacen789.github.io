@@ -3,6 +3,7 @@ import { LANDMARKS } from '../core/landmarks.js';
 import { teamPoint } from '../core/valley.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { restoreAt } from './death-respawn.js';
+import { createMech } from './unit.js';
 
 // Familiar ground for the chosen animal. Walking away never triggers a scene change.
 const home = {
@@ -58,6 +59,32 @@ export function visitSite(world, key) {
   restoreAt(world, pilot, point);
   pilot.spawnProtectTimer = 0;
   world.practice.roam.site = key;
+  world.practice.roam.placement = null;
+  world.practice.opening = null;
+  world.practice.frame = null;
+  return true;
+}
+
+// The same seat owns the controls. Clocks, wildlife and the bed remain
+// in place, but no old projectile or unfired technique changes owner.
+export function changeTraveller(world, heroIdx) {
+  if (!world.practice?.roam || !Number.isInteger(heroIdx) || !HERO_ROSTER[heroIdx]) return false;
+  const pilot = world.getLocalMech();
+  if (!pilot || pilot.heroIdx === heroIdx) return false;
+  const { id, kind, team, playerId, coreMod, x, y, angle } = pilot;
+  const next = createMech({ id, kind, team, playerId, coreMod, x, y, angle,
+    heroIdx, name: HERO_ROSTER[heroIdx].name });
+  for (const key of ['streams', 'blazeZones', 'decoys', 'barrageArrows', 'swoops', 'groundMarks',
+                     'afterimages', 'castFlares', 'slashArcs', 'vfxArcs', 'shockwaves']) {
+    if (world[key]) world[key].length = 0;
+  }
+  world.zones = world.zones.filter(z => z.team === -1);
+  world.mechs[world.mechs.indexOf(pilot)] = next;
+  const target = world.practice.roam.placement;
+  if (target && Math.hypot(target.x - x, target.y - y) > 495) world.practice.roam.placement = null;
+  restoreAt(world, next, { x, y, angle });
+  next.spawnProtectTimer = next.moveThrottle = next.input.moveThrottle = 0;
+  next.input.angle = angle;
   world.practice.opening = null;
   world.practice.frame = null;
   return true;

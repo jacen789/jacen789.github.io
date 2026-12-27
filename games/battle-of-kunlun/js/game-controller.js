@@ -1,4 +1,4 @@
-import { chosenReach } from './core/valley.js';
+import { chosenReach, usesAimDistance } from './core/valley.js';
 import { observationKind } from './engine/observation.js';
 import { canStartRecall } from './engine/recall.js';
 import {
@@ -650,7 +650,7 @@ export class BattleOfKunlunApp {
       const spec = getSkillAimSpec(this.world.getLocalMech(), aim.slot, this.world);
       this.world.setCameraSkillAim({
         ...aim,
-        range: spec?.shape === 'dash' ? chosenReach(spec.range, aim.distance) : spec?.range || 320,
+        range: usesAimDistance(spec) ? chosenReach(spec.range, aim.distance) : spec?.range || 320,
         directional: Boolean(spec?.directional),
       });
     } else {

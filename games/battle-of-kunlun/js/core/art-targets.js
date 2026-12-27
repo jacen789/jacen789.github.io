@@ -130,12 +130,13 @@ export function planArt(world, me, slot, input = null, preview = false, aimDista
   const { art: sk, range, directional } = getSkillAimSpec(me, slot, world);
   const manual = Number.isFinite(input) ? normalizeAngle(input) : null;
   const requested = chosenReach(range, manual == null ? null : aimDistance);
+  const placed = sk.aim === 'spot' && manual != null && Number.isFinite(aimDistance);
   let target = null;
   if (sk.aim === 'ally') target = injuredAlly(world, me, range, true, manual);
   else if (sk.id === 'stone_e' && requested >= range) target = nearestStone(world, me, sk.stoneReach, manual);
   else if (sk.aim === 'rescue') {
     if (manual == null) target = injuredAlly(world, me, range, false);
-  } else if (directional && (manual == null || sk.aim === 'spot')) {
+  } else if (!placed && directional && (manual == null || sk.aim === 'spot')) {
     target = prey(world, me, range, manual, sk.aim === 'prey');
   }
   const locked = target && target !== me && (sk.id === 'stone_e' || sk.aim === 'ally');
@@ -150,7 +151,7 @@ export function planArt(world, me, slot, input = null, preview = false, aimDista
     plan.reach = reach;
     plan.end = dashEnd(world, me, angle, reach, sk, preview);
   } else if (sk.aim === 'spot') {
-    const reach = target ? distance(me, target) : range;
+    const reach = target ? distance(me, target) : requested;
     // A spring centred directly under a stationary body would pull zero.
     const inset = target && sk.pullOffset ? Math.min(reach / 2, sk.pullOffset) : 0;
     const end = shotEnd(world, me, angle, reach - inset, 22, sk.id === 'stone_q');

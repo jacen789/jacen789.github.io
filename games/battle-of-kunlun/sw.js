@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v234`;
+const CACHE_NAME = `${CACHE_PREFIX}v235`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -110,6 +110,7 @@ const APP_SHELL = [
   './js/core/valley.js',
   './js/core/river-weather.js',
   './js/core/landmarks.js',
+  './js/core/riverbed.js',
   './js/core/stone-ford.js',
   './js/core/team-sight.js',
   './js/core/beast-arts.js',
@@ -119,6 +120,7 @@ const APP_SHELL = [
   './js/engine/tactical-buffs.js',
   './js/engine/art-impact.js',
   './js/engine/beast-skills.js',
+  './js/engine/sediment.js',
   './js/engine/beast-tactics.js',
   './js/engine/ai-perception.js',
   './js/engine/ai-skills.js',
@@ -188,6 +190,7 @@ const APP_SHELL = [
   './js/render/aim-marks.js',
   './js/render/art-guides.js',
   './js/render/spell-fields.js',
+  './js/render/riverbed.js',
   './js/render/strikes.js',
   './js/render/spell-bursts.js',
   './js/render/valley-floor.js',

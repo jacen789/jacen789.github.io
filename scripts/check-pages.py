@@ -1376,6 +1376,9 @@ def check_study_links(page, url, touch):
     press(page, '#atlas-hour', touch)
     press(page, '#atlas-spots [data-site="jade"]', touch)
     assert page.locator('#atlas-name').inner_text() == '青丘'
+    assert page.locator('#atlas-traveller option').count() == 20
+    page.locator('#atlas-traveller').select_option(label='精卫')
+    assert page.evaluate(APP + '.world.getLocalMech().ownSkill === "stone"')
     assert t == page.evaluate(APP + '.world.simTime')
     press(page, '#atlas-go', touch)
     page.wait_for_function(APP + '.world.simTime > ' + str(t))
@@ -1386,7 +1389,7 @@ def check_study_links(page, url, touch):
     assert page.evaluate(APP + '.world.weather.rain === 1 && ' + APP + '.world.practice.roam.hold')
     press(page, '#practice-close', touch)
     for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳',
-                  '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1']:
+                  '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1', '?sight=1&roam=1', '?sight=2']:
         page.goto(url + query)
         page.wait_for_function(APP + '?.lobby')
         assert page.evaluate('!' + APP + '.practice && ' + APP + '.soloHeroIdx === 7')

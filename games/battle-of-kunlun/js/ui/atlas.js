@@ -1,7 +1,8 @@
+import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
 import { openDialog, closeDialog } from '../../../../shared/app-kit.js';
-import { WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
+import { HERO_ROSTER, WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
 import { RANGE_NAMES, LANDMARKS, landmarkAt } from '../core/landmarks.js';
-import { skyAction, turnSky, visitSite } from '../engine/roaming.js';
+import { changeTraveller, skyAction, turnSky, visitSite } from '../engine/roaming.js';
 
 // Labels avoid the hero pin and keep a full tap target on compact landscape screens.
 const labels = { mulberry: [13, 13], grove: [48, 18], jade: [17, 41], crag: [22, 69], ford: [46, 47], bend: [76, 66] };
@@ -26,6 +27,20 @@ export class ValleyAtlas {
       return pin;
     });
     $('spots').replaceChildren(...this.places);
+    const choice = $('traveller');
+    choice.replaceChildren(...HERO_ROSTER.map(h => new Option(h.name, String(h.idx))));
+    choice.addEventListener('change', () => {
+      const idx = Number(choice.value);
+      if (!changeTraveller(ground.world, idx)) return;
+      ground.settings.heroIdx = idx;
+      ground.defeatedFor = 0;
+      ground.fitOpening();
+      ground.world.snapCameraToLocal();
+      ground.renderer.reset(0);
+      this.show(this.focus);
+      this.sync();
+      ground.paint();
+    }, options);
     $('hour').addEventListener('click', () => {
       const trip = ground.world.practice.roam;
       trip.hold = !trip.hold;
@@ -66,6 +81,7 @@ export class ValleyAtlas {
     const { world } = this.ground;
     this.ground.suspend();
     const { x, y } = world.getLocalMech();
+    $('traveller').value = String(world.getLocalMech().heroIdx);
     const here = $('position');
     here.style.left = ((x + VALLEY_MARGIN) / (WORLD_W + 2 * VALLEY_MARGIN)) * 100 + '%';
     here.style.top = ((y + VALLEY_MARGIN) / (WORLD_H + 2 * VALLEY_MARGIN)) * 100 + '%';
@@ -105,6 +121,8 @@ export class ValleyAtlas {
     const sky = world.weather;
     write(title, (spot?.name || '昆仑') + '·' + sky.phase);
     write(tide, skyAction(world));
-    write(help, spot?.hint || '打开山海图看风物');
+    const bed = bedUnderfoot(world, world.getLocalMech());
+    const info = bed && RIVERBED[bed.artId];
+    write(help, info ? info.name + ' · ' + info.change : spot?.hint || '打开山海图看风物');
   }
 }

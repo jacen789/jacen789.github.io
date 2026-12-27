@@ -349,6 +349,10 @@ export function projectileHeight(shot) {
 
 // Taps have no distance. A drag has a world-space length, even when
 // crossing a river changes the maximum between preview and release.
+export function usesAimDistance(spec) {
+  return spec?.shape === 'dash' || spec?.art?.aim === 'spot';
+}
+
 export function chosenReach(range, distance) {
   return Number.isFinite(distance) ? clamp(distance, Math.min(range, 8), range) : range;
 }

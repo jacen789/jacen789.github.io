@@ -11,7 +11,7 @@ const beasts = [
       {
         name: '衔石', field: 'bank', tag: '落石成滩', cd: 5.2, aim: 'spot', range: 450, radius: 116, windup: .32, duration: 4.5,
         dmg: 27, slowDur: .75,
-        tip: '瞄准敌人的去路投石。留下的浅滩也能当作折返的落脚点。',
+        tip: '同一处天然水面投两次，树枝露出后留下沙洲，涨水冲开。',
         summary: '投下木石，短暂蓄势后造成 27 点伤害并减速。石滩上水势消退，双方的击退都恢复到陆地距离。',
       },
       {
@@ -63,7 +63,7 @@ const beasts = [
       {
         name: '毒泽', field: 'marsh', tag: '铺泽重伤', cd: 6.2, aim: 'spot', range: 408, radius: 148, windup: .25,
         duration: 4.2, dmg: 23, woundDur: 1.7, slowDur: .65,
-        tip: '把毒泽铺在退路上，留住缺血的对手，再用九首追咬。',
+        tip: '雨中或靠水铺泽。毒散后余泽仍能借水追咬，敌人也能借用。',
         summary: '脚下生泽的一刻造成 23 点伤害并减速。毒泽算作水面，留在泽中的敌人治疗减弱。石滩和旱地能压住毒泽。',
       },
       {
@@ -100,7 +100,7 @@ const beasts = [
       {
         name: '大旱', field: 'dry', tag: '旱地三灼', cd: 20, aim: 'spot', range: 368, radius: 235, windup: .44,
         duration: 4.5, dmg: 21, step: .95, growth: ['dmg', 2, '每轮灼伤', '点'],
-        tip: '封住河口。对手若继续留在裂土中，会连吃三轮灼伤。',
+        tip: '封住河口。晴天蒸干水面留下旱痕，遇雨或涌泉消退。',
         summary: '使大片土地干裂，压住水流和毒泽。开裂时和随后两轮热浪各造成 21 点伤害。走出区域便能避开后续热浪。',
         counter: '别在旱区久留。等土地恢复再用水流推人。',
       },
@@ -150,7 +150,7 @@ const beasts = [
       {
         name: '洪流', field: 'flood', tag: '沿路冲退', cd: 20, aim: 'path', range: 480, radius: 138, windup: .17,
         step: .15, duration: 4.2, dmg: 37, push: 142, growth: ['push', 13, '陆地击退距离', ''],
-        tip: '把追兵从同伴身边冲走，或直接冲进己方塔下。',
+        tip: '推走追兵。对准旧沙洲或旱痕中心冲开水路。',
         summary: '向前掀起三段洪水，沿水流方向冲退敌人，造成 37 点伤害。每个敌人至多受击一次。退潮前仍可借水。',
         counter: '向两侧躲开水头，或立足石滩减弱冲击。',
       },

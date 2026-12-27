@@ -4,7 +4,7 @@ import { HERO_ROSTER, MATCH_DAY_SECONDS, WORLD_H, WORLD_W } from '../js/core/con
 import { LANDMARKS, RANGE_NAMES, landmarkAt } from '../js/core/landmarks.js';
 import { occupant } from '../js/core/footing.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
-import { visitSite, turnSky, skyAction } from '../js/engine/roaming.js';
+import { visitSite, turnSky, skyAction, changeTraveller } from '../js/engine/roaming.js';
 import { damageNeutral } from '../js/engine/neutrals.js';
 import { teamPoint } from '../js/core/valley.js';
 
@@ -105,4 +105,33 @@ test('two complete days pass without waves, a closing phase, involuntary transit
   assert.ok(Math.hypot(m.x - x, m.y - y) < .1);
   assert.ok(w.requestPortal(m, w.portals[0].id));
   assert.ok(Math.hypot(m.x - x, m.y - y) > 600);
+});
+
+test('changing beasts keeps the location, time and foraging family but never an old attack', () => {
+  for (const team of [0, 1]) {
+    const w = journey(7, team);
+    visitSite(w, 'jade');
+    turnSky(w);
+    const first = w.getLocalMech(), site = w.practice.roam.site;
+    const family = w.neutrals.filter(c => c.kind === 'red_buff' || c.parentId);
+    const now = w.simTime, phase = w.weather.phase;
+    assert.ok(castPracticeSkill(w, 0));
+    assert.ok(w.decoys.length);
+    for (const h of HERO_ROSTER) {
+      const pilot = w.getLocalMech();
+      assert.ok(changeTraveller(w, h.idx));
+      const me = w.getLocalMech();
+      assert.notEqual(me, pilot);
+      assert.equal(w.mechs.length, 1);
+      assert.deepEqual([me.id, me.x, me.y, me.name, me.team], [first.id, first.x, first.y, h.name, team]);
+      assert.equal(w.simTime, now);
+      assert.equal(w.practice.roam.site, site);
+      assert.equal(w.weather.phase, phase);
+      assert.equal(w.decoys.length, 0);
+      assert.ok(family.length && family.every(animal => w.neutrals.includes(animal)));
+    }
+    assert.equal(changeTraveller(w, 999), false);
+    w.practice = null;
+    assert.equal(changeTraveller(w, 7), false);
+  }
 });
