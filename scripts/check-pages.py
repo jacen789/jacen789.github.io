@@ -206,6 +206,31 @@ def check_body_block(page, touch):
     press(page, '#practice-reset', touch)
 
 
+def check_observation(page, touch):
+    press(page, '#guide-btn', touch)
+    press(page, '#manual-wild', touch)
+    check_hit(page, '#manual-observe')
+    press(page, '#manual-observe', touch)
+    page.wait_for_function(APP + '.world?.practice?.observation && ' + APP + '.world.simTime > 0')
+    for now, after in [('晴·灌灌', '雨·灌灌'), ('夜·狌狌', '晴·狌狌'),
+                       ('雨·长右', '夜雨·长右'), ('晴·狸力', '雨·狸力')]:
+        assert page.locator('#practice-title').inner_text() == now
+        check_hit(page, '#practice-tide')
+        check_hit(page, '#practice-scene')
+        page.evaluate('window.beforeSky = ' + APP + '.world')
+        press(page, '#practice-tide', touch)
+        assert page.locator('#practice-title').inner_text() == after
+        assert page.evaluate(APP + '.world === window.beforeSky')
+        assert page.evaluate('''() => {
+            const w = window.beforeSky, pilot = w.getLocalMech();
+            delete window.beforeSky;
+            return pilot.hp === pilot.maxHp && w.hasSight(pilot.team, w.practice.camp);
+        }''')
+        press(page, '#practice-scene', touch)
+    press(page, '#practice-close', touch)
+    page.locator('#practice').wait_for(state='hidden')
+
+
 def check_guide(page, touch):
     seal = page.locator('.core-mod-btn[aria-checked=true]').inner_text()
     press(page, '#guide-btn', touch)
@@ -253,6 +278,7 @@ def check_guide(page, touch):
     page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 12')
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
+    check_observation(page, touch)
     camps = ['blue_buff', 'red_buff', 'flood_ape', 'heluo', 'earth_boar', 'tyrant', 'overlord']
     trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal'), ('terrain', 'weather')]

@@ -1,5 +1,6 @@
 import { MINION_STRIKE_SECONDS, WORLD_W, WORLD_H } from './constants.js';
 import { closestLane, lanePoint, laneProjection } from './lanes.js';
+import { feedingSite, resting } from './wild-habits.js';
 import { teamAngle } from './valley.js';
 
 // A guest gets new minion objects on each snapshot. Keep the stride on
@@ -72,6 +73,27 @@ export function minionMotion(unit, view) {
 
 export const GUARDIAN_SCALE = 1.48;
 
+// Eight mesh poses per heading. Breath, peck, carry/offer or work.
+// The first seen frame on a guest can be halfway through a trip.
+function habitPose(camp, view, state, phase) {
+  if (camp.habit !== state.habit) {
+    state.habit = camp.habit;
+    state.since = state.time;
+  }
+  const age = state.time - state.since;
+  const beat = view.reduced ? 0 : view.time;
+  if (resting(camp)) return !view.reduced && Math.sin(beat * 2.3 + phase) > .45 ? 1 : 0;
+  switch (camp.habit) {
+    case 'eat': return (view.reduced || Math.sin(beat * 6 + phase) < 0) ? 2 : 3;
+    case 'carry': return view.reduced ? 4 : 4 + Math.floor(state.step);
+    case 'share':
+      if (camp.parentId) return 4 + Math.min(3, Math.floor(age * 2));
+      return age < .45 ? 4 : age < 1 ? 2 : 3;
+    case 'work': return age < .3 ? 4 : age < .62 ? 5 : age < .82 ? 6 : 7;
+    default: return null;
+  }
+}
+
 export function wildMotion(camp, view) {
   const actor = camp.worldActor ?? camp;
   const s = sample(camp, view, actor);
@@ -89,7 +111,7 @@ export function wildMotion(camp, view) {
     const offset = Math.hypot(x - camp.x, y - camp.y);
     const previous = Math.hypot(x - camp.x + s.dx, y - camp.y + s.dy);
     const returning = !target && !camp.alert && !camp.strike && !(camp.aoeWindup > 0);
-    const walking = !(camp.pushTime > 0) && (camp.chasing || (returning && (fish || offset < previous)));
+    const walking = !(camp.pushTime > 0) && (camp.chasing || (returning && (fish || camp.habit || offset < previous)));
     if (walking && s.distance > .01 && s.distance < 64) {
       s.angle = Math.atan2(s.dy, s.dx);
       advance(s, big ? (tiger ? 8.5 : 13) * GUARDIAN_SCALE : 6, big ? 6 : 4);
@@ -98,7 +120,17 @@ export function wildMotion(camp, view) {
         waitingForPosition(s);
     }
   }
-  const aim = camp.strike ?? target;
+  let aim = camp.strike ?? target;
+  if (!camp.parentId && (camp.habit === 'eat' || camp.habit === 'work' || camp.habit === 'carry')) {
+    // Keep looking at the last stalk or the bank even after the last
+    // footfall. A viewer arriving midswing must see the same bearing.
+    const site = feedingSite(camp);
+    const direction = camp.habit === 'carry' ? -1 : 1;
+    s.angle = Math.atan2(direction * (site.y - y), direction * (site.x - x));
+  } else if (camp.habit === 'share') {
+    aim = view.world?.neutrals?.find(n => !n.obscured && n.alive &&
+      (camp.parentId ? n.id === camp.parentId : n.parentId === camp.id));
+  }
   if (aim && !s.walking) s.angle = Math.atan2(aim.y - camp.y, aim.x - camp.x);
   s.angle ??= Math.atan2(WORLD_H / 2 - y, WORLD_W / 2 - x);
   const striking = camp.aoeWindup > 0 || (camp.strike
@@ -110,6 +142,8 @@ export function wildMotion(camp, view) {
   else if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);
   else if (striking || (!big && camp.hitFlashTimer > 0)) pose = big ? 7 : 5;
   else if (bird && !view.reduced) pose = Math.floor(view.time * 5 + phase) % 5;
-  const lift = bird && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
-  return { angle: s.angle, pose, lift, big, bird };
+  const habit = !big && !fish ? habitPose(camp, view, s, phase) : null;
+  const flying = bird && (habit === null || camp.habit === 'carry');
+  const lift = flying && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
+  return { angle: s.angle, pose, lift, big, bird, habit };
 }

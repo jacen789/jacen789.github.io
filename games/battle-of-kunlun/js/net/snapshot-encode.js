@@ -87,7 +87,8 @@ function encodeHunts(world) {
     }
     if (camp.aoeFlashTimer > 0) return { phase: 'shock' };
     if (camp.chasing) return { phase: 'chase' };
-    return camp.aggroTargetId != null ? { phase: 'alert' } : null;
+    if (camp.aggroTargetId != null) return { phase: 'alert' };
+    return camp.habit ? { phase: camp.habit } : null;
   });
 }
 

@@ -110,6 +110,16 @@ export function setPracticeFrame(world, tower) {
   const box = lesson.opening;
   const width = world._viewLogicalW || CANVAS_W;
   const height = world._viewLogicalH || CANVAS_H;
+  if (lesson.observation) {
+    // Give young on the far side of the nest some space above and
+    // beside them. Only zoom in while watching from the clearing.
+    lesson.frame = {
+      zoom: Math.min(getCameraModeConfig(world).zoomScale * 1.82, height / 330, width / 635),
+      x: (lesson.camp.homeX - box.x) * .45,
+      y: (lesson.camp.homeY - box.y) * (lesson.camp.hasYoung ? .63 : .47),
+    };
+    return;
+  }
   // The lip of the stream is only a few steps wide. Bring both banks
   // into focus at rest, blending back to the chosen lens on departure.
   const lens = getCameraModeConfig(world).zoomScale * (lesson.weather ? 1.09 : 1);

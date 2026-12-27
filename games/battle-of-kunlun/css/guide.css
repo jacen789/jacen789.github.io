@@ -157,6 +157,19 @@
 .lane-trials { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .lane-trials button[data-trial] { width: 100%; padding-inline: 0; font-size: clamp(13px, 2vw, 15px) }
 .lane-beasts + h3 { margin-top: 12px }
+.wild-heading {
+  display: flex;
+  align-items: center;
+  margin-block: -6px;
+  justify-content: space-between;
+}
+.wild-heading button[data-trial] {
+  padding-inline: 12px;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+}
+.wild-heading button:hover { background: #58e3cf13 }
 .wild-trials {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   margin-top: 6px;
@@ -207,7 +220,7 @@
 :is(.wild-trials, .field-note) [data-camp]::before {
   content: '';
   aspect-ratio: 1;
-  background: url(../art/spirits.webp?v=219) 33.333% 100% / 1000% 1100% no-repeat;
+  background: url(../art/spirits.webp?v=220) 33.333% 100% / 1000% 1100% no-repeat;
 }
 .wild-trials .river-duel[data-camp] {
   grid-column: span 2;
@@ -225,14 +238,14 @@
   .wild-trials .river-duel[data-camp]::before { display: none }
 }
 :is(.wild-trials, .field-note) [data-camp="heluo"]::before {
-  background: url(../art/heluo.webp?v=219) 80% 15.385% / 600% auto no-repeat;
+  background: url(../art/heluo.webp?v=220) 80% 15.385% / 600% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="overlord"]::before { background-position-x: 88.889% }
 /* One square cell in the 12 × 29 atlas. Use the same crop in the
    manual and journal, including the opposing lane file. */
 .lane-beasts > div::before,
 :is(.wild-trials, .field-note) :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"], [data-camp="gui"], [data-camp="jufu"])::before {
-  background: url(../art/shrines.webp?v=219) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
+  background: url(../art/shrines.webp?v=220) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="blue_buff"]::before { --cell-x: 11; --cell-y: 5 }
 :is(.wild-trials, .field-note) [data-camp="red_buff"]::before { --cell-x: 4; --cell-y: 8 }

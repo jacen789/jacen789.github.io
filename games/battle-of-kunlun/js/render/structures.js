@@ -1,10 +1,11 @@
 import { inTowerRing, towerRoadArcs } from '../core/lanes.js';
 import { hasSiegeWave, isTankingTower } from '../core/siege.js';
 import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
+import { feedingSite, habitText, resting } from '../core/wild-habits.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
-import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, smallFrame } from './sprites.js';
+import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, polygon, stand } from './space.js';
 
@@ -252,7 +253,37 @@ export function drawStructure(ctx, s, view) {
   ctx.restore();
 }
 
+// Berries stay rooted on the food patch, away from the hero's feet.
+// The family takes them back to the nest. There is no loose pickup.
+function foodPatch(ctx, camp, view) {
+  const bird = camp.kind === 'blue_buff';
+  const site = feedingSite(camp);
+  const sign = Math.sign(bird ? site.y - camp.homeY : site.x - camp.homeX);
+  const bending = !view.reduced && camp.habit === 'eat' ? 4 * Math.sin(view.time * 6) : 0;
+  const fed = camp.habit === 'carry' || camp.habit === 'share' || camp.habit === 'home';
+  ctx.save();
+  ctx.translate(site.x + (bird ? -6 : 30) * sign, site.y + (bird ? 24 : 4) * sign);
+  halo(ctx, 0, 0, 29, 14, '#11281d', .64);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    polygon(ctx, [0, 2, 10, -15, 21, -18, 17, -8], '#4c9a5e', '#213d36');
+    polygon(ctx, [0, 2, 18, -5, 29, 0, 15, 5], '#8ec04d', '#31503d');
+    const x = 10 + side * bending, y = side === 1 ? -9 : -14;
+    if (bird) {
+      polygon(ctx, [0, 2, x - 2, y, x + 2, y], '#b1c668');
+      if (!fed) polygon(ctx, [x, y + 4, x - 4, y - 4, x + 3, y - 12, x + 5, y - 6], '#ffcd5c', '#895522');
+    } else if (!fed) {
+      disk(ctx, x, y, 7, '#f45d2c', '#742f29', 1.5);
+      disk(ctx, x + 2, y - 3, 2, '#ffdb79');
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 export function drawWildRange(ctx, camp, view) {
+  if (camp.alive && camp.hasYoung && camp.habit && !view.crowded) foodPatch(ctx, camp, view);
   if (camp.alive && camp.kind === 'overlord' && view.world.practice?.scene === 'fang') {
     ctx.save();
     ctx.setLineDash([10, 8]);
@@ -300,9 +331,9 @@ const wildFrames = { blue_buff: 0, red_buff: 1, fledgling: 8, young_ape: 9, floo
 
 export function drawWild(ctx, camp, view) {
   const { x, y, r, name, kind } = camp;
-  const { angle, pose, lift, big } = wildMotion(camp, view);
+  const { angle, pose, lift, big, habit } = wildMotion(camp, view);
   const col = camp.color || SELF;
-  const frame = big ? null : smallFrame(wildFrames[kind], angle, pose);
+  const frame = big ? null : wildFrame(wildFrames[kind], angle, pose, habit);
   const scale = camp.parentId ? .73 : kind === 'heluo' ? .88 : 1;
   ctx.save();
   if (big) {
@@ -335,9 +366,12 @@ export function drawWild(ctx, camp, view) {
     }
   } else if (big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
     const idle = camp.hp >= camp.maxHp;
+    const watching = view.world.practice?.observation && view.world.practice.camp.id === camp.id;
+    const state = resting(camp) || watching ? habitText(camp) : '';
+    const title = state ? name + ' · ' + state : CAMP_LABELS[kind];
     view.tags.push({
-      target: camp, title: idle ? CAMP_LABELS[kind] : name, color: SELF,
-      y: big ? -95 : -70, large: big, value: idle ? null : Math.ceil(camp.hp),
+      target: camp, title: idle ? title : name, color: SELF,
+      y: big ? -95 : watching && camp.hasYoung ? (kind === 'blue_buff' ? -99 : -119) : -70, large: big, value: idle ? null : Math.ceil(camp.hp),
     });
   }
   ctx.restore();

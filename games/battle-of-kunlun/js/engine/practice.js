@@ -1,4 +1,5 @@
 import { updateMatchWeather } from '../core/river-weather.js';
+import { openClearing } from './observation.js';
 import { openBend } from './weather-trial.js';
 import { createMulberry32 } from '../../../../shared/rng.js';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
@@ -31,7 +32,7 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene, liveCooldowns: scene === 'combo' || scene === 'weather' };
   world.state = 'playing';
@@ -59,6 +60,10 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     const skill = HERO_ROSTER[heroIdx].skill === primary ? alternative : primary;
     return HERO_ROSTER.findIndex(hero => hero.skill === skill);
   };
+  if (scene === 'observe') {
+    openClearing(world, addUnit, team, heroIdx, campKind, skyIndex);
+    return world;
+  }
   if (scene === 'weather') {
     openBend(world, addUnit, team, defending, wetStart);
     return world;

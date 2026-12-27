@@ -1,3 +1,4 @@
+import { WILD_HABITS } from '../core/wild-habits.js';
 import { settleFooting } from '../core/footing.js';
 import { minionHealth } from '../engine/minions.js';
 import {
@@ -539,6 +540,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       const status = w.nu[i * 4 + 3];
       camp.alive = status === 1;
       const hunt = camp.alive && w.hunts?.[i];
+      camp.habit = WILD_HABITS.includes(hunt?.phase) ? hunt.phase : null;
       camp.chasing = hunt?.phase === 'chase';
       camp.alert = hunt?.phase === 'alert';
       camp.pushTime = hunt?.phase === 'push' ? .2 : 0;

@@ -17,6 +17,7 @@ function seen(world, camp, hero) {
 function lockTarget(camp, id) {
   if (camp.aggroTargetId === id) return;
   if (camp.firstDelay && !camp.aggroTargetId) camp.atkCd = Math.max(camp.atkCd, camp.firstDelay);
+  camp.habit = null;
   camp.aggroTargetId = id;
 }
 
@@ -214,10 +215,9 @@ export function wildFootprint(kind, originCamp, { x, y }) {
   };
 }
 
-function changeBank(world, camp) {
-  const { x, y } = camp.strike;
+export function changeBank(world, camp, { x, y } = camp.strike) {
   if (lineBlockedByWalls(camp.x, camp.y, x, y, world.obstacles)) return;
-  const ground = wildFootprint(camp.kind, camp.id, camp.strike);
+  const ground = wildFootprint(camp.kind, camp.id, { x, y });
   const index = world.zones.findIndex(z => z.originCamp === camp.id);
   if (index < 0) world.zones.push(ground);
   else world.zones[index] = ground;

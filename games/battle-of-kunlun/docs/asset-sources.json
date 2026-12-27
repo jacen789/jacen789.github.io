@@ -64,6 +64,16 @@
       "games/battle-of-kunlun/art/sun-cast.webp": "f9f430ab46edbfa432dd6f4402a1edb124c144b32a7ca5b404ab001aacf2a944"
     }
   },
+  "kunlun-wild-habits": {
+    "source": "灌灌、狌狌、幼鸟、幼猿、长右与狸力的作息动作及投影 · 自制 Blender 工程与生成脚本",
+    "review": "五个朝向各八姿态与两套投影，已从工程重新渲染并核对发布文件字节",
+    "reference": {
+      "kunlun-wild-habits.zip": "6f249a1a84f6e058a36ede6d8b0ce06a80ad5480a8d48c3d145786e0513ed3f2"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/wild-habits.webp": "31d347a96fde17ba827d7a08bfa4f03b3426072f031738c1c6f07d704238b3e1"
+    }
+  },
   "kunlun-heluo": {
     "source": "何罗鱼游姿、蓄势与投影 · Blender 工程包中交付的渲染图",
     "review": "已核对导出图字节，保留工程和创作记录",

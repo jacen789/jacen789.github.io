@@ -1,0 +1,37 @@
+import { updateMatchWeather } from '../core/river-weather.js';
+import { teamPoint } from '../core/valley.js';
+
+// Look in from the clearing, outside the largest alert boundary.
+// The hero can still step forward, use skills or start a real fight.
+const clearings = {
+  blue_buff: [137, 165, 0],
+  red_buff: [152, 152, 3],
+  flood_ape: [152, 152, 1],
+  earth_boar: [-186, 108, 0],
+};
+
+export const viewingOrder = Object.keys(clearings);
+export const daylight = [
+  { title: '晴', action: '候雨', at: 4 },
+  { title: '雨', action: '入夜', at: 28 },
+  { title: '夜雨', action: '雨歇', at: 50 },
+  { title: '夜', action: '天亮', at: 92 },
+];
+
+export function changeSky(world) {
+  const view = world.practice.observation;
+  view.index = (view.index + 1) % daylight.length;
+  updateMatchWeather(world.weather, daylight[view.index].at);
+}
+
+export function openClearing(world, addUnit, team, heroIdx, kind, skyIndex) {
+  const [dx, dy, start] = clearings[kind];
+  const index = skyIndex ?? start;
+  const camp = world.neutrals.filter(c => c.kind === kind)[team];
+  const { x, y } = teamPoint(camp.homeX, camp.homeY, team);
+  world.practice.camp = camp;
+  world.practice.observation = { index };
+  world.weather = updateMatchWeather({}, daylight[index].at);
+  world.soloAssist = false;
+  addUnit(heroIdx, false, x + dx, y + dy, Math.atan2(-dy, -dx));
+}

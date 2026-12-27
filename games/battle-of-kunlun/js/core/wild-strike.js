@@ -1,3 +1,4 @@
+import { resting } from './wild-habits.js';
 import { hasWaterPath } from './valley.js';
 import { pointToSegmentDistSq } from './math.js';
 
@@ -35,6 +36,7 @@ export function nestKeeper(world, animal) {
 
 // Keep the two crossing exits outside the alert rings.
 export function alertRadius(camp) {
+  if (resting(camp)) return camp.isBoss ? 148 : 108;
   return Math.min(camp.atkRange, camp.isBoss ? 206 : 175);
 }
 

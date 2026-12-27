@@ -9,6 +9,7 @@ import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } 
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
+import { changeSky, daylight, viewingOrder } from '../engine/observation.js';
 import { ComboLesson } from '../engine/combo-lesson.js';
 import { ComboCoach } from './combo-coach.js';
 import { setPracticeFrame } from '../engine/world-camera.js';
@@ -46,6 +47,7 @@ const dodgeHints = {
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
+  observe: { title: '观兽', hint: '站在巢外观察', action: '换一处' },
   weather: { title: '河湾', hint: '击鼓震鱼', action: '换精卫' },
   combo: { title: '满血后排', hint: '对手受伤后还击', action: '换前排' },
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
@@ -214,6 +216,12 @@ export class TrainingGround {
 
   switchScene() {
     if (this.lesson) return this.startLesson(null);
+    if (this.world.practice.observation) {
+      const i = viewingOrder.indexOf(this.camp.kind);
+      this.settings.campKind = viewingOrder[(i + 1) % viewingOrder.length];
+      this.settings.skyIndex = undefined;
+      return this.reset();
+    }
     if (this.settings.scene === 'weather') {
       this.settings.defending = !this.settings.defending;
       this.settings.wetStart = this.settings.defending;
@@ -224,7 +232,27 @@ export class TrainingGround {
     this.reset();
   }
 
+  showClearing() {
+    const { index } = this.world.practice.observation;
+    const when = daylight[index];
+    this.title.textContent = when.title + '·' + this.camp.name;
+    this.tide.hidden = false;
+    this.tide.textContent = when.action;
+    this.tide.title = '变天，保持站位与伤势';
+    const next = viewingOrder[(viewingOrder.indexOf(this.camp.kind) + 1) % viewingOrder.length];
+    const camp = this.world.neutrals.find(n => n.kind === next);
+    document.getElementById('practice-scene').textContent = '看' + camp.name;
+  }
+
   changeTide() {
+    if (this.world.practice.observation) {
+      changeSky(this.world);
+      this.settings.skyIndex = this.world.practice.observation.index;
+      this.showClearing();
+      this.resume();
+      this.dirty = true;
+      return;
+    }
     const { weather, ford } = this.world.practice;
     const sky = ford ? this.world.weather : weather;
     if (sky) this.settings.wetStart = sky.level < .5;
@@ -266,7 +294,7 @@ export class TrainingGround {
     this.camp = this.world.practice.camp;
     const jungle = settings.scene === 'jungle';
     this.suspended = false;
-    this.running = settings.scene === 'weather' ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
+    this.running = settings.scene === 'weather' || this.world.practice.observation ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
       settings.scene === 'river' && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
@@ -306,6 +334,10 @@ export class TrainingGround {
       ? '实战冷却' : settings.scene === 'portal'
       ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
     document.getElementById('practice-scene').textContent = settings.defending ? '换夔' : scene.action;
+    if (this.world.practice.observation) {
+      this.showClearing();
+      document.getElementById('practice-rule').textContent = '';
+    }
     if (this.world.practice.weather) this.feedback(pilot);
     app.hud.clearKillFeed();
     this.renderer.reset(0);
@@ -516,6 +548,7 @@ export class TrainingGround {
   drillHint(pilot) {
     const { tower, camp, world } = this;
     if (camp && !tower) {
+      if (world.practice.observation && !world.hasSight(pilot.team, camp)) return '回到林边再看';
       const danger = nearbyStrike(world, camp, pilot);
       if (danger) return danger;
       if (world.practice.ford) {
@@ -546,6 +579,14 @@ export class TrainingGround {
         }
         const field = world.zones.find(z => z.originCamp === camp.id && z.life > 0 && z.delay <= 0);
         if (field && world.hasSight(pilot.team, field)) return groundHint(world, pilot, camp, field);
+        if (world.practice.observation) {
+          if (camp.aggroTargetId) return '惊动了 · 退到爪印外';
+          if (camp.habit === 'sleep' || camp.habit === 'shelter') return '警戒变小 · 贴边过';
+          if (camp.habit === 'carry') return camp.kind === 'blue_buff' ? '看喙上的果子' : '看手上的果子';
+          if (camp.habit === 'share') return '幼兽凑近分食';
+          return { blue_buff: '白天外出觅食', red_buff: '夜里出来采果',
+            flood_ape: '雨中拍出水洼', earth_boar: '天晴拱出土坡' }[camp.kind];
+        }
         return this.hint;
       }
       if (inFangRing(camp, pilot)) return '守住圈 · 击败穷奇';

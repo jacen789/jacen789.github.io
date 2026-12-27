@@ -1,6 +1,7 @@
 import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
 import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, swimBend, watchTerritory } from './wild-hunt.js';
+import { stepRoutine } from './wild-routine.js';
 import { settleFooting } from '../core/footing.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { teamPalette } from '../core/roster.js';
@@ -50,6 +51,8 @@ export function initArenaNeutrals(world) {
       alive: firstSpawn <= 0,
       respawnTimer: firstSpawn,
       aggroTargetId: null,
+      habit: null,
+      habitTime: 0,
       chasing: false,
       returning: false,
       settleTimer: 0,
@@ -160,6 +163,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   const dmg = Math.max(1, Math.round(amount * modDmgMult * tyrantMult));
   camp.hp = Math.max(0, camp.hp - dmg);
   camp.hitFlashTimer = 0.2;
+  camp.habit = null;
   camp.combatDelay = 4.5;
   camp.settleTimer = 0;
 
@@ -315,6 +319,7 @@ export function stepNeutrals(world, dt) {
 
     camp.chasing = false;
     if ((camp.pushTime || 0) > 0) {
+      camp.habit = null;
       camp.strike = null;
       camp.aoeWindup = 0;
       const ratio = Math.min(1, dt / camp.pushTime);
@@ -337,6 +342,7 @@ export function stepNeutrals(world, dt) {
     const aggroTarget = watchTerritory(world, camp, distFromHome);
     if (camp.aggroTargetId !== aggroTarget?.id) camp.replyRadius = 0;
     camp.aggroTargetId = aggroTarget?.id ?? null;
+    if (aggroTarget || camp.strike || camp.aoeWindup > 0) camp.habit = null;
     if (camp.pushTime > 0) continue;
     if (camp.strike) {
       advanceStrike(world, camp, dt);
@@ -347,7 +353,9 @@ export function stepNeutrals(world, dt) {
       continue;
     }
     if (!aggroTarget) {
-      if (!swimBend(world, camp, dt) && distFromHome > 0.25) {
+      const occupied = swimBend(world, camp, dt) || stepRoutine(world, camp, dt);
+      if (!occupied) camp.habit = null;
+      if (!occupied && distFromHome > 0.25) {
         const returnStep = Math.min(distFromHome, (camp.isBoss ? 140 : 185) * dt);
         moveAnimal(world, camp, (hx - camp.x) * returnStep / distFromHome, (hy - camp.y) * returnStep / distFromHome);
         settleHeroesAroundNeutrals(world);
@@ -369,6 +377,8 @@ export function stepNeutrals(world, dt) {
 }
 
 function resetHunt(camp) {
+  camp.habit = null;
+  camp.habitTime = 0;
   camp.aggroTargetId = null;
   camp.strike = null;
   camp.chasing = false;

@@ -1,0 +1,65 @@
+import { WORLD_W } from './constants.js';
+
+// An action is visible only on a visible animal. No separate day clock,
+// random spawn, team bonus or tracked target is needed on the client.
+export const WILD_HABITS = Object.freeze([
+  'home', 'sleep', 'shelter', 'seek', 'eat', 'carry', 'share', 'work', 'prowl',
+]);
+
+// A phase received over the network can only describe this species.
+// The river shoal already has its own flood-following movement.
+export function validHabit(animal, phase) {
+  if (animal.kind === 'heluo') return false;
+  if (animal.isBoss) return phase === 'sleep' || phase === 'home' || phase === 'prowl';
+  switch (phase) {
+    case 'prowl': return false;
+    case 'carry': return Boolean(animal.hasYoung);
+    case 'eat': case 'share': return Boolean(animal.hasYoung || animal.parentId);
+    case 'work': return animal.kind === 'flood_ape' || animal.kind === 'earth_boar';
+    case 'shelter': return animal.kind !== 'flood_ape';
+    default: return phase === 'seek' || phase === 'home' || phase === 'sleep';
+  }
+}
+
+export function resting(camp) {
+  return camp.habit === 'sleep' || camp.habit === 'shelter';
+}
+
+export function dailyActivity(kind, sky) {
+  if (!sky) return null;
+  const night = sky.night >= .5;
+  const rain = sky.rain >= .25;
+  switch (kind) {
+    case 'blue_buff': return night ? 'sleep' : rain ? 'shelter' : 'seek';
+    case 'red_buff': return !night ? 'sleep' : rain ? 'shelter' : 'seek';
+    case 'flood_ape': return rain ? 'seek' : night ? 'sleep' : 'home';
+    case 'earth_boar': return rain ? 'shelter' : night ? 'sleep' : 'seek';
+    case 'tyrant': return night ? 'sleep' : 'prowl';
+    case 'overlord': return night ? 'prowl' : 'sleep';
+    default: return null;
+  }
+}
+
+// Food and work sites are attached to the nest, including in the rotated
+// view. All four are on the clear side of the local ridge.
+export function feedingSite(camp) {
+  const sign = camp.homeX < WORLD_W / 2 ? 1 : -1;
+  const [x, y] = sites[camp.kind];
+  return { x: camp.homeX + sign * x, y: camp.homeY + sign * y };
+}
+const sites = { blue_buff: [-9, 77], red_buff: [77, 15], flood_ape: [61, 52], earth_boar: [-20, 75] };
+
+export function habitText(camp) {
+  switch (camp.habit) {
+    case 'home': return Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) < 1 ? '守巢' : '归巢';
+    case 'sleep': return '酣睡';
+    case 'shelter': return '避雨';
+    case 'seek': return camp.kind === 'flood_ape' ? '寻水' : camp.kind === 'earth_boar' ? '探泥' : '觅食';
+    case 'eat': return camp.kind === 'blue_buff' ? '啄食' : '采果';
+    case 'carry': return camp.kind === 'blue_buff' ? '衔食' : '携果';
+    case 'share': return '喂幼';
+    case 'work': return camp.kind === 'flood_ape' ? '拍水' : '拱土';
+    case 'prowl': return '巡守';
+    default: return '';
+  }
+}

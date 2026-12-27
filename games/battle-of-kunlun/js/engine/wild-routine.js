@@ -1,0 +1,108 @@
+import { WORLD_W } from '../core/constants.js';
+import { dailyActivity, feedingSite, resting } from '../core/wild-habits.js';
+import { nestKeeper } from '../core/wild-strike.js';
+import { changeBank, moveAnimal } from './wild-hunt.js';
+
+function begin(animal, habit) {
+  if (animal.habit === habit) return;
+  animal.habit = habit;
+  animal.habitTime = 0;
+}
+
+// The same sweep as a chase checks rock, other animals, structures and
+// heroes. A blocked route never counts as a visit to a food or work site.
+function walk(world, animal, x, y, speed, dt) {
+  const dx = x - animal.x, dy = y - animal.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= .25) return true;
+  const k = Math.min(1, speed * dt / d);
+  moveAnimal(world, animal, dx * k, dy * k, true);
+  return false;
+}
+
+function followParent(world, child, dt) {
+  const parent = nestKeeper(world, child);
+  if (parent === child || !parent.alive || !parent.habit) return false;
+  const bird = child.kind === 'fledgling';
+  const flank = bird ? Math.sign(child.homeX - parent.homeX) : Math.sign(child.homeY - parent.homeY);
+  const sign = parent.homeX < WORLD_W / 2 ? 1 : -1;
+  const tucked = resting(parent);
+  const across = flank * (tucked ? 48 : 56);
+  // The apes travel in echelon. They stay in sight of one another
+  // and neither juvenile hides directly behind the other.
+  const behind = sign * (tucked ? -16 : -24) - (bird ? 0 : flank * 18);
+  const x = parent.x + (bird ? across : behind);
+  const y = parent.y + (bird ? behind : across);
+  const reached = walk(world, child, x, y, tucked ? 90 : 63, dt);
+  const close = Math.hypot(child.x - parent.x, child.y - parent.y) < 72;
+  if (reached && tucked) begin(child, parent.habit);
+  else if (parent.habit === 'share' && close) begin(child, 'share');
+  else if (parent.habit === 'eat' && close) begin(child, 'eat');
+  else begin(child, tucked || parent.habit === 'home' ? 'home' : 'seek');
+  return true;
+}
+
+function graze(world, camp, dt) {
+  const bird = camp.kind === 'blue_buff';
+  if (camp.habit === 'home') {
+    // Remain at the nest a few seconds between trips. A survivor that
+    // lost its young still feeds, without pretending to feed absent mouths.
+    if (walk(world, camp, camp.homeX, camp.homeY, 65, dt) && camp.habitTime > 4) begin(camp, 'seek');
+    return;
+  }
+  if (camp.habit === 'eat') {
+    if (camp.habitTime >= 1.8) {
+      const young = world.neutrals.some(n => n.alive && n.parentId === camp.id);
+      begin(camp, young ? 'carry' : 'home');
+    }
+    return;
+  }
+  if (camp.habit === 'carry') {
+    if (walk(world, camp, camp.homeX, camp.homeY, bird ? 61 : 48, dt)) {
+      const close = world.neutrals.some(n => n.alive && n.parentId === camp.id &&
+        Math.hypot(n.x - camp.x, n.y - camp.y) < 72);
+      begin(camp, close ? 'share' : 'home');
+    }
+    return;
+  }
+  if (camp.habit === 'share') {
+    if (camp.habitTime >= 2.1) begin(camp, 'home');
+    return;
+  }
+  if (camp.habit === 'work') {
+    // One wet patch or mound per visit. It has the same lifetime, owner
+    // and counterplay as the harmless ground left by a missed strike.
+    if (camp.habitTime < .8 && camp.habitTime + dt >= .8) changeBank(world, camp, camp);
+    if (camp.habitTime >= 1.5) begin(camp, 'home');
+    return;
+  }
+  begin(camp, 'seek');
+  const site = feedingSite(camp);
+  if (walk(world, camp, site.x, site.y, bird ? 45 : 34, dt)) {
+    begin(camp, camp.hasYoung ? 'eat' : 'work');
+  }
+}
+
+export function stepRoutine(world, camp, dt) {
+  // Before the match clock starts even a spawned family holds its positions.
+  if (!(world.simTime > 0) || !world.weather || (world.practice && !world.practice.observation) || camp.kind === 'heluo' ||
+      camp.returning || camp.combatDelay > 0 || camp.settleTimer > 0) return false;
+  if (camp.parentId) return followParent(world, camp, dt);
+  const activity = dailyActivity(camp.kind, world.weather);
+  if (!activity) return false;
+  // Complete a forced return with the normal leash logic first.
+  if (!camp.habit && Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25) return false;
+  if (activity === 'seek') {
+    graze(world, camp, dt);
+  } else if (activity === 'prowl') {
+    begin(camp, 'prowl');
+    const a = (world.simTime || 0) * .46;
+    const sign = camp.homeX < WORLD_W / 2 ? 1 : -1;
+    walk(world, camp, camp.homeX + sign * 44 * Math.cos(a), camp.homeY + sign * 34 * Math.sin(a), 28, dt);
+  } else {
+    const home = walk(world, camp, camp.homeX, camp.homeY, 68, dt);
+    begin(camp, home ? activity : 'home');
+  }
+  camp.habitTime += dt;
+  return true;
+}

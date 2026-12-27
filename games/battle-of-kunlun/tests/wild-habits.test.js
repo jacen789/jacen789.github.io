@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { lineBlockedByWalls } from '../js/core/math.js';
+import { updateMatchWeather } from '../js/core/river-weather.js';
+import { isOnWater } from '../js/core/valley.js';
+import { feedingSite, resting, WILD_HABITS } from '../js/core/wild-habits.js';
+import { alertRadius } from '../js/core/wild-strike.js';
+import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
+import { changeSky, daylight, viewingOrder } from '../js/engine/observation.js';
+import { createPracticeWorld } from '../js/engine/practice.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
+import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+
+const clearing = (campKind, skyIndex, team = 0) =>
+  createPracticeWorld({ heroIdx: 8, team, coreMod: 0, campKind, skyIndex, scene: 'observe' });
+
+function advance(w, seconds) {
+  for (let i = 0; i < seconds * 30; i++) w.advanceFrame(1 / 30);
+}
+
+test('both observation clearings are in sight, out of tower fire and quiet through every change of sky', () => {
+  for (const team of [0, 1]) for (const kind of viewingOrder) {
+    const w = clearing(kind, undefined, team);
+    const { camp, observation } = w.practice;
+    const me = w.getLocalMech();
+    const seen = new Set();
+    const start = [me.x, me.y, observation.index];
+    for (const _ of daylight) {
+      for (let k = 0; k < 21; k++) {
+        advance(w, .5);
+        assert.ok(w.hasSight(team, camp) && !me.dead && me.hp === me.maxHp, camp.id);
+        assert.equal(camp.aggroTargetId, null);
+        seen.add(camp.habit);
+        if (camp.habit === 'eat' || camp.habit === 'work') {
+          const point = feedingSite(camp);
+          assert.ok(Math.hypot(camp.x - point.x, camp.y - point.y) <= .25);
+        }
+        if (camp.habit === 'share') {
+          assert.equal(w.neutrals.filter(n => n.parentId === camp.id && n.habit === 'share').length, 2);
+        }
+      }
+      const old = [camp.x, camp.y, camp.hp, w.simTime];
+      changeSky(w);
+      assert.deepEqual([camp.x, camp.y, camp.hp, w.simTime], old);
+    }
+    assert.deepEqual([me.x, me.y, observation.index], start);
+    assert.ok(seen.has('sleep'));
+    if (camp.hasYoung) {
+      for (const action of ['eat', 'carry', 'share', 'shelter']) assert.ok(seen.has(action), camp.id + action);
+    } else assert.ok(seen.has('work'));
+  }
+});
+
+test('nests rest at opposite hours, closing in or hitting a youngster wakes them even in the rain', () => {
+  for (const kind of ['blue_buff', 'red_buff']) {
+    const nightHunter = kind === 'red_buff';
+    const w = clearing(kind, nightHunter ? 0 : 3);
+    const c = w.practice.camp, me = w.getLocalMech();
+    advance(w, 1);
+    assert.equal(c.habit, 'sleep');
+    assert.ok(alertRadius(c) < 141);
+    Object.assign(me, { x: c.homeX + 141, y: c.homeY });
+    advance(w, .5);
+    assert.equal(c.aggroTargetId, null);
+    me.x = c.homeX + 90;
+    advance(w, .1);
+    assert.equal(c.aggroTargetId, me.id);
+    assert.ok(!resting(c) && alertRadius(c) > 141);
+
+    const rain = clearing(kind, nightHunter ? 2 : 1);
+    advance(rain, 1);
+    const { camp } = rain.practice;
+    const family = rain.neutrals.filter(n => n === camp || n.parentId === camp.id);
+    assert.ok(family.every(n => n.habit === 'shelter'));
+    damageNeutral(rain, family[1], 2, rain.getLocalMech().id);
+    assert.ok(family.every(n => !n.habit && n.aggroTargetId === rain.getLocalMech().id));
+    for (let i = 0; i < 120 && !camp.strike; i++) rain.advanceFrame(1 / 30);
+    assert.ok(camp.strike);
+    const intent = camp.strike;
+    changeSky(rain);
+    advance(rain, .1);
+    assert.equal(camp.strike, intent);
+    assert.equal(camp.habit, null);
+  }
+});
+
+test('a weather change interrupts gathering without teleportation, orphans and empty nests never stage a feeding', () => {
+  const w = clearing('blue_buff', 0);
+  const c = w.practice.camp;
+  advance(w, 2.5);
+  assert.equal(c.habit, 'eat');
+  const old = c.y;
+  changeSky(w);
+  advance(w, .25);
+  assert.ok(c.y > c.homeY && c.y < old);
+  assert.equal(c.habit, 'home');
+  advance(w, 2);
+  assert.equal(c.habit, 'shelter');
+  for (const young of [true, false]) {
+    const empty = clearing('red_buff', 3);
+    const parent = empty.practice.camp;
+    const family = empty.neutrals.filter(n => n === parent || n.parentId === parent.id);
+    for (const n of family) {
+      if (Boolean(n.parentId) === young) damageNeutral(empty, n, 999);
+    }
+    for (let i = 0; i < 40; i++) {
+      advance(empty, .25);
+      assert.ok(!family.some(n => n.habit === 'carry' || n.habit === 'share'));
+    }
+  }
+});
+
+test('one natural day moves both families symmetrically, keeps solid feet and really changes both banks', () => {
+  const w = new SimulationWorld();
+  w.startSolo({ team: 0, heroIdx: 0, aiEnabled: false });
+  w.mechs = [];
+  const actions = new Set(), changes = new Set(), footprints = new Set();
+  const pairs = w.neutrals.filter(n => viewingOrder.includes(n.kind) && n.id.endsWith('_0')).map(n =>
+    [n, w.neutrals.find(m => m.id === n.kind + '_1')]);
+  const dt = 1 / 30;
+  for (let k = 1; k <= 128 * 30; k++) {
+    w.simTime = k * dt;
+    updateMatchWeather(w.weather, w.simTime);
+    w.zones = w.zones.filter(z => (z.life -= dt) > 0);
+    stepNeutrals(w, dt);
+    for (const z of w.zones) {
+      if (footprints.has(z)) continue;
+      footprints.add(z);
+      assert.equal(z.team, -1);
+      assert.equal(isOnWater(w, z), z.kind === 'flood');
+      assert.notEqual(isOnWater({ weather: w.weather }, z), isOnWater(w, z));
+      changes.add(z.originCamp);
+    }
+    for (const [a, b] of pairs) {
+      assert.equal(a.habit, b.habit);
+      assert.ok(Math.abs(a.x + b.x - WORLD_W) < .01 && Math.abs(a.y + b.y - WORLD_H) < .01);
+    }
+    for (const [i, a] of w.neutrals.entries()) {
+      if (!a.alive) continue;
+      if (a.habit) {
+        actions.add(a.kind + '/' + a.habit);
+        assert.equal(lineBlockedByWalls(a.homeX, a.homeY, a.x, a.y, w.obstacles, a.r - .01), false, a.id);
+        if (a.habit === 'eat' || a.habit === 'prowl') {
+          const night = a.kind === 'red_buff' || a.kind === 'young_ape' || a.kind === 'overlord';
+          assert.equal(w.weather.night >= .5, night, a.id);
+          if (a.habit === 'eat') assert.ok(w.weather.rain < .25);
+        }
+      }
+      for (let j = 0; j < i; j++) {
+        const b = w.neutrals[j];
+        if (!b.alive || Math.abs(a.x - b.x) > a.r + b.r) continue;
+        assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r - .01, a.id + '/' + b.id);
+      }
+    }
+  }
+  assert.deepEqual([...changes].sort(), ['earth_boar_0', 'earth_boar_1', 'flood_ape_0', 'flood_ape_1']);
+  for (const kind of ['tyrant', 'overlord']) {
+    assert.ok(actions.has(kind + '/prowl') && actions.has(kind + '/sleep'));
+  }
+  for (const kind of ['blue_buff', 'red_buff', 'fledgling', 'young_ape']) {
+    assert.ok(actions.has(kind + '/eat') && actions.has(kind + '/share'));
+  }
+});
+
+test('guests see real habits and ground in both snapshots, reject impossible actions and clear them on alert', () => {
+  const players = [{ id: 0, team: 0, heroIdx: 2 }, { id: 1, team: 1, heroIdx: 8 }];
+  const [host, guest] = players.map(({ id }) => {
+    const w = new SimulationWorld();
+    w.startMultiplayer({ players, localPlayerId: id });
+    w.state = 'playing';
+    return w;
+  });
+  const sync = new GuestSyncState();
+  let visible = false;
+  host.hasSight = () => visible;
+  const phases = new Set();
+  const send = includeSlow => {
+    const sharedCtx = prepareBroadcastContext(host, { includeSlow });
+    const world = encodeWorldSnapshot(host, { includeSlow, sharedCtx }, 1);
+    const bytes = encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow });
+    const packet = decodeStateBin(bytes);
+    assert.ok(packet && validWorld(packet.world));
+    assert.deepEqual(packet.world.hunts, world.hunts);
+    sync.applyWorldToSimulation(guest, packet.world, { localId: 1, dt: .04 });
+    const turned = sceneForTeam(guest, 1).neutrals;
+    for (const [i, n] of host.neutrals.entries()) {
+      if (n.habit) phases.add(n.habit);
+      assert.equal(turned[i].habit, n.habit);
+      if (n.hasYoung) {
+        const a = feedingSite(n), b = feedingSite(turned[i]);
+        assert.deepEqual([a.x + b.x, a.y + b.y], [WORLD_W, WORLD_H]);
+      }
+    }
+    assert.equal(packet.world.areas.length, visible ? host.zones.length : 0);
+    return packet.world;
+  };
+  for (let f = 1; f <= 128 * 30; f++) {
+    host.simTime = f / 30;
+    updateMatchWeather(host.weather, host.simTime);
+    host.zones = host.zones.filter(z => (z.life -= 1 / 30) > 0);
+    stepNeutrals(host, 1 / 30);
+    if (f % 20 === 0) {
+      visible = !visible;
+      send(false);
+      send(true);
+    }
+  }
+  assert.deepEqual(phases, new Set(WILD_HABITS));
+  const parent = host.neutrals.find(n => n.kind === 'blue_buff');
+  damageNeutral(host, parent, 1, host.getLocalMech().id);
+  const state = send(false);
+  for (const [kind, phase] of [['fledgling', 'carry'], ['blue_buff', 'work'], ['heluo', 'shelter'],
+    ['earth_boar', 'eat'], ['tyrant', 'share'], ['flood_ape', 'prowl']]) {
+    const hunts = state.hunts.slice();
+    hunts[host.neutrals.findIndex(n => n.kind === kind)] = { phase };
+    assert.equal(validWorld({ ...state, hunts }), false);
+  }
+});

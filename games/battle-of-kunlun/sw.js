@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=2');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v219`;
+const CACHE_NAME = `${CACHE_PREFIX}v220`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -34,6 +34,7 @@ const APP_SHELL = [
   './art/shield-turtle.webp',
   './art/shrines.webp',
   './art/heluo.webp',
+  './art/wild-habits.webp',
   './art/headwater.webp',
   './art/stone-ford.webp',
   './art/stone-crow.webp',
@@ -104,6 +105,7 @@ const APP_SHELL = [
   './js/core/beast-motion.js',
   './js/core/field-motion.js',
   './js/core/wild-strike.js',
+  './js/core/wild-habits.js',
   './js/core/footing.js',
   './js/core/valley.js',
   './js/core/river-weather.js',
@@ -139,8 +141,10 @@ const APP_SHELL = [
   './js/engine/neutrals.js',
   './js/engine/lane-stones.js',
   './js/engine/wild-hunt.js',
+  './js/engine/wild-routine.js',
   './js/engine/objectives.js',
   './js/engine/practice.js',
+  './js/engine/observation.js',
   './js/engine/weather-trial.js',
   './js/engine/progression.js',
   './js/engine/projectiles.js',

@@ -6,6 +6,7 @@ export { artRevision } from './sprite-sheet.js';
 
 // The shoal sheet packs 5 × 6 coloured views, followed by the five
 // rows of half-size shadows for both directions of the fixed sun.
+const grove = new SpriteSheet(new URL('../../art/wild-habits.webp?v=220', import.meta.url), { deferred: true });
 const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=203', import.meta.url));
 const SHOAL_ROW = 10 * 5;
 const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url));
@@ -216,15 +217,32 @@ export function smallFrame(type, angle, pose) {
   return { row: type * 5 + direction, pose, flip };
 }
 
+// Two headings per row. The lower third of the same sheet holds
+// both sun projections at half resolution for each ground pose.
+export function wildFrame(type, angle, pose, habit) {
+  const frame = smallFrame(type, angle, pose);
+  if (habit !== null && ready(grove)) {
+    const row = frame.row - (type >= 6 ? 4 * 5 : 0);
+    frame.daily = {
+      row: Math.floor(row / 2), col: (row % 2) * 8 + habit,
+      shadow: (row % 2) * 16 + (frame.flip ? 8 : 0) + habit,
+    };
+  }
+  return frame;
+}
+
 export function drawSmallShadow(ctx, x, y, frame, height = 0, scale = 1) {
   const fish = frame.row >= SHOAL_ROW;
-  const sheet = fish ? shoal : shadows;
+  const sheet = frame.daily ? grove : fish ? shoal : shadows;
   if (!ready(sheet) || (!fish && !ready(props))) return;
-  const s = sheet.width / 12;
-  const top = fish ? (10 + frame.row - SHOAL_ROW) * s : buildingRows * sheet.width / 3 + frame.row * s;
+  const s = sheet.width / (frame.daily ? 32 : 12);
+  const top = frame.daily ? (30 + frame.daily.row) * s :
+    fish ? (10 + frame.row - SHOAL_ROW) * s : buildingRows * sheet.width / 3 + frame.row * s;
+  const col = frame.daily ? frame.daily.shadow
+    : frame.pose + (frame.flip ? 6 : 0);
   const a = ctx.globalAlpha;
   ctx.globalAlpha *= fish ? .30 : .41;
-  stamp(ctx, sheet, (frame.pose + (frame.flip ? 6 : 0)) * s, top,
+  stamp(ctx, sheet, col * s, top,
     s, x - 68 * scale + height * .46, y - 68 * scale + height * .43, 160 * scale, 160 * scale);
   ctx.globalAlpha = a;
 }
@@ -369,14 +387,14 @@ export function drawProp(ctx, id, size = 1) {
   return true;
 }
 
-export function drawSmallFigure(ctx, { row, pose, flip }) {
+export function drawSmallFigure(ctx, { row, pose, flip, daily }) {
   const fish = row >= SHOAL_ROW;
-  const sheet = fish ? shoal : props;
+  const sheet = daily ? grove : fish ? shoal : props;
   if (!ready(sheet)) return false;
-  const tile = sheet.width / (fish ? 6 : 12);
+  const tile = sheet.width / (daily ? 16 : fish ? 6 : 12);
   const index = row * 6 + pose;
-  const col = fish ? pose : index % 12;
-  const line = fish ? row - SHOAL_ROW : 4 + Math.floor(index / 12);
+  const col = daily ? daily.col : fish ? pose : index % 12;
+  const line = daily ? daily.row : fish ? row - SHOAL_ROW : 4 + Math.floor(index / 12);
   if (flip) ctx.scale(-1, 1);
   stamp(ctx, sheet, col * tile, line * tile,
     tile, -72, -88, 144, 144);
