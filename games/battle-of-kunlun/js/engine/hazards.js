@@ -1,20 +1,19 @@
 import {
   ARENA_OBSTACLES,
   HEAD_R,
-  SEG_SPACING,
   SKILL_CONFIG,
   TEAM_RED,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
+import { resetPositionTrail } from './unit-motion.js';
 import { settleFooting } from '../core/footing.js';
 import { clamp } from '../core/math.js';
 import { launchEchoes, steerEcho } from '../core/skill-targeting.js';
 import {
   isMechIntangible,
   queuePulseKnockback,
-  resetMechTrail,
   resolveObstacleCollision,
   resolveStructureCollision,
   syncBodyToTrail,
@@ -394,20 +393,8 @@ export function tryPortal(world, mech, expectedId) {
   world.spawnBurst(entry.x, entry.y, entry.color, 7, 1, { shape: 'shard' });
   world.spawnBurst(mech.x, mech.y, exit.color, 8, 1, { shape: 'shard' });
   mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, SKILL_CONFIG.portalProtect);
-  const safeMin = HEAD_R + 8;
-  const safeMaxX = WORLD_W - HEAD_R - 8;
-  const safeMaxY = WORLD_H - HEAD_R - 8;
-  if (mech.body.length === 0 && mech.trail && typeof mech.trail.clear === 'function' && typeof mech.trail.pushHead === 'function') {
-    mech.trail.clear();
-    mech.trail.pushHead(mech.x, mech.y);
-  } else {
-    mech.trail = resetMechTrail(mech.x, mech.y, ang, mech.body.length);
-    mech.trail.clampAll(safeMin, safeMaxX, safeMin, safeMaxY);
-  }
-  for (let k = 0; k < mech.body.length; k++) {
-    mech.body[k].x = clamp(mech.x - Math.cos(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxX);
-    mech.body[k].y = clamp(mech.y - Math.sin(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxY);
-  }
+  mech.recallTimer = 0;
+  resetPositionTrail(mech);
   if (mech.id === world.localMechId) {
     mech.following = mech.autoFollow = false;
     world.snapCameraToLocal();

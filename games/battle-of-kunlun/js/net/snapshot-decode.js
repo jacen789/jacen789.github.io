@@ -47,7 +47,7 @@ const fieldKind = id => (FIELD_ARTS[id] ?? WILD_STRIKES[id])?.field;
 // Nine jaws plus one poison pool is the largest possible simultaneous kit.
 export const MAX_AREAS = MAX_ARENA_MECHS * 10 +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
-export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd'];
+export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer'];
 
 export function expandBodyFlat(sampledFlat, origLen, stride = 1, outArr = null) {
   const out = outArr || [];

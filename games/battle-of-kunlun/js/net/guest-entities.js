@@ -187,6 +187,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     me.respawnMaxTimer = 0;
   }
   me.dead = Boolean(r.dead);
+  if (me.dead) me.returningToSpring = false;
   me.respawnTimer = me.dead ? (r.rt || 0) : 0;
   if (me.dead) me.respawnMaxTimer = Math.max(me.respawnMaxTimer || 0, me.respawnTimer || 0.5);
   me.voltStunTimer = r.st || 0;

@@ -598,7 +598,7 @@ export class MultiplayerController {
   }
 
   triggerRecover() { triggerControllerRecover(this); }
-  sendInput(urgent = false) { sendControllerInput(this, urgent); }
+  sendInput(urgent = false, recall) { sendControllerInput(this, urgent, recall); }
   setViewportBlocked(blocked) { setMultiplayerViewportBlocked(this, blocked); }
   syncViewportPause() { syncMultiplayerViewportPause(this); }
   togglePause() { toggleMultiplayerPause(this); }

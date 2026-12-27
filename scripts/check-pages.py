@@ -672,6 +672,7 @@ def check_practice(page, touch):
     assert page.locator('#practice-rule').text_content() == '5 秒冷却'
     assert '穷奇' in page.locator('#portal-exit').inner_text()
     assert page.locator('#btn-portal').is_enabled()
+    assert not page.locator('#btn-recall').is_visible()
     at_gate = '''id => {
         const w = window.__BATTLE_OF_KUNLUN__.world;
         const p = w.getLocalMech(), gate = w.portals[id];
@@ -721,7 +722,7 @@ def check_landscape_hud(page, *, auto):
     """Keep combat clear during manual play and when the AI controls appear."""
     for width, height in [(480, 270), (480, 320), (568, 320), (640, 360), (844, 390)]:
         resize(page, width, height)
-        for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-skill-1',
+        for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-recall', '#btn-skill-1',
                          '#btn-skill-2', '#btn-phase', '#btn-attack', '#btn-ai',
                          *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])]:
             check_hit(page, selector)
@@ -734,13 +735,14 @@ def check_landscape_hud(page, *, auto):
             const r = window.__BATTLE_OF_KUNLUN__.renderer, m = r.minimapRect;
             const stick = box('#joy-idle-guide'), actions = box('.pilot-actions');
             const pads = Array.from(document.querySelectorAll('.skill-pad'), el => el.getBoundingClientRect());
+            const recall = box('#btn-recall');
             const right = Math.min(actions.left, controls.left, ...pads.map(p => p.left));
             const left = Math.max(map.right, dock.right, score.right, stick.right);
             const clear = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
             return map.bottom <= score.top && score.bottom <= dock.top && dock.bottom <= stick.top
                 && controls.bottom <= 96 && controls.right >= innerWidth - 12
                 && right - left >= Math.min(innerHeight * .89, innerWidth * .43)
-                && pads.every(p => clear(p, controls) && clear(p, actions))
+                && pads.every(p => clear(p, controls) && clear(p, actions) && clear(p, recall))
                 && Math.abs(m.x * innerWidth / r.logicalW - map.left) < 1
                 && Math.abs(m.w * innerWidth / r.logicalW - map.width) < 1
                 && ['#hud-clock', '#hud-objective', '#hud-team-score', '#hud-hp-text', '.hud-base-val'].every(s => {
@@ -1013,7 +1015,14 @@ def check_match(page, touch, training=None):
         check_drag_cancel(page)
         check_map_drag(page)
         assert t == page.evaluate(APP + '.world.simTime')
+    if touch:
+        press(page, '#btn-recall', True)
+    else:
+        page.keyboard.press('z')
+    page.wait_for_function(APP + '.world.getLocalMech().recallTimer > 0')
+    assert page.locator('#recall-action').inner_text() == '取消'
     page.keyboard.down('w')
+    page.wait_for_function(APP + '.world.getLocalMech().recallTimer === 0')
     page.wait_for_function(APP + '.world.simTime > ' + str(t + .12))
     page.keyboard.up('w')
     assert page.evaluate(APP + '.world.getLocalMech().skillCooldowns[1] <= 0')

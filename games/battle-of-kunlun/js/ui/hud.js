@@ -132,6 +132,9 @@ export class HudView {
     this.elAiBadge = this._el('hud-ai-badge');
     this.elKillFeed = this._el('hud-kill-feed');
     this.elAiStatus = this._el('hud-ai-status');
+    this.recall = this._el('btn-recall');
+    this.recallAction = this._el('recall-action');
+    this.recallTime = this._el('recall-time');
     this.portal = this._el('btn-portal');
     this.portalAction = this._el('portal-action');
     this.portalExit = this._el('portal-exit');

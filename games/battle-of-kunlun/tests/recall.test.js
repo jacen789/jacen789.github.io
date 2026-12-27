@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BEAST_SPACING, ARENA_FOUNTAINS } from '../js/core/constants.js';
+import { damageMech } from '../js/engine/damage.js';
+import { inHomeSpring } from '../js/engine/recall.js';
+import { queuePulseKnockback } from '../js/engine/unit.js';
+import { SimulationWorld } from '../js/engine/world.js';
+
+function field(team, aiEnabled = false) {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ heroIdx: 2, team, aiEnabled, rosterSeed: 2213 });
+  Object.assign(pilot, { x: 1800, y: 1800, hp: 51, spawnProtectTimer: 0, moveThrottle: 0, combatDelay: 8 });
+  Object.assign(w, { neutralTimer: 0, minions: [], neutrals: [], nextWave: Infinity });
+  // Keep the real terrain and buildings. Test each interruption in isolation.
+  w._stepPendingSpawns = () => {};
+  return { w, pilot };
+}
+
+function run(w, steps) {
+  for (let i = 0; i < steps; i++) w.simulate(1 / 60);
+}
+
+test('three stationary seconds put both teams in separate spring seats with the same HP and running cooldowns', () => {
+  const { w, pilot } = field(0);
+  for (const [i, m] of w.mechs.entries()) {
+    Object.assign(m, { kind: 'remote', x: 940 + 100 * i, y: 1830, hp: 63, spawnProtectTimer: 0, combatDelay: 10 });
+    m.skillCooldowns.fill(40);
+    assert.ok(w.requestRecall(m, true));
+    assert.equal(w.requestRecall(m, true), false);
+  }
+  w.structures = [];
+  run(w, 179);
+  assert.ok(w.mechs.every(m => !inHomeSpring(m) && m.recallTimer > 0));
+  w.state = 'paused';
+  w.advanceFrame(.4);
+  assert.ok(!inHomeSpring(pilot));
+  w.resumeFromPause();
+  run(w, 1);
+  for (const m of w.mechs) {
+    assert.ok(inHomeSpring(m), m.id);
+    assert.equal(m.hp, 63);
+    assert.equal(m.recallTimer, 0);
+    assert.equal(m.spawnProtectTimer, 0);
+    assert.ok(m.skillCooldowns.every(v => v > 35 && v < 40));
+    assert.ok(w.mechs.every(q => m === q || Math.hypot(q.x - m.x, q.y - m.y) >= BEAST_SPACING - 1e-6));
+    assert.equal(w.requestRecall(m), false, 'already in the spring');
+  }
+  run(w, 1);
+  assert.ok(w.mechs.every(m => m.hp > 63));
+});
+
+test('a last-step hit, guard block, command, shove or cast cancels a recall before teleporting', () => {
+  for (const interrupt of [
+    (w, p) => { p.moveThrottle = 1; },
+    (w, p) => w.triggerBasicAttack(p, 0),
+    (w, p) => w.requestSkill(p, 1, 0),
+    (w, p) => w.requestRecover(p),
+    (w, p) => damageMech(w, p, 1),
+    (w, p) => { p.shieldTimer = 1; p.shieldCharges = 1; damageMech(w, p, 1); },
+    (w, p) => queuePulseKnockback(p, { x: p.x - 15, y: p.y }, 75, 80, null, w),
+    (w, p) => w.requestRecall(p),
+  ]) {
+    const { w, pilot: p } = field(1);
+    w.mechs = [p];
+    assert.ok(w.requestRecall(p));
+    run(w, 179);
+    assert.ok(p.recallTimer > 0);
+    interrupt(w, p);
+    run(w, 3);
+    assert.equal(p.recallTimer, 0, String(interrupt));
+    assert.ok(!inHomeSpring(p));
+  }
+});
+
+test('healing past the retreat line and taking a shield do not turn the AI back, even around its own jade', () => {
+  for (const team of [0, 1]) for (const bot of [false, true]) for (const far of [false, true]) {
+    const { w, pilot } = field(team, true);
+    const m = bot ? w.mechs.find(q => q.kind === 'bot' && q.team === team) : pilot;
+    const spring = ARENA_FOUNTAINS[team];
+    if (far) Object.assign(m, { x: 1800, y: 1800 });
+    else Object.assign(m, { x: team ? 2947 : 653, y: team ? 720 : 2880 });
+    Object.assign(w, { mechs: [m] });
+    Object.assign(m, { combatDelay: 1, hp: m.maxHp * .24, recoverCd: 2, spawnProtectTimer: 0 });
+    assert.equal(w.ai.decideForMech(w, m).target.kind, 'fountain');
+    m.hp = m.maxHp * .46;
+    m.shieldTimer = .85;
+    let channel = false;
+    for (let i = 0; i < 420 && !inHomeSpring(m); i++) {
+      assert.equal(w.ai.decideForMech(w, m).target.kind, 'fountain');
+      run(w, 1);
+      channel ||= m.recallTimer > 0;
+    }
+    assert.equal(channel, far);
+    assert.ok(inHomeSpring(m), [m.x, m.y, spring.x, spring.y].join('/'));
+    for (let i = 0; i < 180 && m.hp < m.maxHp * .9; i++) {
+      const plan = w.ai.decideForMech(w, m);
+      assert.equal(plan.target.kind, 'fountain');
+      assert.equal(plan.throttle, 0);
+      assert.ok(!plan.attack && !plan.phase);
+      run(w, 1);
+      assert.ok(inHomeSpring(m));
+    }
+    assert.ok(m.hp >= m.maxHp * .9);
+    assert.notEqual(w.ai.decideForMech(w, m).target.kind, 'fountain');
+  }
+});
+
+test('a wounded auto pilot retreats under fire and tries the channel again in safety', () => {
+  const { w, pilot: m } = field(0, true);
+  Object.assign(m, { combatDelay: 0, recoverCd: 20 });
+  const foe = w.mechs.find(q => q.team !== m.team);
+  w.mechs = [m];
+  run(w, 20);
+  assert.ok(m.recallTimer > 0);
+  Object.assign(foe, { x: m.x + 235, y: m.y, spawnProtectTimer: 0, kind: 'remote' });
+  w.mechs.push(foe);
+  damageMech(w, m, 2, foe.id);
+  run(w, 1);
+  assert.equal(m.recallTimer, 0);
+  assert.ok(w.aiPlan.throttle && w.aiPlan.target.kind === 'fountain');
+  w.mechs = [m];
+  run(w, 75);
+  assert.ok(m.recallTimer > 0);
+  run(w, 180);
+  assert.ok(inHomeSpring(m));
+});

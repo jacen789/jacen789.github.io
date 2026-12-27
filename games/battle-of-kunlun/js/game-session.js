@@ -95,6 +95,7 @@ export function bindToolbarAndOverlayButtons(app) {
     closeDialog(guide);
     startPractice(button.dataset.trial, button.dataset.camp);
   });
+  bindBtn('btn-recall', () => app.requestRecall());
   bindBtn('btn-portal', () => app.requestPortal());
   bindBtn('practice-camera', () => app.cycleCameraMode());
   bindBtn('practice-reset', () => app.practice?.reset());
@@ -268,7 +269,7 @@ export function bindViewportObservers(app) {
     app._resizeObserver = new ResizeObserver(() => app.fitCanvasFrame());
     app._resizeObserver.observe(canvasSlot);
     if (gameLayout) app._resizeObserver.observe(gameLayout);
-    for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, #practice, .top-actions, .pilot-actions, .battle-dock, .mobile-right, #hud-kill-feed, #btn-portal')) {
+    for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, #practice, .top-actions, .pilot-actions, .battle-dock, .mobile-right, #hud-kill-feed, #btn-portal, #btn-recall')) {
       app._resizeObserver.observe(element, { box: 'border-box' });
     }
   }
@@ -328,7 +329,7 @@ export function measureTopBarClearance(app) {
   const toolbar = box(bar.querySelector('.top-actions'));
   const buttons = box(bar.querySelector('.pilot-actions'));
   const bounds = [score, toolbar, dock, buttons,
-    box(shell.querySelector('#btn-portal')), feed,
+    box(shell.querySelector('#btn-portal')), box(shell.querySelector('#btn-recall')), feed,
     ...pads].filter(Boolean);
   const stick = box(shell.querySelector('#joy-idle-guide'));
   // Reserve both ends of a long horizontal aim. Measure only on a

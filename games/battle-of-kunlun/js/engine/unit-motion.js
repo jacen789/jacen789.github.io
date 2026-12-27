@@ -118,6 +118,24 @@ export function resetMechTrail(headX, headY, angle, bodyLen) {
   return trail;
 }
 
+export function resetPositionTrail(mech) {
+  const ang = mech.angle;
+  const safeMin = HEAD_R + 8;
+  const safeMaxX = WORLD_W - HEAD_R - 8;
+  const safeMaxY = WORLD_H - HEAD_R - 8;
+  if (mech.body.length === 0 && mech.trail && typeof mech.trail.clear === 'function' && typeof mech.trail.pushHead === 'function') {
+    mech.trail.clear();
+    mech.trail.pushHead(mech.x, mech.y);
+  } else {
+    mech.trail = resetMechTrail(mech.x, mech.y, ang, mech.body.length);
+    mech.trail.clampAll(safeMin, safeMaxX, safeMin, safeMaxY);
+  }
+  for (let k = 0; k < mech.body.length; k++) {
+    mech.body[k].x = clamp(mech.x - Math.cos(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxX);
+    mech.body[k].y = clamp(mech.y - Math.sin(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxY);
+  }
+}
+
 export function syncBodyToTrail(trail, body) {
   if (!trail || trail.length === 0 || !body) return;
   let trailIdx = 0;
@@ -317,6 +335,7 @@ export function queuePulseKnockback(mech, source, strength, radius, sourceId = n
       angle: Math.round(angle * 1000) / 1000, distance: Math.round(distance),
     });
   }
+  mech.recallTimer = 0;
   mech.pulsePushTime = 0.24;
   mech.pushSourceId = sourceId;
   return true;

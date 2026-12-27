@@ -1,3 +1,4 @@
+import { stepRecall } from './recall.js';
 import { isBrushExposed } from '../core/team-sight.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { stepBeastSkills } from './beast-skills.js';
@@ -283,6 +284,7 @@ export function simulateWorldStep(world, dt, orders = null) {
       if (orders) orders.direct(mech, plan);
       moveThrottle = mech.moveThrottle = plan.throttle ?? 1;
       world.aiPlan = plan;
+      if (plan.recall) world.requestRecall(mech, true);
       if (Number.isFinite(plan.angle)) {
         mech.targetAngle = plan.angle;
         desiredAngle = plan.angle;
@@ -295,12 +297,13 @@ export function simulateWorldStep(world, dt, orders = null) {
       const recThreshold = world.aiStance === 'defensive' ? 0.62 : world.aiStance === 'aggressive' ? 0.48 : 0.55;
       const inCombat = (mech.combatDelay || 0) > 0;
       const shouldRecover = (inCombat && hpRatio <= recThreshold) || hpRatio <= 0.35 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.72);
-      if ((mech.recoverCd || 0) <= 0 && shouldRecover) {
+      if (!plan.holdRecovery && (mech.recoverCd || 0) <= 0 && shouldRecover) {
         activateRecover(world, mech);
       }
     } else if (mech.kind === 'bot') {
       moveThrottle = botPlan?.throttle ?? 1;
       if (botPlan) {
+        if (botPlan.recall) world.requestRecall(mech, true);
         if (botPlan.portal != null && world.requestPortal(mech, botPlan.portal)) continue;
         if (Number.isFinite(botPlan.angle)) {
           mech.targetAngle = botPlan.angle;
@@ -311,7 +314,7 @@ export function simulateWorldStep(world, dt, orders = null) {
         if (botPlan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(world, mech, botPlan.attackAim ?? null);
         const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
         const inCombat = (mech.combatDelay || 0) > 0;
-        if ((mech.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
+        if (!botPlan.holdRecovery && (mech.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
           activateRecover(world, mech);
         }
       }
@@ -340,7 +343,7 @@ export function simulateWorldStep(world, dt, orders = null) {
           mech.skillBufferAims[slot] = null;
         }
       }
-      if (world.soloAssist && !world.duelMode) {
+      if (world.soloAssist && !world.duelMode && !(mech.recallTimer > 0)) {
         const guidance = assistPilot(world, mech, dt);
         if (guidance) {
           desiredAngle = guidance.angle;
@@ -357,6 +360,7 @@ export function simulateWorldStep(world, dt, orders = null) {
 
     if (mech.dead || !world.mechs.includes(mech) || world.state !== 'playing') continue;
 
+    if (moveThrottle > .001 || mech.input?.attackHeld || mech.input?.attackQueued) mech.recallTimer = 0;
     if (nextAttack < 0 && mech.attackCd > 0) mech.attackCd = Math.max(0, mech.attackCd + nextAttack);
     const fromX = mech.x, fromY = mech.y;
     const dashed = stepUnitDash(world, mech, dt);
@@ -373,6 +377,8 @@ export function simulateWorldStep(world, dt, orders = null) {
 
   stepStructuresAndNeutrals(world, dt);
   if (world.state !== 'playing') return;
+
+  for (const unit of world.mechs) if (unit.recallTimer > 0) stepRecall(world, unit, dt);
 
   world._aiPruneAcc += dt;
   if (world._aiPruneAcc >= 5.0) {

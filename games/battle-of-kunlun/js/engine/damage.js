@@ -171,6 +171,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   if (!opts.ignoreIntangible && isMechIntangible(target)) {
     return { killed: false, dmg: 0 };
   }
+  target.recallTimer = 0;
   if (!opts.bypassShield && (target.shieldTimer || 0) > 0) {
     enterCombat(target);
     const rotateOnHit = Boolean(opts.hitWall || opts.bounceOnSurvive);

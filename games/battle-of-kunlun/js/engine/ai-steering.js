@@ -269,7 +269,20 @@ export function pickBestAngle(
     // The planned path bends at its waypoint. Reject a blocked first
     // step but don't extrapolate it through the mountain beyond a bend.
     // Other hazards and alternative dodge angles retain full lookahead.
-    const firstX = hx + ca * FIRST_STEP, firstY = hy + sa * FIRST_STEP;
+    // Once the spring is reached the pilot stops. Scoring the rest of
+    // the ray would mistake the map edge behind it for an obstacle.
+    const home = threats.home;
+    let travel = LOOKAHEAD;
+    if (home) {
+      const dx = home.x - hx, dy = home.y - hy;
+      const cross = dx * sa - dy * ca;
+      const along = dx * ca + dy * sa;
+      if (along > 0 && Math.abs(cross) < home.r) {
+        travel = Math.min(travel, Math.max(4, along - Math.sqrt(home.r ** 2 - cross ** 2) + 4));
+      }
+    }
+    const firstStep = Math.min(FIRST_STEP, travel);
+    const firstX = hx + ca * firstStep, firstY = hy + sa * firstStep;
     const candidateWalls = i === 0 && walls.length && !lineBlockedByWalls(
       hx, hy, firstX, firstY, walls, HEAD_R - .01
     ) ? NO_WALLS : walls;
@@ -278,12 +291,14 @@ export function pickBestAngle(
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
-    evalPointPenalty(hx + ca * 118, hy + sa * 118, 1, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
+    const midStep = Math.min(118, travel);
+    evalPointPenalty(hx + ca * midStep, hy + sa * midStep, 1, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
-    const endX = hx + ca * LOOKAHEAD;
-    const endY = hy + sa * LOOKAHEAD;
+    const endX = hx + ca * travel;
+    const endY = hy + sa * travel;
+    if (home) score -= Math.max(0, Math.hypot(home.x - endX, home.y - endY) - home.r) * 1.2;
     evalPointPenalty(endX, endY, 2, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;

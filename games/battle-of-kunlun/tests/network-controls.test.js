@@ -1108,3 +1108,34 @@ test('host time, report and guest AI use elapsed combat time, with no rounding d
     assert.equal(guest.world.simTime, 19.017);
   }
 });
+
+test('ordered guest recalls survive old inputs and snapshots, and cannot override a later movement', () => {
+  for (const team of [0, 1]) {
+    const { host, guest, remote, packets } = linkedPlayers(team);
+    const me = guest.world.getLocalMech();
+    for (const u of [me, remote]) Object.assign(u, { x: 1800, y: 1800, spawnProtectTimer: 0, moveThrottle: 0 });
+    guest.sendInput(true, true);
+    assert.equal(remote.recallTimer, 3);
+    const sync = new GuestSyncState();
+    for (const includeSlow of [true, false]) {
+      const world = encodeWorldSnapshot(host.world, { includeSlow }, 1);
+      const bytes = encodeStateBin({ meta: { round: 2, tick: 1 }, world }, { includeSlow });
+      const packet = decodeStateBin(bytes);
+      assert.ok(validWorld(packet.world));
+      sync.applyWorldToSimulation(guest.world, packet.world, { localId: 1, dt: .05 });
+      assert.equal(guest.world.getLocalMech().recallTimer, 3);
+    }
+    guest.sendInput(true, false);
+    assert.equal(remote.recallTimer, 0);
+    const before = packets[0];
+    for (const data of [{}, { epoch: 55 }, { round: 3 }, { steerOnly: true }]) {
+      handleNetMessage(host, { ...before, ...data, inputSeq: Object.keys(data).length ? 3 : 1, _fromId: 1 });
+      assert.equal(remote.recallTimer, 0);
+    }
+    handleNetMessage(host, { ...before, move: 1, inputSeq: 5, steerOnly: true, _fromId: 1 });
+    handleNetMessage(host, { ...before, move: 0, inputSeq: 4, _fromId: 1 });
+    host.world.simulate(1 / 60);
+    assert.equal(remote.input.moveThrottle, 1);
+    assert.equal(remote.recallTimer, 0);
+  }
+});

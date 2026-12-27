@@ -366,6 +366,20 @@ export function drawHero(ctx, actor, view) {
   if (actor.cover) ctx.restore();
 }
 
+// Three roof tiles rise from each side of the spring sigil. Their
+// height is tied to the host clock, including for a late observer.
+function callingSpring(ctx, m, reduced) {
+  const t = 1 - m.recallTimer / SKILL_CONFIG.recallSeconds;
+  halo(ctx, 0, -17, 47, 54, '#48d9db', .24 + t * .36);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const p = reduced ? (i + 1) / 4 : (t * 1.6 + i / 3) % 1;
+      const x = sign * (34 + Math.sin(p * Math.PI) * 9), y = 4 - p * 72;
+      polygon(ctx, [x - 4, y, x, y - 9, x + 4, y, x, y + 3], '#b8fff6', '#1d7283', 1.3);
+    }
+  }
+}
+
 function paintFigure(ctx, actor, view, opacity) {
   const { target: m, height, angle, pose, self, concealed, size } = actor;
   ctx.save();
@@ -373,6 +387,7 @@ function paintFigure(ctx, actor, view, opacity) {
   stand(ctx, m.x, m.y, height);
   ctx.scale(size, size);
   if (self) halo(ctx, 0, -14, 62, 52, '#fff187', .43);
+  if (m.recallTimer > 0) callingSpring(ctx, m, view.reduced);
   if (m.landing?.charged) {
     halo(ctx, 0, -16, 64, 69, '#a284ff', .94);
     polygon(ctx, [-36, -51, -27, -19, -40, -25, -22, 0, -30, -16, -17, -14],

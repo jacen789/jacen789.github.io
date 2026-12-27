@@ -1,5 +1,6 @@
 import { teamSees } from '../core/team-sight.js';
 import { createFieldScore } from '../core/match-score.js';
+import { setRecall } from './recall.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { deployWave, resetLane } from './minions.js';
 import {
@@ -339,13 +340,14 @@ export class SimulationWorld {
     this.state = 'playing';
     const pilot = this.getLocalMech();
     // Respawning pilots have no controls until their timer runs out.
-    this.awaitingPilot = isAssisted(this, pilot) && !pilot.dead;
+    this.awaitingPilot = isAssisted(this, pilot) && !pilot.dead && !(pilot.recallTimer > 0);
     return true;
   }
 
   toggleFollow() {
     const unit = this.getLocalMech();
     if (this.state !== 'playing' || !isAssisted(this, unit) || unit.dead || unit.input.attackHeld) return false;
+    unit.recallTimer = 0;
     unit.autoFollow = !unit.autoFollow;
     unit.following = unit.autoFollow;
     unit.assistHold = 0;
@@ -620,6 +622,10 @@ export class SimulationWorld {
 
   activateSkill(mech, slot = 2, aimAngle = null) {
     return activateHeroSkill(this, mech, slot, aimAngle);
+  }
+
+  requestRecall(mech, start = !(mech?.recallTimer > 0)) {
+    return setRecall(this, mech, start);
   }
 
   requestPortal(mech, entryId) {

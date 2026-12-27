@@ -1,3 +1,4 @@
+import { canStartRecall } from '../engine/recall.js';
 import { drawEmblem } from './emblems.js';
 import { SKILL_TIPS } from './battle-tips.js';
 import { canTravel, isAssisted, portalAt } from '../core/battle-guide.js';
@@ -103,6 +104,22 @@ export function syncHudPortal(hud, world, local) {
   hud.portal.setAttribute('aria-label', hud.portal.title + (hud.portal.disabled ? ' · ' + action : ''));
 }
 
+function syncRecall(hud, world, unit) {
+  if (!hud.recall) return;
+  const left = Math.max(0, Math.ceil((unit?.recallTimer || 0) * 10 - 1e-8));
+  const disabled = !unit || world.state !== 'playing' || (!left && !canStartRecall(unit));
+  const key = disabled ? -1 : left;
+  if (hud._cache.recall === key) return;
+  hud._cache.recall = key;
+  hud.recall.disabled = disabled;
+  hud.recall.classList.toggle('returning', left > 0);
+  hud.recallAction.textContent = left > 0 ? '取消' : '回城';
+  hud.recallTime.textContent = left > 0 ? (left / 10).toFixed(1) : '';
+  hud.recall.style.setProperty('--done', (left ? 100 - 10 * left / SKILL_CONFIG.recallSeconds : 0) + '%');
+  hud.recall.title = left ? 'Z 取消回城' : 'Z 回城 · 站定三秒返回泉水';
+  hud.recall.setAttribute('aria-label', left ? '取消回城' : '回城');
+}
+
 export function syncHudSkillPads(hud, world) {
   if (!world) return;
   const c = hud._cache;
@@ -111,6 +128,7 @@ export function syncHudSkillPads(hud, world) {
   const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
   const kit = getHeroKit(hIdx);
   hud.syncPortal(world, local);
+  syncRecall(hud, world, local);
   const disabled = world.state !== 'playing' || Boolean(local?.dead);
 
   for (const ui of hud.skillSlots) {

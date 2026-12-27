@@ -75,7 +75,7 @@ export function triggerControllerRecover(ctrl) {
   ctrl.sendInput(true);
 }
 
-export function sendControllerInput(ctrl, urgent = false) {
+export function sendControllerInput(ctrl, urgent = false, recall) {
   if (!ctrl.match) return;
   const local = ctrl.world?.getLocalMech?.();
   const angle = local?.targetAngle ?? 0;
@@ -99,6 +99,7 @@ export function sendControllerInput(ctrl, urgent = false) {
   };
   if (urgent) {
     Object.assign(payload, { phase: ctrl.phaseSequence, s1: ctrl.s1Seq, s2: ctrl.s2Seq, rec: ctrl.recSeq });
+    if (typeof recall === 'boolean') payload.recall = recall;
     if (tap) payload.tap = true;
     if (Number.isFinite(ctrl._pendingAim)) {
       payload.aim = Math.round(normalizeAngle(ctrl._pendingAim) * 1000) / 1000;
@@ -120,11 +121,15 @@ export function stepGuestAutoAI(ctrl, world, match) {
     world.aiPlan = plan;
     if (num(plan.angle)) me.targetAngle = plan.angle;
     me.moveThrottle = plan.throttle ?? 1;
+    if (plan.recall && !(me.recallRequestedAt > match.simTime - 600)) {
+      me.recallRequestedAt = match.simTime;
+      ctrl.sendInput(true, true);
+    }
     if (plan.skill1 && (me.skillCooldowns[0] || 0) <= 0) ctrl.triggerSkill(0, plan.skillAim1 ?? null);
     if (plan.skill2 && (me.skillCooldowns[1] || 0) <= 0) ctrl.triggerSkill(1, plan.skillAim2 ?? null);
     if (plan.phase && (me.skillCooldowns[2] || 0) <= 0) ctrl.triggerSkill(2, plan.ultAim ?? null);
     if (plan.attack && (me.attackCd || 0) <= 0) ctrl.triggerBasicAttack(plan.attackAim ?? null);
-    if ((me.hp || 0) > 0 && me.hp <= (me.maxHp || 170) * 0.55 && (me.recoverCd || 0) <= 0 && (me.recoverTimer || 0) <= 0) {
+    if (!plan.holdRecovery && (me.hp || 0) > 0 && me.hp <= (me.maxHp || 170) * 0.55 && (me.recoverCd || 0) <= 0 && (me.recoverTimer || 0) <= 0) {
       ctrl.triggerRecover();
     }
   }

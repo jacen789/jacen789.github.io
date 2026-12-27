@@ -59,6 +59,7 @@ export function clearQueuedActions(unit) {
 
 export function clearGuidance(unit) {
   if (!unit) return;
+  unit.returningToSpring = false;
   unit.coverUntil = 0;
   unit.slowUntil = 0;
   unit.burstPoint = null;
@@ -89,6 +90,8 @@ export function clearMechSkillTimers(mech) {
   for (const key of SKILL_TIMER_KEYS) {
     mech[key] = 0;
   }
+  mech.recallTimer = 0;
+  mech.returningToSpring = false;
   mech.voltStunTimer = 0;
   mech._ghostUltTimer = 0;
   mech.ghostContactId = null;
@@ -160,6 +163,8 @@ export function createMech({
     hp: 170,
     maxHp: 170,
     combatDelay: 0,
+    recallTimer: 0,
+    returningToSpring: false,
     hitFlashTimer: 0,
     recentDamageTimer: 0,
     recentHits: 0,

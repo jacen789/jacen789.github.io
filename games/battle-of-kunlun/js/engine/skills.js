@@ -81,6 +81,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
     mech.skillCooldowns[2] = cd;
     if (mech.kind === 'bot') mech.abilityCooldown = cd;
     recordNote(world, mech, 'ultimate');
+    mech.recallTimer = 0;
     enterCombat(mech);
     applySkillToMech(world, mech, skillId, aimAngle);
     mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
@@ -94,6 +95,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
   if (mech.skillReadyTimers) mech.skillReadyTimers[s] = 0;
   if (mech.skillDeniedTimers) mech.skillDeniedTimers[s] = 0;
   mech.skillCooldowns[s] = skillCooldown(skillDef, mech);
+  mech.recallTimer = 0;
   enterCombat(mech);
   executeTacticalSkill(world, mech, skillDef, aimAngle);
   mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
@@ -120,6 +122,7 @@ export function activateRecover(world, mech) {
   const instantHp = SKILL_CONFIG.recoverInstantHp || 28;
   const dur = SKILL_CONFIG.recoverDuration || 3.5;
 
+  mech.recallTimer = 0;
   mech.recoverCd = cd;
   mech.recoverTimer = dur;
   mech.recoverReadyTimer = 0;

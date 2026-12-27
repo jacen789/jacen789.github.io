@@ -312,6 +312,11 @@ export function handleNetMessage(ctrl, m) {
       if (pressed || (held && freshMove) || (!held && !input.attackQueued)) {
         input.attackAimAngle = pressed || held ? attackAim : null;
       }
+      // Ordered controls are idempotent. Steering may have overtaken
+      // a start, so check movement again on the next simulation step.
+      if (typeof m.recall === 'boolean' && cl && m.inputSeq != null && !m.attack && rival.kind === 'remote') {
+        ctrl.world.requestRecall(rival, m.recall);
+      }
       const rPhase = cl ? cl.remotePhase : ctrl.remotePhase;
       const rS1 = cl ? cl.remoteS1 : ctrl.remoteS1;
       const rS2 = cl ? cl.remoteS2 : ctrl.remoteS2;

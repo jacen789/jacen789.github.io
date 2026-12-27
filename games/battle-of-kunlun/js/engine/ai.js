@@ -1,3 +1,4 @@
+import { canStartRecall } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, waitForCover } from '../core/siege.js';
 import { leaveLastHit } from './team-play.js';
@@ -15,7 +16,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, lineBlockedByWalls } from '../core/math.js';
+import { clamp, lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { findNavNextWaypoint } from '../core/nav-graph.js';
 import { collectLocalThreats, createThreatScratch } from './ai-perception.js';
@@ -47,6 +48,28 @@ export function planCrossing(world, mech, target, nearestOppDist = Infinity) {
   if (lineBlockedByWalls(mech.x, mech.y, entry.x, entry.y, world.obstacles || ARENA_OBSTACLES, HEAD_R)) return;
   // Do not reserve a gate. Recheck the crossing before stepping through.
   return { angle: Math.atan2(entry.y - mech.y, entry.x - mech.x) };
+}
+
+// A clear bend is enough. Never stop for a channel under a tower,
+// beside a hunting pack, or on an incoming line of fire.
+function restPlan(world, unit, strat, threats) {
+  const target = strat.target;
+  if (target?.kind !== 'fountain') return null;
+  const { x, y } = unit;
+  const channel = unit.recallTimer > 0;
+  if (!target.home && !channel) {
+    if (target.dist < 760 || !canStartRecall(unit) || unit.attackAnimTimer > 0 ||
+        unit.combatDelay > 1.8 || strat.nearestOppDist < 450 || strat.passingShot ||
+        threats.bossAoes.length || threats.mineZones.some(m => Math.hypot(m.x - x, m.y - y) < m.r + HEAD_R) ||
+        threats.arrows.some(a => pointToSegmentDistSq(x, y, a.x, a.y, a.nx2, a.ny2) < a.r ** 2) ||
+        threats.sniperRays.some(r => pointToSegmentDistSq(x, y, r.x1, r.y1, r.x2, r.y2) < r.w ** 2) ||
+        nearestMinion(world, unit, 265) ||
+        world.structures?.some(s => s.team !== unit.team && !s.destroyed && Math.hypot(s.x - x, s.y - y) <= s.attackRange) ||
+        world.neutrals?.some(c => c.alive && Math.hypot(c.x - x, c.y - y) < 255 &&
+          !lineBlockedByWalls(x, y, c.x, c.y, world.obstacles))) return null;
+  }
+  return { angle: unit.angle, throttle: 0, boost: false, attack: false, phase: false, skill1: false, skill2: false,
+    target, reason: target.home ? '泉内疗伤' : '回城中', recall: !channel && !target.home, holdRecovery: true };
 }
 
 export class ArenaAI {
@@ -148,11 +171,17 @@ export class ArenaAI {
     const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange);
     const botState = this._getMechState(mech.id);
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
+    const retreat = strat.target?.kind === 'fountain';
+    threats.home = retreat && strat.target.dist < 490 ? strat.target : null;
+    if (retreat) {
+      const rest = restPlan(world, mech, strat, threats);
+      if (rest) return rest;
+    }
     const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
     const ignoreHazards = isMechIntangible(mech);
 
     const urgent =
-      isHuman ||
+      isHuman || retreat ||
       mech.x < 130 ||
       mech.x > worldW - 130 ||
       mech.y < 130 ||
@@ -291,6 +320,16 @@ export class ArenaAI {
     if (!wait && !isHuman && uncontested && strat.target?.rejoining && !crossing &&
         Math.cos(steerInfo.angle - mech.angle) < .95) {
       wait = { angle: steerInfo.angle, throttle: 0 };
+    }
+    if (retreat) {
+      // Keep the route when striking a pursuer. Do not dash back into
+      // a camp, spend a spell on a tower or stop to wait for an escort.
+      const rear = opponent || strat.passingShot;
+      const attack = !hidingLowHp && !!rear;
+      return { angle: wait?.angle ?? steerInfo.angle, throttle: 1, boost: false, target: strat.target,
+        attack, attackAim: attack ? this._computePredictiveAim(mech, rear, aaCfg.melee ? 0 : aaCfg.speed, aaPierceWalls, obstacles) : null,
+        phase: skills.wantsUlt && ['ghost', 'shield', 'decoy'].includes(mech.ownSkill),
+        skill1: false, skill2: false, reason: strat.reason };
     }
     return {
       angle: wait?.angle ?? steerInfo.angle,

@@ -36,7 +36,7 @@ function assignGuards(world, self, building, assigned, count = 1) {
   while (count-- > 0) {
     let chosen = null, least = Infinity;
     for (const ally of world.mechs || []) {
-      if (ally.team !== self.team || ally.dead || assigned.includes(ally)) continue;
+      if (ally.team !== self.team || ally.dead || ally.returningToSpring || ally.recallTimer > 0 || assigned.includes(ally)) continue;
       if (building.kind === 'turret' && ally.hp <= ally.maxHp * .28) continue;
       const automatic = ally.kind === 'bot' || (ally.kind === 'local' ? world.aiEnabled : ally.aiAuto);
       if (!automatic && (ally.x - building.x) ** 2 + (ally.y - building.y) ** 2 > radiusSq) continue;
@@ -165,13 +165,16 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
 
   const myFountain = ARENA_FOUNTAINS?.[selfTeam];
   const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;
-  if (myFountain && selfHpPct < retreatHp && !((self.shieldTimer || 0) > 0)) {
-    const df = Math.hypot(myFountain.x - hx, myFountain.y - hy);
-    if (df > (myFountain.r ?? 140) * 0.6) {
-      consider(
-        { x: myFountain.x, y: myFountain.y, dist: df, kind: 'fountain', label: '撤回泉水回血' },
-        1440 - df * 0.16 + (1 - selfHpPct) * 320
-      );
+  // Recovering a point on the walk home must not swap a wounded
+  // defender back to an attack order. Give the whole trip one intent.
+  const df = myFountain && Math.hypot(myFountain.x - hx, myFountain.y - hy);
+  const home = myFountain && df <= myFountain.r;
+  if (myFountain && !snapshot.practice) {
+    if (selfHpPct >= (home ? .9 : 1)) self.returningToSpring = false;
+    else if (home || selfHpPct < retreatHp) self.returningToSpring = true;
+    if (self.returningToSpring || self.recallTimer > 0) {
+      consider({ x: myFountain.x, y: myFountain.y, r: myFountain.r, dist: df, kind: 'fountain', home,
+        label: home ? '泉内疗伤' : '撤回泉水回血' }, Infinity);
     }
   }
 
@@ -189,7 +192,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const escort = selfHpPct > retreatHp ? escortSoldier(snapshot, self) : null;
   const lane = escort?.lane || activeLane(snapshot, self);
   const pressure = lanePressure(snapshot, self, lane);
-  const healthy = selfHpPct >= retreatHp;
+  const healthy = selfHpPct >= retreatHp && !self.returningToSpring;
   const hunter = role === 'assassin';
   const homeCamp = openingHunt(self);
   const opening = healthy && homeCamp && snapshot.simTime < 18 && !self.deaths && !(self.redBuffTimer > 0);

@@ -1,3 +1,4 @@
+import { canStartRecall } from './engine/recall.js';
 import {
   AI_STANCE_LABELS,
   APP_VERSION,
@@ -129,6 +130,7 @@ export class BattleOfKunlunApp {
       onSkill: (slot, aimAngle) => this.requestSkill(slot, aimAngle),
       onSkillAim: (aim) => this._handleSkillAim(aim),
       onCancelSkill: () => this.sound.playCancel?.(),
+      onRecall: () => this.requestRecall(),
       onPortal: () => this.requestPortal(),
       onRecover: () => this.requestRecover(),
       onAttackHold: (held, aimAngle) => this.setAttackHold(held, aimAngle),
@@ -353,6 +355,29 @@ export class BattleOfKunlunApp {
     const ok = this.world.requestSkill(local, slot, validAim);
     if (ok) this.vibrate(10);
     this.hud.syncSkillPads(this.world);
+    return ok;
+  }
+
+  requestRecall() {
+    const world = this.world;
+    if (world.state !== 'playing' || this._screenBlocked || world._camPeek?.active ||
+        this.practice || this.renderer._skillAim) return false;
+    const unit = world.getLocalMech();
+    if (!unit || unit.dead) return false;
+    const start = !(unit.recallTimer > 0);
+    if (start && !canStartRecall(unit)) return false;
+    this._handleManualTakeover();
+    if (start && (unit.moveThrottle > .001 || unit.input?.attackHeld || this.multiplayer._attackHeld)) {
+      world.showBanner('停下再回城', '#9ae3ec', .8);
+      return false;
+    }
+    if (this.multiplayer.active && !this.multiplayer.host) {
+      if (!this.multiplayer.connected) return false;
+      this.multiplayer.sendInput(true, start);
+      return true;
+    }
+    const ok = world.requestRecall(unit, start);
+    if (ok) this.hud.syncSkillPads(world);
     return ok;
   }
 

@@ -263,6 +263,11 @@ export function bindDesktopInput(ctrl) {
       triggerOrBeginKeyAim(2, code || key);
       return;
     }
+    if (key === 'z' || code === 'KeyZ') {
+      e.preventDefault();
+      if (!e.repeat) ctrl.onRecall();
+      return;
+    }
     if (key === 'g' || code === 'KeyG') {
       e.preventDefault();
       if (!e.repeat) ctrl.onPortal();
