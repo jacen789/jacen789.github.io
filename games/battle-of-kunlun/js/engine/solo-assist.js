@@ -1,3 +1,4 @@
+import { meleeReach, nextBasicRange } from '../core/heroes.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { canTradeOutside, canTargetStructure, clearStructureShot, hasSiegeWave, towerApproach, waitForCover } from '../core/siege.js';
 import { closestLane, laneWaypoint } from '../core/lanes.js';
@@ -116,7 +117,10 @@ function targets(world, unit, cfg, phasing) {
   const inReach = s => !s.destroyed && s.team !== unit.team && distance(s, unit) <= cfg.range + s.r - 4 &&
     canTargetStructure(world, s, unit) && clearStructureShot(world, unit, s, cfg);
   const building = tower && inReach(tower) ? tower : world.structures.find(inReach);
-  if (!building && closest >= cfg.range) {
+  // A melee strike can already touch the near side of a hero. Do
+  // not switch to a soldier while that opponent is still reachable.
+  const inContact = cfg.melee && threat && closest <= meleeReach(nextBasicRange(unit, cfg));
+  if (!building && !inContact && closest >= cfg.range) {
     const soldier = nearestMinion(world, unit, cfg.range);
     if (soldier && !leaveLastHit(world, unit, soldier)) return { threat: soldier, closest: distance(unit, soldier), building, prey };
     if (unit.following) {
@@ -131,7 +135,7 @@ function targets(world, unit, cfg, phasing) {
       }
     }
   }
-  return { threat, closest, building, prey };
+  return { threat, closest, building, prey, inContact };
 }
 
 // Stay close enough to support allies who are fighting or need help.
@@ -174,9 +178,9 @@ export function assistPilot(world, unit, dt) {
       world.isMechStealthedFrom(unit, 1 - unit.team))) return null;
 
   const cfg = getBasicAttackConfig(unit);
-  const { threat, closest, building, prey } = targets(world, unit, cfg, unit._ghostUltTimer > 0 && unit.ghostTimer > 0);
+  const { threat, closest, building, prey, inContact } = targets(world, unit, cfg, unit._ghostUltTimer > 0 && unit.ghostTimer > 0);
   const threatReach = cfg.range + (threat && !threat.body && threat.kind !== 'minion' ? (threat.r || 26) : 0);
-  const engaged = threat && closest < threatReach;
+  const engaged = inContact || (threat && closest < threatReach);
   const withdrawing = unit.following && !walking && unit.coverUntil > world.simTime;
   const companion = unit.following && !walking && !withdrawing && getHeroRole(unit.heroIdx) === 'support'
     ? findCompanion(world, unit) : null;

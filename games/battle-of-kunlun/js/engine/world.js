@@ -14,6 +14,7 @@ import {
   DEFAULT_CAMERA_MODE,
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
+  nextBasicRange,
   MAX_ARENA_MECHS,
   MECH_BASE_SPEED,
   SPEED_LEVELS,
@@ -321,8 +322,8 @@ export class SimulationWorld {
     // Remember the hunt before the tap can kill the target. The same
     // hold must not start a march when that camp disappears.
     if (held && !mech.input.attackHeld && !Number.isFinite(aimAngle) && isAssisted(this, mech)) {
-      const { range, speed, wallPierce } = getBasicAttackConfig(mech);
-      mech.huntTarget = selectBasicAim(this, mech, range, speed, wallPierce).camp;
+      const attack = getBasicAttackConfig(mech);
+      mech.huntTarget = selectBasicAim(this, mech, nextBasicRange(mech, attack), attack.speed, attack.wallPierce).camp;
     }
     mech.input.attackHeld = Boolean(held);
     mech.autoFollow = false;

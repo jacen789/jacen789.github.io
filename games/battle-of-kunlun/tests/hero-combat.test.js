@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENGTH_TIERS } from '../js/core/constants.js';
+import { HEAD_R, HERO_ROSTER, LENGTH_TIERS } from '../js/core/constants.js';
 import { isOnWater, predictKnockback } from '../js/core/valley.js';
 import { damageMech } from '../js/engine/damage.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { syncMechMaxHp } from '../js/engine/progression.js';
-import { performBasicAttack } from '../js/engine/basic-attack.js';
+import { assistPilot } from '../js/engine/solo-assist.js';
+import { basicAttackPlan, performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { wildFootprint } from '../js/engine/wild-hunt.js';
 import { queuePulseKnockback } from '../js/engine/unit-motion.js';
@@ -30,6 +31,57 @@ function duel(heroIdx, guard = 1, team = 0, length = 5) {
   }
   return { w, p, foe, sign, reserve };
 }
+
+test('auto aim, bot and assisted melee use the actual contact edge including a coiled tail and a third swing', () => {
+  for (const hero of HERO_ROSTER.filter(unit => unit.attack.melee)) {
+    for (const team of [0, 1]) for (const ready of [false, true]) for (const step of [0, 1]) {
+      const { w, p, foe, sign } = duel(hero.idx, 1, team);
+      Object.assign(p, { attackCombo: ready ? 2 : 0, tailReadyTimer: ready ? 1 : 0,
+        targetAngle: p.angle + Math.PI / 2, skillCooldowns: [9, 9, 9], moveThrottle: 1 });
+      const { attack } = hero;
+      const length = ready ? attack.coiledRange || attack.empoweredRange || attack.range : attack.range;
+      foe.x = p.x + sign * (length + HEAD_R + 4 + step);
+      const plan = basicAttackPlan(w, p);
+      assert.equal(plan.range, length);
+      assert.equal(Math.cos(plan.angle - p.angle) > .999, step === 0);
+      assert.equal(w.ai.decideForMech(w, p).attack, step === 0);
+      Object.assign(w, { duelMode: false, aiEnabled: false, soloAssist: true });
+      assistPilot(w, p, 1 / 60);
+      assert.equal(foe.hp < foe.maxHp, step === 0);
+      assert.equal(p.attackCd > 0, step === 0);
+    }
+  }
+});
+
+test('a low-health enemy just out of reach cannot pull a bite away from a reachable flank', () => {
+  for (const team of [0, 1]) for (const manual of [false, true]) {
+    const { w, p, foe, sign, reserve } = duel(17, 1, team);
+    Object.assign(foe, { hp: 1, x: p.x + sign * 145 });
+    const side = reserve.find(m => m.team === foe.team);
+    Object.assign(side, { x: p.x, y: p.y - sign * 96, spawnProtectTimer: 0 });
+    w.mechs.push(side);
+    const hp = side.hp;
+    performBasicAttack(w, p, manual ? p.angle : null);
+    assert.equal(foe.hp, 1);
+    assert.equal(side.hp < hp, !manual);
+  }
+});
+
+test('a wall blocks ordinary contact without cancelling a visible thunder strike', () => {
+  for (const team of [0, 1]) for (const index of [17, 6]) {
+    const { w, p, foe, sign } = duel(index, 1, team);
+    foe.x = p.x + sign * 136;
+    p.targetAngle = p.angle + Math.PI / 2;
+    p.skillCooldowns = [9, 9, 9];
+    w.obstacles = [{ x: p.x + sign * 68, y: p.y, r: 22 }];
+    // An ally can see the far side but cannot remove the wall.
+    w.hasSight = () => true;
+    assert.equal(Math.cos(basicAttackPlan(w, p).angle - p.angle) > .999, index === 6);
+    assert.equal(w.ai.decideForMech(w, p).attack, index === 6);
+    performBasicAttack(w, p, p.angle);
+    assert.equal(foe.hp < foe.maxHp, index === 6);
+  }
+});
 
 test('a full pounce chain can take a full-health marksman, with concrete answers at every tier', () => {
   for (const team of [0, 1]) for (const hz of [30, 60]) for (const tier of [0, 10, 24]) {

@@ -11,6 +11,8 @@ import {
   HEAD_R,
   HERO_ROSTER,
   currentBasicAttack,
+  meleeReach,
+  nextBasicRange,
   SKILL_CONFIG,
   SKILL_TYPES,
   TEAM_BLUE,
@@ -237,7 +239,8 @@ export class ArenaAI {
     const hpRatio = mech.maxHp > 0 ? clamp((mech.hp ?? mech.maxHp) / mech.maxHp, 0, 1) : 1;
     const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isMechStealthedFrom?.(mech, 1 - (mech.team ?? TEAM_BLUE)));
 
-    const canReach = en => en && !en.intangible && en.dist <= aaCfg.range * .98 &&
+    const heroReach = aaCfg.melee ? meleeReach(nextBasicRange(mech, aaCfg)) : aaCfg.range * .98;
+    const canReach = en => en && !en.intangible && en.dist <= heroReach &&
       (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, en.x, en.y, obstacles));
     const opponent = canReach(focus) ? focus : threats.enemies.find(canReach);
     const oppVisible = Boolean(opponent);

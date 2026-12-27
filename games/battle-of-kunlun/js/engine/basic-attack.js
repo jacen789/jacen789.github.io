@@ -8,6 +8,8 @@ import {
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
   currentBasicAttack,
+  meleeReach,
+  nextBasicRange,
   MECH_BASE_SPEED,
   TEAM_BLUE,
   TEAM_RED,
@@ -46,7 +48,8 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
   const sy = caster.y;
   const team = caster.team ?? TEAM_BLUE;
   const obsList = world.obstacles || ARENA_OBSTACLES;
-  const maxD = range + 24;
+  const melee = currentBasicAttack(caster).melee;
+  const maxD = melee ? meleeReach(range) : range + 24;
   let bestAng = Number.isFinite(caster.targetAngle) ? caster.targetAngle : (caster.angle || 0);
   let bestScore = Infinity;
 
@@ -58,6 +61,7 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
     const dist = Math.hypot(dx, dy);
     if (dist > maxD || dist < 1) continue;
     const blocked = !wallPierce && lineBlockedByWalls(sx, sy, target.x, target.y, obsList);
+    if (melee && blocked) continue;
     const hpRatio = target.maxHp > 0 ? clamp((target.hp ?? target.maxHp) / target.maxHp, 0, 1) : 1;
     // Prioritize unobstructed low-HP finish targets and close threats
     const score = dist + hpRatio * 150 + (blocked ? 260 : 0);
@@ -92,6 +96,7 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
     const dist = gap - (camp.r || 28);
     if (dist > range + 16 || world.hasSight?.(team, camp) === false) continue;
     const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y, obsList);
+    if (melee && blocked) continue;
     const aggroBonus = camp.aggroTargetId === caster.id ? -35 : 0;
     const score = Math.max(0, dist) + 135 + (camp.parentId ? 105 : 0) + aggroBonus + (blocked ? 280 : 0);
     if (score < bestScore) {
@@ -117,7 +122,7 @@ export function basicAttackPlan(world, caster, aimAngle = null) {
   const wallPierce = cfg.wallPierce;
   const empowered = (caster.attackCombo || 0) >= 2;
   const hasSpellblade = caster.spellbladeTimer > 0;
-  const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
+  const range = nextBasicRange(caster, cfg);
   const angle = Number.isFinite(aimAngle)
     ? normalizeAngle(aimAngle)
     : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed, wallPierce);

@@ -1,4 +1,4 @@
-import { ARENA_OBSTACLES, COMBAT_DEPTH_CONFIG, HEAD_R, TEAM_RED, attackColor, decodeSwing, encodeSwing } from '../core/constants.js';
+import { ARENA_OBSTACLES, COMBAT_DEPTH_CONFIG, HEAD_R, TEAM_RED, attackColor, decodeSwing, encodeSwing, meleeReach } from '../core/constants.js';
 import { lineBlockedByWalls, normalizeAngle } from '../core/math.js';
 import { canTargetStructure } from '../core/siege.js';
 import { isMechIntangible, queuePulseKnockback } from './unit.js';
@@ -29,7 +29,7 @@ function announceSwing(world, caster, plan) {
 
 function reachContact(world, caster, plan, target, padding, tolerance) {
   const dx = target.x - caster.x, dy = target.y - caster.y;
-  const reach = plan.range + HEAD_R + 4 + padding;
+  const reach = meleeReach(plan.range) + padding;
   return dx * dx + dy * dy <= reach * reach &&
     Math.abs(normalizeAngle(Math.atan2(dy, dx) - plan.angle)) <= plan.cfg.arcRad * .5 + tolerance &&
     (plan.wallPierce || !lineBlockedByWalls(caster.x, caster.y, target.x, target.y, world.obstacles || ARENA_OBSTACLES));

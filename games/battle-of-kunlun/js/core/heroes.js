@@ -1,5 +1,5 @@
 import { BEAST_ARTS } from './beast-arts.js';
-import { CORE_MODULES, SKILL_ROLES, DEFAULT_HERO_IDX, getLengthTier } from './config.js';
+import { HEAD_R, CORE_MODULES, SKILL_ROLES, DEFAULT_HERO_IDX, getLengthTier } from './config.js';
 import { HERO_KITS } from './skill-data.js';
 
 export const ROLE_ORDER = Object.freeze(['marksman', 'mage', 'warrior', 'assassin', 'support']);
@@ -250,6 +250,16 @@ export function currentBasicAttack(mech) {
   const attack = hero.role === role ? hero.attack : ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
   return attack.coiledRange && mech?.tailReadyTimer > 0
     ? { ...attack, range: attack.coiledRange } : attack;
+}
+
+// Read the pending swing before the combo counter advances. A long
+// third strike and a coiled tail must be recognised before choosing aim.
+export function nextBasicRange(mech, attack) {
+  return mech.attackCombo >= 2 && attack.empoweredRange ? attack.empoweredRange : attack.range;
+}
+
+export function meleeReach(range) {
+  return range + HEAD_R + 4;
 }
 
 // Bot swings share one network seat. Ten direction bits give sub-unit
