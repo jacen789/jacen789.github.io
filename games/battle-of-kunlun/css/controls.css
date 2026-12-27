@@ -693,3 +693,27 @@
     .mobile-right #btn-attack .boost-title { font-size: 11px; }
   }
 }
+
+@layer responsive {
+  .app-shell[data-lesson] :is(.mobile-left, .skill-slot-recover) { visibility: hidden }
+  .app-shell[data-combo] .skill-keycap:not(.keycap-recover) {
+    display: block;
+    font: bold 12px/17px system-ui, sans-serif;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: 4px;
+  }
+  .app-shell[data-lesson] .mobile-right .phase-btn.lesson-cue {
+    opacity: 1;
+    outline: 2px solid #fff1a9;
+    outline-offset: 1px;
+    box-shadow: inset 0 0 0 2px #fff1a9, 0 0 12px #ffcb64a6;
+    animation: none;
+  }
+  .app-shell[data-lesson] .lesson-cue .skill-keycap {
+    background: #ffdb8b;
+    border-color: #fff4ce;
+    color: #132634;
+    transform: scale(1.18);
+  }
+}

@@ -31,7 +31,7 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene, liveCooldowns: scene === 'combo' || scene === 'weather' };
   world.state = 'playing';
@@ -157,6 +157,11 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
     addUnit(heroIdx, false, WORLD_W / 2 - offset, WORLD_H / 2, 0);
     const rival = addUnit(index, true, WORLD_W / 2 + offset, WORLD_H / 2, 0);
     world.soloAssist = false;
+    // A support needs someone to protect. Keep the timed free duel one on one.
+    if (teaching && HERO_ROSTER[heroIdx].role === 'support') {
+      const patient = atFord(other('shield'), false, 22, 79);
+      patient.hp = Math.ceil(patient.maxHp * .3);
+    }
     const escorted = HERO_ROSTER[heroIdx].skill === 'hunt' && (cover === 'river' || cover === 'bank');
     if (escorted) {
       world.wave = 1;

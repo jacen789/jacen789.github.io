@@ -35,6 +35,41 @@
     aspect-ratio: 1;
     margin-top: 3px;
   }
+  /* No map is needed in a stationary duel. Keep both actors in full view. */
+  .app-shell[data-combo] #minimap-space { width: var(--ledger-width); aspect-ratio: auto }
+  #combo-coach:not([hidden]) {
+    display: grid;
+    gap: 4px;
+    padding: 6px 4px 4px;
+    border: 1px solid var(--hud-line);
+    border-radius: 10px;
+    background: var(--hud-surface);
+    color: #f4fbff;
+    pointer-events: auto;
+    text-align: center;
+    font-size: clamp(11px, 1.5vw, 13px);
+    line-height: 1.35;
+  }
+  #combo-keys {
+    display: flex;
+    justify-content: center;
+    gap: clamp(5px, 1.1vw, 10px);
+  }
+  #combo-hint { text-wrap: balance }
+  .combo-options { display: flex; gap: 4px }
+  .combo-options button {
+    flex: 1;
+    min-height: 44px;
+    padding: 0;
+    background: #0c2c3a;
+    color: #eef8ff;
+    border: 1px solid #c7e5f14d;
+    border-radius: 7px;
+    font-size: clamp(12px, 1.65vw, 14px);
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  #combo-follow { background: #124440; color: #b1f5dc; border-color: #78e4c885 }
   .score-cluster {
     position: relative;
     container: score / inline-size;
@@ -472,6 +507,10 @@
 }
 
 @layer responsive {
+  .app-shell[data-combo] { --ledger-width: clamp(130px, 20vw, 176px) }
+  @media (max-height: 345px) {
+    #combo-coach:not([hidden]) { gap: 2px; padding-block: 4px 3px }
+  }
   @container score (width < 138px) {
     #practice small { display: none }
     .hud-base-row { gap: 3px }
@@ -533,3 +572,28 @@
     .app-shell { --map-size: 59px }
   }
 }
+
+/* Follow the unlayered shared keyboard legend. */
+#combo-keys kbd {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(18px, 2.55vw, 24px);
+  height: clamp(20px, 3vw, 26px);
+  border-radius: 5px;
+  padding: 0;
+  min-width: 0;
+  font: bold clamp(13px, 1.8vw, 16px)/1 system-ui, sans-serif;
+  border: 1px solid #88baba80;
+  color: #e0f5f8;
+}
+#combo-keys kbd + kbd::before {
+  content: '';
+  position: absolute;
+  height: 1px;
+  right: calc(100% + 1px);
+  width: clamp(5px, 1.1vw, 10px);
+  background: #88baba80;
+}
+#combo-keys .complete { color: #94e6d6; background: #11433e; border-color: #599289 }
+#combo-keys [aria-current] { color: #102738; background: #ffdb8b; border-color: #fff1cd; box-shadow: 0 0 8px #ffdb8b4d }

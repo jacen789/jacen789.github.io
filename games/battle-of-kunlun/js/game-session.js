@@ -82,19 +82,22 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   };
 
-  const startPractice = (scene, campKind) => {
+  const startPractice = (scene, campKind, lessonMode) => {
     if (app._screenBlocked || app.practice || app.world.state !== 'menu' || app.multiplayer.active) return;
     app.sound.unlock();
     app.practice = new TrainingGround(app);
-    app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind);
+    app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode);
   };
   bindBtn('try-skill', startPractice);
+  bindBtn('learn-combo', () => startPractice('combo', undefined, 'watch'));
+  bindBtn('combo-show', () => app.practice?.showDemo());
+  bindBtn('combo-follow', () => app.practice?.startLesson('follow'));
   const guide = document.getElementById('controls-guide');
   app._listen(guide, 'click', (e) => {
     const button = e.target.closest('[data-trial]');
     if (!button) return;
     closeDialog(guide);
-    startPractice(button.dataset.trial, button.dataset.camp);
+    startPractice(button.dataset.trial, button.dataset.camp, button.dataset.lesson);
   });
   bindBtn('btn-recall', () => app.requestRecall());
   bindBtn('btn-portal', () => app.requestPortal());

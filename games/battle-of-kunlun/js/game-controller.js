@@ -110,7 +110,7 @@ export class BattleOfKunlunApp {
       isDuelActive: () => this.multiplayer.active,
       isPractice: () => Boolean(this.practice),
       ignoresCooldown: () => Boolean(this.practice && !this.world.practice?.liveCooldowns),
-      getState: () => (this._screenBlocked ? 'blocked' : this.world.state),
+      getState: () => this._screenBlocked ? 'blocked' : this.practice?.lesson?.mode === 'watch' ? 'watching' : this.world.state,
       getLocalMech: () => this.world.getLocalMech(),
       pickTarget: (x, y) => this.renderer.pickTarget(x, y),
       getCamera: () => this.renderer.camera || ({
@@ -119,7 +119,7 @@ export class BattleOfKunlunApp {
         camZoom: this.world.camZoom,
         team: this.world.getLocalMech()?.team,
       }),
-      getMinimapRect: () => this.renderer.minimapRect,
+      getMinimapRect: () => this.world.practice?.exchange ? null : this.renderer.minimapRect,
       getLogicalSize: () => ({
         w: this.renderer.logicalW || 1600,
         h: this.renderer.logicalH || 900,
@@ -318,7 +318,7 @@ export class BattleOfKunlunApp {
   }
 
   _handleSteerAngle(angle, manual = false, throttle = 1) {
-    if (this.world.state !== 'playing') return;
+    if (this.world.state !== 'playing' || this.practice?.lesson) return;
     if (manual) this._handleManualTakeover();
     const local = this.world.getLocalMech();
     if (local) {
@@ -335,7 +335,7 @@ export class BattleOfKunlunApp {
   }
 
   _handleAimAngle(angle, manual = false) {
-    if (this.world.state !== 'playing') return;
+    if (this.world.state !== 'playing' || this.practice?.lesson) return;
     if (manual) this._handleManualTakeover();
     const local = this.world.getLocalMech();
     if (local && Number.isFinite(angle)) {
@@ -403,6 +403,7 @@ export class BattleOfKunlunApp {
   }
 
   requestRecover() {
+    if (this.practice?.lesson) return false;
     if (this.world.state !== 'playing') return false;
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.triggerRecover();
@@ -424,7 +425,7 @@ export class BattleOfKunlunApp {
 
   setAttackHold(held, aimAngle = null) {
     const on = Boolean(held);
-    if (on && this.practice?.finished) return;
+    if (on && (this.practice?.finished || this.practice?.lesson)) return;
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
     this._basicAim = on ? validAim : null;
     const pilot = this.world.getLocalMech();
@@ -638,6 +639,7 @@ export class BattleOfKunlunApp {
   }
 
   _handleSkillAim(aim) {
+    if (this.practice?.lesson) return;
     const pilot = this.world.getLocalMech();
     if (pilot) pilot.aimingSkill = Boolean(aim);
     this.renderer.setSkillAim?.(aim);
@@ -660,8 +662,8 @@ export class BattleOfKunlunApp {
     if (!shell?.classList) return;
     shell.classList.toggle('touch-steering', Boolean(act.steering));
     const pilot = this.world?.getLocalMech?.();
-    if (pilot) pilot.aimingAttack = Boolean(act.attacking);
-    this._touchAiming = act.aimingSlot >= 0;
+    if (pilot) pilot.aimingAttack = !this.practice?.lesson && Boolean(act.attacking);
+    this._touchAiming = !this.practice?.lesson && act.aimingSlot >= 0;
     shell.classList.toggle('touch-aiming', this._touchAiming);
     shell.classList.toggle('touch-attacking', Boolean(act.attacking));
     shell.classList.toggle('touch-peeking', Boolean(act.peeking));
@@ -777,7 +779,7 @@ export class BattleOfKunlunApp {
       return;
     }
     this.renderer.recordFrameTime(dt);
-    if (this.world.state === 'playing' && !this.world.aiEnabled) {
+    if (this.world.state === 'playing' && !this.world.aiEnabled && !this.practice?.lesson) {
       this.input.applyHeldKeys(false);
       this.input.updateCursorAim?.();
     }

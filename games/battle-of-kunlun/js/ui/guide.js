@@ -3,7 +3,7 @@ import { drawKunlunDiagram } from '../../../../shared/kunlun-diagram.js';
 import { BEAST_ARTS } from '../core/beast-arts.js';
 import { HERO_ROSTER, ROLE_ORDER } from '../core/constants.js';
 import { portraitPosition, roleTip } from '../core/heroes.js';
-import { OPENING_HINTS } from './battle-tips.js';
+import { comboKeys } from '../engine/combo-lesson.js';
 
 // Mythology informs the characters. Skills and the contest at Kunlun are original.
 export const BEAST_TALES = Object.freeze({
@@ -107,10 +107,9 @@ export function setupGuide(dialog, selectedHero, onPick) {
     const hero = HERO_ROSTER[selectedHero()];
     dialog.querySelector('.manual-portrait').style.setProperty('--portrait', portraitPosition(hero.idx));
     doc.getElementById('manual-hero').textContent = hero.name;
-    doc.getElementById('manual-role').textContent = roleTip(hero) + (hero.skill === 'hunt'
-      ? '虎搏短扑，穿插两次普攻。压到半血后用逐豹，落地再接普攻。' : '');
-    doc.getElementById('manual-tip').textContent = OPENING_HINTS[hero.skill];
-    doc.getElementById('manual-kit').textContent = hero.skills.map(s => s.key + ' ' + s.name).join('　');
+    doc.getElementById('manual-role').textContent = roleTip(hero);
+    doc.getElementById('manual-tip').textContent = comboKeys(hero.skill);
+    doc.getElementById('manual-kit').textContent = 'J 普攻　' + hero.skills.map(s => s.key + ' ' + s.name).join('　');
     show(0);
     openDialog(dialog);
     panels[0].scrollTop = 0;

@@ -1,5 +1,6 @@
 import { createHeroGrid } from './hero-grid.js';
 import { BEAST_TALES, setupGuide } from './guide.js';
+import { comboKeys } from '../engine/combo-lesson.js';
 import { drawEmblem } from './emblems.js';
 import { portraitPosition } from '../core/heroes.js';
 import {
@@ -250,6 +251,7 @@ export class LobbyView {
     const [chapter, tale] = BEAST_TALES[hero.skill];
     const story = '《' + chapter + '》' + tale;
     setTxt('beast-tale', story);
+    setTxt('lesson-keys', comboKeys(hero.skill));
     setTxt('try-cue', OPENING_HINTS[hero.skill]);
     this._el('try-skill')?.setAttribute?.('aria-label', '试招 · ' + hero.name + ' · ' + OPENING_HINTS[hero.skill]);
     setTxt('hero-spot-lore', story);

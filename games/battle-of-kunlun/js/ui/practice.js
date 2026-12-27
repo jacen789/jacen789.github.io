@@ -9,6 +9,8 @@ import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } 
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
+import { ComboLesson } from '../engine/combo-lesson.js';
+import { ComboCoach } from './combo-coach.js';
 import { setPracticeFrame } from '../engine/world-camera.js';
 import { clearQueuedActions } from '../engine/unit.js';
 import { OPENING_HINTS } from './battle-tips.js';
@@ -161,6 +163,7 @@ export class TrainingGround {
     this.help = document.getElementById('practice-help');
     this.title = document.getElementById('practice-title');
     this.tide = document.getElementById('practice-tide');
+    this.coach = new ComboCoach(this);
     this.abort = new AbortController();
     const on = (type, handler) => this.canvas.addEventListener(type, handler,
       { capture: true, signal: this.abort.signal, passive: false });
@@ -184,18 +187,33 @@ export class TrainingGround {
     }
   }
 
-  open(heroIdx, team, coreMod, slot, scene = 'river', campKind) {
+  open(heroIdx, team, coreMod, slot, scene = 'river', campKind, lessonMode) {
+    this.fromLesson = Boolean(lessonMode);
+    this.lessonMode = lessonMode;
     this.lastWins = new Map();
     this.settings = { heroIdx, team, coreMod, scene, campKind };
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
     this.reset();
-    const btn = scene === 'portal' ? document.getElementById('btn-portal') :
+    const btn = lessonMode ? this.coach.show : scene === 'portal' ? document.getElementById('btn-portal') :
       slot === 'aa' ? this.app.input.attackButton : this.app.input.skillButtons[slot];
     btn?.focus({ preventScroll: true });
   }
 
+  startLesson(mode) {
+    if (!this.world.practice.exchange) return;
+    if (mode === this.lessonMode && this.suspended && !this.finished) return this.resume();
+    this.lessonMode = mode;
+    this.reset();
+  }
+
+  showDemo() {
+    if (this.lessonMode === 'watch' && !this.suspended && !this.finished) return this.suspend();
+    this.startLesson('watch');
+  }
+
   switchScene() {
+    if (this.lesson) return this.startLesson(null);
     if (this.settings.scene === 'weather') {
       this.settings.defending = !this.settings.defending;
       this.settings.wetStart = this.settings.defending;
@@ -230,7 +248,9 @@ export class TrainingGround {
     this.clearInput();
     this.showResult(false);
     const { app, settings } = this;
-    this.world = app.world = createPracticeWorld(settings);
+    this.coach.clear();
+    this.world = app.world = createPracticeWorld({ ...settings, teaching: Boolean(this.lessonMode) });
+    this.lesson = this.lessonMode ? new ComboLesson(this.world, this.lessonMode) : null;
     this.world.setCameraMode(this.menu.cameraMode);
     const scene = settings.frontline && settings.scene === 'combo'
       ? { ...scenes.combo, title: '满血前排', action: '换后排' }
@@ -289,6 +309,13 @@ export class TrainingGround {
     if (this.world.practice.weather) this.feedback(pilot);
     app.hud.clearKillFeed();
     this.renderer.reset(0);
+    if (exchange) {
+      if (this.lesson) {
+        document.getElementById('practice-scene').textContent = '自由练';
+        document.getElementById('practice-rule').textContent = '';
+      }
+      this.coach.setup(pilot);
+    }
     app.syncPauseUI();
     app.fitCanvasFrame();
     this.paint();
@@ -315,7 +342,8 @@ export class TrainingGround {
   suspend() {
     this.clearInput();
     this.suspended = true;
-    if (!this.finished) this.help.textContent = '走位或出招继续';
+    if (this.lesson) this.coach.sync();
+    else if (!this.finished) this.help.textContent = '走位或出招继续';
     this.app._syncScreenAwake();
   }
 
@@ -323,7 +351,8 @@ export class TrainingGround {
     if (this.finished) return;
     if (this.suspended) {
       this.suspended = false;
-      this.help.textContent = this.hint;
+      if (this.lesson) this.coach.sync();
+      else this.help.textContent = this.hint;
       this.app._syncScreenAwake();
     }
     this.running = Math.max(this.running, duration);
@@ -331,6 +360,15 @@ export class TrainingGround {
 
   cast(slot, angle, aimDistance) {
     if (this.finished) return false;
+    if (this.lesson) {
+      if (this.lesson.mode !== 'follow') return false;
+      if (this.suspended) this.resume();
+      const fired = this.lesson.press(slot);
+      this.coach.sync();
+      if (fired) this.app.vibrate(10);
+      this.dirty = true;
+      return fired;
+    }
     this.endPlacement(true);
     const pilot = this.world.getLocalMech();
     if (pilot.dead) return false;
@@ -702,6 +740,11 @@ export class TrainingGround {
       this.fade -= step;
       world.stepVFX(step);
       world.updateCamera(step);
+    } else if (this.lesson && active && !this.finished) {
+      this.lesson.advance(step);
+      this.coach.sync();
+      this.app._drainWorldAudioAndHaptics();
+      if (this.finished) this.fade = 1.25;
     } else if (active && !this.finished && this.running > 0) {
       world.advanceFrame(step);
       this.app._drainWorldAudioAndHaptics();
@@ -740,6 +783,7 @@ export class TrainingGround {
   destroy() {
     this.abort.abort();
     this.clearInput();
+    this.coach.clear();
     this.app.world = this.menu;
     this.app.practice = null;
     this.showResult(false);
@@ -749,6 +793,6 @@ export class TrainingGround {
   close() {
     this.destroy();
     this.app.returnToMenu();
-    document.getElementById('try-skill').focus({ preventScroll: true });
+    document.getElementById(this.fromLesson ? 'learn-combo' : 'try-skill').focus({ preventScroll: true });
   }
 }

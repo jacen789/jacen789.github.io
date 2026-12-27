@@ -84,6 +84,24 @@
     padding-block: 8px max(8px, env(safe-area-inset-bottom));
   }
   .moba-footer button { white-space: nowrap }
+  #learn-combo {
+    display: inline-flex;
+    align-items: center;
+    color: #ffe09d;
+    background: #28271f;
+    border-color: #e8c3726e;
+  }
+  #lesson-keys {
+    margin-left: 10px;
+    font: 700 12px/1.2 system-ui, sans-serif;
+    color: #fff0ce;
+  }
+  @container arena (width < 760px) {
+    #lesson-keys { display: none }
+  }
+  @container arena (width < 470px) {
+    #learn-combo span { display: none }
+  }
   .start-actions { margin-left: auto }
   .start-actions button { padding: 12px 20px; font-size: 15px }
   #btn-start {
