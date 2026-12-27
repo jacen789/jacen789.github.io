@@ -50,7 +50,12 @@ export function padReach(startX, startY, dx, dy, range, width, height) {
   const edge = Math.min(dx ? length * xEdge / Math.abs(dx) : Infinity,
     dy ? length * yEdge / Math.abs(dy) : Infinity);
   const full = clamp(edge - 4, dead + 4, 68);
-  return range * clamp((length - dead) / (full - dead), 0, 1);
+  // Preserve the same initial sensitivity even with only a few pixels
+  // to the right of F. Ease the missing travel in towards the rim.
+  if (length >= full) return range;
+  const travel = length - dead;
+  const progress = travel / (full - dead);
+  return range * (travel + (68 - full) * progress ** 3) / (68 - dead);
 }
 
 export function bindAimPad(ctrl, btnEl, slotIdx) {

@@ -121,6 +121,15 @@
   padding: 2px 0 16px;
   border-bottom: 1px solid var(--guide-line);
 }
+.manual-actions {
+  display: flex;
+  margin-left: auto;
+  gap: 6px;
+  flex: none;
+}
+.manual-body .manual-actions [data-trial] { margin: 0; padding-inline: clamp(10px, 1.8vw, 16px) }
+.manual-body #manual-combo { border-color: #eac5807d; background: #342d26; color: var(--guide-title) }
+.manual-body #manual-combo:hover { border-color: currentColor }
 .manual-trial .manual-portrait {
   width: clamp(46px, 8vw, 72px);
   aspect-ratio: 1;
@@ -198,7 +207,7 @@
 :is(.wild-trials, .field-note) [data-camp]::before {
   content: '';
   aspect-ratio: 1;
-  background: url(../art/spirits.webp?v=204) 33.333% 100% / 1000% 1100% no-repeat;
+  background: url(../art/spirits.webp?v=205) 33.333% 100% / 1000% 1100% no-repeat;
 }
 .wild-trials .river-duel[data-camp] {
   grid-column: span 2;
@@ -216,14 +225,14 @@
   .wild-trials .river-duel[data-camp]::before { display: none }
 }
 :is(.wild-trials, .field-note) [data-camp="heluo"]::before {
-  background: url(../art/heluo.webp?v=204) 80% 15.385% / 600% auto no-repeat;
+  background: url(../art/heluo.webp?v=205) 80% 15.385% / 600% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="overlord"]::before { background-position-x: 88.889% }
 /* One square cell in the 12 × 29 atlas. Use the same crop in the
    manual and journal, including the opposing lane file. */
 .lane-beasts > div::before,
 :is(.wild-trials, .field-note) :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"], [data-camp="gui"], [data-camp="jufu"])::before {
-  background: url(../art/shrines.webp?v=204) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
+  background: url(../art/shrines.webp?v=205) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="blue_buff"]::before { --cell-x: 11; --cell-y: 5 }
 :is(.wild-trials, .field-note) [data-camp="red_buff"]::before { --cell-x: 4; --cell-y: 8 }
@@ -291,6 +300,7 @@
   #guide-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   #reading-play:not([hidden]) { display: block }
   #reading-play > div + div { margin-top: 12px }
+  .manual-actions { flex-direction: column }
   .manual-trial small { margin-left: 8px; font-size: 13px }
   #manual-kit { font-size: 13px }
   #manual-map { flex-basis: min(40%, 104dvh - 112px) }

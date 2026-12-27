@@ -107,7 +107,8 @@ export function setupGuide(dialog, selectedHero, onPick) {
     const hero = HERO_ROSTER[selectedHero()];
     dialog.querySelector('.manual-portrait').style.setProperty('--portrait', portraitPosition(hero.idx));
     doc.getElementById('manual-hero').textContent = hero.name;
-    doc.getElementById('manual-role').textContent = roleTip(hero);
+    doc.getElementById('manual-role').textContent = roleTip(hero) + (hero.skill === 'hunt'
+      ? '虎搏短扑，穿插两次普攻。压到半血后用逐豹，落地再接普攻。' : '');
     doc.getElementById('manual-tip').textContent = OPENING_HINTS[hero.skill];
     doc.getElementById('manual-kit').textContent = hero.skills.map(s => s.key + ' ' + s.name).join('　');
     show(0);

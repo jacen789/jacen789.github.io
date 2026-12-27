@@ -62,6 +62,31 @@
   }
   .app-shell:not([data-practice]) .practice-only,
   .app-shell[data-practice] :is(#hud-strip, #hud-kill-feed, #btn-ai, #btn-pause, #arena-settings) { display: none }
+  .app-shell[data-exchange-end] .mobile-side { visibility: hidden; pointer-events: none }
+  .app-shell[data-exchange-end] #practice-reset { color: #152934; background: #ffda91 }
+  .app-shell:not([data-exchange-end]) #exchange-result { display: none }
+  #exchange-result {
+    position: absolute;
+    z-index: var(--z-pads);
+    right: var(--edge-right);
+    bottom: max(8px, var(--edge-bottom));
+    width: clamp(124px, 19vw, 166px);
+    padding: 9px 10px;
+    color: #eaf1f6;
+    font-size: clamp(12px, 1.6vw, 14px);
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    background: var(--hud-surface);
+    border-radius: 10px;
+    border: 1px solid var(--hud-line);
+    pointer-events: none;
+  }
+  #exchange-result strong { float: right; color: #fff }
+  .exchange-track { height: 5px; background: #fcd18a; margin-block: 7px; border-radius: 5px; overflow: hidden }
+  #exchange-bar { display: block; height: 100%; background: #88ebdf }
+  .exchange-split { display: flex; justify-content: space-between; color: #fcd18a }
+  .exchange-split span:first-child { color: #88ebdf }
+  #exchange-delta:not(:empty) { margin-top: 5px }
   #practice {
     cursor: default;
     pointer-events: none;

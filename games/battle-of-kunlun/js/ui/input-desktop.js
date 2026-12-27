@@ -245,7 +245,7 @@ export function bindDesktopInput(ctrl) {
       if (local?.dead) return;
       const spec = ctrl.getSkillAimSpec(slot);
       const cd = local?.skillCooldowns?.[slot] ?? 0;
-      if (spec && (ctrl.isPractice() || cd <= CONTROL_TUNING.phaseBuffer)) {
+      if (spec && (ctrl.ignoresCooldown() || cd <= CONTROL_TUNING.phaseBuffer)) {
         if (ctrl._keyAimSlot !== null && ctrl._keyAimSlot !== slot) {
           ctrl.skillButtons[ctrl._keyAimSlot]?.classList?.remove('aiming', 'pressed');
         }

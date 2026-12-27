@@ -19,6 +19,7 @@ const dodgeHints = {
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
+  combo: { title: '满血后排', hint: '对手受伤后还击', action: '换前排' },
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
   siege: { title: '推塔试招', hint: '等白甲蛫先入塔', next: 'defense', action: '练守塔' },
   defense: { title: '守塔试招', hint: '移动开练 · 躲猎影', next: 'jungle', action: '练打野' },
@@ -134,6 +135,7 @@ export class TrainingGround {
   }
 
   open(heroIdx, team, coreMod, slot, scene = 'river', campKind) {
+    this.lastWins = new Map();
     this.settings = { heroIdx, team, coreMod, scene, campKind };
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
@@ -144,18 +146,31 @@ export class TrainingGround {
   }
 
   switchScene() {
-    if (this.settings.scene === 'skip') this.settings.bank = !this.settings.bank;
+    if (this.settings.scene === 'combo') this.settings.frontline = !this.settings.frontline;
+    else if (this.settings.scene === 'skip') this.settings.bank = !this.settings.bank;
     else this.settings.scene = scenes[this.settings.scene].next;
     this.settings.campKind = undefined;
     this.reset();
   }
 
+  get finished() {
+    return Boolean(this.world?.practice?.exchange?.done);
+  }
+
+  showResult(visible) {
+    this.app.hud.shell.toggleAttribute('data-exchange-end', visible);
+    document.getElementById('practice-reset').textContent = visible ? '再练' : '归位';
+  }
+
   reset() {
     this.clearInput();
+    this.showResult(false);
     const { app, settings } = this;
     this.world = app.world = createPracticeWorld(settings);
     this.world.setCameraMode(this.menu.cameraMode);
-    const scene = settings.scene === 'skip' && settings.bank
+    const scene = settings.frontline && settings.scene === 'combo'
+      ? { ...scenes.combo, title: '满血前排', action: '换后排' }
+      : settings.scene === 'skip' && settings.bank
       ? { title: '土坡首投', hint: '横移 · 试狸力土坡', action: '换弱水' }
       : scenes[settings.scene];
     const defending = settings.scene === 'defense';
@@ -183,7 +198,8 @@ export class TrainingGround {
       jungle ? openingHunt(this.camp, pilot) : scene.hint;
     this.help.textContent = this.hint;
     document.getElementById('practice-title').textContent = jungle ? this.camp.name + '试招' : scene.title;
-    document.getElementById('practice-rule').textContent = settings.scene === 'portal'
+    document.getElementById('practice-rule').textContent = settings.scene === 'combo'
+      ? '实战冷却' : settings.scene === 'portal'
       ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
     document.getElementById('practice-scene').textContent = scene.action;
     app.hud.clearKillFeed();
@@ -214,11 +230,12 @@ export class TrainingGround {
   suspend() {
     this.clearInput();
     this.suspended = true;
-    this.help.textContent = '走位或出招继续';
+    if (!this.finished) this.help.textContent = '走位或出招继续';
     this.app._syncScreenAwake();
   }
 
   resume(duration = 3.2) {
+    if (this.finished) return;
     if (this.suspended) {
       this.suspended = false;
       this.help.textContent = this.hint;
@@ -228,11 +245,18 @@ export class TrainingGround {
   }
 
   cast(slot, angle, aimDistance) {
+    if (this.finished) return false;
     this.endPlacement(true);
     const pilot = this.world.getLocalMech();
     if (pilot.dead) return false;
     const before = pilot.featHits || 0;
     const fired = castPracticeSkill(this.world, slot, angle, aimDistance);
+    if (this.world.practice.exchange) {
+      // Even a press inside the attack cooldown can queue a real follow-up.
+      this.resume();
+      if (slot >= 0 && fired) this.app.vibrate(10);
+      return fired;
+    }
     if (!fired) return false;
     if (pilot.ownSkill === 'stone' && slot === 1) this.returnHits = before;
     // Keep the instruction while arrows converge or the body is still
@@ -289,7 +313,7 @@ export class TrainingGround {
   }
 
   grab(e) {
-    if (this.world._camPeek || !this.renderer.camera) return null;
+    if (this.world.practice.exchange || this.world._camPeek || !this.renderer.camera) return null;
     const rect = this.canvas.getBoundingClientRect();
     const sx = this.renderer.logicalW / rect.width, sy = this.renderer.logicalH / rect.height;
     const px = (e.clientX - rect.left) * sx, py = (e.clientY - rect.top) * sy;
@@ -446,7 +470,52 @@ export class TrainingGround {
     this.blockedAt = null;
   }
 
+  showExchange(round, won) {
+    const basic = Math.round(round.basic);
+    const total = Math.round(round.basic + round.skill);
+    document.getElementById('exchange-total').textContent = total;
+    document.getElementById('exchange-basic').textContent = basic;
+    document.getElementById('exchange-skill').textContent = total - basic;
+    document.getElementById('exchange-bar').style.width = (total ? 100 * basic / total : 0) + '%';
+    let comparison = '';
+    if (won) {
+      const time = Math.round((round.lastAt - round.firstAt) * 100);
+      const key = round.rival.heroIdx;
+      const previous = this.lastWins.get(key);
+      if (previous != null) {
+        const delta = previous - time;
+        comparison = delta === 0 ? '与上次同速' :
+          (delta > 0 ? '快' : '慢') + '了 ' + (Math.abs(delta) / 100).toFixed(2) + ' 秒';
+      }
+      this.lastWins.set(key, time);
+    }
+    document.getElementById('exchange-delta').textContent = comparison;
+    this.showResult(true);
+  }
+
+  exchangeFeedback(pilot, round) {
+    const rival = round.rival;
+    if (rival.dead || pilot.dead) {
+      const title = rival.dead ? (pilot.dead ? '同时倒下' : '击倒对手') : '对练落败';
+      document.getElementById('practice-title').textContent = title;
+      document.getElementById('practice-rule').textContent = '归位再练';
+      this.help.textContent = rival.dead && round.hits
+        ? round.hits + ' 击 · ' + (round.lastAt - round.firstAt).toFixed(2) + ' 秒'
+        : '对手剩 ' + Math.ceil(rival.hp) + ' 血';
+      round.done = true;
+      this.showExchange(round, rival.dead && !pilot.dead && round.hits > 0);
+      this.fade = 1.25;
+      this.clearInput();
+      return;
+    }
+    const note = round.hits ? round.hits + ' 击 · 剩 ' + Math.ceil(rival.hp) + ' 血' : this.hint;
+    if (this.help.textContent !== note) this.help.textContent = note;
+    if (round.hits || pilot.recoverCd > 0 || pilot.skillCooldowns.some(cd => cd > 0)) this.resume(.3);
+  }
+
   feedback(pilot) {
+    const round = this.world.practice?.exchange;
+    if (round) return this.exchangeFeedback(pilot, round);
     if (this.world.practice.firstStone) {
       const note = firstThrowHint(this.world, pilot);
       if (note && this.help.textContent !== note) this.help.textContent = note;
@@ -523,7 +592,13 @@ export class TrainingGround {
     if (pilot.moveThrottle || pilot.input.attackHeld) this.resume(.8);
     if (world._camPeek || world._camAttackAim || this.renderer._skillAim) this.cameraTime = 1.4;
     const active = !this.drag && !this.suspended;
-    if (active && this.running > 0) {
+    if (active && this.finished && this.fade > 0) {
+      // Leave the hit count and time available for comparison without
+      // freezing a white impact or damage numerals over the character.
+      this.fade -= step;
+      world.stepVFX(step);
+      world.updateCamera(step);
+    } else if (active && !this.finished && this.running > 0) {
       world.advanceFrame(step);
       this.app._drainWorldAudioAndHaptics();
       this.feedback(pilot);
@@ -535,7 +610,7 @@ export class TrainingGround {
       if (world.portals[0]?.cd > 0 || (!world.practice.firstStone && world.zones.some(z => z.team === -1))) this.resume(.2);
       if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.swoops.length)) this.resume(.3);
       if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);
-      if (pilot.dead || (!this.tower && world.mechs.some(m => m.dead))) {
+      if (!this.finished && (pilot.dead || (!this.tower && world.mechs.some(m => m.dead)))) {
         this.defeatedFor += step;
         this.resume(.2);
         if (this.defeatedFor > 1.2) return this.reset();
@@ -563,6 +638,7 @@ export class TrainingGround {
     this.clearInput();
     this.app.world = this.menu;
     this.app.practice = null;
+    this.showResult(false);
     this.app.hud.shell.removeAttribute('data-practice');
   }
 

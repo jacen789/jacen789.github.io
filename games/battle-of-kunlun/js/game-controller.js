@@ -109,6 +109,7 @@ export class BattleOfKunlunApp {
       isRotated: () => this.isCssLandscapeRotated(),
       isDuelActive: () => this.multiplayer.active,
       isPractice: () => Boolean(this.practice),
+      ignoresCooldown: () => Boolean(this.practice && !this.world.practice?.exchange),
       getState: () => (this._screenBlocked ? 'blocked' : this.world.state),
       getLocalMech: () => this.world.getLocalMech(),
       pickTarget: (x, y) => this.renderer.pickTarget(x, y),
@@ -411,7 +412,8 @@ export class BattleOfKunlunApp {
     }
     const local = this.world.getLocalMech();
     if (this.practice) {
-      local.recoverCd = 0;
+      if (this.practice.finished) return false;
+      if (!this.world.practice?.exchange) local.recoverCd = 0;
       this.practice.resume();
     }
     const ok = this.world.requestRecover(local);
@@ -422,6 +424,7 @@ export class BattleOfKunlunApp {
 
   setAttackHold(held, aimAngle = null) {
     const on = Boolean(held);
+    if (on && this.practice?.finished) return;
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
     this._basicAim = on ? validAim : null;
     const pilot = this.world.getLocalMech();

@@ -209,6 +209,8 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   }
 
   const dmg = Math.max(1, Math.round(scaled));
+  const exchange = world?.practice?.exchange;
+  const before = target.hp ?? target.maxHp;
   target.hp = Math.max(0, (target.hp ?? target.maxHp) - dmg);
   // One lethal hit consumes the bond. No resurrection, kill reward,
   // invulnerability or reset of an existing displacement.
@@ -232,6 +234,16 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   target.hitFlashTimer = 0.24;
 
   const dmgSimNow = world ? (world.simTime || 0) : 0;
+  // Count landed hits where damage settles. Several pellets can land
+  // between frames, while a blocked attack never reaches this point.
+  if (exchange && target === exchange.rival && attackerId === world.localMechId && target.hp < before) {
+    exchange.firstAt ??= dmgSimNow;
+    exchange.lastAt = dmgSimNow;
+    exchange.hits++;
+    // Attribute only the HP actually lost, never the excess of a finisher.
+    exchange[opts.dmgSource === 'basic' ? 'basic' : 'skill'] += before - target.hp;
+    if (target.hp > 0) target.input.attackHeld = true;
+  }
   if (!target.dmgRec || (dmgSimNow - (target.dmgRec.lastAt || 0)) > 6.5) {
     target.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: dmgSimNow };
   }

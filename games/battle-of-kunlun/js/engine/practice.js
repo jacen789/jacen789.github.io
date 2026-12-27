@@ -29,7 +29,7 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false, frontline = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene };
   world.state = 'playing';
@@ -124,6 +124,24 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
     return world;
   }
   const atFord = (index, enemy, dx, dy) => addUnit(index, enemy, WORLD_W / 2 + dx, WORLD_H / 2 + dy);
+  if (scene === 'combo') {
+    // The roster, seal, HP and attack clocks are real. Only the starting
+    // gap is fixed, identically for either target and both team views.
+    // A short dash past the target would otherwise draw a shot from
+    // the opposite outer tower. Keep the crossing, grass and walls.
+    for (const s of world.structures) if (s.lane === 'mid' && s.role === 'outer') {
+      s.destroyed = true;
+      s.hp = 0;
+    }
+    world.neutrals = [];
+    const offset = HERO_ROSTER[heroIdx].role === 'marksman' ? 166 : 105;
+    const index = frontline ? other('shield', 'warden') : other('sniper', 'barrage');
+    addUnit(heroIdx, false, WORLD_W / 2 - offset, WORLD_H / 2, 0);
+    const rival = addUnit(index, true, WORLD_W / 2 + offset, WORLD_H / 2, 0);
+    world.soloAssist = false;
+    world.practice.exchange = { rival, hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false };
+    return world;
+  }
   if (scene === 'skip') {
     // One surviving thrower on the normal mid lane. Stop on release so
     // the first step, even on a slow phone, belongs to the player.
@@ -233,6 +251,12 @@ export function stopPracticePush(target) {
 export function castPracticeSkill(world, slot, angle = null, aimDistance = null) {
   const pilot = world.getLocalMech();
   if (pilot.dead) return false;
+  const round = world.practice?.exchange;
+  if (round) {
+    if (round.rival.dead) return false;
+    return slot === -1 ? world.triggerBasicAttack(pilot, angle) :
+      world.requestSkill(pilot, slot, angle, aimDistance);
+  }
   let fired;
   if (slot === -1) {
     pilot.attackCd = 0;

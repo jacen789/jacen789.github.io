@@ -129,6 +129,7 @@ export function syncHudSkillPads(hud, world) {
   const kit = getHeroKit(hIdx);
   hud.syncPortal(world, local);
   syncRecall(hud, world, local);
+  const showCooldowns = !world.practice || Boolean(world.practice.exchange);
   const disabled = world.state !== 'playing' || Boolean(local?.dead);
 
   for (const ui of hud.skillSlots) {
@@ -136,10 +137,10 @@ export function syncHudSkillPads(hud, world) {
     const s = ui.slot;
     const sk = kit[s] || kit[2];
     const keyChar = sk.key || (s === 0 ? 'Q' : s === 1 ? 'E' : 'F');
-    const cdVal = local && !world.practice ? (local.skillCooldowns?.[s] || 0) : 0;
+    const cdVal = local && showCooldowns ? (local.skillCooldowns?.[s] || 0) : 0;
     const effCd = skillCooldown(sk, local);
     const cooling = cdVal > 0;
-    const ready = Boolean(!world.practice && local && (local.skillReadyTimers?.[s] || 0) > 0);
+    const ready = Boolean(showCooldowns && local && (local.skillReadyTimers?.[s] || 0) > 0);
     const denied = Boolean(local && (local.skillDeniedTimers?.[s] || 0) > 0);
     const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
@@ -185,9 +186,9 @@ export function syncHudSkillPads(hud, world) {
 
   if (hud.recoverSlot?.btn) {
     const ui = hud.recoverSlot;
-    const recCd = local && !world.practice ? (local.recoverCd || 0) : 0;
+    const recCd = local && showCooldowns ? (local.recoverCd || 0) : 0;
     const recCooling = recCd > 0;
-    const recReady = Boolean(!world.practice && local && (local.recoverReadyTimer || 0) > 0);
+    const recReady = Boolean(showCooldowns && local && (local.recoverReadyTimer || 0) > 0);
     const recDenied = Boolean(local && (local.recoverDeniedTimer || 0) > 0);
     const recUrgent = !disabled && !recCooling && Boolean(local && local.maxHp > 0 && (local.hp / local.maxHp) <= 0.35);
     const recStatus = recCooling ? cooldownText(recCd) : recUrgent ? '回血!' : '就绪';

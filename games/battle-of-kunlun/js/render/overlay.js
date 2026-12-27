@@ -15,7 +15,7 @@ export { drawEdgeRadar, drawMinimap, drawThumbZoneAlerts };
 export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
   const effects = panel.effects;
   effects.length = 0;
-  if (!local || world.state !== 'playing') return null;
+  if (!local || world.state !== 'playing' || world.practice?.exchange?.done) return null;
   panel.x = map.x;
   panel.y = map.y + map.h + 3 * scale;
   panel.scale = scale;

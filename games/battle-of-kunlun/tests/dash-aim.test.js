@@ -54,10 +54,28 @@ test('every dash follows a short or full preview on either side without changing
   assert.equal(count, 14);
 });
 
+test('a short pursuit stays close to a river target even on the shortest side of the ultimate pad', () => {
+  for (const edge of [31, 42, 53, 60, 72, 130]) {
+    const startX = 412 - edge;
+    const reach = d => padReach(startX, 116, d, 0, 450, 412, 249);
+    assert.ok(reach(19) >= 69 && reach(19) <= 118, 'finish in basic range, edge ' + edge);
+    let last = 0;
+    for (let d = 10; d < edge - 4; d += .5) {
+      const actual = reach(d);
+      assert.ok(actual >= last && actual <= 450);
+      last = actual;
+    }
+    close(reach(edge - 4), 450);
+    close(reach(10), 0);
+  }
+});
+
 test('the edge of a phone still permits a full cast, and the dead zone keeps quick taps automatic', () => {
   assert.equal(padReach(515, 278, 4, 3, 212, 568, 320), null);
   close(padReach(515, 278, -39, 0, 212, 568, 320), 106);
-  close(padReach(515, 278, 0, 24, 212, 568, 320), 106);
+  // With 28 usable pixels below this pad, half a drag still gives
+  // precision rather than stretching every short landing equally.
+  close(padReach(515, 278, 0, 24, 212, 568, 320), 212 * 17.75 / 58);
   close(padReach(515, 278, 0, 38, 212, 568, 320), 212);
   close(padReach(515, 278, 51, 0, 212, 568, 320), 212);
   close(chosenReach(212, Infinity), 212);

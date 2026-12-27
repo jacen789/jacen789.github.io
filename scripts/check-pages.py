@@ -254,7 +254,7 @@ def check_guide(page, touch):
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
     camps = ['blue_buff', 'red_buff', 'flood_ape', 'heluo', 'earth_boar', 'tyrant', 'overlord']
-    trials = [('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
+    trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal')]
     for tab, key in trials:
         press(page, '#guide-btn', touch)
@@ -280,6 +280,18 @@ def check_guide(page, touch):
         page.wait_for_function(APP + f'.practice?.world?.practice.scene === "{scene}"')
         pilot = APP + '.world.getLocalMech()'
         assert page.evaluate(pilot + '.heroIdx') == 12
+        if scene == 'combo':
+            target = APP + '.world.practice.exchange.rival'
+            assert page.evaluate(target + '.hp === 145')
+            press(page, '#btn-skill-1', touch)
+            page.locator('#btn-skill-1.cooling').wait_for()
+            page.wait_for_function(APP + '.world.practice.exchange.hits > 0')
+            press(page, '#practice-scene', touch)
+            assert page.evaluate(target + '.hp === 205')
+            assert page.evaluate(pilot + '.skillCooldowns[0] === 0')
+            press(page, '#practice-reset', touch)
+            assert page.evaluate(target + '.hp === 205')
+            assert page.locator('#practice-scene').inner_text() == '换后排'
         if scene == 'skip':
             practice = APP + '.world.practice'
             assert page.evaluate(practice + '.firstStone.dist') == 0
