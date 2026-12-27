@@ -177,7 +177,9 @@ export function simulateWorldStep(world, dt, orders = null) {
   world.simTime += dt;
   checkClosingPhase(world);
   if (world.practice?.weather) stepWeatherTrial(world, dt);
-  else if (world.weather && !world.practice?.ford && !world.practice?.observation) updateMatchWeather(world.weather, world.simTime);
+  // Only the river bend runs a live practice clock. All other exercises
+  // hold their chosen sky while the real combat timers keep advancing.
+  else if (world.weather && !world.practice) updateMatchWeather(world.weather, world.simTime);
 
   for (const po of world.portals) {
     if (po.cd > 0) po.cd = Math.max(0, po.cd - dt);

@@ -1,9 +1,10 @@
-import { canFlyOverWall } from '../core/skill-targeting.js';
+import { canFlyOverWall, planCast } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, needsTowerShield } from '../core/siege.js';
 import { chooseBeastArt } from './beast-tactics.js';
 import {
   ARENA_FOUNTAINS,
   ARENA_OBSTACLES,
+  BEAST_SPACING,
   DEFAULT_HERO_IDX,
   HERO_KITS,
   HERO_ROSTER,
@@ -19,13 +20,23 @@ import { inTowerRing } from '../core/lanes.js';
 import { getMechTier } from '../core/roster.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 
-function guarded(world, self, point) {
-  return world.structures?.some(s => s.team !== self.team && !s.destroyed && inTowerRing(s, point));
+function guardingTower(world, self, point) {
+  return world.structures?.find(s => s.team !== self.team && !s.destroyed && inTowerRing(s, point));
 }
 
 // Night can carry a leap right past the intended clearing. Look from
 // both sides of the pursuer, using the same landing geometry as a drag.
 export function escapeGlide(world, self, focus, threats, skill) {
+  if (!focus) {
+    // Without a pursuer, a tap can follow the last heading straight
+    // into the tower even while the archer is waiting for allies.
+    const { angle, reach } = planCast(world, self, skill);
+    const end = dashEnd(world, self, angle, reach, skill, true);
+    const gun = guardingTower(world, self, end);
+    if (!gun) return { angle, distance: reach };
+    if (!inTowerRing(gun, self)) return null;
+    focus = gun;
+  }
   const away = Math.atan2(self.y - focus.y, self.x - focus.x);
   const max = dashRange(world, self, skill);
   let best;
@@ -39,7 +50,7 @@ export function escapeGlide(world, self, focus, threats, skill) {
       }
       // A diagonal turn keeps an archer out of the original line of fire.
       let score = safety - (offset === 0 ? 52 : 0);
-      if (guarded(world, self, end)) score -= 950;
+      if (guardingTower(world, self, end)) score -= 950;
       for (const group of [threats.fountainHazards, threats.bossAoes, threats.nests]) {
         if (group.some(n => (end.x - n.x) ** 2 + (end.y - n.y) ** 2 < (n.r + 8) ** 2)) score -= 490;
       }
@@ -53,10 +64,10 @@ export function escapeGlide(world, self, focus, threats, skill) {
 // them back towards the team, leaving water where the chase continues.
 export function drumReach(world, self, focus, skill, angle) {
   if (!isRaining(world.weather) || self.skillCooldowns?.[0] > 0 || !Number.isFinite(angle)) return null;
-  const reach = focus.dist + RAIN_POOL.radius * .62;
+  const reach = focus.dist + BEAST_SPACING;
   if (!(reach < skill.dashDist)) return null;
   const end = dashEnd(world, self, angle, reach, skill, true);
-  if (guarded(world, self, end) || Math.hypot(end.x - focus.x, end.y - focus.y) > RAIN_POOL.radius) return null;
+  if (guardingTower(world, self, end) || Math.hypot(end.x - focus.x, end.y - focus.y) > RAIN_POOL.radius) return null;
   return reach;
 }
 

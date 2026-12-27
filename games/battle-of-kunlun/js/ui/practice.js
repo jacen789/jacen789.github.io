@@ -206,6 +206,7 @@ export class TrainingGround {
   startLesson(mode) {
     if (!this.world.practice.exchange) return;
     if (mode === this.lessonMode && this.suspended && !this.finished) return this.resume();
+    if (!mode) this.settings.skyIndex = undefined;
     this.lessonMode = mode;
     this.reset();
   }
@@ -253,6 +254,10 @@ export class TrainingGround {
       this.resume();
       this.dirty = true;
       return;
+    }
+    if (this.lesson?.round.comparison) {
+      this.settings.skyIndex = this.lesson.round.comparison.next;
+      return this.reset();
     }
     const { weather, ford } = this.world.practice;
     const sky = ford ? this.world.weather : weather;
@@ -311,9 +316,13 @@ export class TrainingGround {
       jungle ? openingHunt(this.camp, pilot) : scene.hint;
     const { exchange, weather, ford } = this.world.practice;
     const hunt = exchange && pilot.ownSkill === 'hunt';
-    this.tide.hidden = !weather && !hunt && !ford;
+    const comparison = exchange?.comparison;
+    this.tide.hidden = !weather && !hunt && !ford && !comparison;
     this.title.textContent = jungle ? this.camp.name + '试招' : scene.title;
-    if (hunt) {
+    if (comparison) {
+      this.tide.textContent = comparison.action;
+      this.tide.title = comparison.title;
+    } else if (hunt) {
       const { cover } = exchange;
       const wet = cover === 'river';
       this.tide.textContent = cover === 'open' ? '加蛫' : wet ? '上坡' : '撤蛫';

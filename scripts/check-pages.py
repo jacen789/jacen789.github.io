@@ -418,8 +418,23 @@ def check_guide(page, touch):
     assert page.evaluate(APP + '.world.minions.length') == 0
     press(page, '#practice-close', touch)
     check_lesson(page, touch)
+    check_weather_lesson(page, touch)
     page.locator('#practice').wait_for(state='hidden')
     press(page, 'button.hero-card[data-hero-idx="19"]', touch)
+
+
+def follow_keys(page, touch, keys):
+    lesson = APP + '.practice.lesson'
+    for i, key in enumerate(keys):
+        page.wait_for_function(lesson + f'.index === {i} && ' + lesson + '.phase === "cue"')
+        assert page.locator('#combo-keys [aria-current]').inner_text() == key
+        assert page.locator('.lesson-cue .skill-keycap').inner_text() == key
+        check_hit(page, '.lesson-cue')
+        if touch:
+            press(page, '.lesson-cue', True)
+        else:
+            page.keyboard.press(key.lower())
+    page.wait_for_function(lesson + '.phase === "finished"')
 
 
 def check_lesson(page, touch):
@@ -432,16 +447,7 @@ def check_lesson(page, touch):
     press(page, '#combo-follow', touch)
     press(page, '#btn-attack', touch)
     assert page.evaluate(lesson + '.wrong && ' + APP + '.world.simTime === 0')
-    for i, key in enumerate('QJJFJ'):
-        page.wait_for_function(lesson + f'.index === {i} && ' + lesson + '.phase === "cue"')
-        assert page.locator('#combo-keys [aria-current]').inner_text() == key
-        assert page.locator('.lesson-cue .skill-keycap').inner_text() == key
-        check_hit(page, '.lesson-cue')
-        if touch:
-            press(page, '.lesson-cue', True)
-        else:
-            page.keyboard.press(key.lower())
-    page.wait_for_function(lesson + '.phase === "finished"')
+    follow_keys(page, touch, 'QJJFJ')
     assert page.evaluate(lesson + '.round.hits === 5')
     press(page, '#practice-scene', touch)
     assert page.evaluate('!' + lesson + ' && ' + APP + '.world.practice.exchange.hits === 0')
@@ -453,6 +459,25 @@ def check_lesson(page, touch):
     press(page, '#manual-show', touch)
     assert page.evaluate(lesson + '.mode === "watch"')
     press(page, '#practice-close', touch)
+
+
+def check_weather_lesson(page, touch):
+    lesson = APP + '.practice.lesson'
+    for hero, action, keys, outcome in [(6, '雨中练', 'EQF', '余雷传到后排'), (8, '入夜', 'EQJF', 'Q 射中 3 箭')]:
+        press(page, f'button.hero-card[data-hero-idx="{hero}"]', touch)
+        press(page, '#learn-combo', touch)
+        press(page, '#combo-follow', touch)
+        assert page.locator('#practice-tide').inner_text() == action
+        check_hit(page, '#practice-tide')
+        press(page, '#practice-tide', touch)
+        assert page.locator('#combo-keys kbd').all_text_contents() == list(keys)
+        assert page.evaluate(lesson + '.mode === "follow"')
+        follow_keys(page, touch, keys)
+        assert outcome in page.locator('#combo-hint').inner_text()
+        press(page, '#practice-scene', touch)
+        assert page.evaluate('!' + APP + '.world.weather && ' + APP + '.world.mechs.length === 2')
+        assert not page.locator('#practice-tide').is_visible()
+        press(page, '#practice-close', touch)
 
 
 def check_rematch_layout(page, touch):

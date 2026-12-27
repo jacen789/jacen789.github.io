@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HERO_ROSTER, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
+import { glideSource, hasWaterPath } from '../js/core/valley.js';
+import { observedField } from '../js/render/scouting.js';
 import { ComboLesson, comboKeys } from '../js/engine/combo-lesson.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
 
@@ -29,7 +31,7 @@ function run(lesson) {
     if (lesson.index > index) pressed.push(next.key);
   }
   assert.equal(lesson.phase, 'finished', pilot.ownSkill);
-  assert.equal(pressed.join(' → '), comboKeys(pilot.ownSkill));
+  assert.equal(pressed.join(' → '), comboKeys(pilot.ownSkill, round));
   assert.ok(!pilot.dead && round.hits > 0 && round.blockedAt == null);
   if (pilot.role === 'support') assert.ok(pilot.allyHealing > 0);
   return [round.hits, round.basic, round.skill, round.rival.hp, pilot.allyHealing, pilot.featHits];
@@ -45,6 +47,39 @@ test('every visible lesson can be repeated on real cooldowns with the displayed 
       const reference = run(demo);
       assert.deepEqual(run(start(hero, 'follow', options)), reference, hero.name);
     }
+  }
+});
+
+test('a final key leaves time for the last salvo, swoop, burn, song or dance', () => {
+  for (const skill of ['barrage', 'sniper', 'drought', 'greed', 'dance']) {
+    const hero = HERO_ROSTER.find(h => h.skill === skill);
+    for (const frontline of [false, true]) {
+      const lesson = start(hero, 'watch', { frontline });
+      run(lesson);
+      const { world, pilot, round } = lesson;
+      const result = () => [round.hits, pilot.allyHealing];
+      const whenShown = result();
+      if (!frontline && hero.role !== 'support') assert.ok(round.rival.dead, hero.name);
+      // Let the engine continue, without pressing another key. Don't compare
+      // HP directly, since the opponent may regenerate after the exchange.
+      for (let i = 0; i < 240 && !round.rival.dead && !pilot.dead; i++) world.advanceFrame(1 / 60);
+      assert.deepEqual(result(), whenShown, hero.name);
+    }
+  }
+});
+
+test('the result view clears stray arrows without changing the battle state', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const hero = HERO_ROSTER.find(h => h.skill === 'barrage');
+    const lesson = start(hero, 'watch', { team });
+    run(lesson);
+    const { world, round } = lesson;
+    const shots = world.barrageArrows.slice();
+    assert.ok(round.rival.dead && shots.length);
+    assert.deepEqual(observedField(world, team).barrageArrows, []);
+    assert.deepEqual(world.barrageArrows, shots);
+    round.done = false;
+    assert.ok(observedField(world, team).barrageArrows.length);
   }
 });
 
@@ -73,4 +108,47 @@ test('驳 waits for the guard to clear, while the unassisted trial keeps its own
   const free = createPracticeWorld({ scene: 'combo', team: TEAM_BLUE, coreMod: 0, heroIdx: HERO_ROSTER.find(h => h.role === 'support').idx });
   assert.equal(free.mechs.length, 2);
   assert.equal(free.practice.exchange.hits, 0);
+});
+
+test('the rain drill breaks Lu Wu’s shield, then a real F only reaches the archer along joined water', () => {
+  const hero = HERO_ROSTER.find(h => h.skill === 'pulse');
+  for (const mode of ['watch', 'follow']) for (const team of [0, 1]) for (const coreMod of [0, 1, 2]) {
+    const basic = start(hero, mode, { team, coreMod });
+    assert.equal(comboKeys('pulse', basic.round), 'E → Q');
+    assert.equal(basic.round.rear, undefined);
+    const wet = start(hero, mode, { team, coreMod, skyIndex: basic.round.comparison.next });
+    const dry = start(hero, mode, { team, coreMod, skyIndex: wet.round.comparison.next });
+    assert.deepEqual(wet.world.mechs.map(m => [m.x, m.y]), dry.world.mechs.map(m => [m.x, m.y]));
+    assert.equal(dry.round.comparison.next, 0);
+    for (const lesson of [wet, dry]) {
+      const { world, round: { rival, rear } } = lesson;
+      assert.equal(comboKeys('pulse', lesson.round), 'E → Q → F');
+      assert.ok(rival.shieldTimer > 0 && !rear.shieldTimer);
+      assert.ok(!hasWaterPath(world, rival, rear));
+      run(lesson);
+      assert.equal(rival.shieldTimer, 0);
+      assert.ok(rival.hp < rival.maxHp);
+      assert.ok(lesson.pilot.skillCooldowns.every(cd => cd > 0));
+      assert.equal(hasWaterPath(world, rival, rear), lesson === wet);
+      assert.equal(rear.hp < rear.maxHp, lesson === wet);
+      assert.equal(world.practice.echoHits || 0, lesson === wet ? 1 : 0);
+    }
+  }
+});
+
+test('the same shore, opponent and key sequence produce a tighter three-arrow fan after dark', () => {
+  const hero = HERO_ROSTER.find(h => h.skill === 'barrage');
+  for (const team of [0, 1]) for (const frontline of [false, true]) for (const mode of ['watch', 'follow']) {
+    const day = start(hero, mode, { team, frontline });
+    const night = start(hero, mode, { team, frontline, skyIndex: day.round.comparison.next });
+    assert.equal(night.round.comparison.next, 0);
+    assert.equal(glideSource(day.world, day.pilot), null);
+    assert.equal(glideSource(night.world, night.pilot), 'night');
+    assert.deepEqual(day.steps, night.steps);
+    assert.deepEqual(day.world.mechs.map(m => [m.x, m.y]), night.world.mechs.map(m => [m.x, m.y]));
+    for (const lesson of [day, night]) {
+      run(lesson);
+      assert.equal(lesson.fan.get(lesson.round.rival.id), lesson === day ? 1 : 3);
+    }
+  }
 });

@@ -11,7 +11,7 @@ export function isRaining(sky) {
   return sky?.rain >= .25;
 }
 
-export const RAIN_POOL = Object.freeze({ id: 'pulse_e', field: 'flood', radius: 102, duration: 3.2 });
+export const RAIN_POOL = Object.freeze({ id: 'pulse_e', field: 'flood', radius: 132, duration: 3.2 });
 
 // A quiet patch gives no attack warning across a ridge.
 export function quietGround(zone) {

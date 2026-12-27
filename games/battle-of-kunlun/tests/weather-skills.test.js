@@ -241,3 +241,23 @@ test('AI shortens a rain landing, uses night escape and picks a closer gap when 
     assert.ok(w.structures.every(t => dist(t, land(safe)) > t.attackRange));
   }
 });
+
+test('an archer waiting for a wave does not follow its last heading under a tower, even without a pursuer', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, angle } = clearing(team, 8, 3);
+    const tower = { ...teamPoint(750, 1710, team), attackRange: 265, r: 36, kind: 'turret', team: 1 - team };
+    w.structures.push(tower);
+    const plan = () => escapeGlide(w, pilot, null, createThreatScratch(), fish);
+    const land = p => dashEnd(w, pilot, p.angle, p.distance, fish, true);
+    assert.ok(dist(pilot, tower) > tower.attackRange);
+    const tap = planCast(w, pilot, fish);
+    assert.ok(dist(land({ angle: tap.angle, distance: tap.reach }), tower) < tower.attackRange);
+    assert.equal(plan(), null);
+    pilot.targetAngle = angle + Math.PI;
+    assert.ok(dist(land(plan()), tower) > tower.attackRange);
+    pilot.targetAngle = angle;
+    Object.assign(pilot, teamPoint(605, 1710, team));
+    assert.ok(dist(pilot, tower) < tower.attackRange);
+    assert.ok(dist(land(plan()), tower) > tower.attackRange);
+  }
+});

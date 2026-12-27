@@ -289,10 +289,12 @@ export class ArenaAI {
       skillAim2 = this._computePredictiveAim(mech, focus, skills.sk1.dashDist / skills.sk1.dashDur, true, obstacles);
       skillDistance2 = drumReach(world, mech, focus, skills.sk1, skillAim2);
     }
-    if (skills.wantsS2 && skills.sk1?.id === 'barrage_e' && focus) {
+    if (skills.wantsS2 && skills.sk1?.id === 'barrage_e') {
       const glide = escapeGlide(world, mech, focus, threats, skills.sk1);
-      skillAim2 = glide.angle;
-      skillDistance2 = glide.distance;
+      if (glide) {
+        skillAim2 = glide.angle;
+        skillDistance2 = glide.distance;
+      } else skills.wantsS2 = false;
     }
     const ultAim = skills.wantsUlt && (mech.ownSkill === 'barrage' || mech.ownSkill === 'sniper' || mech.ownSkill === 'decoy')
       ? this._computePredictiveAim(mech, skills.ultSiegeAim || focus || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper', obstacles)

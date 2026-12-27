@@ -62,5 +62,11 @@ export function observedField(world, team) {
   for (const key of ['streams', 'swoops', 'vfxArcs']) {
     if (world[key]?.length) out[key] = world[key].filter(line);
   }
+  // The scoreboard freezes the exchange. Keep its impacts, but don't
+  // leave surviving arrows or an incoming swoop hanging in mid-air.
+  if (world.practice?.exchange?.done) {
+    out.barrageArrows = [];
+    out.swoops = [];
+  }
   return out;
 }

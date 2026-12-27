@@ -251,7 +251,12 @@ export class LobbyView {
     const [chapter, tale] = BEAST_TALES[hero.skill];
     const story = '《' + chapter + '》' + tale;
     setTxt('beast-tale', story);
-    setTxt('lesson-keys', comboKeys(hero.skill));
+    const keys = comboKeys(hero.skill);
+    setTxt('lesson-keys', keys);
+    const learn = this._el('learn-combo');
+    const action = '学连招 · ' + hero.name + ' · ' + keys + ' · AI 示范和跟练';
+    learn?.setAttribute?.('title', action);
+    learn?.setAttribute?.('aria-label', action);
     setTxt('try-cue', OPENING_HINTS[hero.skill]);
     this._el('try-skill')?.setAttribute?.('aria-label', '试招 · ' + hero.name + ' · ' + OPENING_HINTS[hero.skill]);
     setTxt('hero-spot-lore', story);

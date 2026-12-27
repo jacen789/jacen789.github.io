@@ -18,6 +18,29 @@ export const daylight = [
   { title: '夜', action: '天亮', at: 92 },
 ];
 
+// Each button moves to one more run of the same exercise. Both the
+// clearing and the coach sample the match clock at the same instants.
+const [sun, rain, , night] = daylight;
+const comparisons = {
+  pulse: [
+    { action: '雨中练', title: '雨中多接一招 F，试试能否传到后排' },
+    { sky: rain, action: '换晴天', title: '换成晴天，比较同一套连招' },
+    { sky: sun, action: '回基础', title: '返回基础合鼓教学' },
+  ],
+  barrage: [
+    { sky: sun, action: '入夜', title: '原地入夜，再练一次贴身散射' },
+    { sky: night, action: '天亮', title: '回到白天，比较落点与散射' },
+  ],
+};
+
+export function lessonWeather(world, skill, index = 0) {
+  const choices = comparisons[skill];
+  if (!choices) return null;
+  const choice = choices[index] || choices[0];
+  if (choice.sky) world.weather = updateMatchWeather({}, choice.sky.at);
+  return { ...choice, next: (choices.indexOf(choice) + 1) % choices.length };
+}
+
 export function changeSky(world) {
   const view = world.practice.observation;
   view.index = (view.index + 1) % daylight.length;

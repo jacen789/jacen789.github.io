@@ -1,5 +1,5 @@
 import { updateMatchWeather } from '../core/river-weather.js';
-import { openClearing } from './observation.js';
+import { lessonWeather, openClearing } from './observation.js';
 import { openBend } from './weather-trial.js';
 import { createMulberry32 } from '../../../../shared/rng.js';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
@@ -146,7 +146,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     deployFormation(world, team, Math.hypot(tower.x - base.x, tower.y - base.y) - tower.attackRange - 250);
     return world;
   }
-  const atFord = (index, enemy, dx, dy) => addUnit(index, enemy, WORLD_W / 2 + dx, WORLD_H / 2 + dy);
+  const atFord = (index, enemy, dx, dy, bearing) => addUnit(index, enemy, WORLD_W / 2 + dx, WORLD_H / 2 + dy, bearing);
   if (scene === 'combo') {
     // The roster, seal, HP and attack clocks are real. Only the starting
     // gap is fixed, identically for either target and both team views.
@@ -157,17 +157,30 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
       s.hp = 0;
     }
     world.neutrals = [];
+    const skill = HERO_ROSTER[heroIdx].skill;
+    const comparison = teaching ? lessonWeather(world, skill, skyIndex) : null;
     const offset = HERO_ROSTER[heroIdx].role === 'marksman' ? 166 : 105;
     const index = frontline ? other('shield', 'warden') : other('sniper', 'barrage');
-    addUnit(heroIdx, false, WORLD_W / 2 - offset, WORLD_H / 2, 0);
-    const rival = addUnit(index, true, WORLD_W / 2 + offset, WORLD_H / 2, 0);
+    let rival, rear;
+    if (comparison?.sky && skill === 'pulse') {
+      // The ward keeps Lu Wu on the dry lip of the river. The first
+      // impact breaks his shield, but only a wet landing reaches the
+      // river. The archer is beyond both the ward and the direct beat.
+      atFord(heroIdx, false, -455, 0, 0);
+      rival = atFord(other('warden'), true, -184, 0, 0);
+      rear = atFord(other('sniper'), true, 41, 0, 0);
+      activateHeroSkill(world, rival, 1);
+    } else {
+      addUnit(heroIdx, false, WORLD_W / 2 - offset, WORLD_H / 2, 0);
+      rival = addUnit(index, true, WORLD_W / 2 + offset, WORLD_H / 2, 0);
+    }
     world.soloAssist = false;
     // A support needs someone to protect. Keep the timed free duel one on one.
     if (teaching && HERO_ROSTER[heroIdx].role === 'support') {
       const patient = atFord(other('shield'), false, 22, 79);
       patient.hp = Math.ceil(patient.maxHp * .3);
     }
-    const escorted = HERO_ROSTER[heroIdx].skill === 'hunt' && (cover === 'river' || cover === 'bank');
+    const escorted = skill === 'hunt' && (cover === 'river' || cover === 'bank');
     if (escorted) {
       world.wave = 1;
       deployFormation(world, rival.team, laneProjection(rival, 'mid', rival.team).along);
@@ -178,7 +191,10 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
       guard.y = rival.y + sign * 30;
       if (cover === 'bank') world.zones.push(wildFootprint('earth_boar', 'practice', guard));
     }
-    world.practice.exchange = { rival, cover: escorted ? cover : 'open', hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false };
+    world.practice.exchange = {
+      rival, rear, comparison, cover: escorted ? cover : 'open',
+      hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false,
+    };
     return world;
   }
   if (scene === 'skip') {

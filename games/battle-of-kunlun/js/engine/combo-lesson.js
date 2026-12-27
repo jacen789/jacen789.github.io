@@ -36,7 +36,7 @@ const recipes = {
     tap('F', '放出两只狐影'), tap('E', '趁狐影还在拉回', .2), tap('Q', '穿身留影', .3), tap('J', '回头补一击', .24, hasLanded),
   ],
   barrage: [
-    tap('E', '借水跃近'), tap('Q', '贴近散射', .35, hasLanded), tap('J', '穿插普攻', .26), tap('F', '飞鳞追射', .28),
+    tap('E', '从岸边跃近'), tap('Q', '落地马上散射', .35, hasLanded), tap('J', '穿插普攻', .26), tap('F', '飞鳞追射', .28),
   ],
   greed: [
     tap('Q', '唱退追兵'), tap('E', '接唱疗伤', .34), tap('F', '留在伤员身边', .31),
@@ -75,12 +75,37 @@ const recipes = {
   ],
 };
 
-export function comboSteps(skill) {
-  return recipes[skill];
+const riverDrum = [
+  tap('E', '跳到陆吾身前'), tap('Q', '落地前合鼓破盾', .21, inFlight),
+  tap('F', '看雷能否传到后排', .55, hasLanded),
+];
+
+export function comboSteps(skill, round) {
+  return round?.rear ? riverDrum : recipes[skill];
 }
 
-export function comboKeys(skill) {
-  return comboSteps(skill).map(step => step.key).join(' → ');
+export function comboKeys(skill, round) {
+  return comboSteps(skill, round).map(step => step.key).join(' → ');
+}
+
+// Some finishers keep firing after the last key. Read the live casts and
+// missiles, including the flight after the final salvo. The drum exercise
+// instead stops at the first echo, while the water link is still visible.
+function hasFollowThrough(world, pilot) {
+  switch (pilot.ownSkill) {
+    case 'barrage':
+      return pilot.barrageTimer > 0 || world.barrageArrows.some(a => a.owner === pilot.id);
+    case 'sniper':
+      return pilot.sniperTimer > 0 || world.swoops.some(a => a.owner === pilot.id);
+    case 'greed':
+      return pilot.greedTimer > 0;
+    case 'dance':
+      return world.zones.some(z => z.caster === pilot && z.kind === 'dance');
+    case 'drought':
+      return world.zones.some(z => z.caster === pilot && z.sk?.id === 'drought' && z.beats < 2);
+    default:
+      return false;
+  }
 }
 
 // Only the coach owns this clock. A slow screen, a long pause while reading
@@ -91,7 +116,7 @@ export class ComboLesson {
     this.world = world;
     this.pilot = world.getLocalMech();
     this.round = world.practice.exchange;
-    this.steps = comboSteps(this.pilot.ownSkill);
+    this.steps = comboSteps(this.pilot.ownSkill, this.round);
     this.mode = mode;
     this.index = 0;
     this.lastCastAt = 0;
@@ -105,7 +130,8 @@ export class ComboLesson {
   prepare() {
     const { pilot, round, world, next } = this;
     const since = world.simTime - this.lastCastAt;
-    if (pilot.dead || round.rival.dead || (!next && since >= 1.6)) {
+    const settled = !next && since >= 1.6 && (since >= 6 || !hasFollowThrough(world, pilot));
+    if (pilot.dead || round.rival.dead || settled) {
       this.phase = 'finished';
       round.done = true;
       return;
@@ -140,6 +166,10 @@ export class ComboLesson {
       this.round.done = true;
       return false;
     }
+    if (this.pilot.ownSkill === 'barrage' && this.next.slot === 0) {
+      // This map belongs only to the fan that just left the wing.
+      this.fan = this.world.barrageArrows.at(-1)?.volley;
+    }
     this.lastCastAt = this.world.simTime;
     this.phase = 'moving';
     this.index++;
@@ -153,7 +183,8 @@ export class ComboLesson {
       if (this.mode === 'watch' && (this.hold -= dt) <= 0) this.cast();
       return;
     }
-    this.remainder += dt * (this.mode === 'watch' ? .55 : .82);
+    const waiting = !this.next && this.world.simTime - this.lastCastAt >= .55;
+    this.remainder += dt * (waiting ? 1 : this.mode === 'watch' ? .55 : .82);
     while (this.phase === 'moving' && this.remainder + 1e-8 >= tick) {
       this.remainder -= tick;
       this.world.advanceFrame(tick);
