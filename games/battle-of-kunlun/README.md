@@ -57,9 +57,9 @@
 
 ## 练习直达
 
-[看夔合鼓](https://jacen789.github.io/games/battle-of-kunlun/?lesson=夔)　[看文鳐鱼贴身散射](https://jacen789.github.io/games/battle-of-kunlun/?lesson=文鳐鱼)　[看驳追扑](https://jacen789.github.io/games/battle-of-kunlun/?lesson=驳)　[去林边观兽](https://jacen789.github.io/games/battle-of-kunlun/?observe=1)
+[看夔合鼓](https://jacen789.github.io/games/battle-of-kunlun/?lesson=夔)　[看文鳐鱼贴身散射](https://jacen789.github.io/games/battle-of-kunlun/?lesson=文鳐鱼)　[看驳追扑](https://jacen789.github.io/games/battle-of-kunlun/?lesson=驳)　[去林边观兽](https://jacen789.github.io/games/battle-of-kunlun/?observe=1)　[看何罗鱼逐食](https://jacen789.github.io/games/battle-of-kunlun/?observe=何罗鱼)
 
-把 `?lesson=` 后的名字换成任一可选神兽的全名，即可分享对应的 AI 示范。横屏打开后可以跟练，返回备战可直接使用这一只。本机记住的选角不变。
+把 `?lesson=` 后的名字换成任一可选神兽的全名，即可分享对应的 AI 示范。横屏打开后可以跟练，返回备战可直接使用这一只。本机记住的选角不变。观兽也可以用完整名字直达，如 `?observe=穷奇`。
 
 ## 观兽
 
@@ -68,6 +68,8 @@
 继续点右侧的「看烛龙」「看穷奇」。夜里烛龙盘身瞑目，仍在守巢。点「天亮」看它睁眼巡行。穷奇白天收翼，入夜展翼出巡。瞑目、伏眠时可以从巢边绕过，贴近或动手仍会引来反击。观兽直接从首领现身后开始，实战的现身时间与奖励不变。
 
 长右趁雨拍出积水，狸力在晴日翻土，靠近时可以看见它们动了哪一小块地。水能借，土坡能断水，站在旁边看没有奖励，也不会捡到道具。外出中的野兽会受惊还击，不能靠等天黑打断它们的攻击。
+
+点「看何罗鱼」到内湾。点「雨歇」，看水里漂下来的果叶和游到沟口的鱼，再退水。想试截流，先切回夜雨再点「归位」。用精卫把 Q 拖向左下的水潭，或用肥遗向那里拖 E。等石滩或旱地出现，再点「雨歇」。看水路接通以后它会不会游来。直接打中鱼会惊动它。
 
 ## 河湾候雨
 

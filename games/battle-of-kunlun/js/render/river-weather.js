@@ -1,10 +1,11 @@
 import { hashCoords } from '../../../../shared/rng.js';
 import { SpriteSheet, sheetReady } from './sprite-sheet.js';
 import { FORD, fordOutline, fordTip } from '../core/stone-ford.js';
-import { GULLY, POOL, basin } from '../core/river-weather.js';
+import { DRIFT_SLOTS, FEED_AT, driftDistance } from '../core/field-motion.js';
+import { GULLY, POOL, RUN, basin } from '../core/river-weather.js';
 import { VALLEY_MARGIN, WORLD_H, WORLD_W, riverPoint } from '../core/constants.js';
 import { halo } from './space.js';
-import { GROUND_SCALE, isOnWater } from '../core/valley.js';
+import { GROUND_SCALE, hasWaterPath, isOnWater } from '../core/valley.js';
 
 const shelf = new SpriteSheet(new URL('../../art/stone-ford.webp?v=211', import.meta.url), { deferred: true });
 const relief = new SpriteSheet(new URL('../../art/headwater.webp?v=207', import.meta.url), { deferred: true });
@@ -17,7 +18,48 @@ export function prepareRiver() {
   relief.prepare();
 }
 
-function channel(ctx, sky, side, time) {
+// Small rafts of leaves come down with the last runoff. They belong
+// to the surface: neither their timing nor their colour reads the fish.
+function drift(ctx, world, side, time, heading) {
+  const pool = side > 0 ? POOL : { x: WORLD_W - POOL.x, y: WORLD_H - POOL.y };
+  if (!isOnWater(world, pool)) return;
+  const dx = Math.cos(heading), dy = Math.sin(heading);
+  const at = {};
+  const opacity = ctx.globalAlpha * world.weather.foraging;
+  ctx.save();
+  for (let i = 0; i < DRIFT_SLOTS; i++) {
+    const x = driftDistance(time, i);
+    const y = 7 * Math.sin((x - 24) / 26) + 8 * Math.sin(i * 2.4 + x * .043);
+    at.x = pool.x + dx * x - dy * y;
+    at.y = pool.y + dy * x + dx * y;
+    if (!hasWaterPath(world, pool, at)) continue;
+    ctx.save();
+    ctx.globalAlpha = opacity * Math.min(1, (x + 22) / 18, (RUN + 17 - x) / 20);
+    ctx.translate(x, y);
+    ctx.rotate(i * 2 + .7 * Math.sin(time * 2 + i));
+    ctx.fillStyle = '#193f40';
+    ctx.beginPath();
+    ctx.ellipse(-.6, 1, 7.8, 3.9, .25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = i % 2 ? '#bfdf8c' : '#e7bd61';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 7, 3.1, .25, 0, Math.PI * 2);
+    ctx.fill();
+    if (i % 3 === 0 && x < FEED_AT) {
+      ctx.fillStyle = '#ff8e43';
+      ctx.beginPath();
+      ctx.arc(4, -2.6, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffe4a4';
+      ctx.fillRect(3, -5, 2, 2);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function channel(ctx, world, side, time) {
+  const sky = world.weather;
   ctx.save();
   const heading = angle + (side < 0 ? Math.PI : 0);
   ctx.translate(side > 0 ? POOL.x : WORLD_W - POOL.x, side > 0 ? POOL.y : WORLD_H - POOL.y);
@@ -62,6 +104,7 @@ function channel(ctx, sky, side, time) {
   ctx.lineWidth = 1.6;
   ctx.strokeStyle = '#defff5b0';
   ctx.stroke();
+  if (sky.foraging > 0) drift(ctx, world, side, time, heading);
   ctx.restore();
 }
 
@@ -159,7 +202,7 @@ export function drawRiverWeather(ctx, w, view) {
     const y = side > 0 ? FORD.y : WORLD_H - FORD.y;
     if (view.inView(x, y, 175)) drawShelf(ctx, sky, side, x, y, time);
     if (view.inView(side > 0 ? POOL.x : WORLD_W - POOL.x, side > 0 ? POOL.y : WORLD_H - POOL.y, 230)) {
-      channel(ctx, sky, side, time);
+      channel(ctx, w, side, time);
     }
   }
 

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { updateMatchWeather } from '../js/core/river-weather.js';
-import { isOnWater } from '../js/core/valley.js';
-import { feedingSite, habitText, resting, WILD_HABITS } from '../js/core/wild-habits.js';
+import { hasWaterPath, isOnWater } from '../js/core/valley.js';
+import { feedingChannel, feedingSite, habitText, resting, shoalActivity, WILD_HABITS } from '../js/core/wild-habits.js';
 import { alertRadius } from '../js/core/wild-strike.js';
 import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
-import { changeSky, daylight, viewingOrder } from '../js/engine/observation.js';
-import { createPracticeWorld } from '../js/engine/practice.js';
+import { changeSky, observationKind, viewingOrder } from '../js/engine/observation.js';
+import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
@@ -22,19 +22,20 @@ function advance(w, seconds) {
   for (let i = 0; i < seconds * 30; i++) w.advanceFrame(1 / 30);
 }
 
-test('both observation clearings are in sight, out of tower fire and quiet through every change of sky', () => {
+test('all observation clearings are in sight, out of tower fire and quiet through every change of sky', () => {
   for (const team of [0, 1]) for (const kind of viewingOrder) {
     const w = clearing(kind, undefined, team);
     const { camp, observation } = w.practice;
     const me = w.getLocalMech();
     const seen = new Set();
     const start = [me.x, me.y, observation.index];
-    for (const _ of daylight) {
+    assert.equal(observationKind(camp.name), kind);
+    for (const _ of observation.skies) {
       for (let k = 0; k < 21; k++) {
         advance(w, .5);
         assert.ok(w.hasSight(team, camp) && !me.dead && me.hp === me.maxHp, camp.id);
         assert.equal(camp.aggroTargetId, null);
-        seen.add(camp.habit);
+        seen.add(kind === 'heluo' ? shoalActivity(w, camp) : camp.habit);
         if (camp.habit === 'eat' || camp.habit === 'work') {
           const point = feedingSite(camp);
           assert.ok(Math.hypot(camp.x - point.x, camp.y - point.y) <= .25);
@@ -48,11 +49,87 @@ test('both observation clearings are in sight, out of tower fire and quiet throu
       assert.deepEqual([camp.x, camp.y, camp.hp, w.simTime], old);
     }
     assert.deepEqual([me.x, me.y, observation.index], start);
+    if (kind === 'heluo') {
+      for (const activity of ['cruise', 'seek', 'feed']) assert.ok(seen.has(activity), activity);
+      continue;
+    }
     assert.ok(seen.has(kind === 'tyrant' ? 'vigil' : 'sleep'));
     if (camp.isBoss) assert.ok(seen.has('prowl'));
     else if (camp.hasYoung) {
       for (const action of ['eat', 'carry', 'share', 'shelter']) assert.ok(seen.has(action), camp.id + action);
     } else assert.ok(seen.has('work'));
+  }
+});
+
+test('a feeding fish holds its head upstream in either view, but drops the fruit on attack', () => {
+  for (const team of [0, 1]) {
+    const w = clearing('heluo', 3, team);
+    const march = new Map();
+    const poses = new Set();
+    advance(w, 3);
+    for (let i = 0; i < 120; i++) {
+      const world = sceneForTeam(w, team);
+      const view = { team, world, time: world.elapsed, march, visible: world.mechs };
+      const fish = world.neutrals.find(n => n.id === w.practice.camp.id);
+      const { mouth, pool } = feedingChannel(fish);
+      const motion = wildMotion(fish, view);
+      assert.equal(motion.activity, 'feed');
+      assert.equal(motion.angle, Math.atan2(pool.y - mouth.y, pool.x - mouth.x));
+      poses.add(motion.pose);
+      if (!i) {
+        assert.equal(wildMotion(fish, { ...view, reduced: true }).pose, 8);
+        for (const state of [{ alive: false }, { obscured: true }, { pushTime: .5 }]) {
+          assert.equal(shoalActivity(world, { ...fish, ...state }), null);
+        }
+      }
+      advance(w, 1 / 30);
+    }
+    for (const pose of [6, 7, 8, 9]) assert.ok(poses.has(pose));
+    const fish = w.practice.camp;
+    damageNeutral(w, fish, 1, w.getLocalMech().id);
+    assert.equal(shoalActivity(w, fish), null);
+    assert.ok(wildMotion(fish, { world: w, visible: w.mechs }).pose < 6);
+  }
+});
+
+test('two inner bends have a live feeding channel that a dry patch can cut without hurting the fish', () => {
+  assert.equal(observationKind('1'), 'blue_buff');
+  assert.equal(observationKind('何罗鱼'), 'heluo');
+  assert.equal(observationKind('何罗'), undefined);
+  for (const team of [0, 1]) for (const [heroIdx, slot] of [[10, 0], [13, 1]]) {
+    const w = createPracticeWorld({ heroIdx, team, coreMod: 0, scene: 'observe', campKind: 'heluo' });
+    const fish = w.practice.camp;
+    const { pool, mouth } = feedingChannel(fish);
+    const pilot = w.getLocalMech();
+    const distance = () => Math.hypot(fish.x - mouth.x, fish.y - mouth.y);
+    const fishInBends = w.neutrals.filter(n => feedingChannel(n));
+    assert.equal(fishInBends.length, 2);
+    assert.equal(w.weather.phase, '夜雨');
+    advance(w, 1.4);
+    assert.equal(isOnWater(w, pilot), false);
+    const aim = Math.atan2(pool.y - pilot.y, pool.x - pilot.x);
+    assert.ok(castPracticeSkill(w, slot, aim));
+    assert.ok(hasWaterPath(w, fish, pool));
+    advance(w, .65);
+    assert.equal(hasWaterPath(w, fish, pool), false);
+    changeSky(w);
+    assert.equal(w.weather.phase, '雨歇');
+    assert.ok(w.weather.foraging > .95);
+    advance(w, 1.9);
+    assert.equal(shoalActivity(w, fish), 'cruise');
+    assert.ok(distance() > 32);
+    advance(w, 5.3);
+    assert.ok(hasWaterPath(w, fish, pool));
+    assert.equal(shoalActivity(w, fish), 'feed');
+    assert.ok(distance() < 28);
+    assert.equal(fish.hp, fish.maxHp);
+    assert.equal(fish.aggroTargetId, null);
+    changeSky(w);
+    advance(w, 3.2);
+    assert.equal(w.weather.level, 0);
+    assert.equal(shoalActivity(w, fish), 'cruise');
+    assert.ok(distance() > 32);
+    assert.equal(pilot.hp, pilot.maxHp);
   }
 });
 
@@ -172,8 +249,10 @@ test('one natural day moves both families symmetrically, keeps solid feet and re
   w.startSolo({ team: 0, heroIdx: 0, aiEnabled: false });
   w.mechs = [];
   const actions = new Set(), changes = new Set(), footprints = new Set();
-  const pairs = w.neutrals.filter(n => viewingOrder.includes(n.kind) && n.id.endsWith('_0')).map(n =>
-    [n, w.neutrals.find(m => m.id === n.kind + '_1')]);
+  const pairs = w.neutrals.filter(n => !n.isBoss && !n.parentId && n.homeX < WORLD_W / 2).map(n =>
+    [n, w.neutrals.find(m => m.kind === n.kind &&
+      Math.abs(n.homeX + m.homeX - WORLD_W) < .01 && Math.abs(n.homeY + m.homeY - WORLD_H) < .01)]);
+  assert.equal(pairs.filter(([a]) => a.kind === 'heluo').length, 2);
   const dt = 1 / 30;
   for (let k = 1; k <= 128 * 30; k++) {
     w.simTime = k * dt;

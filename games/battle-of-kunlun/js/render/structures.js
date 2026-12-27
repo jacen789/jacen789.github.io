@@ -327,13 +327,15 @@ export function drawWildRange(ctx, camp, view) {
 }
 
 // The four guard and ranged rows occupy slots 2 through 5.
+const shoalLabels = { cruise: '巡游', seek: '逐食', feed: '觅食', return: '回游' };
 const wildFrames = { blue_buff: 0, red_buff: 1, fledgling: 8, young_ape: 9, flood_ape: 6, earth_boar: 7, heluo: 10 };
 
 export function drawWild(ctx, camp, view) {
   const { x, y, r, name, kind } = camp;
-  const { angle, pose, lift, big, habit } = wildMotion(camp, view);
+  const { angle, pose, lift, big, habit, activity } = wildMotion(camp, view);
   const col = camp.color || SELF;
   const frame = big ? null : wildFrame(wildFrames[kind], angle, pose, habit);
+  const watching = view.world.practice?.observation && view.world.practice.camp.id === camp.id;
   const scale = camp.parentId ? .73 : kind === 'heluo' ? .88 : 1;
   ctx.save();
   if (big) {
@@ -364,10 +366,10 @@ export function drawWild(ctx, camp, view) {
       ctx.fillStyle = camp.accent;
       ctx.fillRect(-21, top + 2, Math.max(1, 42 * camp.hp / camp.maxHp), 4);
     }
-  } else if (big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
+  } else if (watching || big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
     const idle = camp.hp >= camp.maxHp;
-    const watching = view.world.practice?.observation && view.world.practice.camp.id === camp.id;
-    const state = resting(camp) || watching ? habitText(camp) : '';
+    const state = watching && kind === 'heluo' ? shoalLabels[activity]
+      : resting(camp) || watching ? habitText(camp) : '';
     if (view.world.practice?.observation && !watching && camp.habit && idle) {
       ctx.restore();
       return;

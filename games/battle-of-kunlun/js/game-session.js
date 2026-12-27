@@ -89,14 +89,28 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   };
 
+  // Immediately after dragging a cast, some touch browsers deliver an
+  // up event but no synthetic click. Commit once on release inside the
+  // same control. Mouse, keyboard and assistive activation use click.
+  const bindPracticeButton = (id, fn) => {
+    bindBtn(id, fn);
+    const button = document.getElementById(id);
+    app._listen(button, 'touchend', e => {
+      if (!e.cancelable || e.changedTouches.length !== 1) return;
+      e.preventDefault();
+      const touch = e.changedTouches[0];
+      if (button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) button.click();
+    }, { passive: false });
+  };
+
   const startPractice = (scene, campKind, lessonMode) => {
     app.sound.unlock();
     openAppPractice(app, scene, campKind, lessonMode);
   };
   bindBtn('try-skill', startPractice);
   bindBtn('learn-combo', () => startPractice('combo', undefined, 'watch'));
-  bindBtn('combo-show', () => app.practice?.showDemo());
-  bindBtn('combo-follow', () => app.practice?.startLesson('follow'));
+  bindPracticeButton('combo-show', () => app.practice?.showDemo());
+  bindPracticeButton('combo-follow', () => app.practice?.startLesson('follow'));
   const guide = document.getElementById('controls-guide');
   app._listen(guide, 'click', (e) => {
     const button = e.target.closest('[data-trial]');
@@ -106,11 +120,11 @@ export function bindToolbarAndOverlayButtons(app) {
   });
   bindBtn('btn-recall', () => app.requestRecall());
   bindBtn('btn-portal', () => app.requestPortal());
-  bindBtn('practice-camera', () => app.cycleCameraMode());
-  bindBtn('practice-reset', () => app.practice?.reset());
-  bindBtn('practice-tide', () => app.practice?.changeTide());
-  bindBtn('practice-scene', () => app.practice?.switchScene());
-  bindBtn('practice-close', () => app.practice?.close());
+  bindPracticeButton('practice-camera', () => app.cycleCameraMode());
+  bindPracticeButton('practice-reset', () => app.practice?.reset());
+  bindPracticeButton('practice-tide', () => app.practice?.changeTide());
+  bindPracticeButton('practice-scene', () => app.practice?.switchScene());
+  bindPracticeButton('practice-close', () => app.practice?.close());
   bindBtn('btn-start', () => app.startGame(false));
   bindBtn('btn-start-ai', () => app.startGame(true));
   bindBtn('solo-assist', () => app._toggleAssist());

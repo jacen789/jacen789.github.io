@@ -4,11 +4,12 @@ import { SpriteSheet, sheetReady as ready } from './sprite-sheet.js';
 
 export { artRevision } from './sprite-sheet.js';
 
-// The shoal sheet packs 5 × 6 coloured views, followed by the five
-// rows of half-size shadows for both directions of the fixed sun.
 const grove = new SpriteSheet(new URL('../../art/wild-habits.webp?v=220', import.meta.url), { deferred: true });
-const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=203', import.meta.url));
+// The shoal sheet packs 5 × 10 coloured views, followed by five rows
+// of half-size shadows for both directions of the fixed sun.
+const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=227', import.meta.url));
 const SHOAL_ROW = 10 * 5;
+const SHOAL_POSES = 10;
 const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url));
 const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=196', import.meta.url), { shared: true });
 
@@ -235,11 +236,11 @@ export function drawSmallShadow(ctx, x, y, frame, height = 0, scale = 1) {
   const fish = frame.row >= SHOAL_ROW;
   const sheet = frame.daily ? grove : fish ? shoal : shadows;
   if (!ready(sheet) || (!fish && !ready(props))) return;
-  const s = sheet.width / (frame.daily ? 32 : 12);
+  const s = sheet.width / (frame.daily ? 32 : fish ? 2 * SHOAL_POSES : 12);
   const top = frame.daily ? (30 + frame.daily.row) * s :
     fish ? (10 + frame.row - SHOAL_ROW) * s : buildingRows * sheet.width / 3 + frame.row * s;
   const col = frame.daily ? frame.daily.shadow
-    : frame.pose + (frame.flip ? 6 : 0);
+    : frame.pose + (frame.flip ? (fish ? SHOAL_POSES : 6) : 0);
   const a = ctx.globalAlpha;
   ctx.globalAlpha *= fish ? .30 : .41;
   stamp(ctx, sheet, col * s, top,
@@ -391,7 +392,7 @@ export function drawSmallFigure(ctx, { row, pose, flip, daily }) {
   const fish = row >= SHOAL_ROW;
   const sheet = daily ? grove : fish ? shoal : props;
   if (!ready(sheet)) return false;
-  const tile = sheet.width / (daily ? 16 : fish ? 6 : 12);
+  const tile = sheet.width / (daily ? 16 : fish ? SHOAL_POSES : 12);
   const index = row * 6 + pose;
   const col = daily ? daily.col : fish ? pose : index % 12;
   const line = daily ? daily.row : fish ? row - SHOAL_ROW : 4 + Math.floor(index / 12);

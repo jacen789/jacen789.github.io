@@ -215,7 +215,8 @@ def check_observation(page, touch):
     page.wait_for_function(APP + '.world?.practice?.observation && ' + APP + '.world.simTime > 0')
     for now, after in [('晴·灌灌', '雨·灌灌'), ('夜·狌狌', '晴·狌狌'),
                        ('雨·长右', '夜雨·长右'), ('晴·狸力', '雨·狸力'),
-                       ('夜·烛龙', '晴·烛龙'), ('晴·穷奇', '雨·穷奇')]:
+                       ('夜·烛龙', '晴·烛龙'), ('晴·穷奇', '雨·穷奇'),
+                       ('夜雨·何罗鱼', '雨歇·何罗鱼')]:
         assert page.locator('#practice-title').inner_text() == now
         assert page.locator('#btn-skill-2 .skill-keycap').is_visible()
         if now == '夜·狌狌':
@@ -231,6 +232,10 @@ def check_observation(page, touch):
         if after == '晴·狌狌':
             page.locator('#btn-skill-2.sky-cue').wait_for(state='detached')
             assert page.locator('#skill2-status').text_content() == '就绪'
+        if after == '雨歇·何罗鱼':
+            page.wait_for_function("document.getElementById('practice-help').textContent.includes('沟口觅食')")
+            press(page, '#practice-tide', touch)
+            assert page.evaluate(APP + '.world.weather.level === 0')
         assert page.evaluate(APP + '.world === window.beforeSky')
         assert page.evaluate('''() => {
             const w = window.beforeSky, pilot = w.getLocalMech();
@@ -1303,7 +1308,14 @@ def check_study_links(page, url, touch):
     page.wait_for_function(APP + '?.practice?.camp?.kind === "blue_buff"')
     assert page.evaluate(APP + '.soloHeroIdx === 7')
     press(page, '#practice-close', touch)
-    for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳']:
+    response = page.goto(url + '?observe=何罗鱼')
+    assert response.ok and response.from_service_worker
+    page.wait_for_function(APP + '?.practice?.camp?.kind === "heluo"')
+    assert page.evaluate(APP + '.soloHeroIdx === 7')
+    assert page.locator('#practice-tide').inner_text() == '雨歇'
+    press(page, '#practice-close', touch)
+    for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳',
+                  '?observe=鱼', '?observe=穷奇&observe=1']:
         page.goto(url + query)
         page.wait_for_function(APP + '?.lobby')
         assert page.evaluate('!' + APP + '.practice && ' + APP + '.soloHeroIdx === 7')

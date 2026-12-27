@@ -1,5 +1,6 @@
-import { isNight, isRaining } from './river-weather.js';
-import { WORLD_W } from './constants.js';
+import { hasWaterPath } from './valley.js';
+import { GULLY, POOL, isNight, isRaining } from './river-weather.js';
+import { WORLD_H, WORLD_W } from './constants.js';
 
 // An action is visible only on a visible animal. No separate day clock,
 // random spawn, team bonus or tracked target is needed on the client.
@@ -42,6 +43,30 @@ export function dailyActivity(kind, sky) {
     case 'overlord': return night ? 'prowl' : 'sleep';
     default: return null;
   }
+}
+
+const opposite = point => ({ x: WORLD_W - point.x, y: WORLD_H - point.y });
+const upperBend = { pool: opposite(POOL), mouth: opposite(GULLY) };
+const lowerBend = { pool: POOL, mouth: GULLY };
+
+// The two outer shoals have no tributary within their territory. Always
+// use the den, even when the fish has moved up to the mouth of the run.
+export function feedingChannel(camp) {
+  if (camp.kind !== 'heluo') return null;
+  const bend = camp.homeX < WORLD_W / 2 ? upperBend : lowerBend;
+  const gap = Math.hypot(bend.pool.x - camp.homeX, bend.pool.y - camp.homeY);
+  return gap > 0 && gap <= camp.leashDist ? bend : null;
+}
+
+// A visual description only, for a visible fish. No hidden creature
+// changes the debris floating down the channel or the shape of the river.
+export function shoalActivity(world, camp) {
+  if (camp.alive === false || camp.strike || camp.aggroTargetId != null || camp.alert || camp.chasing ||
+      camp.obscured || camp.pushTime > 0) return null;
+  if (camp.returning || camp.combatDelay > 0) return 'return';
+  const channel = world?.weather?.foraging > 0 && feedingChannel(camp);
+  if (!channel || !hasWaterPath(world, camp, channel.pool)) return 'cruise';
+  return Math.hypot(camp.x - channel.mouth.x, camp.y - channel.mouth.y) < 28 ? 'feed' : 'seek';
 }
 
 // Food and work sites are attached to the nest, including in the rotated

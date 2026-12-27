@@ -1,6 +1,7 @@
 import { MINION_STRIKE_SECONDS, WORLD_W, WORLD_H } from './constants.js';
 import { closestLane, lanePoint, laneProjection } from './lanes.js';
-import { feedingSite, resting } from './wild-habits.js';
+import { RUN } from './river-weather.js';
+import { feedingChannel, feedingSite, resting, shoalActivity } from './wild-habits.js';
 import { teamAngle } from './valley.js';
 
 // A guest gets new minion objects on each snapshot. Keep the stride on
@@ -116,6 +117,26 @@ function guardianRest(camp, view, state, phase) {
   return !view.reduced && Math.sin(view.time * rate + phase) > .33 ? 11 : 10;
 }
 
+// Fruit rides every third leaf. Movements and shadows meet the same
+// current without a timer or any new per-entity state on the wire.
+export const DRIFT_SLOTS = 6;
+const DRIFT_LENGTH = RUN + 40;
+const DRIFT_SPEED = 39;
+export const FEED_AT = RUN - 31;
+
+export function driftDistance(time, slot) {
+  return (slot * DRIFT_LENGTH / DRIFT_SLOTS + time * DRIFT_SPEED) % DRIFT_LENGTH - 22;
+}
+
+function feedingPose(time) {
+  const distance = (driftDistance(time, 0) + DRIFT_LENGTH - FEED_AT + 5) % (DRIFT_LENGTH / 2);
+  if (distance < 8) return 7;    // Open the mouth as the leaves arrive.
+  if (distance < 19) return 8;   // Raise the tails and take the fruit.
+  if (distance < 27) return 9;   // Swallow.
+  if (distance < 37 || distance > DRIFT_LENGTH / 2 - 8) return 6;
+  return Math.floor(time * 4) % 4;
+}
+
 export function wildMotion(camp, view) {
   const actor = camp.worldActor ?? camp;
   const s = sample(camp, view, actor);
@@ -159,7 +180,14 @@ export function wildMotion(camp, view) {
     ? camp.strike.remaining < .14 : camp.atkCd > (camp.atkInterval || 1.25) - .18);
   const walking = s.walking && !view.reduced;
   let pose = big ? 0 : 4;
-  if (fish && camp.strike) pose = striking ? 5 : 4;
+  const activity = fish ? shoalActivity(view.world, camp) : null;
+  if (activity === 'feed') {
+    // Hold the head into the current while the ten tails tread water.
+    // Use the bed's axis, so swaying a few pixels cannot flip the head.
+    const { mouth, pool } = feedingChannel(camp);
+    s.angle = Math.atan2(pool.y - mouth.y, pool.x - mouth.x);
+    pose = view.reduced ? 8 : feedingPose(view.time || 0);
+  } else if (fish && camp.strike) pose = striking ? 5 : 4;
   else if (fish && walking) pose = Math.floor((view.time || 0) * 6 + phase) % 4;
   else if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);
   else if (striking || (!big && camp.hitFlashTimer > 0)) pose = big ? 7 : 5;
@@ -168,5 +196,5 @@ export function wildMotion(camp, view) {
   const habit = !big && !fish ? habitPose(camp, view, s, phase) : null;
   const flying = bird && (habit === null || camp.habit === 'carry');
   const lift = flying && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
-  return { angle: s.angle, pose, lift, big, bird, habit };
+  return { angle: s.angle, pose, lift, big, bird, habit, activity };
 }

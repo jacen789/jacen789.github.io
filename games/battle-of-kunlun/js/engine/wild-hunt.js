@@ -1,5 +1,5 @@
-import { POOL } from '../core/river-weather.js';
-import { HEAD_R, WORLD_H, WORLD_W } from '../core/constants.js';
+import { feedingChannel } from '../core/wild-habits.js';
+import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { hasWaterPath, holdsGround, isOnWater } from '../core/valley.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
@@ -145,9 +145,9 @@ export function swimBend(world, camp, dt) {
   if (food > 0) {
     // Only shoals near a tributary follow the last run-off. A bank
     // laid across the channel cuts them off, without moving the nest.
-    const pool = sign < 0 ? POOL : { x: WORLD_W - POOL.x, y: WORLD_H - POOL.y };
-    const gap = Math.hypot(pool.x - camp.homeX, pool.y - camp.homeY);
-    if (gap > 0 && gap <= camp.leashDist && hasWaterPath(world, camp, pool)) {
+    const pool = feedingChannel(camp)?.pool;
+    if (pool && hasWaterPath(world, camp, pool)) {
+      const gap = Math.hypot(pool.x - camp.homeX, pool.y - camp.homeY);
       x = x * (1 - .55 * food) + (pool.x - camp.homeX) / gap * 72 * food;
       y = y * (1 - .55 * food) + (pool.y - camp.homeY) / gap * 72 * food;
     }

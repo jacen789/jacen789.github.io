@@ -1,4 +1,5 @@
 import { chosenReach } from './core/valley.js';
+import { observationKind } from './engine/observation.js';
 import { canStartRecall } from './engine/recall.js';
 import {
   AI_STANCE_LABELS,
@@ -740,7 +741,8 @@ export class BattleOfKunlunApp {
     const params = new URLSearchParams(window.location.search);
     if (params.get('demo') === '1' || params.get('ai') === '1') return this.startGame(true);
     if (params.getAll('lesson').length + params.getAll('observe').length !== 1) return;
-    if (params.get('observe') === '1') return openAppPractice(this, 'observe');
+    const campKind = observationKind(params.get('observe'));
+    if (campKind) return openAppPractice(this, 'observe', campKind);
     const name = params.get('lesson');
     const hero = HERO_ROSTER.find(h => h.name === name);
     if (!hero) return;

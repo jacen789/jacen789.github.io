@@ -136,8 +136,9 @@
     position: static;
     display: inline-block;
     padding: 0;
-    margin-inline-start: 9px;
+    margin-inline-start: 5px;
     vertical-align: baseline;
+    touch-action: manipulation;
     background: transparent;
     color: #9ceadf;
     border: 0;

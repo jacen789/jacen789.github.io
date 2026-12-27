@@ -10,7 +10,8 @@ import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } 
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, glideSource, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
-import { changeSky, daylight, viewingOrder } from '../engine/observation.js';
+import { feedingChannel, shoalActivity } from '../core/wild-habits.js';
+import { changeSky, viewingOrder } from '../engine/observation.js';
 import { ComboAttempt, ComboLesson } from '../engine/combo-lesson.js';
 import { ComboCoach, fanTip } from './combo-coach.js';
 import { setPracticeFrame } from '../engine/world-camera.js';
@@ -116,6 +117,22 @@ function fordHint(world, pilot, fish) {
   if (!hasWaterPath(world, fish, pilot)) return '水路已断 · 可以反击';
   if (aboveWater(lowWater, pilot.x, pilot.y)) return '水漫白石 · 浪能通过';
   return fish.aggroTargetId === pilot.id ? '还在水中 · 留意短吠' : '十身收拢 · 横移避浪';
+}
+
+function shoalHint(world, pilot, fish) {
+  const sky = world.weather;
+  const activity = shoalActivity(world, fish);
+  if (!activity) return '惊动了 · 留意短吠';
+  if (activity === 'return') return '等鱼回到河里';
+  if (sky.foraging > 0) {
+    if (activity === 'cruise') return '断流 · 鱼留在河里';
+    return activity === 'feed' ? '沟口觅食 · 试退水' : '鱼正游向沟口';
+  }
+  if (sky.level < 1) return sky.rain ? '水正漫进浅沟' : '沟已干 · 鱼在河里';
+  if (!hasWaterPath(world, fish, feedingChannel(fish).pool)) return '已截流 · 点雨歇';
+  if (pilot.ownSkill === 'stone') return '朝水潭拖 Q 截流';
+  if (pilot.ownSkill === 'drought') return '朝水潭拖 E 蒸泽';
+  return '雨歇后看沟口';
 }
 
 function moundHint(world, pilot, mound) {
@@ -237,8 +254,8 @@ export class TrainingGround {
   }
 
   showClearing() {
-    const { index } = this.world.practice.observation;
-    const when = daylight[index];
+    const { index, skies } = this.world.practice.observation;
+    const when = skies[index];
     this.title.textContent = when.title + '·' + this.camp.name;
     this.tide.hidden = false;
     this.tide.textContent = when.action;
@@ -569,7 +586,9 @@ export class TrainingGround {
   drillHint(pilot) {
     const { tower, camp, world } = this;
     if (camp && !tower) {
-      if (world.practice.observation && !world.hasSight(pilot.team, camp)) return '回到林边再看';
+      if (world.practice.observation && !world.hasSight(pilot.team, camp)) {
+        return camp.kind === 'heluo' ? '回到河湾再看' : '回到林边再看';
+      }
       const danger = nearbyStrike(world, camp, pilot);
       if (danger) return danger;
       if (world.practice.ford) {
@@ -598,6 +617,7 @@ export class TrainingGround {
         if (this.returnHits != null && pilot.featHits > this.returnHits && pilot.shieldCharges > 0) {
           return '归山落地 · 已得盾';
         }
+        if (world.practice.observation && camp.kind === 'heluo') return shoalHint(world, pilot, camp);
         if (world.practice.observation && pilot.ownSkill === 'pulse') {
           if (pilot.landing?.skill.id === 'pulse_e' && !pilot.landing.charged) return '落地前按 Q';
           const pool = world.zones.find(z => z.artId === RAIN_POOL.id && z.caster === pilot && z.life > 0);

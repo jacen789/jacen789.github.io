@@ -6,6 +6,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { feedingChannel } from '../core/wild-habits.js';
 import { clamp } from '../core/math.js';
 import { GROUND_SCALE, VALLEY_MARGIN, viewSign } from '../core/valley.js';
 
@@ -111,6 +112,17 @@ export function setPracticeFrame(world, tower) {
   const width = world._viewLogicalW || CANVAS_W;
   const height = world._viewLogicalH || CANVAS_H;
   if (lesson.observation) {
+    const channel = feedingChannel(lesson.camp);
+    if (channel) {
+      // Look along the tributary, keeping both the source and the bank
+      // clear of the thumb controls. Never follow a fish out of sight.
+      lesson.frame = {
+        zoom: Math.min(getCameraModeConfig(world).zoomScale * 1.82, height / 374, width / 682),
+        x: (channel.pool.x - box.x) * .55,
+        y: (channel.pool.y - box.y) * .42,
+      };
+      return;
+    }
     // Keep the whole patrol arc clear of the thumb pad. At smaller
     // nests leave room for the young on the far side of the parent.
     const { homeX, homeY, isBoss, hasYoung } = lesson.camp;

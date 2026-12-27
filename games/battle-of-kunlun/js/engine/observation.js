@@ -1,3 +1,5 @@
+import { ARENA_NEUTRAL_CAMPS } from '../core/constants.js';
+import { feedingChannel } from '../core/wild-habits.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { teamPoint } from '../core/valley.js';
 
@@ -10,10 +12,16 @@ const clearings = {
   earth_boar: [-186, 108, 0],
   tyrant: [100, 193, 3],
   overlord: [-100, -193, 0],
+  heluo: [220, -10, 2],
 };
 
 export const viewingOrder = Object.keys(clearings);
-export const daylight = [
+export function observationKind(name) {
+  if (name === '1') return viewingOrder[0];
+  return ARENA_NEUTRAL_CAMPS.find(c => c.name === name && viewingOrder.includes(c.kind))?.kind;
+}
+
+const daylight = [
   { title: '晴', action: '候雨', at: 4 },
   { title: '雨', action: '入夜', at: 28 },
   { title: '夜雨', action: '雨歇', at: 50 },
@@ -22,7 +30,10 @@ export const daylight = [
 
 // Each button moves to one more run of the same exercise. Both the
 // clearing and the coach sample the match clock at the same instants.
-const [sun, rain, , night] = daylight;
+const [sun, rain, shower, night] = daylight;
+// In the inner bend, stop once between the last raindrop and the ebb.
+// Both sides still use the same terrain and hunting clock as a match.
+const riverSkies = [sun, rain, shower, { title: '雨歇', action: '退水', at: 67.9 }, night];
 const comparisons = {
   pulse: [
     { action: '雨中练', title: '雨中多接一招 F，试试能否传到后排' },
@@ -45,14 +56,16 @@ export function lessonWeather(world, skill, index = 0) {
 
 export function changeSky(world) {
   const view = world.practice.observation;
-  view.index = (view.index + 1) % daylight.length;
-  updateMatchWeather(world.weather, daylight[view.index].at);
+  view.index = (view.index + 1) % view.skies.length;
+  updateMatchWeather(world.weather, view.skies[view.index].at);
 }
 
 export function openClearing(world, addUnit, team, heroIdx, kind, skyIndex) {
   const [dx, dy, start] = clearings[kind];
   const index = skyIndex ?? start;
-  const sites = world.neutrals.filter(c => c.kind === kind);
+  const fish = kind === 'heluo';
+  const skies = fish ? riverSkies : daylight;
+  const sites = world.neutrals.filter(c => c.kind === kind && (!fish || feedingChannel(c)));
   const camp = sites[team] || sites[0];
   // A boss has a single den on the map. This local visit begins after
   // its normal entry. Neither a change of sky nor a defeat respawns it.
@@ -60,8 +73,8 @@ export function openClearing(world, addUnit, team, heroIdx, kind, skyIndex) {
   const { x, y } = teamPoint(camp.homeX, camp.homeY, team);
   const sign = camp.isBoss && team ? -1 : 1;
   world.practice.camp = camp;
-  world.practice.observation = { index };
-  world.weather = updateMatchWeather({}, daylight[index].at);
+  world.practice.observation = { index, skies };
+  world.weather = updateMatchWeather({}, skies[index].at);
   world.soloAssist = false;
   addUnit(heroIdx, false, x + sign * dx, y + sign * dy, Math.atan2(-sign * dy, -sign * dx));
 }

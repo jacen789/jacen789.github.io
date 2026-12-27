@@ -84,13 +84,13 @@
     }
   },
   "kunlun-heluo": {
-    "source": "何罗鱼游姿、蓄势与投影 · Blender 工程包中交付的渲染图",
+    "source": "何罗鱼游姿、衔果、蓄势与双向投影 · 原创 Blender 程序建模与光照渲染",
     "review": "已核对导出图字节，保留工程和创作记录",
     "reference": {
-      "kunlun-heluo.zip": "0d0e869ed1642405fa5c7e1556ca7f049b680401adf32b629ed8b8f43f9b3d1f"
+      "kunlun-heluo-forage.zip": "5fefd9279eae4c7eb589358b67b3aec72de0a0604ea5488b75d7d8faef63b796"
     },
     "files": {
-      "games/battle-of-kunlun/art/heluo.webp": "f9ed659b3ccf9ca097bf1ab990f3bc8bfcdb285801541797e95b3a7ccd776182"
+      "games/battle-of-kunlun/art/heluo.webp": "eb1e0a3caf4aafc3c43a1df8d8d4b1e9af86b010ae3924fddb19347316307a07"
     }
   },
   "kunlun-headwater": {
