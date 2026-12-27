@@ -217,7 +217,10 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const neutrals = snapshot.neutrals || [];
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];
-    if (!camp?.alive || snapshot.hasSight?.(selfTeam, camp) === false) continue;
+    // Idle animals cannot telegraph a hit. Do not scan an entire
+    // side's observers for each of them on every hero decision.
+    if (!camp?.alive || !(camp.strike?.remaining > 0 || camp.aoeWindup > 0) ||
+        snapshot.hasSight?.(selfTeam, camp) === false) continue;
     if (camp.strike?.remaining > 0 &&
         camp.strike.remaining <= WILD_STRIKES[camp.kind].windup - REACTION_SECONDS) {
       if (camp.kind === 'heluo' && !waveConnected(snapshot, camp)) continue;

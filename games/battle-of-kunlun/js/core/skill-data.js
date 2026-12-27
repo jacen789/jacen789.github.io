@@ -206,14 +206,14 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(20, 184, 166, 0.76)',
     cd: 18.0,
     duration: 5.2,
-    summary: '短暂隐身并放出两只追敌的狐影。按住大招可看见起步路线。等狐影绕到人群里，再用幽影共鸣同时引爆。',
+    summary: '虚化 1.5 秒，放出两只追敌的狐影。按住大招可看见起步路线。等狐影绕到人群里，再用幽影共鸣同时引爆。',
     perLevel: '狐影存留时间随等级增加，满级可达到起初的 1.54 倍。',
     counter: '狐影靠近时先散开。夔的雷震能提前清除狐影。',
     milestones: Object.freeze({
       2: '正面再放出一只狐影，共三只。',
       3: '狐影碎裂时会震退并减速对手。',
-      4: '放出四只狐影，追击提速 22%，隐身延长至 2 秒。',
-      5: '四只狐影可以追击约 7.5 秒。',
+      4: '放出四只狐影，追击提速 22%，虚化延长至 2 秒。',
+      5: '四只狐影可追击约 7.5 秒，满级约 8 秒。',
     }),
   }),
   barrage: Object.freeze({
@@ -400,7 +400,7 @@ export const HERO_KITS = Object.freeze({
       slot: 0, key: 'Q', id: 'decoy_q', name: '青丘留影', icon: '👥', cd: 6.8, color: '#14b8a6',
       kind: 'shadow_step', dashDist: 210, dashDur: 0.20, wallPass: true, decoyCount: 1, decoySegs: 10, dur: 3.5, ghostDur: .9, speedDur: 1.3, healHp: 9, slashRadius: 175, slashDmg: 19, slashSlow: 0.45, woundDur: 1.8,
       tag: '穿墙影袭',
-      summary: '起步时留下追敌的狐影，对周围敌人造成 19 点伤害并削弱治疗。自己越墙脱身，恢复 9 点生命。',
+      summary: '起步时留下追敌的狐影，对周围敌人造成 19 点伤害并削弱治疗。自己越墙脱身，虚化 0.9 秒，恢复 9 点生命。',
     }),
     Object.freeze({
       slot: 1, key: 'E', id: 'decoy_e', name: '幽影共鸣', icon: '🔮', cd: 11.5, color: '#2dd4bf',

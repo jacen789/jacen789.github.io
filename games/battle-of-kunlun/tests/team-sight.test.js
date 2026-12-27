@@ -13,9 +13,9 @@ import { observedField } from '../js/render/scouting.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
 import { encodeWorldSnapshot, GuestSyncState, prepareBroadcastContext } from '../js/net/sync.js';
 
-function position(team) {
+function position(team, heroIdx = 1) {
   const w = new SimulationWorld();
-  const pilot = w.startSolo({ team, heroIdx: 1, rosterSeed: 49 });
+  const pilot = w.startSolo({ team, heroIdx, rosterSeed: 49 });
   const foe = w.mechs.find(m => m.team !== team);
   const scout = w.mechs.find(m => m.team === team && m !== pilot);
   const place = (m, x, y) => Object.assign(m, {
@@ -191,4 +191,57 @@ test('a committed cast or a basic miss reveals brush for exactly 1.5 s, a reject
       assert.ok(hidden());
     }
   }
+});
+
+test('fox phasing can deny a hit but never conceals a cast in the brush', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, foe } = position(team, 7);
+    w.obstacles = [];
+    w.bushes = [{ x: pilot.x, y: pilot.y, r: 74 }];
+    assert.ok(hiddenFrom(w, pilot, foe.team));
+    assert.ok(activateHeroSkill(w, pilot, 2, Math.PI));
+    assert.equal(pilot.ghostTimer, 1.5);
+    const visible = () => observedField(w, foe.team).mechs.includes(pilot);
+    assert.ok(visible());
+    const hp = pilot.hp;
+    damageMech(w, pilot, 14, foe.id);
+    assert.equal(pilot.hp, hp);
+    stepMechSkillTimers(w, pilot, .5);
+    assert.ok(performBasicAttack(w, pilot, Math.PI));
+    assert.equal(pilot.ghostTimer, 1);
+    stepMechSkillTimers(w, pilot, 1);
+    assert.equal(pilot.ghostTimer, 0);
+    assert.ok(visible());
+    stepMechSkillTimers(w, pilot, .5);
+    assert.ok(!visible());
+  }
+});
+
+test('idle and out-of-reach camps skip observer scans while hidden attacks stay hidden', () => {
+  const { w, pilot } = position(0);
+  const camp = { id: 'pool', name: '何罗鱼', kind: 'heluo', x: pilot.x - 100, y: pilot.y,
+    r: 24, hp: 168, maxHp: 168, alive: true };
+  Object.assign(w, { mechs: [pilot], neutrals: [camp], simTime: 60, obstacles: [] });
+  let scans = 0, visible = false;
+  w.hasSight = (team, subject) => {
+    if (subject !== camp) return true;
+    scans++;
+    return visible;
+  };
+  const senses = () => collectLocalThreats(createThreatScratch(), w, pilot, pilot.x, pilot.y, 920);
+  const plan = () => w.ai.decideForMech(w, pilot).target?.campObj;
+  assert.equal(senses().bossAoes.length, 0);
+  assert.equal(scans, 0);
+  camp.x = pilot.x + 1100;
+  assert.equal(plan(), undefined);
+  assert.equal(scans, 0);
+  camp.x = pilot.x - 100;
+  assert.equal(plan(), undefined);
+  assert.ok(scans > 0);
+  visible = true;
+  assert.equal(plan(), camp);
+  Object.assign(camp, { kind: 'tyrant', aoeWindup: .2, aoeRadius: 95 });
+  assert.equal(senses().bossAoes[0].source, camp);
+  visible = false;
+  assert.equal(senses().bossAoes.length, 0);
 });

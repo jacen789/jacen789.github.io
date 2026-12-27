@@ -339,11 +339,20 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   };
 
   const neutrals = snapshot.neutrals || [];
+  const huntRange = hunter ? 950 : 650;
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];
     if (!camp) continue;
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
     const firstHunt = opening && homeCamp.id === camp.id;
+    // Only public boss landmarks and the assigned opening camp can
+    // generate a distant scouting order. Everything else needs to
+    // be in reach before we pay for the team-wide visibility check.
+    if (!firstHunt && !isBoss) {
+      if (!camp.alive || (camp.parentId && !hunter)) continue;
+      const dx = camp.x - hx, dy = camp.y - hy;
+      if (dx * dx + dy * dy > huntRange * huntRange) continue;
+    }
     if (snapshot.hasSight?.(selfTeam, camp) === false) {
       // Route to a known landmark. No tracking a displaced monster or
       // reacting to its health, attack or aggro across the mountains.
@@ -380,7 +389,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         },
         bossScore
       );
-    } else if (firstHunt || dc < (hunter ? 950 : 650)) {
+    } else if (firstHunt || dc < huntRange) {
       // Finish a nearby pack only while hunting it. A lone youngster
       // must not pull a laner away from the wave or call a bot across a wall.
       if (camp.parentId && (!hunter || camp.aggroTargetId !== self.id ||
