@@ -767,6 +767,7 @@ export class BattleOfKunlunApp {
 
   _tick(dt) {
     if (this._screenBlocked) {
+      this.sound.listenToValley?.(null);
       const net = this.multiplayer;
       if (net.active && net.connected && net.match) {
         net.setViewportBlocked(true);
@@ -782,6 +783,8 @@ export class BattleOfKunlunApp {
     }
     if (this.practice) {
       this.practice.tick(dt);
+      const drill = this.practice;
+      this.sound.listenToValley?.(drill?.running > 0 && !drill.drag && !drill.finished && !drill.suspended ? this.world : null);
       return;
     }
 
@@ -810,6 +813,8 @@ export class BattleOfKunlunApp {
       }
     }
 
+    const quiet = this.world.state !== 'playing' || this.multiplayer.match?.paused;
+    this.sound.listenToValley?.(quiet ? null : this.world);
     if (this.world.state !== 'menu') {
       const local = this.world.getLocalMech();
       const maxHp = local?.maxHp || 100;

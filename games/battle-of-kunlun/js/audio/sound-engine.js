@@ -1,3 +1,4 @@
+import { ValleySound } from './valley-sound.js';
 import { Synth } from '../../../../shared/synth.js';
 import { clamp } from '../../../../shared/app-kit.js';
 import { FX_PALETTE, RAINBOW } from '../core/constants.js';
@@ -68,6 +69,7 @@ export class SoundEngine extends Synth {
     this.enabled = true;
     this.bgmEnabled = true;
 
+    this.field = null;
     this._sfxBus = null;
     this._sfxCompressor = null;
     this._bgmGain = null;
@@ -160,6 +162,7 @@ export class SoundEngine extends Synth {
 
   setEnabled(val) {
     this.enabled = Boolean(val);
+    if (!this.enabled) this.field?.stop();
     return this.enabled;
   }
 
@@ -229,7 +232,28 @@ export class SoundEngine extends Synth {
     this._fadeBgm(0.0001, fadeSec);
   }
 
+  listenToValley(world) {
+    if (this._hiddenPaused || !this._canPlaySfx() || this.fieldFailed) {
+      this.field?.stop();
+      return;
+    }
+    try {
+      this.field ??= new ValleySound(this.ctx, this._getSfxDestination());
+      if (world) this.field.listen(world);
+      else {
+        this.field.stop();
+        // Get the two short cues ready while the player chooses a beast.
+        if (this.field.buffers.size < 2) this.field.prepare();
+      }
+    } catch {
+      // An unsupported AudioBuffer must not take down combat or its cues.
+      this.field?.stop();
+      this.fieldFailed = true;
+    }
+  }
+
   pauseForHidden() {
+    this.field?.stop();
     this._hiddenPaused = true;
     if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
     if (this.ctx && typeof this.ctx.suspend === 'function' && this.ctx.state === 'running') {
@@ -253,8 +277,10 @@ export class SoundEngine extends Synth {
   }
 
   dispose() {
+    this.field?.stop();
     this.stopBGM(0.05);
     disconnectNodes([this._sfxBus, this._sfxCompressor, this._bgmFilter, this._bgmGain]);
+    this.field = null;
     this._sfxBus = null;
     this._sfxCompressor = null;
     this._bgmFilter = null;

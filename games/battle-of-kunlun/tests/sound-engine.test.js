@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { fieldMix, hearsCall } from '../js/audio/valley-sound.js';
+import { fieldSamples } from '../js/audio/field-samples.js';
 import { SoundEngine } from '../js/audio/sound-engine.js';
 import { HudView } from '../js/ui/hud.js';
 
@@ -75,6 +77,7 @@ function createStrictAudioContext() {
     createBufferSource: () => {
       const src = makeNode('bufferSource', {
         buffer: null,
+        playbackRate: makeParam(1),
         onended: null,
         started: false,
         stopped: false,
@@ -239,4 +242,155 @@ test('HudView syncs aria-pressed & dynamic labels on toolbar toggles and keeps a
   assert.equal(elements.get('duel-awards').hidden, true);
   assert.equal(elements.get('duel-awards').textContent, '');
   hud.destroy();
+});
+
+test('field textures reproduce without consuming match randomness or clipping a sample', () => {
+  const random = Math.random;
+  const sample = kind => {
+    const task = fieldSamples(kind);
+    for (let i = 0; i < 160; i++) {
+      const { value, done } = task.next();
+      if (done) return value;
+    }
+    assert.fail(kind + ' did not finish');
+  };
+  try {
+    Math.random = () => { throw new Error('simulation RNG'); };
+    for (const kind of ['bark', 'rain', 'river', 'splash', 'reeds']) {
+      const pcm = sample(kind);
+      assert.ok(pcm.length > 2000 && pcm.every(x => Math.abs(x) < 1));
+      assert.ok(pcm.some(x => Math.abs(x) > .05));
+      assert.deepEqual(pcm, sample(kind));
+    }
+  } finally {
+    Math.random = random;
+  }
+});
+
+function shore() {
+  const { ctx, sources, nodes } = createStrictAudioContext();
+  ctx.createStereoPanner = () => ({ pan: {}, connect() {}, disconnect() {} });
+  const engine = new SoundEngine();
+  engine.ctx = ctx;
+  engine.setBGMEnabled(false);
+  const me = { team: 0, x: 1800, y: 1800, hp: 150, maxHp: 150, ownSkill: 'pulse' };
+  const fish = { x: 1900, y: 1800, kind: 'heluo', alive: true };
+  const w = {
+    state: 'playing', simTime: 0, weather: { rain: 0, night: 1 },
+    bushes: [{ x: 1820, y: 1800, r: 80 }], obstacles: [], zones: [], neutrals: [fish],
+    hasSight: () => true,
+    getLocalMech: () => me,
+  };
+  const step = () => {
+    ctx.currentTime += .05;
+    w.simTime += .05;
+    engine.listenToValley(w);
+  };
+  for (let i = 0; i < 180 && engine.field?.buffers.size !== 5; i++) step();
+  step();
+  assert.equal(engine.field.buffers.size, 5);
+  assert.ok(!engine.fieldFailed);
+  return { engine, w, me, fish, step, ctx, nodes, sources, voices: engine.field.voices };
+}
+
+test('river follows the pilot, reeds quiet in rain and both give way to combat', () => {
+  const { w, me, voices, engine, step } = shore();
+  assert.deepEqual([...voices.keys()], ['river', 'reeds']);
+  const mix = fieldMix(w, me);
+  Object.assign(w, { camX: 3250, camY: 45, _camPeek: { active: true } });
+  assert.deepEqual(fieldMix(w, me), mix);
+  w.weather.rain = 1;
+  step();
+  assert.equal(voices.get('reeds').level, 0);
+  const rain = voices.get('rain').level;
+  me.combatDelay = 1;
+  step();
+  assert.ok(voices.get('rain').level < rain / 2 && voices.get('river').level < mix.river / 2);
+  me.x = 3000;
+  for (let i = 0; i < 14; i++) step();
+  assert.deepEqual([...voices.keys()], ['rain']);
+  engine.dispose();
+});
+
+test('nearby fish bark once per visible strike, including replicated timers, without listening across a wall', () => {
+  const { me, w, fish, voices, step, engine } = shore();
+  fish.strike = { remaining: .72 };
+  assert.ok(hearsCall(w, me, fish));
+  assert.ok(!hearsCall(w, me, { ...fish, alive: false }));
+  assert.ok(!hearsCall(w, me, { ...fish, obscured: true }));
+  assert.ok(!hearsCall(w, me, { ...fish, x: 2033 }));
+  assert.ok(!hearsCall({ ...w, hasSight: () => false }, me, fish));
+  w.obstacles.push({ x: 1850, y: 1800, r: 20 });
+  step();
+  assert.ok(!voices.has('bark'));
+  w.obstacles = [];
+  fish.strike = { remaining: .58 };
+  step();
+  assert.ok(!voices.has('bark'), 'entering sight halfway through should not replay a call');
+  for (const team of [0, 1]) {
+    me.team = team;
+    fish.strike = null;
+    step();
+    fish.strike = { remaining: .72 };
+    step();
+    const voice = voices.get('bark');
+    assert.equal(Math.sign(voice.pan.pan.value), team ? -1 : 1);
+    voice.source.onended();
+    for (const remaining of [.72, .69, .37, .09]) {
+      fish.strike = { remaining };
+      step();
+      assert.ok(!voices.has('bark'));
+    }
+  }
+  engine.dispose();
+});
+
+test('splashes follow actual travel on water, skipping banks, wings, leaps and teleportation', () => {
+  const { me, w, voices, step, engine } = shore();
+  const walk = () => {
+    const distance = me.x > 1800 ? -7 : 7;
+    for (let i = 0; i < 10; i++) {
+      me.x += distance;
+      me.y += distance;
+      step();
+    }
+  };
+  w.zones = [{ kind: 'bank', x: 1800, y: 1800, radius: 142, life: 1, delay: 0 }];
+  walk();
+  w.zones = [];
+  me.ownSkill = 'stone';
+  walk();
+  me.ownSkill = 'pulse';
+  me.dashTimer = .2;
+  walk();
+  me.dashTimer = 0;
+  me.x = me.y = 1800;
+  step();
+  assert.ok(!voices.has('splash'));
+  walk();
+  assert.ok(voices.has('splash'));
+  engine.dispose();
+});
+
+test('mute, pause, listener death, backgrounding and disposal leave no environmental sources connected', () => {
+  const { engine, me, w, voices, step, sources } = shore();
+  const buffers = engine.field.buffers;
+  for (const stop of ['mute', 'pause', 'death', 'hide', 'menu', 'dispose']) {
+    assert.ok(voices.size > 0);
+    if (stop === 'mute') engine.setEnabled(false);
+    if (stop === 'pause') { w.state = 'paused'; step(); }
+    if (stop === 'death') { me.dead = true; step(); }
+    if (stop === 'hide') engine.pauseForHidden();
+    if (stop === 'menu') engine.listenToValley(null);
+    if (stop === 'dispose') engine.dispose();
+    assert.equal(voices.size, 0);
+    assert.ok(sources.length && sources.every(s => s.stopped && s.disconnected && !s.onended));
+    if (stop === 'dispose') break;
+    w.state = 'playing';
+    me.dead = false;
+    engine.setEnabled(true);
+    engine.resumeFromHidden();
+    step();
+    assert.equal(engine.field.buffers, buffers);
+  }
 });

@@ -169,6 +169,28 @@ function showHealth(view, target, range = 520) {
     Math.hypot(target.x - hero.x, target.y - hero.y) <= range;
 }
 
+// Lamp anchors are in the same local coordinates as the door posts in
+// the four temple meshes. A broken roof never shows a flame.
+const lamps = {
+  base: [[-20, 16], [31, 8]],
+  outer: [[-32, 24], [43, 13]],
+  inner: [[-34, 25], [47, 14]],
+  high: [[-42, 0], [52, -13]],
+};
+
+function lightEaves(ctx, s, red, night) {
+  ctx.save();
+  ctx.globalAlpha *= night;
+  for (const [px, y] of lamps[s.kind === 'base' ? 'base' : s.role] || []) {
+    const x = red ? -px : px;
+    halo(ctx, x, y + 6, 27, 33, '#ffa137', .8);
+    halo(ctx, x, y, 13, 16, '#ffd881', .9);
+    ctx.fillStyle = '#fff4af';
+    ctx.fillRect(x - 2.5, y - 4.5, 5, 9);
+  }
+  ctx.restore();
+}
+
 export function drawStructure(ctx, s, view) {
   const { visible, team, time, tags } = view;
   const base = s.kind === 'base';
@@ -180,6 +202,10 @@ export function drawStructure(ctx, s, view) {
     m.y < s.y && s.y - m.y < (base || s.role === 'outer' ? 222 : 276));
   ctx.save();
   halo(ctx, s.x, s.y, radius * 1.22, radius * 1.14, '#041324', ruined ? .32 : .65);
+  const night = view.world.weather?.night || 0;
+  if (night && !ruined) {
+    halo(ctx, s.x + (red ? -10 : 10), s.y + 64, radius * 1.42, radius * 1.07, '#ffb35a', .42 * night);
+  }
   const exposed = !base && !ruined && hasSiegeWave(view.world, s);
   if (!base && !ruined) {
     ctx.save();
@@ -193,6 +219,8 @@ export function drawStructure(ctx, s, view) {
   if (underRoof) ctx.globalAlpha = .42;
   if (!drawSanctuary(ctx, red ? 1 : 0, s, ruined)) {
     gem(ctx, 0, -29, radius * .5, 54, ruined ? '#545e6f' : color);
+  } else if (!ruined && night) {
+    lightEaves(ctx, s, red, night);
   }
   if (!ruined) {
     const x = base ? (red ? -10 : 10) : 0;

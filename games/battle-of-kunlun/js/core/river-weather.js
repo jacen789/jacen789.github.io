@@ -39,6 +39,7 @@ export function updateWeather(sky, elapsed, pace = 1) {
   const t = (elapsed / pace + (sky.wetStart ? 10 : 0)) % 32;
   sky.rain = ramp(t, 4, 6) - ramp(t, 13, 15);
   sky.night = ramp(t, 6, 15) - ramp(t, 23, 31);
+  sky.dawn = ramp(t, 23, 28) - ramp(t, 28, 32);
   sky.level = ramp(t, 5, 9) - ramp(t, 17, 22);
   sky.front = RUN * sky.level;
   sky.foraging = ramp(t, 15.25, 17) - ramp(t, 17.5, 20);

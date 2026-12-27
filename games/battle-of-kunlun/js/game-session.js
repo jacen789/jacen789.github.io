@@ -84,6 +84,7 @@ export function bindToolbarAndOverlayButtons(app) {
 
   const startPractice = (scene, campKind) => {
     if (app._screenBlocked || app.practice || app.world.state !== 'menu' || app.multiplayer.active) return;
+    app.sound.unlock();
     app.practice = new TrainingGround(app);
     app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind);
   };

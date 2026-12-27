@@ -3,6 +3,11 @@ import { clamp, normalizeAngle } from './math.js';
 // Distances and collisions stay on the valley floor. The figure, its
 // afterimages and its shadow sample one trajectory above that surface.
 const flying = new Set(['frost', 'sniper', 'frenzy', 'barrage', 'blaze', 'stone', 'dance']);
+// The same wings that lift the sprite keep it from splashing on a walk.
+export function isAirborne(unit) {
+  return flying.has(unit.ownSkill) || unit.dashTimer > 0;
+}
+
 const lift = { pulse: 132, barrage: 94, frenzy: 56, shield: 6, ghost: 23, decoy: 38,
   stone: 89, quill: 11, flood: 7, coil: 12, hunt: 15, dance: 68, longevity: 58 };
 const neck = Math.PI / 4;

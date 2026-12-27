@@ -155,7 +155,7 @@ test('a real day follows the same hydrograph as the drill, freezing on pause and
     w.simTime = t;
     w.advanceFrame(1 / 60);
     const model = updateWeather({}, Math.round(w.simTime * 1000) / 4000);
-    for (const key of ['rain', 'level', 'phase', 'next', 'night', 'front', 'foraging']) {
+    for (const key of ['rain', 'level', 'phase', 'next', 'night', 'dawn', 'front', 'foraging']) {
       assert.equal(sky[key], model[key]);
     }
     assert.equal(sky.remaining, model.remaining * 4);
@@ -248,5 +248,20 @@ test('the same patch of silt changes takeoff, feather clearance and elemental da
     assert.equal(isOnWater(w, upland), false);
     assert.equal(dashRange(w, upland, leap), 195);
     assert.equal(canFlyOverWall(w, upland, feather), false);
+  }
+});
+
+test('dawn is gradual, ends on the daylight palette and never changes how much water is present', () => {
+  const sky = {};
+  for (const [sec, lit] of [[0, 0], [60, 0], [92, 0], [112, 1], [128, 0], [240, 1]]) {
+    updateMatchWeather(sky, sec);
+    assert.equal(sky.dawn, lit);
+    if (lit) assert.equal(sky.level, 0);
+  }
+  let prev = 0;
+  for (let i = 920; i <= 1280; i++) {
+    updateMatchWeather(sky, i / 10);
+    assert.ok(Math.abs(sky.dawn - prev) < .01);
+    prev = sky.dawn;
   }
 });

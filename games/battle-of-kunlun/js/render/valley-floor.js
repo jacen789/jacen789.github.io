@@ -242,19 +242,39 @@ export function drawArenaDeck(ctx, w, view) {
 
 // A patch of tall reeds has a fixed footprint. The upper fronds part for
 // players standing inside it. Hidden enemies are never passed to this layer.
-function drawReeds(ctx, b, local, time) {
+function drawReeds(ctx, b, local, time, sky, reduced) {
   const inside = local && !local.dead && Math.hypot(local.x - b.x, local.y - b.y) < b.r;
   ctx.save();
   halo(ctx, b.x, b.y, b.r * 1.3, b.r * 1.3, '#09251d', .76);
   if (inside) disk(ctx, b.x, b.y, b.r, '#18463758', '#c8ffcda3', 1.6);
   stand(ctx, b.x, b.y);
-  ctx.globalAlpha = inside ? .45 : 1;
+  ctx.globalAlpha = inside ? .45 : 1 - (sky?.night || 0) * .26;
   if (time) ctx.transform(1, 0, Math.sin(b.y + time * 1.75) * .022, 1, 0, 0);
   if (!drawProp(ctx, b.id % 2, b.r / 90)) {
     ctx.scale(1, GROUND_SCALE);
     disk(ctx, 0, 0, b.r, '#27543b', '#b3ce75', 2);
   }
   ctx.restore();
+
+  // Fireflies emerge around the clump when the rain lets up. Their
+  // places depend only on its roots, never on who's in cover.
+  const glow = sky && sky.night * (1 - sky.rain);
+  if (glow > .08 && !reduced) {
+    ctx.save();
+    for (let i = 0; i < 9; i++) {
+      const seed = hashCoords(b.x, b.y, i);
+      const phase = seed * 31 + time * (1.1 + seed);
+      const beat = .5 + .5 * Math.sin(phase * 1.28);
+      if (beat < .36) continue;
+      const a = i * 2.4 + seed;
+      const x = b.x + Math.cos(a) * b.r * .92 + 12 * Math.sin(phase);
+      const y = b.y + Math.sin(a) * b.r * .91 + 7 * Math.cos(phase * .87) - 27;
+      ctx.globalAlpha = glow * beat * beat;
+      halo(ctx, x, y, 17, 17, '#e2ff63', .77);
+      disk(ctx, x, y, 2.6, '#ffffba');
+    }
+    ctx.restore();
+  }
 }
 
 // The narrow end points to the opposite bank. The three washes stop
@@ -310,7 +330,7 @@ function drawGateFlow(ctx, gate, exit, distance, time) {
 
 export function drawFieldObjects(ctx, w, view) {
   const { inView, local, team, time } = view;
-  for (const b of w.bushes) if (inView(b.x, b.y, 180)) drawReeds(ctx, b, local, time);
+  for (const b of w.bushes) if (inView(b.x, b.y, 180)) drawReeds(ctx, b, local, time, w.weather, view.reduced);
   for (const f of w.fountains) {
     if (!inView(f.x, f.y, f.r + 110)) continue;
     const safe = f.team === team;

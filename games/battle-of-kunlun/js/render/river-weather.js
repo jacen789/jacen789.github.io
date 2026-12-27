@@ -1,7 +1,8 @@
 import { hashCoords } from '../../../../shared/rng.js';
 import { SpriteSheet, sheetReady } from './sprite-sheet.js';
 import { GULLY, POOL, basin } from '../core/river-weather.js';
-import { VALLEY_MARGIN, WORLD_H, WORLD_W } from '../core/constants.js';
+import { VALLEY_MARGIN, WORLD_H, WORLD_W, riverPoint } from '../core/constants.js';
+import { halo } from './space.js';
 import { GROUND_SCALE, isOnWater } from '../core/valley.js';
 
 const relief = new SpriteSheet(new URL('../../art/headwater.webp?v=207', import.meta.url), { deferred: true });
@@ -59,6 +60,40 @@ function firstDrop(position, start, period) {
   return position + Math.ceil((start - position) / period) * period;
 }
 
+// Moonlight breaks on the moving surface. Anchor each group to a bend,
+// leaving the middle of the road clear. No marker follows a hidden unit.
+function moonlight(ctx, w, view, time) {
+  const still = view.reduced || view.crowded;
+  const level = w.weather.night * (1 - .9 * w.weather.rain);
+  if (level < .05) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#caefff';
+  for (let i = -6; i <= 6; i++) {
+    const u = i * 372 + 132;
+    const spot = riverPoint(u, 26 * Math.sin(i));
+    if (!view.inView(spot.x, spot.y, 135)) continue;
+    if (!isOnWater(w, spot)) continue;
+    ctx.globalAlpha = level;
+    halo(ctx, spot.x, spot.y, 103, 120, '#84dbff', .21);
+    for (let j = 0; j < (still ? 10 : 21); j++) {
+      const a = hashCoords(i, j, 937);
+      const b = hashCoords(j, 15, i);
+      const t = (still ? 0 : time * 2.1) + a * 39;
+      const x = spot.x + (a - .5) * 77 + Math.sin(t) * 3;
+      const y = spot.y + (b - .5) * 148 + Math.cos(t) * 3;
+      if (!isOnWater(w, { x, y })) continue;
+      ctx.globalAlpha = level * (.36 + .26 * Math.sin(t)) * (1 - .7 * Math.abs(2 * b - 1));
+      ctx.lineWidth = 1.8 + b * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 3, y);
+      ctx.lineTo(x + 15 + 7 * Math.cos(t), y - 1.6);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 export function drawRiverWeather(ctx, w, view) {
   const sky = w.weather;
   const time = view.reduced ? 0 : view.time;
@@ -76,15 +111,25 @@ export function drawRiverWeather(ctx, w, view) {
     // Moonlight follows the river, not the camera. Include the terrain
     // outside the playable square at the two starting fountains.
     const night = ctx.createLinearGradient(0, WORLD_H, WORLD_W, 0);
-    night.addColorStop(0, '#101a40');
-    night.addColorStop(.42, '#091942');
-    night.addColorStop(.5, '#195576');
-    night.addColorStop(.58, '#091942');
-    night.addColorStop(1, '#101a40');
+    night.addColorStop(0, '#10143c');
+    night.addColorStop(.42, '#081341');
+    night.addColorStop(.5, '#153666');
+    night.addColorStop(.58, '#081341');
+    night.addColorStop(1, '#10143c');
     ctx.fillStyle = night;
-    ctx.globalAlpha = sky.night * .32 + sky.rain * .07;
+    ctx.globalAlpha = sky.night * .58 + sky.rain * .084;
     ctx.fillRect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
   }
+  if (sky.dawn) {
+    const dawn = ctx.createLinearGradient(0, WORLD_H, WORLD_W, 0);
+    dawn.addColorStop(0, '#ffd88e');
+    dawn.addColorStop(.5, '#ffcfa0');
+    dawn.addColorStop(1, '#ffaca2');
+    ctx.globalAlpha = sky.dawn * .19;
+    ctx.fillStyle = dawn;
+    ctx.fillRect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
+  }
+  moonlight(ctx, w, view, time);
   if (sky.rain && !view.reduced) {
     // Anchor drops to the ground so panning does not drag the spray.
     ctx.globalAlpha = sky.rain * .48;
