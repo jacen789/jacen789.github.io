@@ -47,20 +47,24 @@ export function approachAngle(world, unit, target, rejoining = false) {
 // each side's graph until another building falls. Geometry never depends
 // on a moving soldier or on the identity of the next locked target.
 const siegeRoutes = new WeakMap();
-function staticRings(world, team) {
+function staticRings(world, team, attackingJade) {
   const structures = world.structures;
   let cache = siegeRoutes.get(structures);
   if (!cache) siegeRoutes.set(structures, cache = []);
   let count = 0;
   for (const t of structures) if (t.team !== team && !t.destroyed) count++;
-  if (cache[team]?.count === count) return cache[team].walls;
+  // A siege path must be allowed to end on the exposed jade. Keep
+  // every surviving gun on other lanes in the graph, even far away.
+  const slot = attackingJade ? team + 2 : team;
+  if (cache[slot]?.count === count) return cache[slot].walls;
   const walls = [...(world.obstacles || ARENA_OBSTACLES)];
   for (const t of structures) {
     // The graph adds the body radius again when sweeping each edge.
+    if (attackingJade && t.kind === 'base') continue;
     if (t.team !== team && !t.destroyed) walls.push({ x: t.x, y: t.y, r: t.attackRange - HEAD_R + 3 });
   }
   walls.push(ARENA_FOUNTAINS[1 - team]);
-  cache[team] = { walls, count };
+  cache[slot] = { walls, count };
   return walls;
 }
 
@@ -69,7 +73,9 @@ function staticRings(world, team) {
 // falls. Walking allies are handled by normal short-range avoidance.
 const occupied = new WeakMap();
 export function siegeObstacles(world, unit, target) {
-  let rings = staticRings(world, unit.team);
+  const goal = target.structObj ?? target;
+  const attackingJade = goal.kind === 'base' && goal.team !== unit.team;
+  let rings = staticRings(world, unit.team, attackingJade);
   for (const ally of world.mechs || []) {
     if (ally === unit || ally.team !== unit.team || ally.lastSpeed !== 0 || !holdsGround(ally)) continue;
     if ((ally.x - target.x) ** 2 + (ally.y - target.y) ** 2 > (BEAST_SPACING * 2.5) ** 2) continue;

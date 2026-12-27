@@ -124,10 +124,14 @@ export class GameRenderer {
     const cw = this.canvas.clientWidth || CANVAS_W;
     const ch = this.canvas.clientHeight || CANVAS_H;
     // Avoid a synchronous layout read immediately after updating the HUD.
-    this.cssWidth = cw;
     const physW = Math.min(4096, Math.max(1, Math.round(cw * nativeDpr)));
     const physH = Math.min(4096, Math.max(1, Math.round(ch * nativeDpr)));
-    if (!force && physW === this.physW && physH === this.physH) return;
+    // A large screen can resize while both framebuffers stay capped.
+    // Its projection and hit targets must still follow the CSS aspect.
+    if (!force && physW === this.physW && physH === this.physH &&
+        cw === this.cssWidth && ch === this.cssHeight) return;
+    this.cssWidth = cw;
+    this.cssHeight = ch;
 
     this.physW = physW;
     this.physH = physH;

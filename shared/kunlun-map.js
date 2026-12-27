@@ -56,7 +56,7 @@ export const ARENA_BASES = Object.freeze([
     x: 377,
     y: 3223,
     r: 74,
-    maxHp: 2400,
+    maxHp: 1680,
     attackRange: 310,
     attackDmg: 26,
     attackInterval: 0.95,
@@ -71,7 +71,7 @@ export const ARENA_BASES = Object.freeze([
     x: 3223,
     y: 377,
     r: 74,
-    maxHp: 2400,
+    maxHp: 1680,
     attackRange: 310,
     attackDmg: 26,
     attackInterval: 0.95,
@@ -111,8 +111,8 @@ export const LANE_PATHS = Object.freeze({ mid: road([]), top: road(upper), botto
 // Front to back, in pairs related by a half-turn. Snapshots, the portal
 // and objective selection use this same order.
 const defenses = {
-  outer: { name: '外塔', r: 45, maxHp: 770, attackRange: 265, attackDmg: 19 },
-  inner: { name: '内塔', r: 48, maxHp: 840, attackRange: 245, attackDmg: 21 },
+  outer: { name: '外塔', r: 45, maxHp: 960, attackRange: 265, attackDmg: 19 },
+  inner: { name: '内塔', r: 48, maxHp: 960, attackRange: 245, attackDmg: 21 },
   high: { name: '高地塔', r: 52, maxHp: 960, attackRange: 245, attackDmg: 23 },
 };
 

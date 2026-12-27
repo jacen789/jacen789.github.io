@@ -268,7 +268,12 @@ export function battleGoal(structures, local, world = null) {
     const start = startingGoal(world, local, structures);
     if (start) return start;
   }
-  if (tower && (!open || (open !== lane && Math.hypot(local.x - tower.x, local.y - tower.y) < 560))) {
+  // Don't stop an unescorted advance at a closed lane when an intact
+  // gun happens to be near the approach to the exposed jade.
+  const crystal = structures.find(s => s.team !== local.team && s.kind === 'base' && intact(s));
+  const canHelpWave = open && world && tower && Math.hypot(local.x - tower.x, local.y - tower.y) < 560 &&
+    towerCover(world, tower);
+  if (tower && (!open || !crystal || canHelpWave)) {
     if (world && Math.hypot(local.x - tower.x, local.y - tower.y) < 490) {
       const cover = towerCover(world, tower);
       if (!world.practice && !cover) {
@@ -281,7 +286,6 @@ export function battleGoal(structures, local, world = null) {
     const high = lane === 'mid' ? '攻上高地' : label + '高地';
     return { target: tower, label: tower.role === 'high' ? high : label + tower.name };
   }
-  const crystal = structures.find(s => s.team !== local.team && s.kind === 'base' && intact(s));
   return crystal ? { target: crystal, label: '摧毁敌玉' } : null;
 }
 

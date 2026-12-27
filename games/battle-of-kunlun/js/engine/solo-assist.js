@@ -253,5 +253,6 @@ export function assistPilot(world, unit, dt) {
     ? distance(unit, goal) < 160
     : building === goal && distance(unit, goal) < cfg.range + goal.r - 24;
   const next = approach || (goal.lane && !inPosition ? laneWaypoint(unit, goal) : goal);
-  return { angle: approachAngle(world, unit, next, Boolean(approach)), throttle: inPosition ? 0 : 1 };
+  const exposedJade = goal.kind === 'base' && goal.team !== unit.team && !world.practice;
+  return { angle: approachAngle(world, unit, next, Boolean(approach || exposedJade)), throttle: inPosition ? 0 : 1 };
 }

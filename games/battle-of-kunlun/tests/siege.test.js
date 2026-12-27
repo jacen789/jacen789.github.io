@@ -906,3 +906,27 @@ test('a teammate holding the high ground pass leaves a second rank a safe way ba
     assert.ok(me.siegeDamage > 0);
   }
 });
+
+test('the route to an open jade goes around surviving guns without stopping to await a wave there', () => {
+  for (const team of [0, 1]) for (const mode of ['ai', 'bot', 'follow']) {
+    for (const open of ['top', 'bottom', 'mid']) {
+      const { w, me, guns } = startLaneApproach(team, mode, 10, 'mid', 1800, 1800);
+      const label = [team, mode, open].join('/');
+      // A real open lane, with no other enemies or soldiers on the map.
+      Object.assign(w, { practice: null, simTime: 270 });
+      w._stepPendingSpawns = () => {};
+      const jade = guns.find(s => s.kind === 'base');
+      for (const t of guns) {
+        if (t.lane === open || t.role === 'outer') Object.assign(t, { hp: 0, destroyed: true });
+      }
+      const live = guns.filter(s => s.kind === 'turret' && !s.destroyed);
+      assert.equal(live.length, 4);
+      for (let tick = 0; tick < 20 * 30 && jade.hp === jade.maxHp; tick++) {
+        w.simulate(1 / 30);
+        assert.ok(live.every(t => distance(me, t) > t.attackRange), label);
+      }
+      assert.ok(jade.hp < jade.maxHp, label);
+      assert.ok(live.every(t => t.hp === t.maxHp), label);
+    }
+  }
+});

@@ -378,7 +378,7 @@ export class HudView {
 
   _syncBaseCrystalBars(world, myTeam) {
     const c = this._cache;
-    const defaultMax = ARENA_BASES?.[0]?.maxHp || 2400;
+    const defaultMax = ARENA_BASES[0].maxHp;
     const blueBase = getTeamBase(world, myTeam);
     const redBase = getTeamBase(world, 1 - myTeam);
     const bMax = blueBase?.maxHp || defaultMax;

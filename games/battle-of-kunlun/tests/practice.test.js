@@ -339,13 +339,22 @@ test('drills use the real arena on both sides and never quietly add bots after t
         advance(w, 45);
         assert.ok(tower.hp < tower.maxHp);
         assert.ok(w.minions.some(m => m.id === tower.lockedTargetId));
+        const p = w.getLocalMech();
+        p.targetAngle = Math.atan2(tower.y - p.y, tower.x - p.x);
+        p.moveThrottle = 1;
+        for (let i = 0; i < 60 && Math.hypot(tower.x - p.x, tower.y - p.y) > 220; i++) advance(w, 1);
+        p.moveThrottle = 0;
+        p.input.attackHeld = true;
+        advance(w, 60 * 3);
+        p.input.attackHeld = false;
       }
       advance(w, 60 * 14);
       assert.equal(w.mechs.length, seats);
       assert.equal(w.pendingSpawns.length, 0);
       assert.ok(!w.mechs.some(m => m.kind === 'bot'));
       if (scene !== 'siege') assert.equal(w.minions.length, 0);
-      // Only siege earns the team reward when the unopposed wave takes the tower.
+      // The pilot joins the push only after the shields enter the ring.
+      if (scene === 'siege') assert.ok(w.getLocalMech().siegeDamage > 0);
       if (scene === 'siege') assert.equal(w.structures.filter(s => s.destroyed).length, 1);
       assert.equal(w.getLocalMech().powerLen, scene === 'siege' ? 7 : 5);
     }
@@ -418,7 +427,7 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
       assert.equal(w.mechs.length, 2);
       assert.deepEqual(w.mechs.map(m => m.kind), ['local', 'remote']);
       assert.equal(w.pendingSpawns.length, 0);
-      while (w.simTime < 14) advance(w, 1);
+      while (w.simTime < 16) advance(w, 1);
       assert.equal(tower.destroyed, collect);
       assert.equal(camp.dropTime, 0);
     }
@@ -454,7 +463,7 @@ test('either carrier can follow the displayed turns out of the lair to a complet
     w._camPeek = { active: true };
     assert.equal(cue(), null);
     w._camPeek = null;
-    while (w.simTime < 14 && !tower.destroyed) {
+    while (w.simTime < 16 && !tower.destroyed) {
       const turn = cue();
       p.moveThrottle = turn == null ? 0 : 1;
       if (turn != null) p.targetAngle = teamAngle(turn, p.team);
@@ -661,13 +670,13 @@ test('every beast defends its own tower against the same three enemies and an ou
   }
 });
 
-test('sidestepping saves the defender, clearing the wave also saves the tower', () => {
+test('sidestepping saves the tower by a sliver and clearing the wave saves over a third of its health', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const hz of [24, 60]) for (const style of ['idle', 'dodge', 'clear']) {
     const w = createPracticeWorld({ heroIdx: 2, team, coreMod: 1, scene: 'defense' });
     const [pilot, archer] = w.mechs;
     const home = getTeamTurret(w, team);
     const hp = pilot.hp;
-    for (let i = 0; i < 16 * hz && !home.destroyed; i++) {
+    for (let i = 0; i < 18 * hz && !home.destroyed; i++) {
       const t = i / hz;
       pilot.input.attackHeld = style === 'clear';
       pilot.targetAngle = (team === TEAM_BLUE ? 0 : Math.PI) + Math.PI / 4;
@@ -683,10 +692,25 @@ test('sidestepping saves the defender, clearing the wave also saves the tower', 
         assert.equal(archer.siegeDamage > 0, style !== 'dodge');
       }
     }
-    assert.equal(home.destroyed, style !== 'clear');
-    if (style === 'clear') {
+    assert.equal(home.destroyed, style === 'idle');
+    if (style === 'idle') assert.equal(home.hp, 0);
+    else {
       assert.equal(w.minions.length, 0);
-      assert.ok(home.hp > 0 && home.hp < home.maxHp);
+      if (style === 'dodge') assert.equal(home.hp, 33);
+      else assert.ok(home.hp > home.maxHp / 3 && home.hp < home.maxHp);
     }
+  }
+});
+
+test('the unescorted training wave leaves a sliver of tower health and grants no free tower experience', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = createPracticeWorld({ heroIdx: 6, team, coreMod: 0, scene: 'siege' });
+    const tower = getTeamTurret(w, 1 - team);
+    advance(w, 60 * 20);
+    assert.equal(tower.maxHp, 960);
+    assert.equal(tower.hp, 33);
+    assert.equal(tower.destroyed, false);
+    assert.equal(w.minions.length, 0);
+    assert.equal(w.getLocalMech().powerLen, 5);
   }
 });

@@ -423,7 +423,10 @@ export class TrainingGround {
       return world.minions.some(u => u.ranged && u.alive) ? '先打后排举父' : '清掉蛫 · 断兵线';
     }
     if (tower.destroyed) return '已破外塔 · 归位再练';
-    if (!world.minions.length && (camp || tower.lockedTargetId !== pilot.id)) return '兵线已断 · 归位再练';
+    if (!world.minions.length && (camp || tower.lockedTargetId !== pilot.id)) {
+      if (!camp && !pilot.siegeDamage && tower.hp < tower.maxHp) return '塔余 ' + Math.ceil(tower.hp) + ' · 下次跟兵点塔';
+      return '兵线已断 · 归位再练';
+    }
     if (camp) {
       if (pilot.overlordBuffTimer > 0) {
         return world.minions.some(u => ledByFang(u, world.mechs)) ? '金圈小兵 · 攻城翻倍'

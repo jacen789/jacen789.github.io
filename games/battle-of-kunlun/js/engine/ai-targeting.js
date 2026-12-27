@@ -205,7 +205,14 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     consider({ x: defend.x, y: defend.y, dist: gap, kind: 'defend_tower', label: '回防' + laneName(lane, selfTeam) },
       1540 - gap * .32);
   }
-  const enemyTurret = (escort || !breached) && getTeamTurret(snapshot, enemyTeam, lane);
+  // Keep the two core laners on the remaining roads while the other
+  // three use the breach. A close or wounded jade calls them back.
+  const splitPush = breached && enemyBase && !snapshot.practice &&
+    (role === 'warrior' || role === 'marksman') &&
+    enemyBase.hp > enemyBase.maxHp * .30 &&
+    Math.hypot(hx - enemyBase.x, hy - enemyBase.y) > 750 &&
+    snapshot.minions?.some(m => m.alive && m.team === selfTeam && m.lane === lane);
+  const enemyTurret = (escort || !breached || splitPush) && getTeamTurret(snapshot, enemyTeam, lane);
   const siegeObj = (enemyTurret && !enemyTurret.destroyed) ? enemyTurret : enemyBase;
   if (siegeObj && !siegeObj.destroyed) {
     const ds = Math.hypot(siegeObj.x - hx, siegeObj.y - hy);
@@ -220,7 +227,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
     const allyCount = threats.allies.filter((a) => Math.hypot(a.x - siegeObj.x, a.y - siegeObj.y) < 520).length;
     const enemyGuard = enemies.filter((e) => !e.intangible && Math.hypot(e.x - siegeObj.x, e.y - siegeObj.y) < 420).length;
-    const jadeMissing = 1 - clamp((siegeObj.hp ?? 2400) / Math.max(1, siegeObj.maxHp || 2400), 0, 1);
+    const capacity = siegeObj.maxHp || ARENA_BASES[enemyTeam].maxHp;
+    const jadeMissing = 1 - clamp((siegeObj.hp ?? capacity) / capacity, 0, 1);
     const breachBonus = siegeObj.kind === 'base' && breached && selfHpPct > 0.50 && stance !== 'defensive'
       ? 185 + Math.round(jadeMissing * 260) + (snapshot.overdrivePhaseActive ? 120 : 0)
       : 0;
@@ -277,7 +285,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         x: waypoint?.x ?? clamp(tx, 80, worldW - 80),
         y: waypoint?.y ?? clamp(ty, 80, worldH - 80),
         structObj: siegeObj,
-        rejoining: Boolean(approach),
+        rejoining: Boolean(approach || (breached && siegeObj.kind === 'base' && !snapshot.practice && !canShootStructure)),
         inPosition: (unsafeStep || ds >= firingDist - HEAD_R) && ds <= standDist,
         dist: ds,
         kind: siegeObj.kind === 'base' ? 'siege_base' : 'siege_turret',

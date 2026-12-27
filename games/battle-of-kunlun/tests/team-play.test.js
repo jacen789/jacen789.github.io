@@ -102,3 +102,23 @@ test('after mid falls both pilots engage a visible defender before a new wave, w
     assert.notEqual(w.ai.decideForMech(w, me).target.kind, 'intercept');
   }
 });
+
+test('after the first breach, two side laners can split while others go for jade and all can finish', () => {
+  for (const team of [0, 1]) for (const heroIdx of [0, 1, 2, 3, 4]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx, team, aiEnabled: true, rosterSeed: 4 });
+    const jade = w.structures.find(s => s.kind === 'base' && s.team !== team);
+    for (const t of w.structures) if (t.team !== team && t.lane === 'mid') {
+      Object.assign(t, { hp: 0, destroyed: true });
+    }
+    Object.assign(me, { x: 1800, y: 1800 });
+    Object.assign(w, { mechs: [me], simTime: 300, neutrals: [], minions: [] });
+    const objective = () => w.ai.decideForMech(w, me).target.kind;
+    assert.equal(objective(), 'siege_base');
+    w.minions.push({ team, x: 1100, y: 300, alive: true, lane: me.lane });
+    const split = me.role === 'warrior' || me.role === 'marksman';
+    assert.equal(objective(), split ? 'siege_turret' : 'siege_base');
+    jade.hp = jade.maxHp * .3;
+    assert.equal(objective(), 'siege_base');
+  }
+});
