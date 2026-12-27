@@ -1,4 +1,5 @@
-import { MIGU_TREES } from '../core/landmarks.js';
+import { MIGU_TREES, onScree } from '../core/landmarks.js';
+import { isOnWater } from '../core/valley.js';
 import { clamp } from '../core/math.js';
 
 // Small PCM cuts share one decode. The longer pieces load independently,
@@ -19,8 +20,8 @@ const cuts = {
 export const CALLS = {
   frenzy: ['wing', 'wing', 'bell'],
   sniper: ['wing', 'snarl', 'wing'],
-  shield: ['drum', 'bell', 'drum'],
-  ghost: ['snarl', 'drum', 'snarl'],
+  shield: ['drum', 'fall', 'drum'],
+  ghost: ['fall', 'snarl', 'fall'],
   frost: ['wash', 'drop', 'wash'],
   blaze: ['spark', 'wing', 'spark'],
   pulse: ['drum', 'wing', 'drum'],
@@ -109,12 +110,18 @@ export class ValleyRecordings {
   }
 
   // Never schedule a late sound from the download callback.
-  strike(key, speed = 1, gain = 1, delay = 0) {
+  strike(key, speed = 1, gain = 1, delay = 0, reverberate = false) {
     const data = this.buffers.get('cuts');
     if (this.closed || !cuts[key] || !data) return false;
     const now = this.ctx.currentTime;
     if (this.active.size >= 5 || now - (this.last.get(key) ?? -1) < .095) return true;
     this.last.set(key, now);
+    this.playCut(data, key, speed, gain, now, delay);
+    if (reverberate && this.active.size < 5) this.playCut(data, key, 1.1, .43, now, .17);
+    return true;
+  }
+
+  playCut(data, key, speed, gain, now, delay) {
     const voice = this.connect(data, this.effects);
     const { source } = voice;
     source.playbackRate.value = speed;
@@ -122,7 +129,6 @@ export class ValleyRecordings {
     this.active.add(voice);
     source.onended = () => { this.active.delete(voice); release(voice); };
     source.start(now + delay, ...cuts[key]);
-    return true;
   }
 
   warn() {
@@ -137,6 +143,12 @@ export class ValleyRecordings {
   cast(skill, slot) {
     const key = CALLS[skill]?.[slot];
     if (!key) return skill === 'hunt' && slot === 0;
+    if (skill === 'ghost' && key === 'fall') return this.strike(key, 1.67, .74, 0, this.crag);
+    if (skill === 'shield' && slot === 1) {
+      if (!this.strike('fall', .68, .67)) return false;
+      this.strike('drum', 1.62, .58, .04);
+      return true;
+    }
     const rate = skill === 'pulse' ? .82 : skill === 'flood' ? .78 : skill === 'quill' ? 1.48 :
       skill === 'decoy' ? 1.21 : key === 'snarl' ? .74 : key === 'bell' ? .86 :
         skill === 'frost' ? .97 : [1.06, 1.18, .87][slot];
@@ -192,6 +204,8 @@ export class ValleyRecordings {
   }
 
   forest(world, me) {
+    this.crag = Boolean(world && me?.ownSkill === 'ghost' && !me.dead &&
+      onScree(me.x, me.y) && !isOnWater(world, me));
     if (!world || !me || me.dead) return this.stopLayer('canopy', .1);
     if (this.ctx.currentTime < this.checkAt) return;
     this.checkAt = this.ctx.currentTime + .14;

@@ -94,6 +94,21 @@ function encodeHunts(world) {
   });
 }
 
+// A squad can hear an animal it sees. Never confirm that an unseen
+// guard is peaceful via a response flag in the shared broadcast.
+function observedHunts(world, hunts, viewer) {
+  if (!viewer) return hunts;
+  let visible;
+  for (let i = 0; i < hunts.length; ++i) {
+    const phase = hunts[i]?.phase;
+    if (phase !== 'calm' && phase !== 'listen') continue;
+    if (world.hasSight?.(viewer.team, world.neutrals[i]) !== false) continue;
+    visible ??= hunts.slice();
+    visible[i] = null;
+  }
+  return visible ?? hunts;
+}
+
 function encodeCampPositions(world) {
   const camps = world.neutrals || [];
   const moved = camps.some(n => {
@@ -461,7 +476,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     stM: shared ? shared.stM : encodeStructMeta(world),
     od: world.overdrivePhaseActive ? 1 : 0,
     nu: shared ? shared.nu : encodeCamps(world),
-    hunts: shared ? shared.hunts : encodeHunts(world),
+    hunts: observedHunts(world, shared ? shared.hunts : encodeHunts(world), rival),
   };
   const nuP = shared ? shared.nuP : encodeCampPositions(world);
   if (nuP) out.nuP = nuP;

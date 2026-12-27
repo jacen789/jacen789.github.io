@@ -1,3 +1,4 @@
+import { lineBlockedByWalls } from '../core/math.js';
 import { WORLD_W } from '../core/constants.js';
 import { dailyActivity, feedingSite, resting } from '../core/wild-habits.js';
 import { nestKeeper } from '../core/wild-strike.js';
@@ -18,6 +19,53 @@ function walk(world, animal, x, y, speed, dt) {
   const k = Math.min(1, speed * dt / d);
   moveAnimal(world, animal, dx * k, dy * k, true);
   return false;
+}
+
+function nearYoung(world, keeper) {
+  return world.neutrals.some(n => n.alive && n.parentId === keeper.id && !n.returning &&
+    !n.aggroTargetId && Math.hypot(n.x - keeper.x, n.y - keeper.y) < 72 &&
+    !lineBlockedByWalls(n.x, n.y, keeper.x, keeper.y, world.obstacles));
+}
+
+// Nothing here acquires, drops or resets a combat target. Arriving late
+// cannot spare a hunter a strike that was already being aimed.
+export function hearSong(world, caster, radius, kind) {
+  for (const camp of world.neutrals || []) {
+    if (!camp.alive || camp.parentId || camp.isBoss || camp.returning || camp.settleTimer > 0 ||
+        camp.aggroTargetId || camp.strike || camp.combatDelay > 0 || camp.pushTime > 0 ||
+        !camp.habit || dailyActivity(camp.kind, world.weather) !== 'seek' ||
+        Math.hypot(camp.x - caster.x, camp.y - caster.y) > radius ||
+        lineBlockedByWalls(caster.x, caster.y, camp.x, camp.y, world.obstacles)) continue;
+    if (kind === 'frenzy_e') {
+      if (camp.habit === 'home' || camp.habit === 'seek' || camp.habit === 'listen') begin(camp, 'calm');
+    } else if (kind === 'greed_e' && camp.hasYoung && ['seek', 'eat', 'carry'].includes(camp.habit)) {
+      // A call cannot conjure a meal. It lasts for this trip only.
+      camp.songUntil = world.simTime + 5;
+    }
+  }
+}
+
+// 青丘's bird keeps foraging. Curious walkers investigate the voice of
+// a moving fox shadow only when they can see a way towards it. Never
+// divert a meal, a young animal or a sleeping family.
+function followCall(world, camp, dt) {
+  if (!world.decoys?.length || camp.kind === 'blue_buff' ||
+      !['seek', 'home', 'listen'].includes(camp.habit)) return false;
+  let nearest, best = 210;
+  for (const echo of world.decoys) {
+    const d = Math.hypot(echo.x - camp.x, echo.y - camp.y);
+    if (!(echo.life > 0) || d >= best ||
+        lineBlockedByWalls(camp.x, camp.y, echo.x, echo.y, world.obstacles)) continue;
+    nearest = echo;
+    best = d;
+  }
+  if (!nearest) return false;
+  const dx = nearest.x - camp.homeX, dy = nearest.y - camp.homeY;
+  const k = Math.min(1, 98 / Math.max(1, Math.hypot(dx, dy)));
+  const x = camp.homeX + k * dx, y = camp.homeY + k * dy;
+  begin(camp, 'listen');
+  if (best > camp.r + 20) walk(world, camp, x, y, 77, dt);
+  return true;
 }
 
 function followParent(world, child, dt) {
@@ -58,10 +106,11 @@ function graze(world, camp, dt) {
     return;
   }
   if (camp.habit === 'carry') {
-    if (walk(world, camp, camp.homeX, camp.homeY, bird ? 61 : 48, dt)) {
-      const close = world.neutrals.some(n => n.alive && n.parentId === camp.id &&
-        Math.hypot(n.x - camp.x, n.y - camp.y) < 72);
-      begin(camp, close ? 'share' : 'home');
+    if (camp.songUntil > world.simTime && nearYoung(world, camp)) {
+      camp.songUntil = 0;
+      begin(camp, 'share');
+    } else if (walk(world, camp, camp.homeX, camp.homeY, bird ? 61 : 48, dt)) {
+      begin(camp, nearYoung(world, camp) ? 'share' : 'home');
     }
     return;
   }
@@ -92,8 +141,13 @@ export function stepRoutine(world, camp, dt) {
   if (!activity) return false;
   // Complete a forced return with the normal leash logic first.
   if (!camp.habit && Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25) return false;
+  if (activity !== 'seek') camp.songUntil = 0;
   if (activity === 'seek') {
-    graze(world, camp, dt);
+    if (camp.habit === 'calm' && camp.habitTime + 1e-8 < 3) {
+      camp.habitTime += dt;
+      return true;
+    }
+    if (!followCall(world, camp, dt)) graze(world, camp, dt);
   } else if (activity === 'prowl') {
     begin(camp, 'prowl');
     const a = (world.simTime || 0) * .46;

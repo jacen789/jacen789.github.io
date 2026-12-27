@@ -30,6 +30,11 @@ const passages = {
   longevity: ['有乘黄，其状如狐，其背上有角，乘之寿二千岁。', '让同伴先带着延年进场。等他受伤再施救，失去的生命越多，补回的也越多。'],
 };
 
+export function beastPassage(skill) {
+  const [quote, tactic, gloss] = passages[skill];
+  return { chapter: BEAST_TALES[skill][0], quote, tactic, gloss };
+}
+
 // An observed outcome is stronger evidence than a cast. The visual
 // surprise has priority even if the same beast later casts its ultimate.
 const moments = {
@@ -138,12 +143,12 @@ export function selectFieldNotes(log, local) {
     const importance = row.ground ? 4 : target === 'twig' ? 3 : target === 'ultimate' ? 0 : target === 'shore' ? 1 : 2;
     const rank = (mine || struck ? 4 : 0) + importance;
     if (chosen.get(actor)?.rank >= rank) continue;
-    const [quote, tactic, gloss] = passages[hero.skill];
+    const { quote, tactic, gloss, chapter } = beastPassage(hero.skill);
     const [event, idea] = row.ground ? groundMoment(row, local) : moments[target] || ['使出「' + getHeroKit(actor)[2].name + '」', tactic];
     chosen.set(actor, {
       rank, actor, team, name: hero.name, time: formatElapsed(row.at),
       side: mine ? '我' : team === local.team ? '我方' : '敌方',
-      event, idea, quote, gloss, chapter: BEAST_TALES[hero.skill][0],
+      event, idea, quote, gloss, chapter,
     });
   }
   return [...chosen.values()].sort((a, b) => b.rank - a.rank);

@@ -370,7 +370,7 @@ export function drawWild(ctx, camp, view) {
   } else if (watching || big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
     const idle = camp.hp >= camp.maxHp;
     const state = watching && kind === 'heluo' ? shoalLabels[activity]
-      : resting(camp) || watching ? habitText(camp) : '';
+      : resting(camp) || watching || camp.habit === 'calm' || camp.habit === 'listen' ? habitText(camp) : '';
     if (view.world.practice?.observation && !watching && camp.habit && idle) {
       ctx.restore();
       return;

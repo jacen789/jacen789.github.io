@@ -504,6 +504,10 @@ export class SoundEngine extends Synth {
 
   playEvent(ev, arg) {
     if (!ev || !this._canPlaySfx()) return;
+    if (ev === 'danceStep') {
+      if (!this.recordings?.strike('drum', 1.16, .79)) this.playTone(204, .18, 'triangle', .066, 118);
+      return;
+    }
     if (ev === 'spellblade' && arg && this.recordings?.cast(arg.skill, arg.slot)) return;
     if (ev === 'sniper') return this.playSniper();
     if (ev === 'cut' && this.throttle('blade', 90)) this._playGust(this.ctx.currentTime, 1300, 260, .05);

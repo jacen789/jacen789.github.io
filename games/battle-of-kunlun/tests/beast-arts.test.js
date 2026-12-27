@@ -1060,3 +1060,29 @@ test('a full ridge still stops both flanks of a tap and hides no bypass behind t
     assert.equal(foe.hp, hp);
   }
 });
+
+test('a companion carried through the marsh still takes the hit but cannot be wounded by the water until grace ends', () => {
+  for (const before of [false, true]) {
+    const { w, pilot, foe, ally, cast, advance, place } = field(19);
+    place(ally, 109, 0);
+    ally.hp = 76;
+    const hp = ally.hp;
+    Object.assign(foe, { heroIdx: 12, ownSkill: 'venom', skillCooldowns: [0, 0, 0] });
+    if (before) cast(1);
+    assert.ok(activateHeroSkill(w, foe, 0, Math.PI, 70));
+    advance(.35);
+    assert.ok(ally.hp < hp);
+    assert.ok(isOnWater(w, ally));
+    assert.ok(pilot.woundTimer > 0, 'another unprotected companion still receives the wound');
+    if (!before) {
+      assert.ok(ally.woundTimer > 0);
+      cast(1);
+    }
+    advance(.5);
+    assert.ok(ally.graceTimer > 0);
+    assert.equal(ally.woundTimer || 0, 0);
+    ally.graceTimer = 0;
+    advance(.1);
+    assert.ok(ally.woundTimer > 0);
+  }
+});

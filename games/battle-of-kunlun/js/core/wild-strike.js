@@ -36,6 +36,7 @@ export function nestKeeper(world, animal) {
 
 // Keep the two crossing exits outside the alert rings.
 export function alertRadius(camp) {
+  if (camp.habit === 'calm') return 0;
   if (resting(camp)) return camp.isBoss ? 148 : 108;
   return Math.min(camp.atkRange, camp.isBoss ? 206 : 175);
 }

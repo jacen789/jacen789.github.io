@@ -77,7 +77,9 @@ export function strikeArea(world, caster, sk, point, options = {}) {
     }
     if (hit.killed) continue;
     if (sk.slowDur) enemy.voltStunTimer = Math.max(enemy.voltStunTimer || 0, sk.slowDur);
-    if (sk.woundDur) enemy.woundTimer = Math.max(enemy.woundTimer || 0, sk.woundDur);
+    if (sk.woundDur && !(sk.id === 'venom_q' && enemy.graceTimer > 0)) {
+      enemy.woundTimer = Math.max(enemy.woundTimer || 0, sk.woundDur);
+    }
     if (sk.push) {
       const from = (sk.id === 'coil_q' || sk.id === 'warden_q') ? caster : forceFrom;
       const reach = Math.hypot(enemy.x - from.x, enemy.y - from.y) + 1;

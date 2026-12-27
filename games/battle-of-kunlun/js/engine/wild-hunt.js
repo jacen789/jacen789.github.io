@@ -19,6 +19,7 @@ function lockTarget(camp, id) {
   if (camp.firstDelay && !camp.aggroTargetId) camp.atkCd = Math.max(camp.atkCd, camp.firstDelay);
   camp.habit = null;
   camp.aggroTargetId = id;
+  camp.songUntil = 0;
 }
 
 // A hit draws the whole family, but only the victim credits this hunter.

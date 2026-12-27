@@ -71,7 +71,7 @@ function bloom(ctx, x, y, i, sky, t, still) {
 
 // Local footsteps part the insects. No movement or position is ever
 // sampled from other players, so a hidden animal cannot give itself away.
-function lanterns(ctx, site, time, sky, local, still) {
+function lanterns(ctx, site, time, sky, local, still, dance) {
   const air = sky.night * (1 - sky.rain);
   if (air < .04) return;
   ctx.save();
@@ -81,7 +81,18 @@ function lanterns(ctx, site, time, sky, local, still) {
     const d = 34 + hashCoords(i, 32) * 152;
     let x = site.x + d * Math.cos(angle) + 16 * Math.sin(time + i);
     let y = site.y + d * Math.sin(angle) * .59 + 21 * Math.cos(.72 * time + i);
-    if (local && !still && !local.dead) {
+    if (dance && i < 16) {
+      // Four loose wings gather and release on the same three footfalls
+      // that return the dash. Foliage farther away keeps its own rhythm.
+      const age = dance.maxLife - dance.life;
+      const pulse = .5 - .5 * Math.cos(TAU * (age * 3 / dance.maxLife - .5));
+      const hold = Math.min(1, age * 1.5, dance.life * 2.4);
+      const pull = hold * (.61 + .37 * pulse);
+      const distance = 36 + (i >> 2) * 17 + 10 * Math.sin(time * 3 + i);
+      const height = 32 + (i >> 2) * 9 + pulse * 14;
+      x += (local.x + (i & 1 ? 1 : -1) * distance - x) * pull;
+      y += (local.y + (i & 2 ? 1 : -1) * height - y - 18) * pull;
+    } else if (local && !still && !local.dead) {
       const dx = x - local.x, dy = y - local.y;
       const gap = Math.hypot(dx, dy);
       if (gap < 86) {
@@ -89,7 +100,7 @@ function lanterns(ctx, site, time, sky, local, still) {
         x += dx * scatter; y += dy * scatter;
       }
     }
-    const glow = still ? .88 : .58 + .32 * Math.sin(time * 1.9 + i * 6.7);
+    const glow = still ? .88 : (dance ? .9 : .58) + .32 * Math.sin(time * 1.9 + i * 6.7);
     halo(ctx, x, y, 10, 11, '#d6ff7a', glow);
     disk(ctx, x, y, 1.1 + glow, '#f6ffbc');
   }
@@ -167,11 +178,21 @@ export function drawValleyLife(ctx, w, view) {
       if (inView(x, y - crown, 108)) bloom(ctx, x, y - crown, i, sky, t, still);
     }
   }
-  if (crowded || local?.combatDelay > 0) return;
-  for (const shoal of shoals) {
+  if (crowded) return;
+  const dance = !still && local?.ownSkill === 'dance' && !local.dead && sky.night > .5 &&
+    w.zones.find(z => z.artId === 'dance' && z.team === local.team && z.life > 0 &&
+      Math.hypot(z.x - local.x, z.y - local.y) < 48);
+  if (!dance && local?.combatDelay > 0) return;
+  if (dance && view.visible?.some(m => m.team !== local.team && Math.hypot(m.x - local.x, m.y - local.y) < 460)) return;
+  if (!dance) for (const shoal of shoals) {
     if (inView(shoal.x, shoal.y, 240)) beneath(ctx, w, shoal, t, local, still);
   }
+  let source, near = 295;
+  if (dance) for (const b of w.bushes || []) {
+    const d = Math.hypot(local.x - b.x, local.y - b.y);
+    if (d < near) { source = b; near = d; }
+  }
   for (const b of w.bushes || []) {
-    if (inView(b.x, b.y, 208)) lanterns(ctx, b, t, sky, local, still);
+    if (inView(b.x, b.y, 208)) lanterns(ctx, b, t, sky, local, still, b === source && dance);
   }
 }

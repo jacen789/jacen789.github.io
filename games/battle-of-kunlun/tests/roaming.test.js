@@ -19,7 +19,14 @@ test('all twenty animals land on free ground and the six sites keep their place 
     const m = w.getLocalMech();
     const key = w.practice.roam.site;
     visited.add(key);
-    const site = LANDMARKS[key];
+    // Only the dancer starts on the grassy slope east of the grove,
+    // keeping the three beats out of the sleeping family's range.
+    const dancer = hero.skill === 'dance';
+    const site = dancer ? { x: 2035, y: 617 } : LANDMARKS[key];
+    if (dancer) {
+      assert.equal(key, 'grove');
+      assert.ok(w.bushes.some(b => Math.hypot(m.x - b.x, m.y - b.y) < 295));
+    }
     assert.equal(m.name, hero.name);
     assert.equal(w.mechs.length, 1);
     assert.equal(w.structures.length, 0);

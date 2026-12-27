@@ -378,6 +378,7 @@ export function stepNeutrals(world, dt) {
 }
 
 function resetHunt(camp) {
+  camp.songUntil = 0;
   camp.habit = null;
   camp.habitTime = 0;
   camp.aggroTargetId = null;

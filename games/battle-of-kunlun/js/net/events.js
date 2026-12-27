@@ -171,6 +171,9 @@ export function processNetEvents(ctrl, events) {
         if (intensity > 0.25) w.pushShake(Math.min(3.5, 3.5 * intensity), 0.14);
       } else if (ev.fx === 'wave') {
         const { radius, color, style } = ev.c;
+        if (style === 'dance' && ev.who === ctrl.localId && local?.ownSkill === 'dance') {
+          ctrl.onSound('danceStep');
+        }
         const opts = { charged: !!ev.c.charged };
         if (ev.c.hoof) Object.assign(opts, { hoof: ev.c.hoof, radius: 11, alpha: .9 });
         w.addShockwave(ev.x, ev.y, radius, color, style, opts);

@@ -1,4 +1,4 @@
-import { WILD_HABITS } from '../core/wild-habits.js';
+import { WILD_ACTIONS } from '../core/wild-habits.js';
 import { settleFooting } from '../core/footing.js';
 import { minionHealth } from '../engine/minions.js';
 import {
@@ -547,7 +547,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
         if (camp.habit !== 'share') camp.offeredAt = world.simTime;
         camp.habitTime = Math.max(0, world.simTime - camp.offeredAt);
       }
-      camp.habit = WILD_HABITS.includes(hunt?.phase) ? hunt.phase : null;
+      camp.habit = WILD_ACTIONS.includes(hunt?.phase) ? hunt.phase : null;
       camp.chasing = hunt?.phase === 'chase';
       camp.alert = hunt?.phase === 'alert';
       camp.pushTime = hunt?.phase === 'push' ? .2 : 0;

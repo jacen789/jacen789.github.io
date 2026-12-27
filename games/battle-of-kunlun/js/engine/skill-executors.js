@@ -1,3 +1,4 @@
+import { hearSong } from './wild-routine.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { castBeastSkill } from './beast-skills.js';
@@ -115,6 +116,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
     const radius = Math.round(sk.radius * tier.scale);
     const intercepted = clearThreats(world, caster.x, caster.y, team, radius, col, sk);
     if (world.state !== 'playing' || caster.dead) return;
+    hearSong(world, caster, radius, sk.id);
     emitShockwave(world, caster.x, caster.y, radius, col, 'plume', { team });
     const healHp = (sk.healHp || 0) + Math.min(sk.arrowCap || 0, intercepted) * (sk.healPerArrow || 0);
     if (intercepted) {
@@ -127,6 +129,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
     });
   } else if (kind === 'chorus') {
     const radius = Math.round(sk.teamRadius * tier.scale);
+    hearSong(world, caster, radius, sk.id);
     emitShockwave(world, caster.x, caster.y, radius, col, 'gold', { team });
     forEachAllyInRadius(world, caster.x, caster.y, team, radius, ally => {
       applyTacticalBuff(world, ally, sk, caster);

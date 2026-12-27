@@ -1,6 +1,6 @@
 import { RIVERBED } from '../core/riverbed.js';
 import { RAIN_POOL } from '../core/river-weather.js';
-import { validHabit, WILD_HABITS } from '../core/wild-habits.js';
+import { validHabit, WILD_ACTIONS } from '../core/wild-habits.js';
 import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
@@ -31,7 +31,7 @@ export const OWNER_CODE = Object.freeze({ h: 0, r: 1, a: 2 });
 export const OWNER_NAME = Object.freeze(['h', 'r', 'a']);
 export const ARROW_STYLES = Object.freeze(['arrow', 'scute', 'claw', 'fireball', 'javelin', 'aa_bolt', 'aa_heavy', 'aa_orb']);
 
-export const HUNT_PHASES = Object.freeze([null, 'alert', 'chase', 'push', 'shock', 'strike', ...WILD_HABITS]);
+export const HUNT_PHASES = Object.freeze([null, 'alert', 'chase', 'push', 'shock', 'strike', ...WILD_ACTIONS]);
 export const EXT_MAGIC = 0xa5;
 // The lower four bits track heat. Actual tanking and a wave inside
 // the rim are independent of each other and of the current lock.
@@ -108,7 +108,7 @@ function validHunt(hunt, i, nu) {
   if (hunt === null) return true;
   const origin = ARENA_WILDLIFE[i];
   if (!hunt || !origin || nu?.[i * 4 + 3] !== 1 || HUNT_PHASES.indexOf(hunt.phase) < 1) return false;
-  if (WILD_HABITS.includes(hunt.phase) && !validHabit(origin, hunt.phase)) return false;
+  if (WILD_ACTIONS.includes(hunt.phase) && !validHabit(origin, hunt.phase)) return false;
   if (hunt.phase === 'strike') {
     return nu[i * 4 + 2] === 0 && inArena(hunt.x, hunt.y) && num(hunt.remaining) &&
       hunt.remaining >= -WILD_IMPACT_SECONDS && hunt.remaining <= WILD_STRIKES[origin.kind].windup;

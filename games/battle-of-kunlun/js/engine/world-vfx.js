@@ -105,7 +105,7 @@ export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opt
     const event = { radius: Math.round(maxRadius), style, color };
     if (opts.charged) event.charged = true;
     if (opts.hoof) event.hoof = opts.hoof;
-    world.pushNetFx('wave', -1, x, y, event);
+    world.pushNetFx('wave', opts.beatOwner ?? -1, x, y, event);
   }
   if (typeof world.addShockwave === 'function') {
     world.addShockwave(x, y, maxRadius, color, style, opts);

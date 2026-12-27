@@ -1391,6 +1391,12 @@ def check_study_links(page, url, touch):
     press(page, '#atlas-spots [data-site="jade"]', touch)
     assert page.locator('#atlas-name').inner_text() == '青丘'
     assert page.locator('#atlas-traveller option').count() == 20
+    press(page, '#atlas-chapter', touch)
+    assert page.locator('#atlas-name').inner_text() == '文鳐鱼'
+    assert '以夜飞' in page.locator('#atlas-quote').inner_text()
+    assert ' E ' in page.locator('#atlas-seek').inner_text()
+    press(page, '#atlas-chapter', touch)
+    assert page.locator('#atlas-name').inner_text() == '青丘'
     # A cold offline start must have the recorded cues and both scores, even
     # when this browser has no audio output and keeps the context suspended.
     for clip in ['valley-foley.wav', 'night-crossing.mp3', 'sunlit-ridge.mp3', 'canopy.mp3']:
@@ -1406,6 +1412,9 @@ def check_study_links(page, url, touch):
     press(page, music, touch)
     assert page.evaluate(APP + '.sound.bgmEnabled') == setting
     page.locator('#atlas-traveller').select_option(label='精卫')
+    assert page.locator('#atlas-name').inner_text() == '精卫'
+    assert '以堙于东海' in page.locator('#atlas-quote').inner_text()
+    assert '去青丘' == page.locator('#atlas-go').inner_text()
     assert page.evaluate(APP + '.world.getLocalMech().ownSkill === "stone"')
     assert t == page.evaluate(APP + '.world.simTime')
     press(page, '#atlas-go', touch)

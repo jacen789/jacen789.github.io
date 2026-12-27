@@ -177,3 +177,42 @@ test('each of the 60 casts sounds once for its owner, including guests, with no 
     assert.deepEqual(heard, []);
   }
 });
+
+test('the dry cliff answers a stone call, but the same position under water does not echo', async () => {
+  const { sound, voices, ctx } = studio();
+  await sound.acquire('cuts');
+  const me = { ownSkill: 'ghost', x: 830, y: 2290, hp: 150, maxHp: 150 };
+  const w = { weather: { night: 1 }, zones: [] };
+  sound.forest(w, me);
+  sound.cast('ghost', 0);
+  assert.equal(voices.length, 2);
+  sound.cast('ghost', 2);
+  assert.equal(voices.length, 2, 'a suppressed stone must not leave a separate echo');
+  ctx.currentTime += 1;
+  w.zones.push({ ...me, life: 3, radius: 130, kind: 'flood', delay: 0 });
+  sound.forest(w, me);
+  sound.cast('ghost', 0);
+  assert.equal(voices.length, 3);
+  sound.dispose();
+});
+
+test('the three extra beat sounds travel on the existing dance waves only to the performer', () => {
+  const world = createPracticeWorld({ heroIdx: 18, team: 0, coreMod: 0, scene: 'roam' });
+  const me = world.getLocalMech();
+  Object.assign(me, { kind: 'remote', playerId: 2 });
+  world.duelMode = true;
+  assert.ok(activateHeroSkill(world, me, 2, 0));
+  world.localMechId = 'host';
+  for (let i = 0; i < 229; i++) world.advanceFrame(1 / 60);
+  world.localMechId = me.id;
+  const events = world.netEvents.filter(e => e.fx === 'wave')
+    .map(({ fx, pid, x, y, val }, i) => ({ k: 'fx', fx, who: pid, x, y, c: val, id: i + 1 }));
+  assert.ok(events.every(validEvent));
+  const heard = [];
+  for (const localId of [0, 2]) {
+    const ctrl = { world, localId, seenEventId: 0, onSound: t => heard.push(t) };
+    processNetEvents(ctrl, events);
+    processNetEvents(ctrl, events);
+    assert.equal(heard.filter(e => e === 'danceStep').length, localId === 2 ? 3 : 0);
+  }
+});

@@ -86,6 +86,7 @@ function habitPose(camp, view, state, phase, offer) {
   const beat = view.reduced ? 0 : view.time;
   if (resting(camp)) return !view.reduced && Math.sin(beat * 2.3 + phase) > .45 ? 1 : 0;
   switch (camp.habit) {
+    case 'calm': return view.reduced || Math.sin(beat * 2.2 + phase) < 0 ? 0 : 1;
     case 'eat': return (view.reduced || Math.sin(beat * 6 + phase) < 0) ? 2 : 3;
     case 'carry': return view.reduced ? 4 : 4 + Math.floor(state.step);
     case 'share':

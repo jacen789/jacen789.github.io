@@ -7,16 +7,23 @@ import { createMech } from './unit.js';
 
 // Familiar ground for the chosen animal. Walking away never triggers a scene change.
 const home = {
-  frost: 'grove', frenzy: 'grove', dance: 'grove', greed: 'grove',
+  frost: 'grove', frenzy: 'jade', dance: 'grove', greed: 'jade',
   decoy: 'jade', coil: 'jade', longevity: 'jade',
   ghost: 'crag', quill: 'crag', warden: 'crag', hunt: 'crag',
   blaze: 'ford', barrage: 'mulberry', shield: 'ford', flood: 'ford',
   pulse: 'bend', stone: 'ford', drought: 'bend', venom: 'bend', sniper: 'bend',
 };
 
+// The usual grove path passes right by a sleeping family. Start the
+// dance on the grass slope where a full step cannot hit the young.
+function entrance(key, heroIdx) {
+  return key === 'grove' && HERO_ROSTER[heroIdx].skill === 'dance'
+    ? { x: 2035, y: 617, bearing: 2.84 } : LANDMARKS[key];
+}
+
 export function beginRoam(world, addUnit, team, heroIdx) {
   const key = home[HERO_ROSTER[heroIdx].skill];
-  const site = LANDMARKS[key];
+  const site = entrance(key, heroIdx);
   // Visit the valley before the armies arrive. The bare plinths remain on the paths.
   world.structures = [];
   world.practice.roam = { site: key, hour: 4, hold: false };
@@ -53,7 +60,7 @@ export function turnSky(world) {
 export function visitSite(world, key) {
   if (!world.practice?.roam || !Object.hasOwn(LANDMARKS, key)) return false;
   const pilot = world.getLocalMech();
-  const { x, y, bearing } = LANDMARKS[key];
+  const { x, y, bearing } = entrance(key, pilot.heroIdx);
   const point = teamPoint(x, y, pilot.team);
   point.angle = bearing + (pilot.team === TEAM_BLUE ? 0 : Math.PI);
   restoreAt(world, pilot, point);

@@ -159,13 +159,16 @@ export function stepBeastSkills(world, dt) {
         caster.skillCooldowns[0] = 0;
         blessCircle(world, caster, sk);
         strikeArea(world, caster, sk, z);
-        wave(world, z, sk);
+        if (caster.id === world.localMechId) world.pushSound?.('danceStep');
+        emitShockwave(world, z.x, z.y, sk.radius, sk.color, sk.id, {
+          radius: 11, alpha: .9, beatOwner: caster.kind === 'remote' ? caster.playerId : undefined,
+        });
       }
     } else if (kind === 'gate') {
       guardGate(world, z);
     } else if (kind === 'marsh') {
       for (const unit of world.mechs) {
-        if (unit.team !== z.team && !isMechIntangible(unit) && zoneContains(z, unit) && isOnWater(world, unit)) {
+        if (unit.team !== z.team && !(unit.graceTimer > 0) && !isMechIntangible(unit) && zoneContains(z, unit) && isOnWater(world, unit)) {
           unit.woundTimer = Math.max(unit.woundTimer || 0, .35);
         }
       }
