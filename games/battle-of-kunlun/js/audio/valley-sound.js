@@ -2,6 +2,8 @@ import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
+import { shareMoment } from '../core/wild-habits.js';
+import { nestKeeper } from '../core/wild-strike.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { isOnWater, viewSign } from '../core/valley.js';
 
@@ -34,7 +36,13 @@ export function hearsCall(world, me, fish) {
 }
 
 const layers = ['river', 'rain', 'reeds'];
-const queue = ['bark', 'splash', 'hoof', ...layers];
+const queue = ['bark', 'splash', 'hoof', ...layers, 'chick', 'cub'];
+
+function nearNest(world, me, animal) {
+  return Math.hypot(animal.x - me.x, animal.y - me.y) < 320 &&
+    !lineBlockedByWalls(me.x, me.y, animal.x, animal.y, world.obstacles) &&
+    world.hasSight(me.team, animal);
+}
 
 // One hunter per team. The event can reach a guest a full leap
 // ahead of the interpolated silhouette. Check sight of both.
@@ -55,6 +63,7 @@ export class ValleySound {
     this.buffers = new Map();
     this.voices = new Map();
     this.calls = new WeakMap();
+    this.waiting = new WeakSet();
     this.listener = null;
     this.last = -Infinity;
     this.x = this.y = this.travel = this.step = 0;
@@ -124,6 +133,26 @@ export class ValleySound {
     voice.gain.gain.setTargetAtTime(level, now, level > 0 ? .14 : .06);
   }
 
+  // Arm a reply only when we saw the young animal reach up. No delayed
+  // answers when returning to a nest, receiving a late packet or unmuting.
+  feed(world, me, child, dt) {
+    const waiting = this.waiting.delete(child);
+    if (child.habit !== 'share' || me.combatDelay > 0 || me.hp <= me.maxHp * .32) return;
+    const parent = nestKeeper(world, child);
+    const moment = shareMoment(parent, child);
+    if (moment == null || moment < -.32 || moment > .18 ||
+        !nearNest(world, me, parent) || !nearNest(world, me, child)) return;
+    if (moment < 0) {
+      this.waiting.add(child);
+    } else if (waiting && dt <= .2) {
+      const bird = child.kind === 'fledgling';
+      const side = viewSign(me.team) * (child.x - me.x) / 380;
+      const near = 1 - Math.hypot(child.x - me.x, child.y - me.y) / 480;
+      this.play(bird ? 'chick' : 'cub', near * (bird ? .088 : .154), false, side,
+        parent.habitTime < 1 ? .94 : 1.08);
+    }
+  }
+
   listen(world, heard) {
     const me = world?.getLocalMech();
     if (!me || me.dead || world.state !== 'playing') return this.stop();
@@ -165,16 +194,17 @@ export class ValleySound {
     }
     // Guest packets replace strike objects. Follow the falling timer,
     // including a brief loss of sight part way through one call.
-    for (const fish of world.neutrals || []) {
-      if (fish.kind !== 'heluo') continue;
-      const left = fish.strike?.remaining || 0;
-      const last = this.calls.get(fish) || 0;
-      if (left > last + .24 && hearsCall(world, me, fish)) {
-        const side = viewSign(me.team) * (fish.x - me.x) / 330;
+    for (const animal of world.neutrals || []) {
+      if (animal.parentId) this.feed(world, me, animal, dt);
+      if (animal.kind !== 'heluo') continue;
+      const left = animal.strike?.remaining || 0;
+      const last = this.calls.get(animal) || 0;
+      if (left > last + .24 && hearsCall(world, me, animal)) {
+        const side = viewSign(me.team) * (animal.x - me.x) / 330;
         if (!this.buffers.has('bark')) continue;
         this.play('bark', .28, false, side);
       }
-      if (left !== last) this.calls.set(fish, left);
+      if (left !== last) this.calls.set(animal, left);
     }
   }
 
@@ -187,5 +217,6 @@ export class ValleySound {
     this.listener = null;
     this.last = -Infinity;
     this.travel = this.step = 0;
+    this.waiting = new WeakSet();
   }
 }

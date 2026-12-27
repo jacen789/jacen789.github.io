@@ -61,6 +61,42 @@ test('all observation clearings are in sight, out of tower fire and quiet throug
   }
 });
 
+test('the parent turns to each visible recipient as it takes food, including a sole survivor', () => {
+  for (const kind of ['blue_buff', 'red_buff']) for (const team of [0, 1]) {
+    for (const absent of [-1, 0, 1]) {
+      const w = clearing(kind, undefined, team);
+      const keeper = w.practice.camp;
+      if (absent >= 0) {
+        const young = w.neutrals.filter(n => n.parentId === keeper.id);
+        Object.assign(young[absent], { alive: false, hp: 0 });
+      }
+      const seen = new Set();
+      const march = new Map();
+      for (let i = 0; i < 360; i++) {
+        advance(w, 1 / 30);
+        if (keeper.habit !== 'share') {
+          if (seen.size) break;
+          continue;
+        }
+        const world = sceneForTeam(w, team);
+        const view = { world, time: w.elapsed, team, visible: w.mechs, march };
+        const parent = world.neutrals.find(n => n.id === keeper.id);
+        const head = wildMotion(parent, view);
+        const taking = world.neutrals.filter(n => n.parentId === parent.id && n.alive &&
+          wildMotion(n, view).habit === 6);
+        assert.ok(taking.length <= 1);
+        if (!taking.length) continue;
+        const child = taking[0];
+        seen.add(child.id);
+        const direction = Math.atan2(child.y - parent.y, child.x - parent.x);
+        assert.ok(Math.cos(head.angle - direction) > .99);
+        assert.equal(head.habit, 2);
+      }
+      assert.equal(seen.size, absent < 0 ? 2 : 1);
+    }
+  }
+});
+
 test('a feeding fish holds its head upstream in either view, but drops the fruit on attack', () => {
   for (const team of [0, 1]) {
     const w = clearing('heluo', 3, team);

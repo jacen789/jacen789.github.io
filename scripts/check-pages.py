@@ -213,6 +213,14 @@ def check_observation(page, touch):
     check_hit(page, '#manual-observe')
     press(page, '#manual-observe', touch)
     page.wait_for_function(APP + '.world?.practice?.observation && ' + APP + '.world.simTime > 0')
+    speaker = page.locator('#btn-lobby-sound')
+    before_sound = page.evaluate(APP + '.sound.enabled')
+    check_hit(page, '#btn-lobby-sound')
+    press(page, '#btn-lobby-sound', touch)
+    assert page.evaluate(APP + '.sound.enabled') != before_sound
+    assert speaker.get_attribute('aria-pressed') == str(not before_sound).lower()
+    page.keyboard.press('m')
+    assert page.evaluate(APP + '.sound.enabled') == before_sound
     for now, after in [('晴·灌灌', '雨·灌灌'), ('夜·狌狌', '晴·狌狌'),
                        ('雨·长右', '夜雨·长右'), ('晴·狸力', '雨·狸力'),
                        ('夜·烛龙', '晴·烛龙'), ('晴·穷奇', '雨·穷奇'),
@@ -245,6 +253,8 @@ def check_observation(page, touch):
         press(page, '#practice-scene', touch)
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
+    assert page.locator('.moba-header #btn-lobby-sound').count() == 1
+    assert speaker.get_attribute('aria-pressed') == str(before_sound).lower()
 
 
 def check_guide(page, touch):

@@ -210,6 +210,11 @@ export class TrainingGround {
 
   open(heroIdx, team, coreMod, slot, scene = 'river', campKind, lessonMode) {
     this.fromLesson = Boolean(lessonMode);
+    // Bring the existing speaker into the drill. Its pressed state and
+    // keyboard shortcut belong to the same sound engine on both screens.
+    this.speaker = document.getElementById('btn-lobby-sound');
+    this.speaker.classList.add('icon-btn');
+    document.getElementById('practice-camera').before(this.speaker);
     this.lessonMode = lessonMode;
     this.lastWins = new Map();
     this.settings = { heroIdx, team, coreMod, scene, campKind };
@@ -635,7 +640,7 @@ export class TrainingGround {
           }
           if (camp.habit === 'sleep' || camp.habit === 'shelter') return '警戒变小 · 贴边过';
           if (camp.habit === 'carry') return camp.kind === 'blue_buff' ? '看喙上的果子' : '看手上的果子';
-          if (camp.habit === 'share') return '幼兽凑近分食';
+          if (camp.habit === 'share') return '看谁先接到食物';
           return { blue_buff: '白天外出觅食', red_buff: '夜里出来采果',
             flood_ape: '雨中拍出水洼', earth_boar: '天晴拱出土坡' }[camp.kind];
         }
@@ -890,6 +895,8 @@ export class TrainingGround {
 
   destroy() {
     this.abort.abort();
+    this.speaker.classList.remove('icon-btn');
+    document.getElementById('btn-lobby-bgm').before(this.speaker);
     this.clearInput();
     this.coach.clear();
     this.app.world = this.menu;

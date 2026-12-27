@@ -675,7 +675,7 @@ export class BattleOfKunlunApp {
     this.sound.toggle();
     if (this.sound.enabled) this.sound.unlock();
     this.syncToolbarUI();
-    this._savePreferences();
+    if (!this.practice) this._savePreferences();
   }
 
   toggleBGM() {

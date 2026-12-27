@@ -256,7 +256,7 @@ test('field textures reproduce without consuming match randomness or clipping a 
   };
   try {
     Math.random = () => { throw new Error('simulation RNG'); };
-    for (const kind of ['bark', 'rain', 'river', 'splash', 'reeds', 'hoof']) {
+    for (const kind of ['bark', 'rain', 'river', 'splash', 'reeds', 'hoof', 'chick', 'cub']) {
       const pcm = sample(kind);
       assert.ok(pcm.length > 2000 && pcm.every(x => Math.abs(x) < 1));
       assert.ok(pcm.some(x => Math.abs(x) > .05));
@@ -286,9 +286,9 @@ function shore() {
     w.simTime += .05;
     engine.listenToValley(w);
   };
-  for (let i = 0; i < 180 && engine.field?.buffers.size !== 6; i++) step();
+  for (let i = 0; i < 180 && engine.field?.buffers.size !== 8; i++) step();
   step();
-  assert.equal(engine.field.buffers.size, 6);
+  assert.equal(engine.field.buffers.size, 8);
   assert.ok(!engine.fieldFailed);
   return { engine, w, me, fish, step, ctx, nodes, sources, voices: engine.field.voices };
 }
@@ -309,6 +309,55 @@ test('river follows the pilot, reeds quiet in rain and both give way to combat',
   me.x = 3000;
   for (let i = 0; i < 14; i++) step();
   assert.deepEqual([...voices.keys()], ['rain']);
+  engine.dispose();
+});
+
+test('the two young answer separately, only if the listener saw both sides of the hand-off', () => {
+  const { me, w, step, engine, voices } = shore();
+  const parent = { id: 'adult', alive: true, homeX: 1700, x: 1740, y: 1790, habit: 'share' };
+  const small = { id: 'near', alive: true, parentId: parent.id, parentIndex: 0, homeX: 1650,
+    kind: 'fledgling', x: 1700, y: 1810, habit: 'share' };
+  const other = { ...small, id: 'other', homeX: 1770, x: 1830 };
+  w.neutrals = [parent, small, other];
+  function meal(t) { parent.habitTime = t; step(); }
+  for (const team of [0, 1]) {
+    me.team = team;
+    for (const kind of ['chick', 'cub']) {
+      small.kind = other.kind = kind === 'chick' ? 'fledgling' : 'young_ape';
+      for (let i = 0; i < 42; i++) {
+        meal(i * .05);
+        const sound = voices.get(kind);
+        if (i === 8 || i === 29) {
+          const side = i === 8 ? -1 : 1;
+          assert.equal(Math.sign(sound.pan.pan.value), team ? -side : side);
+          assert.ok(sound.gain.gain.value < .16);
+          sound.source.onended();
+        } else assert.ok(!sound);
+      }
+    }
+  }
+  const hidden = node => {
+    w.hasSight = (team, animal) => animal !== node;
+    return () => { w.hasSight = () => true; };
+  };
+  for (const interrupt of [
+    () => hidden(parent), () => hidden(small),
+    () => { me.combatDelay = 1; return () => { me.combatDelay = 0; }; },
+    () => { me.hp = 36; return () => { me.hp = me.maxHp; }; },
+    () => { parent.habit = 'home'; return () => { parent.habit = 'share'; }; },
+    () => { small.alive = false; return () => { small.alive = true; }; },
+    () => { w.obstacles = [{ x: 1750, y: 1805, r: 12 }]; return () => { w.obstacles = []; }; },
+    () => { me.x = 2100; return () => { me.x = 1800; }; },
+    () => { w.simTime += .5; return () => {}; },
+    () => { engine.listenToValley(null); return () => {}; },
+  ]) {
+    meal(.33);
+    const restore = interrupt();
+    meal(.42);
+    restore();
+    meal(.46);
+    assert.ok(!voices.has('cub'));
+  }
   engine.dispose();
 });
 

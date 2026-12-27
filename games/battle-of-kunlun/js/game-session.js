@@ -96,7 +96,7 @@ export function bindToolbarAndOverlayButtons(app) {
     bindBtn(id, fn);
     const button = document.getElementById(id);
     app._listen(button, 'touchend', e => {
-      if (!e.cancelable || e.changedTouches.length !== 1) return;
+      if (!app.practice || !e.cancelable || e.changedTouches.length !== 1) return;
       e.preventDefault();
       const touch = e.changedTouches[0];
       if (button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) button.click();
@@ -157,7 +157,7 @@ export function bindToolbarAndOverlayButtons(app) {
   });
   bindBtn('btn-sound', () => app.toggleSound());
   bindBtn('btn-bgm', () => app.toggleBGM());
-  bindBtn('btn-lobby-sound', () => app.toggleSound());
+  bindPracticeButton('btn-lobby-sound', () => app.toggleSound());
   bindBtn('btn-lobby-bgm', () => app.toggleBGM());
   bindBtn('btn-ai', () => app.toggleAI());
   bindBtn('btn-ai-stance', () => app.cycleAiStance());
@@ -352,7 +352,8 @@ export function measureTopBarClearance(app) {
   const pads = Array.from(shell.querySelectorAll('.skill-pad'), box).filter(Boolean);
   const toolbar = box(bar.querySelector('.top-actions'));
   const buttons = box(bar.querySelector('.pilot-actions'));
-  const bounds = [score, toolbar, dock, buttons,
+  const speaker = app.practice && box(app.practice.speaker);
+  const bounds = [score, toolbar, dock, buttons, speaker,
     box(shell.querySelector('#btn-portal')), box(shell.querySelector('#btn-recall')), feed,
     ...pads].filter(Boolean);
   const stick = box(shell.querySelector('#joy-idle-guide'));

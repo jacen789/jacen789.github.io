@@ -178,7 +178,7 @@ export function bindDesktopInput(ctrl) {
 
     const st = ctrl.getState();
     if (st === 'blocked') return;
-    if (ctrl.isPractice() && (/^[mbtyvi]$/.test(key) || /^Key[MBTYVI]$/.test(code))) return;
+    if (ctrl.isPractice() && (/^[btyvi]$/.test(key) || /^Key[BTYVI]$/.test(code))) return;
     if (st === 'menu') {
       if (ctrl.isDuelActive()) return;
       if (key === 'enter' || key === ' ' || code === 'Space') {

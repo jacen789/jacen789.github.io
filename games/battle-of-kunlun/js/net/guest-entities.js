@@ -540,6 +540,12 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       const status = w.nu[i * 4 + 3];
       camp.alive = status === 1;
       const hunt = camp.alive && w.hunts?.[i];
+      // Only the visual hand-off needs an age on a guest. Tick it while
+      // consecutive rendered snapshots show the very same meal.
+      if (hunt?.phase === 'share' && camp.hasYoung) {
+        if (camp.habit !== 'share') camp.offeredAt = world.simTime;
+        camp.habitTime = Math.max(0, world.simTime - camp.offeredAt);
+      }
       camp.habit = WILD_HABITS.includes(hunt?.phase) ? hunt.phase : null;
       camp.chasing = hunt?.phase === 'chase';
       camp.alert = hunt?.phase === 'alert';

@@ -1,7 +1,8 @@
 import { MINION_STRIKE_SECONDS, WORLD_W, WORLD_H } from './constants.js';
 import { closestLane, lanePoint, laneProjection } from './lanes.js';
+import { normalizeAngle } from './math.js';
 import { RUN } from './river-weather.js';
-import { feedingChannel, feedingSite, resting, shoalActivity } from './wild-habits.js';
+import { feedingChannel, feedingSite, resting, shareMoment, shoalActivity } from './wild-habits.js';
 import { teamAngle } from './valley.js';
 
 // A guest gets new minion objects on each snapshot. Keep the stride on
@@ -76,7 +77,7 @@ export const GUARDIAN_SCALE = 1.48;
 
 // Eight mesh poses per heading. Breath, peck, carry/offer or work.
 // The first seen frame on a guest can be halfway through a trip.
-function habitPose(camp, view, state, phase) {
+function habitPose(camp, view, state, phase, offer) {
   if (camp.habit !== state.habit) {
     state.habit = camp.habit;
     state.since = state.time;
@@ -88,8 +89,14 @@ function habitPose(camp, view, state, phase) {
     case 'eat': return (view.reduced || Math.sin(beat * 6 + phase) < 0) ? 2 : 3;
     case 'carry': return view.reduced ? 4 : 4 + Math.floor(state.step);
     case 'share':
-      if (camp.parentId) return 4 + Math.min(3, Math.floor(age * 2));
-      return age < .45 ? 4 : age < 1 ? 2 : 3;
+      if (offer == null) return 2;
+      if (camp.parentId) {
+        if (offer < -.22) return 4;
+        if (offer < 0) return 5;
+        return offer < .25 ? 6 : offer < .63 ? 7 : 2;
+      }
+      if (offer < -.52 || offer > .55) return 2;
+      return offer < -.07 ? 4 : offer < .25 ? 2 : 3;
     case 'work': return age < .3 ? 4 : age < .62 ? 5 : age < .82 ? 6 : 7;
     default: return null;
   }
@@ -164,6 +171,7 @@ export function wildMotion(camp, view) {
     }
   }
   let aim = camp.strike ?? target;
+  let offer = null;
   if (!camp.parentId && (camp.habit === 'eat' || camp.habit === 'work' || camp.habit === 'carry')) {
     // Keep looking at the last stalk or the bank even after the last
     // footfall. A viewer arriving midswing must see the same bearing.
@@ -171,10 +179,23 @@ export function wildMotion(camp, view) {
     const direction = camp.habit === 'carry' ? -1 : 1;
     s.angle = Math.atan2(direction * (site.y - y), direction * (site.x - x));
   } else if (camp.habit === 'share') {
-    aim = view.world?.neutrals?.find(n => !n.obscured && n.alive &&
-      (camp.parentId ? n.id === camp.parentId : n.parentId === camp.id));
+    // Both young can be hungry. Face the next recipient while it
+    // reaches up. A missing sibling is never a reason to turn away.
+    for (const other of view.world?.neutrals ?? []) {
+      const beat = camp.parentId ? shareMoment(other, camp) : shareMoment(camp, other);
+      if (beat != null && (offer == null || Math.abs(beat) < Math.abs(offer))) {
+        offer = beat;
+        aim = other;
+      }
+    }
   }
-  if (aim && !s.walking) s.angle = Math.atan2(aim.y - camp.y, aim.x - camp.x);
+  if (aim && !s.walking) {
+    const bearing = Math.atan2(aim.y - camp.y, aim.x - camp.x);
+    if (offer != null && s.angle != null && !view.reduced) {
+      const turn = normalizeAngle(bearing - s.angle);
+      s.angle += Math.sign(turn) * Math.min(Math.abs(turn), 10 * s.dt);
+    } else s.angle = bearing;
+  }
   s.angle ??= Math.atan2(WORLD_H / 2 - y, WORLD_W / 2 - x);
   const striking = camp.aoeWindup > 0 || (camp.strike
     ? camp.strike.remaining < .14 : camp.atkCd > (camp.atkInterval || 1.25) - .18);
@@ -193,7 +214,7 @@ export function wildMotion(camp, view) {
   else if (striking || (!big && camp.hitFlashTimer > 0)) pose = big ? 7 : 5;
   else if (bird && !view.reduced) pose = Math.floor(view.time * 5 + phase) % 5;
   if (big) pose = guardianRest(camp, view, s, phase) ?? pose;
-  const habit = !big && !fish ? habitPose(camp, view, s, phase) : null;
+  const habit = !big && !fish ? habitPose(camp, view, s, phase, offer) : null;
   const flying = bird && (habit === null || camp.habit === 'carry');
   const lift = flying && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
   return { angle: s.angle, pose, lift, big, bird, habit, activity };

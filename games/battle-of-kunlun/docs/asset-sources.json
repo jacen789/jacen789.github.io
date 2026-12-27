@@ -194,11 +194,11 @@
     }
   },
   "field-sound": {
-    "source": "按水面、振动、呼吸和共振编写的 Web Audio 环境声。自有代码现场合成，没有录音采样。",
+    "source": "按水面、振动、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。自有代码现场合成，没有录音采样。",
     "review": "保留算法与种子，核对项目代码的发布授权",
     "files": {
-      "games/battle-of-kunlun/js/audio/field-samples.js": "e3d536ab8328f35bc7eeba609f4d400e0793d57f5f6a34da6fb77eab58a44cc1",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "dc9ec8382ad1982a640fc57a5fdb3bf1449ae2d7da5dbd9234e03202f25d2172"
+      "games/battle-of-kunlun/js/audio/field-samples.js": "d652a94cf605bbedb7198212ac343c4538107775a35dd1e0f5be710e766c3caf",
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "a4e34061acbe936c8fb66aacf80f3104ed1433ba727f572569c2040e0651e282"
     }
   }
 }

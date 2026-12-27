@@ -3,7 +3,7 @@ import { createMulberry32 } from '../../../../shared/rng.js';
 // Short mono textures synthesised in small slices. Never borrow
 // the simulation's random stream, even when sound is switched on mid-match.
 export const FIELD_RATE = 22050;
-const seconds = { river: 3.7, rain: 4.3, reeds: 5.6, splash: .43, bark: .32, hoof: .28 };
+const seconds = { river: 3.7, rain: 4.3, reeds: 5.6, splash: .43, bark: .32, hoof: .28, chick: .18, cub: .27 };
 const turn = Math.PI * 2;
 
 function* water(data, rand, kind) {
@@ -100,11 +100,35 @@ function* hoof(data, rand) {
   }
 }
 
+// One small breath at the beak or throat. The airier nestling peep
+// bends up and drops away. A soft, rougher grunt closes into the nose.
+function* answer(data, rand, chick) {
+  let phase = 0, breath = 0, last = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (i && !(i % 768)) yield;
+    const u = i / data.length;
+    const t = i / FIELD_RATE;
+    const noise = rand() * 2 - 1;
+    breath += (noise - breath) * .36;
+    const bend = Math.sin(Math.PI * u ** .74);
+    const throat = chick ? 2180 + 1100 * bend - 730 * u : 415 + 215 * bend - 140 * u;
+    phase += turn * throat / FIELD_RATE *
+      (1 + .019 * Math.sin(134 * t) + breath * (chick ? .022 : .084));
+    const pulse = Math.sin(phase + .28 * breath);
+    const tone = chick ? .47 * pulse + .095 * Math.sin(phase * 1.989) + .14 * (noise - breath) :
+      .29 * pulse + .15 * Math.sin(2 * phase) + .17 * Math.sin(3 * phase + 2.2 * u) + .27 * breath;
+    const pressure = tone * (1 + .16 * Math.sin(172 * t)) * bend ** 1.6;
+    last += (pressure - last) * .017;
+    data[i] = pressure - last;
+  }
+}
+
 export function* fieldSamples(kind) {
   const data = new Float32Array(Math.round(FIELD_RATE * seconds[kind]));
   const rand = createMulberry32(2617 + data.length);
   if (kind === 'bark') yield* bark(data, rand);
   else if (kind === 'hoof') yield* hoof(data, rand);
+  else if (kind === 'chick' || kind === 'cub') yield* answer(data, rand, kind === 'chick');
   else if (kind === 'reeds') yield* reeds(data, rand);
   else yield* water(data, rand, kind);
   if (kind === 'river' || kind === 'rain') {

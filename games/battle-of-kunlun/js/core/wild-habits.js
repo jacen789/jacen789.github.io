@@ -78,6 +78,15 @@ export function feedingSite(camp) {
 }
 const sites = { blue_buff: [-9, 77], red_buff: [77, 15], flood_ape: [61, 52], earth_boar: [-20, 75] };
 
+// Signed time from the hand-off. Use the side of the perch, not the
+// number or order of visible siblings. Turning the map keeps the same pair.
+export function shareMoment(parent, young) {
+  if (!parent?.alive || !young?.alive || young.parentId !== parent.id ||
+      parent.obscured || young.obscured || parent.habit !== 'share' || young.habit !== 'share') return null;
+  const outer = (young.homeX < parent.homeX) === (parent.homeX < WORLD_W / 2);
+  return parent.habitTime - (outer ? .4 : 1.44);
+}
+
 export function habitText(camp) {
   switch (camp.habit) {
     case 'home': return Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) < 1 ? '守巢' : '归巢';
