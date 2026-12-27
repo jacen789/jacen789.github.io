@@ -28,6 +28,7 @@ function skyCue(world, local, skill) {
     const source = glideSource(world, local);
     return source === 'night' ? '夜飞' : source === 'water' ? '借水' : '';
   }
+  if (skill.id === 'frost_q' && isRaining(world.weather)) return '蓄水';
   if (skill.id === 'pulse_e' && !local.landing && isRaining(world.weather) && !(local.skillCooldowns?.[0] > 0)) return '借雨';
   if (skill.id === 'pulse_q' && local.landing?.skill.id === 'pulse_e' && !local.landing.charged) return '接鼓';
   return '';

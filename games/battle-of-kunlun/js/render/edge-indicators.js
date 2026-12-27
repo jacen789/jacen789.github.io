@@ -1,6 +1,6 @@
 import { getMechTier } from '../core/roster.js';
 import { laneWaypoint } from '../core/lanes.js';
-import { GROUND_SCALE, teamAngle, teamPoint } from '../core/valley.js';
+import { GROUND_SCALE, submergedEmber, teamAngle, teamPoint } from '../core/valley.js';
 import { towerApproach } from '../core/siege.js';
 import { approachAngle } from '../core/nav-graph.js';
 import { battleGoal } from '../core/battle-guide.js';
@@ -261,7 +261,7 @@ export function planThumbAlerts(world, team, camX, camY, zoom, w, h, layout) {
   for (const z of world.blazeZones || []) {
     if (!z) continue;
     const owner = Number.isInteger(z.ownerTeam) ? z.ownerTeam : world.getOwnerTeam?.(z.owner);
-    if (owner !== team) check(z, true);
+    if (owner !== team && !submergedEmber(world, z)) check(z, true);
   }
   const out = [];
   for (let side = 0; side < 2; side++) {

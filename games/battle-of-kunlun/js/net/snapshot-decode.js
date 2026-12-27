@@ -364,9 +364,10 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const y = i16();
       const rVal = u8();
       const oMeta = u8();
+      if (oMeta & 192) return null;
       const f = u8() / 100;
       const m = u8() / 100;
-      z[i] = { x, y, r: rVal, o: OWNER_NAME[oMeta & 0x0f] || 'a', tm: (oMeta >> 4) & 1, f, m };
+      z[i] = { x, y, r: rVal, o: OWNER_NAME[oMeta & 0x0f] || 'a', tm: (oMeta >> 4) & 1, submerged: !!(oMeta & 32), f, m };
     }
 
     let pe;
@@ -802,7 +803,8 @@ export function validWorld(w) {
     (w.pe === undefined || nums(w.pe, 60)) &&
     Array.isArray(w.z) &&
     w.z.length <= 80 &&
-    w.z.every((z) => z && num(z.x) && num(z.y) && num(z.r)) &&
+    w.z.every((z) => z && num(z.x) && num(z.y) && num(z.r) &&
+      (z.submerged === undefined || typeof z.submerged === 'boolean')) &&
     Array.isArray(w.d) &&
     w.d.length <= 24 &&
     w.d.every((d) => d && num(d.x) && num(d.y) && num(d.a) && nums(d.b, 512)) &&

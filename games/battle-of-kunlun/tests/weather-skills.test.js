@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getHeroKit, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { updateMatchWeather, RAIN_POOL } from '../js/core/river-weather.js';
-import { isOnWater, dashRange, glideSource, teamPoint, dashEnd } from '../js/core/valley.js';
+import { isOnWater, submergedEmber, dashRange, glideSource, teamPoint, dashEnd } from '../js/core/valley.js';
 import { getSkillAimSpec, planCast, canFlyOverWall } from '../js/core/skill-targeting.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
+import { detonateBlazeMine, dropBlazeMine, stepBlazeZones, stepDecoys, spawnDecoyFor } from '../js/engine/hazards.js';
+import { stepBarrageArrows } from '../js/engine/projectiles.js';
+import { wildFootprint } from '../js/engine/wild-hunt.js';
 import { changeSky } from '../js/engine/observation.js';
 import { collectLocalThreats, createThreatScratch } from '../js/engine/ai-perception.js';
 import { drumReach, escapeGlide } from '../js/engine/ai-skills.js';
@@ -259,5 +262,95 @@ test('an archer waiting for a wave does not follow its last heading under a towe
     Object.assign(pilot, teamPoint(605, 1710, team));
     assert.ok(dist(pilot, tower) < tower.attackRange);
     assert.ok(dist(land(plan()), tower) > tower.attackRange);
+  }
+});
+
+test('only falling rain sustains the dragon channel, including rain that begins or ends mid-cast', () => {
+  for (const team of [0, 1]) for (const initial of [0, 1, 2, 3]) {
+    const { w, pilot, angle } = clearing(team, 4, initial);
+    assert.ok(activateHeroSkill(w, pilot, 0, angle));
+    const rain = initial === 1 || initial === 2;
+    advance(w, 2);
+    const stream = w.streams[0];
+    assert.ok(Math.abs(stream.life - (rain ? 2.2 : 1.2)) < 1e-6);
+    const tip = { x: stream.x2, y: stream.y2 };
+    assert.ok(isOnWater(w, tip));
+    const bank = wildFootprint('earth_boar', 'test', tip);
+    w.zones.push(bank);
+    assert.ok(!isOnWater(w, tip));
+    w.zones.pop();
+    updateMatchWeather(w.weather, rain ? 92 : 28);
+    advance(w, rain ? 2 : 2.2);
+    assert.ok(isOnWater(w, tip));
+    assert.equal(w.streams[0].remaining, 0);
+    advance(w, .25);
+    assert.equal(w.streams.length, 0);
+    assert.ok(!isOnWater(w, tip));
+  }
+});
+
+test('flames smoulder only under actual water, with no trap or chain until dry, even for an echo', () => {
+  for (const team of [0, 1]) for (const action of ['expire', 'dry', 'chain', 'echo', 'spark']) {
+    const { w, pilot, angle } = clearing(team, 5, 1);
+    const foot = { x: pilot.x + Math.cos(angle) * 72, y: pilot.y };
+    dropBlazeMine(w, foot, pilot.id, 96, 44, 0, 2, team);
+    const spot = w.blazeZones[0];
+    assert.ok(!submergedEmber(w, spot), 'rain alone on dry ground');
+    w.zones.push(wildFootprint('flood_ape', 'test', foot));
+    assert.ok(submergedEmber(w, spot));
+    const other = { team: 1 - team, id: 'enemy', ...foot, kind: 'minion', alive: true, hp: 80 };
+    w.minions = [other];
+    stepBlazeZones(w, 1);
+    assert.equal(spot.life, 1);
+    assert.deepEqual(w.blazeZones, [spot]);
+    if (action === 'dry') {
+      w.zones.push(wildFootprint('earth_boar', 'test', foot));
+      assert.ok(!submergedEmber(w, spot));
+      stepBlazeZones(w, .05);
+      assert.ok(other.hp < 80 && !w.blazeZones.length);
+      continue;
+    }
+    if (action === 'chain') {
+      detonateBlazeMine(w, { ...spot, x: spot.x + 158, evoStage: 3, r: 60 });
+    } else if (action === 'echo') {
+      spawnDecoyFor(w, foot.x, foot.y, angle, 'rival', 2, 1, 1, 1, 0, 1 - team);
+      stepDecoys(w, .01);
+      assert.equal(w.decoys.length, 1);
+    } else if (action === 'spark') {
+      w.minions = [];
+      assert.ok(activateHeroSkill(w, pilot, 0, angle));
+      for (let t = 0; t < 7; t++) stepBarrageArrows(w, 1 / 60);
+      assert.ok(!submergedEmber(w, spot));
+      assert.ok(spot.fuse <= .12);
+      w.minions = [other];
+      stepBlazeZones(w, .14);
+      assert.ok(!w.blazeZones.length && other.hp < 80);
+      continue;
+    }
+    assert.equal(w.blazeZones.length, 1);
+    stepBlazeZones(w, 1);
+    assert.equal(other.hp, 80);
+    assert.equal(w.blazeZones.length, 0);
+  }
+});
+
+test('guests see the host waterline at the unrounded ember, also in a lean packet', () => {
+  const players = [{ id: 0, team: 0, heroIdx: 5 }, { id: 1, team: 1, heroIdx: 4 }];
+  const [host, guest] = players.map(({ id }) => {
+    const w = new SimulationWorld();
+    w.startMultiplayer({ players, localPlayerId: id });
+    return w;
+  });
+  const sync = new GuestSyncState();
+  const spot = { x: 1800, y: 1800 };
+  dropBlazeMine(host, spot, host.getLocalMech().id);
+  for (const includeSlow of [true, false]) for (const lit of [false, true]) {
+    host.blazeZones[0].lit = lit;
+    const world = encodeWorldSnapshot(host, { includeSlow }, 1);
+    const packet = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow }));
+    assert.ok(validWorld(packet.world));
+    assert.equal(validWorld({ ...world, z: [{ ...world.z[0], submerged: 1 }] }), false);
+    sync.applyWorldToSimulation(guest, packet.world, { localId: 1, dt: .04 });
+    assert.equal(submergedEmber(guest, guest.blazeZones[0]), !lit);
   }
 });

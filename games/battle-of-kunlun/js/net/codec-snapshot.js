@@ -377,7 +377,7 @@ export function encodeStateBin(m, opts = {}) {
     i16(z.x);
     i16(z.y);
     u8(Math.min(255, Math.round(z.r || 100)));
-    u8((OWNER_CODE[z.o] ?? 2) | ((z.tm ? 1 : 0) << 4));
+    u8((OWNER_CODE[z.o] ?? 2) | (z.tm ? 16 : 0) | (z.submerged ? 32 : 0));
     u8(clamp(Math.round((z.f || 0) * 100), 0, 255));
     u8(clamp(Math.round((z.m || 1.1) * 100), 0, 255));
   }

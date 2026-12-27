@@ -217,6 +217,11 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
   else atFord(heroIdx, false, -118, 42);
   // Keep four bodies and the same controls. Each lesson changes only
   // starting positions, injuries, or a volley already crossing the river.
+  // One dry perch under the middle footprint. The other two are in
+  // water, ready to compare a footfall with an intentional ignition.
+  if (role === 'blaze') {
+    world.zones.push(wildFootprint('earth_boar', 'practice', world.getLocalMech()));
+  }
   if (role === 'greed') {
     const patient = atFord(other('shield', 'pulse'), false, -530, 205);
     patient.hp = Math.ceil(patient.maxHp * .32);

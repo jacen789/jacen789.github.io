@@ -4,11 +4,11 @@ import { BEAST_ARTS } from '../core/beast-arts.js';
 // damage, range and cooldown values still come from the live skill definitions.
 export const SKILL_TIPS = {
   ...Object.fromEntries(BEAST_ARTS.flatMap(b => b.skills.map(s => [s.id, s.tip]))),
-  frost_q: '引水上岸，等水头追上敌人再用回澜推远。山壁挡水。',
+  frost_q: '雨中水道干得慢。等水头追上对手，再用回澜。',
   frost_e: '推开涉水的敌人，给队友套盾。先看好击退落点。',
   frost: '应龙的雨区拖慢对手。区域里双方都能借水推人。',
   blaze_q: '让火球擦过自己的足火，提前引爆。也能隔墙投向人群。',
-  blaze_e: '朝窄口横布一排足火。等人踩近或用火球点燃。',
+  blaze_e: '干地能踩响。水里冒汽的火种要用 Q 点。',
   blaze: '沿路留下火种，引追兵入窄口。回身用火球点燃。',
   sniper_q: '站在水中才能越墙。命中减速后接扑食。',
   sniper_e: '等伤势最重的敌人沿墙直跑，再用爪印封住去路。',

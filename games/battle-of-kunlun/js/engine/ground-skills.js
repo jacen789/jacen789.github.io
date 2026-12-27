@@ -1,3 +1,4 @@
+import { isRaining } from '../core/river-weather.js';
 import { advanceThunder, landThunder } from './thunder.js';
 import { pointToSegmentDistSq } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
@@ -69,8 +70,10 @@ export function stepGroundSkills(world, dt) {
   for (let i = world.streams.length - 1; i >= 0; i--) {
     const stream = world.streams[i];
     const { skill, x2, y2 } = stream;
-    stream.life -= dt;
-    if (stream.life <= 0) {
+    // A channel collects rain while it is open. This can at most
+    // double its lifetime, never the speed or the damage of its head.
+    stream.life -= isRaining(world.weather) ? dt * .5 : dt;
+    if (stream.life <= 1e-8) {
       world.streams.splice(i, 1);
     } else if (stream.remaining > 0) {
       const step = Math.min(stream.remaining, skill.speed * dt);

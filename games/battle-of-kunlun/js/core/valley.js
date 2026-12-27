@@ -132,6 +132,13 @@ export function isOnWater(world, target) {
   return false;
 }
 
+// A footprint can rekindle as the water recedes. A fireball that
+// actually touched this ember supplies the heat even on flooded ground.
+// A guest knows the surface at the original, unrounded point.
+export function submergedEmber(world, spot) {
+  return spot.submerged ?? (!spot.lit && isOnWater(world, spot));
+}
+
 // Test any active water source, not just the spell that started a wave.
 // Check even a grazing contact with a dry patch analytically. Natural and
 // overlapping wet surfaces are sampled closer than the width of a paw.
@@ -346,7 +353,7 @@ export function chosenReach(range, distance) {
   return Number.isFinite(distance) ? clamp(distance, Math.min(range, 8), range) : range;
 }
 
-// 文鳐鱼「夜飞而昼游」. A temporary bank or drought can still
+// 文鳐鱼「以夜飞」. A temporary bank or drought can still
 // deny the long takeoff. Neither night nor drizzle turns a path wet.
 export function glideSource(world, caster) {
   if (isOnWater(world, caster)) return 'water';

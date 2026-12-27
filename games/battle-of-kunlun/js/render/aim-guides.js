@@ -1,5 +1,6 @@
 import { hiddenFrom } from '../core/team-sight.js';
 import { planArt } from '../core/art-targets.js';
+import { drawEmber } from './ground-effects.js';
 import { swoopTracks } from './projectiles.js';
 import { drawArtGuide } from './art-guides.js';
 import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
@@ -11,7 +12,7 @@ import {
   currentEnd, fireSteps, getSkillAimSpec, isMechIntangible,
   launchEchoes, planCast, shotEnd, steerEcho, volleyPath,
 } from '../core/skill-targeting.js';
-import { dashEnd, hasLandingImpact, predictKnockback, pulseStrength } from '../core/valley.js';
+import { dashEnd, hasLandingImpact, isOnWater, predictKnockback, pulseStrength } from '../core/valley.js';
 import { ALLY, ENEMY, INK, SELF, beam, disk, exposedArcs, gem, polygon, stand } from './space.js';
 
 // A protected tower can lie between the archer and a valid target.
@@ -256,7 +257,9 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
     if (sk.kind === 'mine_cluster') {
       const steps = fireSteps(world, pilot, sk, angle);
       const r = Math.round(sk.radius * getMechTier(pilot).scale);
-      outlineEchoes(ctx, steps, r, '#ffb450');
+      const dry = steps.filter(p => !isOnWater(world, p));
+      if (dry.length) outlineEchoes(ctx, dry, r, '#ffb450');
+      for (const p of steps) if (!dry.includes(p)) drawEmber(ctx, p.x, p.y, 1, false, 0);
     }
     if (points.length > 1) outlineEchoes(ctx, points, radius);
     else if (radius && sk.kind !== 'mine_cluster') {

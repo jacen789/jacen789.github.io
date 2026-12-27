@@ -420,6 +420,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
         r: z.r || 100,
         owner: ownerNameToId(z.o),
         ownerTeam: z.tm ?? 0,
+        submerged: z.submerged,
         fuse: z.f,
         life: z.f,
         maxFuse: z.m || 1.1,

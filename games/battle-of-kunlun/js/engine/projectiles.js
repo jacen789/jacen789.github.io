@@ -240,9 +240,10 @@ export function stepBarrageArrows(world, dt) {
       // Sweep even on a slow frame. Give an ignited footprint a short
       // bright fuse, don't mutate the mine array in the projectile pass.
       for (const mine of world.blazeZones) {
-        if (mine.owner !== ar.owner || mine.fuse <= .12) continue;
+        if (mine.owner !== ar.owner || mine.lit || mine.fuse <= 0) continue;
         if (pointToSegmentDistSq(mine.x, mine.y, prevX, prevY, ar.x, ar.y) <= (rad + 20) ** 2) {
-          mine.life = mine.fuse = .12;
+          mine.lit = true;
+          mine.life = mine.fuse = Math.min(mine.fuse, .12);
         }
       }
     }

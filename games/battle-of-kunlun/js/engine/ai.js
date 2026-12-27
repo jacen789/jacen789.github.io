@@ -426,6 +426,7 @@ export class ArenaAI {
       portals: rawState.portals,
       aiStance: rawState.aiStance,
       isMechStealthedFrom: rawState.isMechStealthedFrom,
+      weather: rawState.weather,
       blazeZones: rawState.blazeZones,
       decoys: rawState.decoys,
       barrageArrows: rawState.barrageArrows,

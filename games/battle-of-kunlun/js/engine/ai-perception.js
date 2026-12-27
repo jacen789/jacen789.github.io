@@ -1,7 +1,7 @@
 import { hiddenFrom } from '../core/team-sight.js';
 import { alertRadius, waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
-import { holdsGround } from '../core/valley.js';
+import { holdsGround, submergedEmber } from '../core/valley.js';
 import {
   STONE_SOURCE,
   ARENA_FOUNTAINS,
@@ -275,7 +275,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i];
     if (selfId !== undefined && z.owner === selfId) continue;
-    if (isAllyTeam(selfTeam, z.ownerTeam)) continue;
+    if (isAllyTeam(selfTeam, z.ownerTeam) || submergedEmber(snapshot, z)) continue;
     const r = z.r || 96;
     if (Math.abs(z.x - hx) <= maxRange + r && Math.abs(z.y - hy) <= maxRange + r) {
       const maxFuse = z.maxFuse || SKILL_CONFIG.blazeFuse || 1.1;

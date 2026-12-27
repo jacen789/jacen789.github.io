@@ -1,3 +1,4 @@
+import { submergedEmber } from '../core/valley.js';
 import { quietGround } from '../core/river-weather.js';
 import { visibleCastTime } from '../core/beast-motion.js';
 import {
@@ -366,6 +367,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
         r: z.r || SKILL_CONFIG.blazeRadius,
         o: ownerCode(z.owner),
         tm: z.ownerTeam === TEAM_RED ? 1 : 0,
+        submerged: submergedEmber(world, z),
         f: r2(z.fuse),
         m: z.maxFuse || SKILL_CONFIG.blazeFuse,
       });

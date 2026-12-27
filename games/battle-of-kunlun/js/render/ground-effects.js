@@ -1,6 +1,6 @@
 import { SKILL_CONFIG } from '../core/constants.js';
 import { HERO_KITS } from '../core/skill-data.js';
-import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { GROUND_SCALE, RISE_SCALE, submergedEmber } from '../core/valley.js';
 import { ALLY, ENEMY, INK, TAU, disk, exposedArcs, halo, polygon, stand, telegraph } from './space.js';
 import { flame } from './projectiles.js';
 
@@ -241,12 +241,51 @@ function fireLine(ctx, spots, enemy) {
   for (const tri of teeth) polygon(ctx, tri, '#ffebb5');
 }
 
+// A smouldering seed is still a target for its owner. No hot perimeter
+// until the water recedes or a feather strikes. The charred ends show
+// the remaining time, and wisps stay below a passing beast's head.
+export function drawEmber(ctx, x, y, life, hostile, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  const rim = hostile ? ENEMY : ALLY;
+  polygon(ctx, [-22, 1, -11, -9, 4, -6, 16, -9, 22, 1, 2, 12], '#253745', rim, 2.5);
+  const width = 16 * Math.max(.06, life);
+  polygon(ctx, [-width, 0, 1, -4, width, 0, 0, 4], '#ffc27c');
+  ctx.strokeStyle = '#dffbff';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-24, 5);
+  ctx.quadraticCurveTo(-12, 8, -8, 12);
+  ctx.moveTo(11, 10);
+  ctx.quadraticCurveTo(20, 9, 25, 3);
+  ctx.stroke();
+  stand(ctx, 0, 0);
+  for (const side of [-1, 1]) {
+    const phase = side * 1.3 + time * 5;
+    const drift = Math.sin(phase) * 5, x0 = side * 6;
+    const end = -32 + Math.cos(phase) * 4;
+    ctx.beginPath();
+    ctx.moveTo(x0, -6);
+    ctx.bezierCurveTo(x0 - 8, -15, x0 + drift + 9, -18, x0 + drift, end);
+    ctx.strokeStyle = '#233442b5';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = '#eefbffdf';
+    ctx.lineWidth = 3.6;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawBlazeZones(ctx, zones, view) {
   const friends = [], foes = [];
   for (const z of zones) {
     if (!view.inView(z.x, z.y, z.r + 56)) continue;
     const team = z.ownerTeam ?? view.world.getOwnerTeam(z.owner);
-    (team === view.team ? friends : foes).push(z);
+    if (submergedEmber(view.world, z)) {
+      drawEmber(ctx, z.x, z.y, z.fuse / z.maxFuse, team !== view.team, view.reduced ? 0 : view.time);
+    } else (team === view.team ? friends : foes).push(z);
   }
   ctx.save();
   // Show the union per side, never merge a hostile flame into a safe one.

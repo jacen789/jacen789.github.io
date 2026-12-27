@@ -6,6 +6,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { submergedEmber } from '../core/valley.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import { resetPositionTrail } from './unit-motion.js';
 import { settleFooting } from '../core/footing.js';
@@ -256,7 +257,7 @@ export function detonateBlazeMine(world, z) {
       const armedAge = (other.maxFuse || SKILL_CONFIG.blazeFuse) - other.fuse;
       const dx = other.x - z.x;
       const dy = other.y - z.y;
-      if (armedAge >= armTime && dx * dx + dy * dy <= 32400) {
+      if (armedAge >= armTime && dx * dx + dy * dy <= 32400 && !submergedEmber(world, other)) {
         world.blazeZones.splice(m, 1);
         chained.push(other);
       }
@@ -281,6 +282,10 @@ export function stepBlazeZones(world, dt) {
     const proxR = z.proxR || defaultProxR;
     z.fuse -= dt;
     z.life = z.fuse;
+    if (submergedEmber(world, z)) {
+      if (z.fuse <= 1e-8) world.blazeZones.splice(i, 1);
+      continue;
+    }
     if (z.fuse > 0) {
       const armedAge = (z.maxFuse || SKILL_CONFIG.blazeFuse) - z.fuse;
       if (armedAge >= armTime) {
@@ -358,7 +363,7 @@ export function stepDecoys(world, dt) {
       if (!z) continue;
       if (z.owner === dc.owner || (z.ownerTeam ?? world.getOwnerTeam(z.owner)) === dcTeam) continue;
       const armedAge = (z.maxFuse || SKILL_CONFIG.blazeFuse) - z.fuse;
-      if (armedAge >= armTime && Math.hypot(dc.x - z.x, dc.y - z.y) <= proxR) {
+      if (armedAge >= armTime && Math.hypot(dc.x - z.x, dc.y - z.y) <= proxR && !submergedEmber(world, z)) {
         const liveDcIdx = world.decoys.indexOf(dc);
         if (liveDcIdx >= 0) destroyDecoy(world, liveDcIdx, '#f97316');
         if (world.state !== 'playing') return;
