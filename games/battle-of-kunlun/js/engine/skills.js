@@ -196,6 +196,7 @@ export function stepMechSkillTimers(world, mech, dt) {
   if ((mech.hitFlashTimer || 0) > 0) mech.hitFlashTimer = Math.max(0, mech.hitFlashTimer - dt);
   if ((mech.combatDelay || 0) > 0) mech.combatDelay = Math.max(0, mech.combatDelay - dt);
   if ((mech.castAnimTimer || 0) > 0) mech.castAnimTimer = Math.max(0, mech.castAnimTimer - dt);
+  if (mech.fieldDamageTimer > 0) mech.fieldDamageTimer = Math.max(0, mech.fieldDamageTimer - dt);
   if (mech.focusDamage > 0) {
     mech.focusDamage = Math.max(0, mech.focusDamage - mech.maxHp * SKILL_CONFIG.focusDecay * dt);
   }

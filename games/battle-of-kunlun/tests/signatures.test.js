@@ -422,7 +422,9 @@ test('the bull must repel a beast or clear a threat to help allies, with time to
       match.p.powerLen = tier.minLen;
       const beats = [];
       let frame = 0;
-      match.w.addGroundDecal = () => beats.push(frame);
+      // A level 25 strike can now kill the level 1 target. The scorch
+      // left by a death is not a fifth drumbeat.
+      match.w.addGroundDecal = (x, y, radius, style) => { if (style === 'crack') beats.push(frame); };
       match.cast(2);
       for (; frame < 6 * hz; frame++) stepMechSkillTimers(match.w, match.p, 1 / hz);
       assert.equal(beats.length, tier.level < 11 ? 3 : 4);

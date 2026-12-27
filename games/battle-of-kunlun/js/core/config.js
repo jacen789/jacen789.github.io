@@ -9,7 +9,7 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '200';
+export const APP_VERSION = '201';
 export const ROOM_PROTOCOL = 'kunlun-120';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
@@ -244,7 +244,7 @@ export const SKILL_CONFIG = Object.freeze({
   burstThirdMult: 0.42,
   maxSingleHitRatio: 0.30,
   focusThreshold: 0.35,
-  focusDecay: 0.16,
+  focusDecay: 0.40,
   focusExcessMult: 0.20,
   recallSeconds: 3,
   recoverCd: 20.0,

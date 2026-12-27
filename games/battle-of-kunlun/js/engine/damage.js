@@ -1,3 +1,4 @@
+import { heroDamage, softenFocus } from './hero-combat.js';
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import {
@@ -188,27 +189,23 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
     ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22)
     : 1;
 
-  let scaled = amount * modDmgMult * tyrantDmgMult;
+  const duel = !opts.ignoreBurstCap && opts.dmgSource !== 'env' && attacker && !isSameTeam(attacker, target);
+  const power = duel ? heroDamage(world, attacker, target, amount, opts) : amount;
+  let scaled = power * modDmgMult * tyrantDmgMult;
   if (!opts.ignoreBurstCap) {
-    const hits = (target.recentDamageTimer || 0) > 0 ? (target.recentHits || 0) : 0;
-    if (hits === 1) {
-      scaled *= SKILL_CONFIG.burstSecondMult || 0.65;
-    } else if (hits >= 2) {
-      scaled *= SKILL_CONFIG.burstThirdMult || 0.45;
+    const limit = Math.max(1, Math.round(target.maxHp * SKILL_CONFIG.maxSingleHitRatio));
+    if (duel) {
+      scaled = softenFocus(world, target, attacker, Math.min(scaled, limit));
+      target.recentHits = (target.recentDamageTimer > 0 ? target.recentHits || 0 : 0) + 1;
+      target.recentDamageTimer = SKILL_CONFIG.burstWindow;
+    } else {
+      // Creeps sharing a swing window cannot spend a hero's combo.
+      const hits = target.fieldDamageTimer > 0 ? target.fieldHits || 0 : 0;
+      if (hits) scaled *= hits === 1 ? SKILL_CONFIG.burstSecondMult : SKILL_CONFIG.burstThirdMult;
+      scaled = Math.min(scaled, limit);
+      target.fieldHits = hits + 1;
+      target.fieldDamageTimer = SKILL_CONFIG.burstWindow;
     }
-    const maxSingle = Math.max(1, Math.round((target.maxHp || 170) * (SKILL_CONFIG.maxSingleHitRatio || 0.35)));
-    if (scaled > maxSingle) scaled = maxSingle;
-    // Spread focus fire over time. The excess still hurts, and a retreat
-    // or a clean hit after a pause gets its full value. Never cap tower fire.
-    if (attacker && !isSameTeam(attacker, target)) {
-      const threshold = target.maxHp * SKILL_CONFIG.focusThreshold;
-      const available = Math.max(0, threshold - (target.focusDamage || 0));
-      const excess = Math.max(0, scaled - available);
-      scaled -= excess * (1 - SKILL_CONFIG.focusExcessMult);
-      target.focusDamage = Math.min(threshold, (target.focusDamage || 0) + scaled);
-    }
-    target.recentHits = hits + 1;
-    target.recentDamageTimer = SKILL_CONFIG.burstWindow || 0.50;
   }
 
   const dmg = Math.max(1, Math.round(scaled));

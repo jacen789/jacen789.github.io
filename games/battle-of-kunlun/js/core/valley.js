@@ -236,7 +236,7 @@ export function resolveStructureCollision(mech, structures = null, { force = fal
 
 // Trace the whole footprint, including intact structures. Start just inside
 // the contact tolerance so a unit touching a wall can still leave it.
-export function traceDisplacement(world, start, angle, range, wallPass = false) {
+export function traceDisplacement(world, start, angle, range, wallPass = false, contact = null) {
   const obstacles = world?.obstacles || ARENA_OBSTACLES;
   const structures = world?.structures || [];
   const margin = HEAD_R + 6;
@@ -245,6 +245,7 @@ export function traceDisplacement(world, start, angle, range, wallPass = false) 
     const solid = structures.filter(s => s && !s.destroyed);
     const hit = raycastWallHit(start.x, start.y, angle, range, [...obstacles, ...solid], HEAD_R - 0.01);
     distance = hit.dist;
+    if (contact && hit.hit && obstacles.includes(hit.obstacle)) contact.wall = hit.obstacle;
   }
   const end = {
     x: clamp(start.x + Math.cos(angle) * distance, margin, WORLD_W - margin),
@@ -382,9 +383,10 @@ export function predictKnockback(world, mech, source, strength, radius, viewer =
     angle = Math.atan2(-hdy, -hdx);
     reach = Math.min(reach, Math.hypot(hdx, hdy));
   }
-  const end = traceDisplacement(world, mech, angle, reach);
-  if (holdsGround(mech)) stopAtBody(world, mech, mech.x, mech.y, end, viewer, departing);
-  return { ...end, angle, wet };
+  const contact = strength > 0 ? {} : null;
+  const end = traceDisplacement(world, mech, angle, reach, false, contact);
+  const bodyFirst = holdsGround(mech) && stopAtBody(world, mech, mech.x, mech.y, end, viewer, departing);
+  return { ...end, angle, wet, wall: bodyFirst ? null : contact?.wall ?? null };
 }
 
 export function pulseStrength(mech) {

@@ -322,6 +322,9 @@ export function queuePulseKnockback(mech, source, strength, radius, sourceId = n
   const end = predictKnockback(world, mech, source, strength, radius);
   if (!end) return false;
   const { wet, angle } = end;
+  const caster = end.wall && world?.getMechById?.(sourceId);
+  mech.wallImpact = caster?.role === 'warrior' && caster.team !== mech.team
+    ? { wall: end.wall, caster } : null;
   mech.pulsePushX = end.x - mech.x;
   mech.pulsePushY = end.y - mech.y;
   // Credit only extra travel beyond a dry push. A wall, death or a
@@ -386,6 +389,7 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
     mech.x += dx;
     mech.y += dy;
     if (world && holdsGround(mech) && stopAtBody(world, mech, startX, startY, mech)) {
+      mech.wallImpact = null;
       mech.pulsePushTime = 0;
       dx = mech.x - startX;
       dy = mech.y - startY;

@@ -2,7 +2,7 @@ import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/
 import { drawKunlunDiagram } from '../../../../shared/kunlun-diagram.js';
 import { BEAST_ARTS } from '../core/beast-arts.js';
 import { HERO_ROSTER, ROLE_ORDER } from '../core/constants.js';
-import { portraitPosition } from '../core/heroes.js';
+import { portraitPosition, roleTip } from '../core/heroes.js';
 import { OPENING_HINTS } from './battle-tips.js';
 
 // Mythology informs the characters. Skills and the contest at Kunlun are original.
@@ -107,6 +107,7 @@ export function setupGuide(dialog, selectedHero, onPick) {
     const hero = HERO_ROSTER[selectedHero()];
     dialog.querySelector('.manual-portrait').style.setProperty('--portrait', portraitPosition(hero.idx));
     doc.getElementById('manual-hero').textContent = hero.name;
+    doc.getElementById('manual-role').textContent = roleTip(hero);
     doc.getElementById('manual-tip').textContent = OPENING_HINTS[hero.skill];
     doc.getElementById('manual-kit').textContent = hero.skills.map(s => s.key + ' ' + s.name).join('　');
     show(0);

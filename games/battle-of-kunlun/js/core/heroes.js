@@ -89,7 +89,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredHealR: 300,
     empoweredAllyHeal: 8,
     empoweredAllyHaste: 0.6,
-    desc: '第三发命中神兽时，治疗目标附近的一名友方并使其加速，优先照顾受伤同伴。',
+    desc: '命中神兽时，第三发治疗目标附近的一名友方。',
   }),
 });
 
@@ -127,9 +127,24 @@ const contactAttacks = {
   hunt: { range: 124, arcRad: 1.26, cd: .43, dmg: 14, single: true, move: '虎齿只咬住身前最近的一个目标。' },
 };
 
+// Both the selected basic attack and the field guide use the same cue.
+const roleTips = {
+  marksman: '射手在 290 以外命中神兽，普攻多打 35% 伤害。',
+  assassin: '刺客的招式伤到神兽后，1.6 秒内用强化普攻追击同一目标，额外造成伤害。',
+  warrior: '战士将神兽击退撞上山墙，追加一次伤害。看预瞄箭头上的金色撞痕。',
+  support: '辅助出招后的普攻和第三击命中追兵，优先救治受伤同伴，解缓速并加速。',
+};
+
+export function roleTip(hero) {
+  if (hero.role !== 'mage') return roleTips[hero.role];
+  const ground = hero.skill === 'frost' || hero.skill === 'venom' ? '水中' : '干地上';
+  return hero.name + '的招式命中' + ground + '的神兽，伤害提高 20%。';
+}
+
 function basicAttack(hero) {
   const role = ROLE_BASIC_ATTACK[hero.role];
-  const [name, tip, desc = role.desc] = attackNotes[hero.skill];
+  const [name, tip, effect = role.desc] = attackNotes[hero.skill];
+  const desc = effect + roleTip(hero);
   const contact = contactAttacks[hero.skill];
   if (!contact) return Object.freeze({ ...role, name, tip, desc });
   const { move, ...swing } = contact;

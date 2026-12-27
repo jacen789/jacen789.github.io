@@ -40,13 +40,14 @@ export function fireBarrageSalvo(world, caster) {
   const half = (count - 1) * 0.5;
   const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
   const col = SKILL_TYPES.barrage?.color || '#84cc16';
+  const salvo = new Map();
   const volley = caster.id === world.localMechId ? new Map() : null;
 
   const origin = { x: sx, y: sy };
   for (let k = 0; k < count; k++) {
     const ang = normalizeAngle(baseAngle + (k - half) * spread);
     world.barrageArrows.push({
-      volley, origin,
+      volley, salvo, origin, sustained: true,
       x: ox,
       y: oy,
       dirX: Math.cos(ang),
@@ -324,7 +325,7 @@ export function stepBarrageArrows(world, dt) {
       const res = damageMech(world, target, dmg, ar.owner, ar.isBasicAttack ? '被普攻击杀' : '被远程弹幕击杀', {
         color: ar.color || col,
         mode: ar.style === 'arrow' ? 'barrage' : 'cut',
-        volley: ar.volley,
+        volley: ar.volley, salvo: ar.salvo, origin: ar.origin, sustained: ar.sustained,
         feat: overRidge && ar.owner === world.localMechId ? 'sniper' : null,
         ownerTeam: arTeam,
         empowered: Boolean(ar.empowered),
@@ -367,7 +368,7 @@ export function stepBarrageArrows(world, dt) {
             const d2 = dx * dx + dy * dy;
             if (d2 <= healR2) {
               const r = ally.maxHp > 0 ? (ally.hp ?? ally.maxHp) / ally.maxHp : 1;
-              const score = r * 100 + (ally === caster ? 12 : 0);
+              const score = r * 100 + (ally === caster ? 100 : r >= 1 ? 200 : 0);
               if (score < bestScore) {
                 bestScore = score;
                 bestAlly = ally;
@@ -375,8 +376,12 @@ export function stepBarrageArrows(world, dt) {
             }
           }
           if (bestAlly) {
-            if (ar.empowered && (ar.allyHaste || 0) > 0) {
-              bestAlly.hasteTimer = Math.max(bestAlly.hasteTimer || 0, ar.allyHaste || 0.6);
+            // Intercept the pursuer with an enhanced shot. Rescue a
+            // teammate even if the support is lower. Self-healing alone
+            // cannot clear a slow or start a new sprint.
+            if (bestAlly !== caster) {
+              bestAlly.voltStunTimer = 0;
+              bestAlly.hasteTimer = Math.max(bestAlly.hasteTimer || 0, ar.allyHaste || .6);
             }
             if (typeof world.healAlly === 'function') {
               world.healAlly(bestAlly, healAmt, '#fde047', caster);

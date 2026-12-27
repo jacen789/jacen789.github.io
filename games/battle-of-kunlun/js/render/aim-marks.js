@@ -78,12 +78,20 @@ export function landingDanger(world, pilot, end) {
   return Boolean(world.structures?.some(inReach) || world.fountains?.some(inReach));
 }
 
-export function markPushes(ctx, pushes, amount) {
+export function markPushes(ctx, pushes, amount, pilot) {
   const strength = Math.abs(amount);
   for (const { target, dest } of pushes) {
     const extra = dest.wet && Math.hypot(dest.x - target.x, dest.y - target.y) > strength + 2;
-    const color = extra ? '#5efff8' : SELF;
+    const crush = dest.wall && pilot?.role === 'warrior';
+    const color = crush ? '#ffbc69' : extra ? '#5efff8' : SELF;
     disk(ctx, target.x, target.y, 28, null, color, 3);
     arrow(ctx, target, dest, color, 8, extra ? strength : null);
+    if (crush) {
+      ctx.save();
+      ctx.translate(dest.x, dest.y);
+      ctx.rotate(dest.angle);
+      polygon(ctx, [0, -7, 7, -17, 7, -5, 16, 0, 7, 5, 7, 17, 0, 7, -5, 0], color, INK, 2);
+      ctx.restore();
+    }
   }
 }

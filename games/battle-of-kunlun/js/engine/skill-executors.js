@@ -69,13 +69,14 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
     const count = sk.id === 'barrage_q' ? (tier.barrageCount || sk.count || 3) : (sk.count || 1);
     const maxRange = Math.round((sk.range || 540) * tier.scale);
     const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
+    const salvo = count > 1 ? new Map() : null;
     const volley = (sk.id === 'barrage_q' || sk.focus) && ownerId === world.localMechId ? new Map() : null;
 
     const origin = { x: caster.x, y: caster.y };
     for (let k = 0; k < count; k++) {
       const { x: ox, y: oy, angle: ang } = volleyPath(world, caster, sk, baseAngle, k, count);
       world.barrageArrows.push({
-        volley, origin, skillId: sk.id,
+        volley, salvo, origin, skillId: sk.id,
         x: ox,
         y: oy,
         dirX: Math.cos(ang),

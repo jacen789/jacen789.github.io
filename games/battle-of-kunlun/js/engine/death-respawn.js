@@ -264,6 +264,7 @@ export function respawnHumanMech(world, mech) {
   mech.pulsePushY = 0;
   mech.pulsePushTime = 0;
   mech.waterThreshold = null;
+  mech.wallImpact = null;
   mech.pushSourceId = null;
   mech._fountainLaserAcc = 0;
   mech.lastAttackerId = null;
@@ -281,6 +282,8 @@ export function respawnHumanMech(world, mech) {
   mech.recentDamageTimer = 0;
   mech.recentHits = 0;
   mech.focusDamage = 0;
+  mech.preyUntil = null;
+  mech.fieldDamageTimer = mech.fieldHits = 0;
   mech.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: world?.simTime || 0 };
   mech.deathBreakdown = null;
   mech.moveThrottle = mech.kind === 'bot' ? 1 : 0;
@@ -329,6 +332,7 @@ export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
   mech.abilityWindup = 0;
   mech.pulsePushTime = 0;
   mech.waterThreshold = null;
+  mech.wallImpact = null;
   clearMechSkillTimers(mech);
   world.swoops = world.swoops.filter((b) => !(b.owner === mech.id && !b.fired));
   clearQueuedActions(mech);

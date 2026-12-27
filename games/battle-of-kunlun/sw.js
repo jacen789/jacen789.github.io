@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=2');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v200`;
+const CACHE_NAME = `${CACHE_PREFIX}v201`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -119,6 +119,7 @@ const APP_SHELL = [
   './js/engine/basic-attack.js',
   './js/engine/melee.js',
   './js/engine/combat.js',
+  './js/engine/hero-combat.js',
   './js/engine/damage.js',
   './js/engine/death-respawn.js',
   './js/engine/ground-skills.js',

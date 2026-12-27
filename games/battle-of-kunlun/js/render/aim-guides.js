@@ -267,7 +267,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
       arrow(ctx, pilot, end, extended ? ALLY : SELF, 11, extended ? sk.dashDist : null);
       landingMarker(ctx, end, pilot.team, danger);
     }
-    markPushes(ctx, pushes, strength);
+    markPushes(ctx, pushes, strength, pilot);
   }
   ctx.restore();
 }

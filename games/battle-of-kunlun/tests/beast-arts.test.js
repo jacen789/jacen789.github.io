@@ -1041,7 +1041,8 @@ test('twin bodies can graze a close or distant foe on tap, but keep a deliberate
       const hp = foe.hp;
       cast(0, aim);
       assert.equal(pilot.castAimAngle, preview.angle);
-      assert.equal(hp - foe.hp, [0, preview.sk.dmg, preview.sk.dmg + preview.sk.bonus][count]);
+      const base = [0, preview.sk.dmg, preview.sk.dmg + preview.sk.bonus][count];
+      assert.equal(hp - foe.hp, Math.round(base * (isOnWater(w, foe) ? 1 : 1.2)));
     }
   }
 });

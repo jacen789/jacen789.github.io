@@ -223,6 +223,7 @@ export function placePracticeTarget(world, target, x, y) {
 // for water travel. An aborted drag leaves the original motion untouched.
 export function stopPracticePush(target) {
   target.pulsePushTime = 0;
+  target.wallImpact = null;
   target.pushSourceId = target.waterThreshold = null;
   target.trail?.clear();
   target.trail?.pushHead(target.x, target.y);

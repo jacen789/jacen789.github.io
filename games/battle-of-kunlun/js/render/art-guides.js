@@ -87,5 +87,5 @@ export function drawArtGuide(ctx, world, pilot, plan) {
   if (sk.teamRadius && (!sk.dmg || sk.teamRadius !== sk.radius)) {
     markRelief(ctx, world, pilot, sk, center, target);
   }
-  if (sk.push) markPushes(ctx, artPushes(world, pilot, plan), sk.push);
+  if (sk.push) markPushes(ctx, artPushes(world, pilot, plan), sk.push, pilot);
 }
