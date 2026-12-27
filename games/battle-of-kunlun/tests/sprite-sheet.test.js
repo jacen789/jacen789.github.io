@@ -1,9 +1,27 @@
 import test from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { artRevision, sheetReady, SpriteSheet } from '../js/render/sprite-sheet.js';
 import { drawBeast, drawFigure, prepareFigures, releaseFigures, terrainSheet } from '../js/render/sprites.js';
 
 const url = new URL('../art/five-tails.webp?v=196', import.meta.url);
+
+// Before the service worker takes control these are regular HTTP cache
+// keys. A separate release number on a preview downloads the whole atlas again.
+test('the guide, roster and renderer reuse the same URL for each shared atlas', () => {
+  const root = new URL('../', import.meta.url);
+  const styles = readdirSync(new URL('css/', root)).filter(name => name.endsWith('.css'));
+  const references = new Map();
+  for (const file of ['js/render/sprites.js', 'index.html', ...styles.map(name => 'css/' + name)]) {
+    const source = readFileSync(new URL(file, root), 'utf8');
+    for (const [, atlas, query] of source.matchAll(/\/art\/([\w-]+\.webp)(\?v=\d+)?/g)) {
+      if (references.has(atlas)) {
+        assert.equal(query, references.get(atlas), file + ' uses a different cache key for ' + atlas);
+      }
+      references.set(atlas, query);
+    }
+  }
+});
 
 function install(t, name, value) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
@@ -15,7 +33,7 @@ function install(t, name, value) {
 }
 
 function browser(t) {
-  const requests = [], native = [], closed = [];
+  const requests = [], native = [], images = [], closed = [];
   install(t, 'Image', class {
     width = 1584;
     naturalWidth = 1584;
@@ -23,7 +41,11 @@ function browser(t) {
       if (new URL(value).pathname.endsWith('/art/portraits.webp')) {
         this.width = this.naturalWidth = 1800;
         this.height = 1440;
+      } else if (new URL(value).pathname.endsWith('/art/valley.webp')) {
+        this.width = this.naturalWidth = 4096;
+        this.height = 3523;
       }
+      images.push(this);
       native.push(value);
       queueMicrotask(() => this.onload());
     }
@@ -35,8 +57,23 @@ function browser(t) {
   install(t, 'createImageBitmap', async path => ({
     width: 1584, close() { closed.push(path); },
   }));
-  return { requests, native, closed };
+  return { requests, native, images, closed };
 }
+
+test('common guide images use the browser image cache, with habit art still loaded on demand', async t => {
+  const { requests, native } = browser(t);
+  const scene = await import('../js/render/sprites.js?guide');
+  const paths = () => native.map(value => new URL(value).pathname.split('/').at(-1));
+  const routine = 'wild-habits.webp';
+  assert.ok(!paths().includes(routine));
+  scene.drawSmallFigure({}, { daily: { col: 0, row: 0 } });
+  await new Promise(resolve => setImmediate(resolve));
+  for (const art of [routine, 'heluo.webp', 'spirits.webp', 'shrines.webp', 'torch-dragon.webp',
+    'winged-tiger.webp', 'valley.webp', 'portraits.webp']) {
+    assert.equal(paths().filter(name => name === art).length, 1, art);
+    assert.ok(!requests.some(req => req.path.endsWith('/' + art)), art);
+  }
+});
 
 test('repeated draws queue one decode and publish once to a stationary practice scene', async t => {
   const { requests, closed } = browser(t);
@@ -125,17 +162,18 @@ test('only the pilot warms both poses immediately, and rematches keep just the c
 });
 
 test('small cameras share one resized ground, zoom uses the original and late bitmaps are released', async t => {
-  const { requests } = browser(t);
-  const source = { width: 4096, height: 3523 };
+  const { images, native, requests } = browser(t);
   const jobs = [], closed = [];
   install(t, 'createImageBitmap', (input, options) => {
-    if (typeof input === 'string') return Promise.resolve(source);
     return new Promise((resolve, reject) => jobs.push({ input, options, resolve, reject }));
   });
   const image = id => ({ width: 2048, height: 1762, close: () => closed.push(id) });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   assert.equal(terrainSheet(.38), null);
   await settle();
+  assert.equal(images.length, 1);
+  assert.ok(native[0].includes('/art/valley.webp'));
+  const source = images[0];
   assert.equal(terrainSheet(.51), source);
   assert.equal(jobs.length, 0);
   for (const scale of [.5, .45, .3]) assert.equal(terrainSheet(scale), source);
@@ -164,7 +202,8 @@ test('small cameras share one resized ground, zoom uses the original and late bi
   await settle();
   assert.equal(terrainSheet(.4), source);
   assert.equal(jobs.length, 4);
-  assert.equal(requests.length, 1);
+  assert.equal(native.length, 1);
+  assert.equal(requests.length, 0);
   releaseFigures();
 });
 

@@ -210,8 +210,23 @@ def check_observation(page, touch):
     press(page, 'button.hero-card[data-hero-idx="8"]', touch)
     press(page, '#guide-btn', touch)
     press(page, '#manual-wild', touch)
-    check_hit(page, '#manual-observe')
-    press(page, '#manual-observe', touch)
+    cards = page.locator('#wild-trials [data-camp]')
+    assert cards.count() == 7
+    for watching in (False, True, False, True):
+        mode = '#manual-observe' if watching else '#manual-hunt'
+        check_hit(page, mode)
+        press(page, mode, touch)
+        assert page.locator(mode).get_attribute('aria-pressed') == 'true'
+        assert page.locator('#wild-sightings').is_visible() == watching
+        assert page.locator('#wild-combat').is_visible() != watching
+        assert page.locator('#wild-trials .habit').first.is_visible() == watching
+        assert cards.evaluate_all('els => els.map(el => el.dataset.trial)') == ['observe' if watching else 'jungle'] * 7
+    assert page.locator('#wild-trials .habit').all_inner_texts() == [
+        '白天喂幼', '夜里采果', '雨中拍水', '雨歇觅食', '晴天拱土', '昼巡夜守', '昼眠夜巡']
+    press(page, '#manual-terrain', touch)
+    press(page, '#manual-wild', touch)
+    assert page.locator('#manual-observe').get_attribute('aria-pressed') == 'true'
+    press(page, '#wild-trials [data-camp="blue_buff"]', touch)
     page.wait_for_function(APP + '.world?.practice?.observation && ' + APP + '.world.simTime > 0')
     speaker = page.locator('#btn-lobby-sound')
     before_sound = page.evaluate(APP + '.sound.enabled')
@@ -255,6 +270,17 @@ def check_observation(page, touch):
     page.locator('#practice').wait_for(state='hidden')
     assert page.locator('.moba-header #btn-lobby-sound').count() == 1
     assert speaker.get_attribute('aria-pressed') == str(before_sound).lower()
+    press(page, '#guide-btn', touch)
+    press(page, '#manual-wild', touch)
+    assert page.locator('#manual-hunt').get_attribute('aria-pressed') == 'true'
+    press(page, '#manual-observe', touch)
+    check_hit(page, '#wild-trials [data-camp="heluo"]')
+    press(page, '#wild-trials [data-camp="heluo"]', touch)
+    page.wait_for_function(APP + '.practice?.camp?.kind === "heluo"')
+    assert page.locator('#practice-title').inner_text() == '夜雨·何罗鱼'
+    assert page.evaluate(APP + '.practice.world.getLocalMech().heroIdx') == 8
+    press(page, '#practice-close', touch)
+    page.locator('#practice').wait_for(state='hidden')
 
 
 def check_guide(page, touch):

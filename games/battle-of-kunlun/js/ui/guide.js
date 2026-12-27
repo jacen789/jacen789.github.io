@@ -67,6 +67,25 @@ export function setupGuide(dialog, selectedHero, onPick) {
   const options = { signal: abort.signal };
   bindDialogFallback(dialog, null, abort.signal);
 
+  const hunts = doc.getElementById('manual-hunt');
+  const visits = doc.getElementById('manual-observe');
+  const wildlife = doc.querySelectorAll('#wild-trials [data-camp]');
+  const caption = map.querySelector('figcaption');
+  function describeWildMap() {
+    caption.textContent = visits.getAttribute('aria-pressed') === 'true' ?
+      '左侧变天，右上换营地\n靠得太近会惊动它们' : maps.wild[1];
+  }
+  function chooseWildTrial(observe) {
+    hunts.setAttribute('aria-pressed', String(!observe));
+    visits.setAttribute('aria-pressed', String(observe));
+    doc.getElementById('wild-combat').hidden = observe;
+    doc.getElementById('wild-sightings').hidden = !observe;
+    for (const button of wildlife) button.dataset.trial = observe ? 'observe' : 'jungle';
+    describeWildMap();
+  }
+  hunts.addEventListener('click', () => chooseWildTrial(false), options);
+  visits.addEventListener('click', () => chooseWildTrial(true), options);
+
   function show(index) {
     for (let i = 0; i < tabs.length; i++) {
       tabs[i].setAttribute('aria-selected', String(i === index));
@@ -79,7 +98,8 @@ export function setupGuide(dialog, selectedHero, onPick) {
     map.hidden = !layer;
     if (layer) {
       drawKunlunDiagram(layer[0], map.querySelector('svg'));
-      map.querySelector('figcaption').textContent = layer[1];
+      if (key === 'wild') describeWildMap();
+      else caption.textContent = layer[1];
     }
     if (key === 'annals') fillIndex(list, selectedHero());
     panel.scrollTop = 0;
@@ -110,6 +130,7 @@ export function setupGuide(dialog, selectedHero, onPick) {
     doc.getElementById('manual-role').textContent = roleTip(hero);
     doc.getElementById('manual-tip').textContent = comboKeys(hero.skill);
     doc.getElementById('manual-kit').textContent = 'J 普攻　' + hero.skills.map(s => s.key + ' ' + s.name).join('　');
+    chooseWildTrial(false);
     show(0);
     openDialog(dialog);
     panels[0].scrollTop = 0;

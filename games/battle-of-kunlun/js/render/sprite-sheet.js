@@ -20,7 +20,8 @@ function readImage(url) {
 async function readSheet(sheet) {
   if (!sheet.shared && typeof createImageBitmap === 'function' && typeof fetch === 'function') {
     // Let the browser decode the compressed file outside the drawing
-    // loop. Portraits use the same image request as the selection grid.
+    // loop. Atlases also used in HTML or CSS share the browser's image
+    // cache via readImage, even when fetch has a separate cache.
     try {
       const response = await fetch(sheet.url, { signal: sheet.abort.signal });
       if (response.ok) {

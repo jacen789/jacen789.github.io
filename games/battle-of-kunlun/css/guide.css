@@ -157,22 +157,41 @@
 .lane-trials { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .lane-trials button[data-trial] { width: 100%; padding-inline: 0; font-size: clamp(13px, 2vw, 15px) }
 .lane-beasts + h3 { margin-top: 12px }
+/* Switch the same seven places between a fight and a quiet visit. */
 .wild-heading {
   display: flex;
-  align-items: center;
-  margin-block: -6px;
-  justify-content: space-between;
+  gap: 3px;
+  margin-top: -5px;
+  background: #051b25;
+  border-radius: 10px;
 }
-.wild-heading button[data-trial] {
-  padding-inline: 12px;
-  border: 0;
+.wild-heading button {
+  min-height: 44px;
+  padding-inline: 6px;
+  flex: 1;
   background: transparent;
-  font-weight: 700;
+  font: 600 clamp(13px, 2vw, 16px)/1.15 var(--fx-font-sans);
+  border-radius: 9px;
+  color: #c0d7df;
+  border: 1px solid transparent;
 }
-.wild-heading button:hover { background: #58e3cf13 }
+.wild-heading button:is(:focus-visible, :hover) { color: #f2fff9; border-color: #72e0d174 }
+.wild-heading button[aria-pressed="true"] {
+  color: #ffe1a7;
+  border-color: #d7a65196;
+  background: #3c3225;
+}
+#manual-observe[aria-pressed="true"] {
+  background: #123f43;
+  color: #a1f9ea;
+  border-color: #62dbcc9e;
+}
+.wild-trials [data-trial="jungle"] .habit,
+.wild-trials [data-trial="observe"] :is(small, span:not(.habit)) { display: none }
+.wild-trials .habit { color: #e1ebe7 }
 .wild-trials {
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  margin-top: 6px;
+  margin-top: 0;
   border-bottom: 1px solid var(--guide-line);
   container-type: inline-size;
 }
@@ -220,7 +239,7 @@
 :is(.wild-trials, .field-note) [data-camp]::before {
   content: '';
   aspect-ratio: 1;
-  background: url(../art/spirits.webp?v=228) 33.333% 100% / 1000% 1100% no-repeat;
+  background: url(../art/spirits.webp?v=196) 33.333% 100% / 1000% 1100% no-repeat;
 }
 .wild-trials .river-duel[data-camp] {
   grid-column: span 2;
@@ -238,19 +257,30 @@
   .wild-trials .river-duel[data-camp]::before { display: none }
 }
 :is(.wild-trials, .field-note) [data-camp="heluo"]::before {
-  background: url(../art/heluo.webp?v=228) 44.444% 15.385% / 1000% auto no-repeat;
+  background: url(../art/heluo.webp?v=227) 44.444% 15.385% / 1000% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="overlord"]::before { background-position-x: 88.889% }
 /* One square cell in the 12 × 29 atlas. Use the same crop in the
    manual and journal, including the opposing lane file. */
 .lane-beasts > div::before,
 :is(.wild-trials, .field-note) :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"], [data-camp="gui"], [data-camp="jufu"])::before {
-  background: url(../art/shrines.webp?v=228) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
+  background: url(../art/shrines.webp?v=196) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="blue_buff"]::before { --cell-x: 11; --cell-y: 5 }
 :is(.wild-trials, .field-note) [data-camp="red_buff"]::before { --cell-x: 4; --cell-y: 8 }
 :is(.wild-trials, .field-note) [data-camp="flood_ape"]::before { --cell-x: 10; --cell-y: 20 }
 :is(.wild-trials, .field-note) [data-camp="earth_boar"]::before { --cell-x: 4; --cell-y: 23 }
+/* On watch, show the feeding and resting poses from the field. */
+.wild-trials [data-trial="observe"]:is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"])::before {
+  background: url(../art/wild-habits.webp?v=220) calc(100% * var(--column) / 15) calc(100% * var(--row) / 21.5) / 1600% auto no-repeat;
+}
+.wild-trials [data-trial="observe"][data-camp="blue_buff"]::before { --column: 13; --row: 1 }
+.wild-trials [data-trial="observe"][data-camp="red_buff"]::before { --column: 4; --row: 4 }
+.wild-trials [data-trial="observe"][data-camp="flood_ape"]::before { --column: 14; --row: 6 }
+.wild-trials [data-trial="observe"][data-camp="earth_boar"]::before { --column: 7; --row: 9 }
+.wild-trials [data-trial="observe"][data-camp="heluo"]::before { background-position-x: 88.889% }
+.wild-trials [data-trial="observe"][data-camp="tyrant"]::before { background: url(../art/torch-dragon.webp?v=224) 90.909% 60% / 1200% auto no-repeat }
+.wild-trials [data-trial="observe"][data-camp="overlord"]::before { background: url(../art/winged-tiger.webp?v=224) 90.909% 60% / 1200% auto no-repeat }
 .field-figure[data-camp="gui"]::before { --cell-x: 10; --cell-y: 15 }
 .field-figure[data-camp="jufu"]::before { --cell-x: 4; --cell-y: 18 }
 #manual-map {
@@ -335,8 +365,10 @@
 }
 @media (max-height: 260px) {
   .manual-body :is(#reading-wild, #reading-lane) { padding-top: 2px }
-  #reading-wild > h3 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
-  .wild-trials { margin-top: 0 }
+  .wild-heading { margin-top: 0 }
+  #manual-map:has(~ #reading-wild:not([hidden])) { display: none }
+  .wild-choices { display: grid; grid-template-columns: clamp(74px, 19vw, 130px) minmax(0, 1fr); gap: 10px }
+  .wild-heading { flex-direction: column }
   .wild-trials [data-camp] { min-height: 44px }
 }
 @media (max-width: 380px) {
