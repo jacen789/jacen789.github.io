@@ -1,3 +1,4 @@
+import { startCastMotion } from '../core/beast-motion.js';
 import { startThunder, recordThunderHit, carryThunder } from './thunder.js';
 import { landBeastSkill } from './beast-skills.js';
 import { applyTacticalBuff, forEachAllyInRadius } from './tactical-buffs.js';
@@ -409,7 +410,7 @@ export function finishLanding(world, caster) {
   caster.landing = null;
   if (!landing || caster.dead || world.state !== 'playing') return;
   const { skill, radius } = landing;
-  caster.castAnimTimer = .14;
+  startCastMotion(caster, .14);
   if (skill.aim) {
     landing.hits = landBeastSkill(world, caster, skill, landing.angle);
     settleFooting(world, caster);

@@ -7,6 +7,7 @@ import { detonateBlazeMine } from '../js/engine/hazards.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
 import { projectileHeight, holdsGround } from '../js/core/valley.js';
 import { sceneForTeam } from '../js/render/team-view.js';
+import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
 import { decodeStateBin, encodeStateBin, validEvent, validWorld } from '../js/net/codec.js';
 import { flushWorldNetEvents, processNetEvents } from '../js/net/events.js';
@@ -272,6 +273,42 @@ test('coalesced remote presses charge a single landing while a committed strike 
     assert.equal(bull.landing, null);
     assert.ok(defender.hp < hp);
     assert.equal(w.shockwaves.filter(e => e.charged).length, Number(together));
+  }
+});
+
+test('a landing cannot hide a fresh sideways bite, and the next cast can take over on both clients', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const settings = { heroIdx: 17, team, coreMod: 0 };
+    const w = createPracticeWorld(settings), guest = createPracticeWorld(settings);
+    const pilot = w.getLocalMech();
+    w.duelMode = guest.duelMode = true;
+    const heading = team ? Math.PI : 0;
+    const bite = team ? -1.96 : 1.18;
+    assert.ok(activateHeroSkill(w, pilot, 0, heading, 80));
+    for (let i = 0; i < 15; i++) w.simulate(1 / 60);
+    assert.equal(pilot.landing, null);
+    assert.ok(pilot.castAnimTimer > .08);
+    assert.ok(performBasicAttack(w, pilot, bite));
+    const sync = new GuestSyncState();
+    function expect(action, direction) {
+      const { raw, decoded } = relayFrame(w);
+      for (const seat of [raw.h, decoded.h]) {
+        assert.equal(seat.motion.action, action);
+        assert.ok(Math.abs(seat.motion.aim - direction) < .0001);
+      }
+      sync.applyWorldToSimulation(guest, decoded);
+      for (const source of [w, guest]) {
+        const world = sceneForTeam(source, team);
+        const unit = world.mechs.find(u => u.playerId === 0);
+        const actor = heroActor(unit, { world, local: unit, team, time: w.elapsed, facing: new WeakMap() });
+        const head = actor.angle + actor.turn * Math.PI / 4;
+        assert.ok(Math.cos(head - direction) * (team ? -1 : 1) > .999);
+      }
+    }
+    expect('attack', bite);
+    assert.ok(pilot.castAnimTimer > .08, 'the AI still sees the full recovery timer');
+    assert.ok(activateHeroSkill(w, pilot, 1, .42));
+    expect('cast', .42);
   }
 });
 

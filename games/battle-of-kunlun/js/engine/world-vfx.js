@@ -104,6 +104,7 @@ export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opt
     // instead of guessing the effect from a player ID on the guest.
     const event = { radius: Math.round(maxRadius), style, color };
     if (opts.charged) event.charged = true;
+    if (opts.hoof) event.hoof = opts.hoof;
     world.pushNetFx('wave', -1, x, y, event);
   }
   if (typeof world.addShockwave === 'function') {
@@ -117,6 +118,7 @@ export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opt
       color,
       style,
       alpha: opts.alpha ?? 0.9,
+      ...(opts.hoof && { hoof: opts.hoof }),
       ...(opts.decay != null ? { decay: opts.decay } : {}),
       ...(opts.speed != null ? { speed: opts.speed } : {}),
     });
@@ -140,6 +142,7 @@ export function addShockwave(world, x, y, maxRadius, color = '#38bdf8', style = 
     rot: opts?.rot ?? (Math.random() * Math.PI * 2),
     vrot: opts?.vrot ?? 1.8,
   };
+  if (opts?.hoof) sw.hoof = opts.hoof;
   world.shockwaves.push(sw);
   if (world.shockwaves.length > 32) world.shockwaves.shift();
   return sw;

@@ -6,6 +6,10 @@ import { finishLanding } from '../js/engine/skill-executors.js';
 import { initArenaNeutrals } from '../js/engine/objectives.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
 import { TrainingGround } from '../js/ui/practice.js';
+import { validBattleEntry, recordNote } from '../js/core/battle-log.js';
+import { selectFieldNotes } from '../js/ui/field-notes.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { validEvent } from '../js/net/codec.js';
 import { processNetEvents } from '../js/net/events.js';
 
 function duel(cover = 'river', team = 0, frontline = false, heroIdx = 17) {
@@ -110,4 +114,64 @@ test('a repeated guest packet produces one landing without applying its damage t
   assert.equal(w.shockwaves.filter(q => q.style === 'hunt_q').length, 1);
   assert.deepEqual([rival.hp, guard.hp], hp);
   assert.ok(!guard.pushTime);
+});
+
+test('both views keep the original pounce angle and ground even when a bank disappears', () => {
+  for (const cover of ['river', 'bank']) {
+    const state = duel(cover);
+    state.w.duelMode = true;
+    landing(state, () => { state.hunter.angle = 1.7; });
+    const wave = state.w.netEvents.find(e => e.fx === 'wave' && e.val.style === 'hunt_q');
+    const ev = { id: 1, k: 'fx', fx: wave.fx, who: -1, c: wave.val, x: wave.x, y: wave.y };
+    assert.ok(validEvent(ev));
+    for (const hoof of [null, {}, { team: 0, angle: 1, wet: 1 }, { team: 1, angle: NaN, wet: false },
+      { team: 0, angle: 4, wet: true }, { team: -1, angle: 0, wet: true }]) {
+      assert.equal(validEvent({ ...ev, c: { ...wave.val, hoof } }), false);
+    }
+    assert.equal(validEvent({ ...ev, c: { ...wave.val, style: 'blaze' } }), false);
+    const guest = duel().w;
+    processNetEvents({ world: guest, seenEventId: 0 }, [ev]);
+    for (const w of [state.w, guest]) {
+      w.zones = [];
+      for (const team of [0, 1]) {
+        const seen = sceneForTeam(w, team).shockwaves.find(s => s.style === 'hunt_q');
+        assert.equal(seen.hoof.team, state.hunter.team);
+        assert.equal(seen.hoof.wet, cover === 'river');
+        assert.equal(Math.cos(seen.hoof.angle), team ? -1 : 1);
+      }
+    }
+  }
+});
+
+test('a witnessed scatter becomes one field note, never a shield block, a drill or a glimpse through fog', () => {
+  for (const mode of ['clear', 'shield', 'ward', 'unseen', 'blind', 'drill']) {
+    const state = duel();
+    const { w, hunter, guard, rival } = state;
+    if (mode !== 'drill') w.practice = null;
+    w.battleLogs = [[], []];
+    w.simTime = 83;
+    w.hasSight = (team, target) => target !== guard || mode === 'clear' || (mode !== 'blind' && team === hunter.team);
+    if (mode === 'shield') rival.shieldTimer = 1;
+    if (mode === 'ward') w.zones.push({ kind: 'ward', x: guard.x, y: guard.y, life: 2, radius: 80, delay: 0, team: rival.team });
+    landing(state);
+    const mine = mode === 'clear' || mode === 'unseen';
+    for (const viewer of [hunter.team, rival.team]) {
+      const expected = viewer === hunter.team ? mine : mode === 'clear';
+      assert.equal(w.battleLogs[viewer].some(r => r.target === 'scatter'), expected, mode);
+    }
+    if (!mine) continue;
+    const log = w.battleLogs[hunter.team];
+    const seen = log.find(r => r.target === 'scatter');
+    assert.ok(validBattleEntry(seen, 0));
+    assert.equal(validBattleEntry({ ...seen, actor: rival.heroIdx }, 0), false);
+    assert.equal('x' in seen || 'y' in seen, false);
+    recordNote(w, hunter, 'ultimate');
+    recordNote(w, hunter, 'scatter', guard);
+    assert.equal(log.filter(r => r.target === 'scatter').length, 1);
+    const [entry] = selectFieldNotes(log, hunter);
+    assert.equal(entry.event, '鼓音惊群');
+    assert.equal(entry.time, '01:23');
+    assert.match(entry.quote, /音如鼓音/);
+    assert.match(entry.idea, /弱水/);
+  }
 });

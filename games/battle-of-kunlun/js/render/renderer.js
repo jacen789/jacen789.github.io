@@ -1,3 +1,4 @@
+import { visibleCastTime } from '../core/beast-motion.js';
 import { observedField } from './scouting.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
@@ -291,7 +292,7 @@ export class GameRenderer {
       ? planThumbAlerts(field, myTeam, camX, camY, zoom, lw, lh, { bounds: hudBounds, stick, pads, unit: uiScale })
       : [];
     if (thumbAlerts.length) hudBounds.push(...thumbAlerts);
-    const basic = viewState.basicAim && !(local?.castAnimTimer > 0);
+    const basic = viewState.basicAim && !visibleCastTime(local);
     const aim = this._skillAim || (basic ? { slot: -1, basic: viewState.basicAim } : null);
     const plan = planAim(world, local, aim);
     const view = {

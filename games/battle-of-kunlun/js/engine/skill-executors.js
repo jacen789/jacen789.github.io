@@ -1,3 +1,4 @@
+import { startCastMotion } from '../core/beast-motion.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { castBeastSkill } from './beast-skills.js';
 import { applyTacticalBuff, forEachAllyInRadius } from './tactical-buffs.js';
@@ -55,7 +56,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
   const isDirectional = kind === 'volley' || kind === 'current' || kind === 'mine_cluster' || hasDash;
   const { angle, prey, relay, reach } = planCast(world, caster, sk, aimAngle, aimDistance);
   const baseAngle = angle ?? caster.angle;
-  caster.castAnimTimer = .22;
+  startCastMotion(caster, .22);
   caster.castAimAngle = angle;
   world.addCastFlare?.(caster.x, caster.y, col, isDirectional ? baseAngle : null, hasDash ? 'dash' : kind);
   if (hasDash) {
@@ -344,7 +345,7 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null, aimDista
   const evo = tier.evoStage || 0;
   const isHuman = mech.kind !== 'bot';
   mech[timerKey] = isHuman ? Math.max(mech[timerKey] || 0, dur) : dur;
-  mech.castAnimTimer = Math.max(mech.castAnimTimer || 0, 0.28);
+  startCastMotion(mech, Math.max(mech.castAnimTimer || 0, 0.28));
   const isDirectionalUlt = skillId === 'barrage' || skillId === 'sniper' || skillId === 'decoy';
   const cast = planCast(world, mech, meta, aimAngle);
   mech.castAimAngle = cast.angle;

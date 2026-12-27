@@ -69,7 +69,7 @@ function arrow(p) {
 
 const locations = [
   'zones', 'fountains', 'bushes', 'portals', 'pendingSpawns',
-  'groundDecals', 'blazeZones', 'minimapPings', 'shockwaves', 'particles', 'popups',
+  'groundDecals', 'blazeZones', 'minimapPings', 'particles', 'popups',
 ];
 
 export function sceneForTeam(world, team) {
@@ -86,6 +86,8 @@ export function sceneForTeam(world, team) {
     castFlares: world.castFlares?.map(facing),
     afterimages: world.afterimages?.map(facing),
     slashArcs: world.slashArcs?.map(facing),
+    shockwaves: world.shockwaves?.map(sw => sw.hoof
+      ? { ...turn(sw), hoof: { ...sw.hoof, angle: teamAngle(sw.hoof.angle, team) } } : turn(sw)),
     barrageArrows: world.barrageArrows?.map(arrow),
     vfxArcs: world.vfxArcs?.map(segment),
     streams: world.streams?.map(segment),

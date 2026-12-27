@@ -1,3 +1,4 @@
+import { recordNote } from '../core/battle-log.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { artContacts } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -111,7 +112,10 @@ export function strikeArea(world, caster, sk, point, options = {}) {
       const x = -Math.sin(bearing), y = Math.cos(bearing);
       const side = (unit.x - caster.x) * x + (unit.y - caster.y) * y < -.001 ? -1 : 1;
       const from = { x: unit.x - x * side * 32, y: unit.y - y * side * 32 };
-      pushFieldTarget(world, unit, from, sk.scatter);
+      if (pushFieldTarget(world, unit, from, sk.scatter) &&
+          Math.hypot(unit.pushX, unit.pushY) > 4 && world.hasSight?.(team, unit)) {
+        recordNote(world, caster, 'scatter', unit);
+      }
     }
     if (unit.alive && sk.slowDur) slowMinion(unit, sk.slowDur);
     if (world.state !== 'playing') break;

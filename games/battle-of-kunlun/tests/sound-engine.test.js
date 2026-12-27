@@ -350,7 +350,7 @@ test('a single visible hoof impact pans with the team, never replaying when sigh
   const hunter = { x: 1980, y: me.y, team: 1, ownSkill: 'hunt' };
   w.mechs = [me, hunter];
   const land = (change = {}) => {
-    w.shockwaves = [{ style: 'hunt_q', x: hunter.x, y: hunter.y, alpha: .88, ...change }];
+    w.shockwaves = [{ style: 'hunt_q', hoof: { team: hunter.team }, x: hunter.x, y: hunter.y, alpha: .88, ...change }];
     step();
   };
   const silent = () => assert.ok(!voices.has('hoof') && !engine.fieldFailed);
@@ -396,9 +396,16 @@ test('a single visible hoof impact pans with the team, never replaying when sigh
     silent();
   }
   me.ownSkill = 'hunt';
-  w.mechs = [me];
+  w.mechs = [me, hunter];
+  hunter.obscured = true;
   land({ x: me.x });
+  silent();
+  // A local beast standing in almost the same spot cannot unmask its
+  // opposite number. Its own landing may precede the motion snapshot.
+  w.mechs = [me];
+  land({ x: me.x + 98, y: me.y - 98, hoof: { team: me.team } });
   assert.ok(voices.has('hoof'));
+  assert.equal(voices.get('hoof').pan, null);
   engine.dispose();
 });
 

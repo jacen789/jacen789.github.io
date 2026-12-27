@@ -103,24 +103,32 @@ function lash(ctx, cut, r, a, u) {
   polygon(ctx, [-31, -4, -12, -10, 5, -3, -2, 3, 2, 8, -19, 7], '#ffdd87', '#612652', 2);
 }
 
+// Keep the jaws attached to the muzzle. Only actual contact makes
+// sparks at the target, so a miss won't draw teeth around a bystander.
 function bite(ctx, cut, r, u) {
-  const gap = 3 + 28 * Math.max(0, u * 1.75 - .75);
+  const close = Math.min(1, (1 - u) * 1.65);
+  const gap = 1 + 14 * (1 - close) ** 2;
+  const reach = r * (.40 + .13 * close);
+  ctx.translate(reach, 0);
   for (const side of [-1, 1]) {
     ctx.save();
     ctx.scale(1, side);
-    ctx.translate(r * .72, -gap);
-    ctx.scale(.8, .8);
+    ctx.translate(0, -gap);
     ctx.beginPath();
-    ctx.moveTo(-39, 8);
-    ctx.quadraticCurveTo(0, -44, 44, 7);
-    ctx.quadraticCurveTo(0, -8, -39, 8);
-    ctx.fillStyle = cut.color;
+    ctx.moveTo(-17, -5);
+    ctx.quadraticCurveTo(6, -15, 19, -5);
+    ctx.quadraticCurveTo(16, 1, 10, 4);
+    ctx.quadraticCurveTo(13, -8, -17, -5);
+    ctx.fillStyle = '#fff5d8';
     ctx.fill();
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#642f28';
+    ctx.lineWidth = 1.7;
+    ctx.strokeStyle = '#583036';
     ctx.stroke();
-    for (const x of [-19, 17]) {
-      polygon(ctx, [x - 8, -9, x + 7, -9, x * .65, 13], '#fffbdc', '#633a2d', 1.8);
+    if (cut.empowered) {
+      ctx.beginPath();
+      ctx.moveTo(-12, -12);
+      ctx.quadraticCurveTo(5, -19, 22, -9);
+      doubleStroke(ctx, cut.color, 3.4);
     }
     ctx.restore();
   }

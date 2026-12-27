@@ -121,8 +121,20 @@ export function foxMotion(echo, time, state) {
   return { angle, pose: time ? 1 + Math.floor(state?.stride ?? 0) % 6 : 0 };
 }
 
+// A basic attack can follow a landing before its recovery ends.
+// Keep both simulation timers intact, but never replay the stale turn.
+export function startCastMotion(unit, duration) {
+  unit.castAnimTimer = duration;
+  unit.basicAfterCast = false;
+}
+
+export function visibleCastTime(unit) {
+  return unit?.basicAfterCast ? 0 : unit?.castAnimTimer || 0;
+}
+
 export function beastMotion(unit, time = 0, flight = null, state = null, preview = null, now = time, charging = false) {
-  const { ownSkill, heroIdx, attackAnimTimer: attack, castAnimTimer: cast } = unit;
+  const { ownSkill, heroIdx, attackAnimTimer: attack } = unit;
+  const cast = visibleCastTime(unit);
   const wing = flying.has(ownSkill);
   const phase = flight ? flight.life / flight.maxLife : unit.dashTimer > 0 ? unit.dashTimer / unit.dashMaxTimer : 0;
   const pushed = unit.pulsePushTime > 0 && !(phase > 0);

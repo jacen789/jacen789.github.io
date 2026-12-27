@@ -1,7 +1,7 @@
 import { FORD, fordOutline } from '../core/stone-ford.js';
 import { publicMark } from '../core/combat-status.js';
 import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
-import { beastMotion, foxMotion, isAirborne, spriteBearing } from '../core/beast-motion.js';
+import { beastMotion, foxMotion, isAirborne, spriteBearing, visibleCastTime } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
@@ -322,7 +322,7 @@ export function heroActor(target, view) {
     motion.pose = lift > .25 ? 8 : 9;
     motion.height += Math.min(1, (1.25 - lift) * 3, lift * 6) * 31;
   }
-  const released = target.dashTimer > 0 || target.castAnimTimer > .067 || target.attackAnimTimer > .055;
+  const released = target.dashTimer > 0 || visibleCastTime(target) > .067 || target.attackAnimTimer > .055;
   const spriteAngle = spriteBearing(motion, facing, released);
   return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion, spriteAngle };
 }

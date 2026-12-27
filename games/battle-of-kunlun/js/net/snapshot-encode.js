@@ -1,3 +1,4 @@
+import { visibleCastTime } from '../core/beast-motion.js';
 import {
   CORE_MODULES,
   MAX_ARENA_MECHS,
@@ -199,7 +200,7 @@ function motionOf(m) {
     if (m.shortGlide) motion.short = true;
     return motion;
   }
-  if (m.castAnimTimer > 0) {
+  if (visibleCastTime(m) > 0) {
     const motion = { action: 'cast', time: Math.max(.01, r2(m.castAnimTimer)) };
     if (Number.isFinite(m.castAimAngle)) motion.aim = r4(m.castAimAngle);
     return motion;

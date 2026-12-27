@@ -1,3 +1,4 @@
+import { startCastMotion } from '../core/beast-motion.js';
 import { recordNote } from '../core/battle-log.js';
 import { advanceLaneStone } from './lane-stones.js';
 import {
@@ -33,7 +34,7 @@ export function fireBarrageSalvo(world, caster) {
   const tier = getMechTier(caster);
   const maxRange = Math.round((SKILL_CONFIG.barrageRange || 520) * tier.scale);
   const { angle: baseAngle } = nextSalvo(world, caster, maxRange, false);
-  caster.castAnimTimer = Math.max(.19, caster.castAnimTimer || 0);
+  startCastMotion(caster, Math.max(.19, caster.castAnimTimer || 0));
   const { x: ox, y: oy } = shotOrigin(caster, baseAngle);
   const spread = SKILL_CONFIG.barrageSpread || 0.24;
   const count = tier.barrageCount || SKILL_CONFIG.barrageCount || 3;

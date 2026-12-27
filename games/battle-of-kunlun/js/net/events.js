@@ -167,7 +167,9 @@ export function processNetEvents(ctrl, events) {
         if (intensity > 0.25) w.pushShake(Math.min(3.5, 3.5 * intensity), 0.14);
       } else if (ev.fx === 'wave') {
         const { radius, color, style } = ev.c;
-        w.addShockwave(ev.x, ev.y, radius, color, style, { charged: !!ev.c.charged });
+        const opts = { charged: !!ev.c.charged };
+        if (ev.c.hoof) Object.assign(opts, { hoof: ev.c.hoof, radius: 11, alpha: .9 });
+        w.addShockwave(ev.x, ev.y, radius, color, style, opts);
       } else if (ev.fx === 'contact') {
         showShotContact(w, ev.x, ev.y, ev.c);
       } else if (ev.fx === 'link') {

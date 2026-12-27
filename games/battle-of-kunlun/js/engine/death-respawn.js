@@ -241,6 +241,7 @@ export function respawnHumanMech(world, mech) {
   mech.attackCd = 0;
   mech.attackCombo = 0;
   mech.attackAnimTimer = 0;
+  mech.basicAfterCast = false;
   mech.attackAimAngle = angle;
   mech.ghostSiphonCd = 0;
   mech._ghostSiphonRefunds = 0;

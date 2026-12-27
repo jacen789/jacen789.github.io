@@ -33,6 +33,7 @@ const passages = {
 // An observed outcome is stronger evidence than a cast. The visual
 // surprise has priority even if the same beast later casts its ultimate.
 const moments = {
+  scatter: ['鼓音惊群', '虎搏扑伤了神兽，旁边的敌兵或野兽向两侧避让。它们在弱水里滑得更远。下次听见鼓响，等挡在牙前的蛫让开再咬。'],
   feather: ['掠水翎越过石墙命中', '出手那一刻蛊雕站在水里。趁它抬翅前填干脚下的水，长翎就会撞上山墙。'],
   waterCatch: ['在水中擒住对手', '这次猎物脚下有水。猎影飞来的时候还来得及上岸，已减速时记得先恢复。'],
   slowCatch: ['在岸上擒住对手', '岸上也能被抓，因为猎物先中了减速。留一次恢复，等猎影起飞再解除减速。'],

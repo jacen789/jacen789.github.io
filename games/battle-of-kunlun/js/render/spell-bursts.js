@@ -88,25 +88,53 @@ function thorns(ctx, { radius: r, color }, t, quiet) {
   }
 }
 
-function pounce(ctx, { radius: r, style }, t, quiet) {
-  const n = style === 'hunt' && !quiet ? 2 : 1;
+// Only the ground fan rotates. A lifted drop always falls down the
+// screen, even when the view turns half a circle for the other team.
+function pounce(ctx, { radius, style, hoof }, t, quiet) {
+  const wet = hoof?.wet;
+  const chase = style === 'hunt';
+  const angle = hoof?.angle || 0, dx = Math.cos(angle), dy = Math.sin(angle);
+  const reach = Math.min(chase ? 111 : 86, radius);
+  const rim = wet ? '#dcfff8' : '#ffe3af';
+  const base = wet ? '#278e9e' : '#966143';
   for (const sign of [-1, 1]) {
     ctx.save();
-    ctx.scale(sign, 1);
-    for (let i = 0; i < n; i++) {
-      const d = Math.min(125, r) * (1 - i * .29);
-      ctx.beginPath();
-      ctx.moveTo(d, -d * .83);
-      ctx.quadraticCurveTo(d * .3, -d * .8, d * .14, d * .75);
-      ctx.quadraticCurveTo(d * .53, -d * .13, d, -d * .83);
-      ctx.fillStyle = '#f6f1ff';
-      ctx.fill();
-      ctx.strokeStyle = '#9269d9';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      if (!quiet) halo(ctx, d * .51, -d * .28, 27, 24, '#bc86fb', .76);
+    ctx.rotate(angle);
+    ctx.scale(1, sign);
+    const edge = 18 + reach * .74;
+    ctx.beginPath();
+    ctx.moveTo(-29, edge - 13);
+    ctx.quadraticCurveTo(11, edge + 14, 44, edge - 9);
+    ctx.quadraticCurveTo(19, edge + 6, -29, edge - 13);
+    ctx.fillStyle = rim;
+    ctx.fill();
+    ctx.strokeStyle = base;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    if (chase) {
+      for (let i = 0; i < 2; i++) {
+        ctx.translate(0, 8);
+        polygon(ctx, [6, 19, 25, 16, reach, 23, 29, 21], '#fee7ba', '#874b54', 1.6);
+      }
     }
     ctx.restore();
+    if (quiet) continue;
+    for (let i = 0; i < 5; i++) {
+      const p = Math.min(1, t * (1.13 + (i % 3) * .27));
+      if (p === 1) continue;
+      const along = 16 + (i - 2) * (8 + 17 * p);
+      const across = sign * (22 + (1 - (1 - p) ** 2) * (43 + (i * 31 % 37)));
+      const x = along * dx - across * dy, y = along * dy + across * dx;
+      const z = p * (1 - p) * (i % 2 ? 94 : 142) * (wet ? 1 : .62);
+      const size = (1 - p * .6) * (i % 2 ? 3 : 5);
+      if (wet) {
+        disk(ctx, x, y - z, size, '#9decf3', '#347886', 1.2);
+        disk(ctx, x - size * .3, y - z - size * .3, size * .5, '#ffffff');
+      } else {
+        disk(ctx, x, y, size * .8, '#361f1a55');
+        polygon(ctx, [x-size,y-z, x,y-z-size, x+size,y-z+size*.35, x,y-z+size*.67], '#c89055', rim, 1.2);
+      }
+    }
   }
 }
 

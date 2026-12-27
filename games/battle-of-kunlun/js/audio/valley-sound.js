@@ -36,14 +36,14 @@ export function hearsCall(world, me, fish) {
 const layers = ['river', 'rain', 'reeds'];
 const queue = ['bark', 'splash', 'hoof', ...layers];
 
-// Both the impact and the beast have to be visible. A shockwave can
-// outlive sight of its owner, especially on a delayed guest.
+// One hunter per team. The event can reach a guest a full leap
+// ahead of the interpolated silhouette. Check sight of both.
 function hearsHoof(world, me, wave) {
-  return wave.alpha >= .55 && Math.hypot(wave.x - me.x, wave.y - me.y) <= 280 &&
+  return wave.hoof && wave.alpha >= .55 && Math.hypot(wave.x - me.x, wave.y - me.y) <= 280 &&
     !lineBlockedByWalls(me.x, me.y, wave.x, wave.y, world.obstacles) &&
     world.hasSight(me.team, wave) && world.mechs.some(u =>
-      u.ownSkill === 'hunt' && !u.dead && !u.obscured &&
-      Math.hypot(u.x - wave.x, u.y - wave.y) <= 110 && !hiddenFrom(world, u, me.team));
+      u.team === wave.hoof.team && u.ownSkill === 'hunt' &&
+      !u.dead && !u.obscured && !hiddenFrom(world, u, me.team));
 }
 
 // The audio context belongs to the game. Buffer sources belong to this
@@ -138,7 +138,10 @@ export class ValleySound {
     for (const wave of world.shockwaves || []) {
       if (wave.style !== 'hunt_q' || heard.has(wave)) continue;
       heard.add(wave);
-      if (hearsHoof(world, me, wave)) this.play('hoof', .24, false, viewSign(me.team) * (wave.x - me.x) / 310);
+      if (hearsHoof(world, me, wave)) {
+        const mine = me.ownSkill === 'hunt' && me.team === wave.hoof.team;
+        this.play('hoof', .24, false, mine ? 0 : viewSign(me.team) * (wave.x - me.x) / 310);
+      }
     }
     if (now - this.last < .044) return;
     const dt = now - this.last;

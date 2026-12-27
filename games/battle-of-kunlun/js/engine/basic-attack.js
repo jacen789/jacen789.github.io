@@ -144,6 +144,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
   caster.attackCd = cfg.cd;
   caster.attackAnimTimer = 0.16;
+  caster.basicAfterCast = caster.castAnimTimer > 0;
   caster.recallTimer = 0;
   enterCombat(caster);
   if (isAmbush) {

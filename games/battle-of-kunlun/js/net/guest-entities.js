@@ -49,6 +49,7 @@ const ARROW_STYLE_COLORS = Object.freeze({
 function applyMotion(mech, motion) {
   // Clear stale cues even when an idle or death packet has no extension.
   mech.motionSynced = true;
+  mech.basicAfterCast = false;
   mech.attackAnimTimer = motion?.action === 'attack' ? motion.time : 0;
   mech.attackAimAngle = motion?.action === 'attack' ? motion.aim : mech.angle;
   mech.castAimAngle = motion?.action === 'cast' ? motion.aim ?? null : null;

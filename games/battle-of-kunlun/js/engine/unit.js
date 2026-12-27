@@ -177,6 +177,7 @@ export function createMech({
     attackCd: 0,
     attackCombo: 0,
     attackAnimTimer: 0,
+    basicAfterCast: false,
     attackAimAngle: angle,
 
     recoverCd: isBot ? (4 + (normHeroIdx % 4) * 1.2) : 0,

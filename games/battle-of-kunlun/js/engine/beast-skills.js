@@ -1,3 +1,5 @@
+import { startCastMotion } from '../core/beast-motion.js';
+import { normalizeAngle } from '../core/math.js';
 import { recordNote } from '../core/battle-log.js';
 import { rivalWitnessed } from '../core/team-sight.js';
 import { planArt, artLine } from '../core/art-targets.js';
@@ -197,7 +199,10 @@ export function landBeastSkill(world, caster, sk, angle) {
   }
   if (sk.healHp) blessCircle(world, caster, sk);
   const hits = strikeArea(world, caster, sk, caster, { angle });
-  wave(world, caster, sk);
+  if (sk.id === 'hunt_q' || sk.id === 'hunt') {
+    const hoof = { team: caster.team, angle: normalizeAngle(angle ?? caster.angle), wet: isOnWater(world, caster) };
+    emitShockwave(world, caster.x, caster.y, sk.radius, sk.color, sk.id, { radius: 11, alpha: .9, hoof });
+  } else wave(world, caster, sk);
   return hits;
 }
 
@@ -238,7 +243,7 @@ export function castBeastSkill(world, me, skill, input, aimDistance = null) {
   // One live instance per slot also bounds repeated casts in practice.
   world.zones = world.zones.filter(z => z.caster !== me || z.sk.id !== sk.id);
   me.castAimAngle = plan.directional || Number.isFinite(input) ? angle : null;
-  me.castAnimTimer = sk.slot === 2 ? .28 : .22;
+  startCastMotion(me, sk.slot === 2 ? .28 : .22);
   world.addCastFlare?.(me.x, me.y, sk.color, plan.directional ? angle : null, sk.dashDist ? 'dash' : sk.id);
   if (sk.dashDist) {
     castDash(world, me, plan);

@@ -1,3 +1,4 @@
+import { startCastMotion } from '../core/beast-motion.js';
 import { recordNote } from '../core/battle-log.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { HEAD_R, SEG_R, SKILL_CONFIG, SKILL_TYPES, WORLD_H, WORLD_W } from '../core/constants.js';
@@ -65,7 +66,7 @@ function prepare(world, attack, caster) {
   }
   if (caster.salvo) caster.salvo.angle = attack.angle;
   caster.castAimAngle = attack.angle;
-  caster.castAnimTimer = attack.windup > 0 ? .21 : .17;
+  startCastMotion(caster, attack.windup > 0 ? .21 : .17);
   takeBearing(attack, caster);
   if (attack.windup > 0) return true;
   attack.fired = true;

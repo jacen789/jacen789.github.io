@@ -729,6 +729,9 @@ export function validEvent(e) {
       if (e.fx === 'takeoff') return (data.team === 0 || data.team === 1) &&
         (data.slot === undefined || [0, 1, 2].includes(data.slot)) &&
         Number.isInteger(data.heroIdx) && data.heroIdx >= 0 && data.heroIdx < HERO_ROSTER.length;
+      if (data.hoof !== undefined && ((data.style !== 'hunt' && data.style !== 'hunt_q') ||
+          !num(data.hoof?.angle) || (data.hoof.team !== 0 && data.hoof.team !== 1) ||
+          Math.abs(data.hoof.angle) > Math.PI || typeof data.hoof.wet !== 'boolean')) return false;
       return (data.charged === undefined || typeof data.charged === 'boolean') &&
         typeof data.style === 'string' && data.style.length < 16 &&
         typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color);
