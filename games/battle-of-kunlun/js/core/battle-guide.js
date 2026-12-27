@@ -82,9 +82,14 @@ export function ledByFang(soldier, heroes = []) {
     (h.x - soldier.x) ** 2 + (h.y - soldier.y) ** 2 <= FANG_REACH ** 2);
 }
 
+// Unobserved towers still block a route. Only their HP is private.
+function intact(building) {
+  return !building.destroyed && (building.obscured || building.hp > 0);
+}
+
 export function frontTower(structures, team, lane = 'mid') {
   return structures?.find(s => s.kind === 'turret' && s.team === team &&
-    (s.lane || 'mid') === lane && !s.destroyed && s.hp > 0) || null;
+    (s.lane || 'mid') === lane && intact(s)) || null;
 }
 
 // Escort the wave that can still reach a live objective. Prefer an
@@ -232,7 +237,6 @@ function exposedOpponent(world, local) {
 
 export function battleGoal(structures, local, world = null) {
   if (!local || local.dead || !structures?.length) return null;
-  const intact = building => !building.destroyed && building.hp > 0;
   // The strategic objective can be a different tower, even a different
   // lane. A lock on this pilot is more urgent than the route arrow.
   if (world && local.id != null) {

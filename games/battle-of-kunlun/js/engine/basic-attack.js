@@ -1,5 +1,5 @@
 import { nestKeeper } from '../core/wild-strike.js';
-import { hiddenFrom } from '../core/team-sight.js';
+import { enterCombat, hiddenFrom } from '../core/team-sight.js';
 import { canTargetStructure, clearStructureShot } from '../core/siege.js';
 import {
   attackColor,
@@ -144,7 +144,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
   caster.attackCd = cfg.cd;
   caster.attackAnimTimer = 0.16;
-  caster.combatDelay = Math.max(caster.combatDelay || 0, 2.0);
+  enterCombat(caster);
   if (isAmbush) {
     caster.hasteTimer = Math.max(caster.hasteTimer || 0, COMBAT_DEPTH_CONFIG.ambushHasteDur || 0.35);
   }

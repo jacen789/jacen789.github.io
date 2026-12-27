@@ -486,7 +486,10 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     }
     for (let i = 0; i < w.stH.length && i < world.structures.length; i++) {
       const stObj = world.structures[i];
-      const nextHp = w.stH[i] ?? 0;
+      // A delayed frame can follow a fresher snapshot or a demolition.
+      // Only the jade regenerates. Each round creates fresh structures.
+      const reported = w.stH[i] ?? 0;
+      const nextHp = stObj.kind === 'turret' ? Math.min(stObj.hp, reported) : reported;
       updateStructureCue(stObj, nextHp < stObj.hp, decayDt);
       stObj.hp = nextHp;
       stObj.destroyed = nextHp <= 0;

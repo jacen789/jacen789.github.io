@@ -7,7 +7,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { seesOffering } from '../core/team-sight.js';
+import { isBrushExposed, seesOffering } from '../core/team-sight.js';
 import { hasSiegeWave, isTankingTower, lockHeat, towerShotDue } from '../core/siege.js';
 import { clamp } from '../core/math.js';
 import { projectileHeight } from '../core/valley.js';
@@ -278,7 +278,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       _stride: bStride,
       t: shared ? shared.getTimers(s) : timersOf(s),
       hp: displayedHp(s),
-      ex: (s.combatDelay || 0) >= 1.5,
+      ex: isBrushExposed(s),
       bo: false,
       d: s.deaths || 0,
       cd: r2(s.skillCooldowns?.[2] || 0),
@@ -322,7 +322,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     }
     const item = {
       i: numId,
-      ex: (s.combatDelay || 0) >= 1.5,
+      ex: isBrushExposed(s),
       motion: motionOf(s),
       s: hIdx,
       p: isHuman ? Math.max(1, s.playerId || 1) : 0,

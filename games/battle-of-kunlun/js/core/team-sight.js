@@ -1,3 +1,4 @@
+import { SKILL_CONFIG } from './config.js';
 import { lineBlockedByWalls } from './math.js';
 
 // Coordinates and distances are in the world plane. Moving the camera,
@@ -34,6 +35,17 @@ export function teamSees(world, team, point) {
     return dx * dx + dy * dy <= radius * radius &&
       !lineBlockedByWalls(observer.x, observer.y, x, y, world.obstacles);
   });
+}
+
+// Every committed action or contact starts the same combat clock.
+// Exposure ends first. A guest receives the host's result, never a
+// second estimate based on animation timing, camera or packet delay.
+export function enterCombat(unit) {
+  unit.combatDelay = Math.max(unit.combatDelay || 0, SKILL_CONFIG.outOfCombatDelay);
+}
+
+export function isBrushExposed(unit) {
+  return unit.brushExposed ?? (unit.combatDelay > SKILL_CONFIG.outOfCombatDelay - SKILL_CONFIG.revealSeconds + 1e-8);
 }
 
 // Brush concealment is distinct from distance. Only actual brush can

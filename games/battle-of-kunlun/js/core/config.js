@@ -9,7 +9,7 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '197';
+export const APP_VERSION = '198';
 export const ROOM_PROTOCOL = 'kunlun-118';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
@@ -35,6 +35,8 @@ export const TURRET_HEAT_CONFIG = Object.freeze({
   firstLockSeconds: .45,
   maxStacks: 3,
   dmgStep: 0.28,
+  heroMultiplier: 1.5,
+  heroStep: .42,
   resetSec: 2.5,
   championAggroWindow: 1.2,
   allyProtectPad: 110,
@@ -235,6 +237,7 @@ export const SKILL_CONFIG = Object.freeze({
   spawnProtect: 2.4,
   crashProtect: 0.35,
   outOfCombatDelay: 2.6,
+  revealSeconds: 1.5,
   outOfCombatRegen: 10,
   burstWindow: 0.58,
   burstSecondMult: 0.64,

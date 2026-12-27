@@ -1,3 +1,4 @@
+import { isBrushExposed } from '../core/team-sight.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { stepBeastSkills } from './beast-skills.js';
 import {
@@ -70,7 +71,7 @@ export function isWorldMechStealthedFrom(world, mech, viewerTeam) {
   if (!mech || mech.dead || (mech.team ?? TEAM_RED) === viewerTeam) return false;
   const bush = world.isMechInBush(mech);
   if (!bush) return false;
-  if (mech.brushExposed ?? ((mech.combatDelay || 0) >= 1.5)) return false;
+  if (isBrushExposed(mech)) return false;
   const revealR2 = (bush.r + 75) * (bush.r + 75);
   for (const s of world.mechs) {
     if (!s || s.dead || (s.team ?? TEAM_RED) !== viewerTeam) continue;

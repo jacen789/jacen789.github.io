@@ -286,9 +286,27 @@ test('a crowded roof can still place the short HP bar in the lower overflow slot
     objectiveTags: new WeakMap(), bars: [{ x: 0, y: -40, above: 260, below: 136, halfWidth: 200 }] };
   drawObjectiveTag(ctx, { target, title: '外塔', value: target.hp, y: -145, large: true }, view);
   const mark = view.bars.find(bar => bar.objective === target);
-  assert.ok(mark.y > 100 && mark.halfWidth < 32);
+  assert.ok(mark.y > 100 && mark.halfWidth === 50, 'keep normal width when only the title is crowded');
+  view.bars.pop();
+  for (const x of [-80, 80]) view.bars.push({ x, y: 150, above: 60, below: 50, halfWidth: 43 });
+  drawObjectiveTag(ctx, { target, title: '外塔', value: target.hp, y: -145, large: true }, view);
+  const narrow = view.bars.find(bar => bar.objective === target);
+  assert.ok(narrow.y > 100 && narrow.halfWidth < 32);
   assert.equal(view.objectiveTags.get(target).y, mark.y);
   assert.ok(fillRectCalls.length && !fillTextCalls.length);
+});
+
+test('tower HP has a stable pixel length across a wave, lock, armour change and rounded fractions', () => {
+  const { ctx, fillRectCalls } = createFakeCtx();
+  const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 384.12, maxHp: 770 };
+  const view = { textScale: 1, width: 780, height: 580, camera: { camX: 0, camY: 0, camZoom: 1 }, hudBounds: [] };
+  for (const title of ['外塔', '外塔 · 破甲', '锁定你', '外塔 · 有甲', '外塔']) {
+    const exposed = title.endsWith('破甲');
+    view.bars = [];
+    fillRectCalls.length = 0;
+    drawObjectiveTag(ctx, { target, y: -145, title, large: exposed, exposed, value: 385 }, view);
+    assert.equal(fillRectCalls[1].w, 48, title);
+  }
 });
 
 test('a besieged tower can yield its caption without covering a hero or the controls', () => {

@@ -210,7 +210,7 @@ test('each outer and inner tower warns a guest, fires once and shows the same sh
     stepStructuresAndNeutrals(host, tower.atkCd);
     // An overlapping pair can both fire. Count each exactly once.
     const total = host.structures.filter(s => s.lockedTargetId === target.id)
-      .reduce((dmg, s) => dmg + s.attackDmg, 0);
+      .reduce((dmg, s) => dmg + Math.round(s.attackDmg * 1.5), 0);
     assert.equal(target.hp, target.maxHp - total);
     const shot = host.drainEvents().netEvents.find(e => e.fx === 'towerShot' && e.val === index);
     const event = { k: 'fx', fx: shot.fx, who: shot.pid, id: 1, x: shot.x, y: shot.y, c: shot.val };
@@ -702,7 +702,7 @@ test('tower armour, heat and the next shield cue follow the actual target throug
     tank.lastSpeed = 0;
     send(0, true);
     stepStructuresAndNeutrals(host, tower.atkCd);
-    assert.equal(tank.hp, tank.maxHp - tower.attackDmg, 'no stacks transferred from the soldier');
+    assert.equal(tank.hp, tank.maxHp - Math.round(tower.attackDmg * 1.5), 'no stacks transferred from the soldier');
     send(0, false);
     stepStructuresAndNeutrals(host, tower.atkCd);
     send(1, false);
@@ -716,5 +716,40 @@ test('tower armour, heat and the next shield cue follow the actual target throug
     stepStructuresAndNeutrals(host, .05);
     assert.equal(tower.lockedTargetId, tank.id);
     send(1, false);
+  }
+});
+
+test('outer tower fires 29, 41, 53, 66, keeps heat through a brief retreat and cools after 2.5 seconds', () => {
+  for (const team of [0, 1]) {
+    const world = new SimulationWorld();
+    const hero = world.startSolo({ team, heroIdx: 0, coreMod: 1 });
+    const tower = getTeamTurret(world, 1 - team);
+    Object.assign(world, { mechs: [hero], structures: [tower], nextWave: Infinity, minions: [], obstacles: [], bushes: [], neutrals: [] });
+    const place = gap => Object.assign(hero, { x: tower.x + gap, y: tower.y, spawnProtectTimer: 0 });
+    const step = dt => stepStructuresAndNeutrals(world, dt);
+    place(155);
+    step(.05);
+    assert.equal(tower.lockedTargetId, hero.id);
+    assert.equal(tower.atkCd, .45);
+    for (const amount of [29, 41, 53, 66, 66]) {
+      hero.hp = hero.maxHp;
+      step(tower.atkCd);
+      assert.equal(hero.maxHp - hero.hp, amount);
+      if (amount === 29) {
+        place(320);
+        step(.12);
+        assert.equal(tower.lockedTargetId, null);
+        place(145);
+        step(.1);
+        assert.equal(tower.atkCd, tower.attackInterval - .12 - .1);
+      }
+    }
+    place(310);
+    for (let i = 0; i < 25; i++) step(.1);
+    assert.equal(tower.targetHeatStacks, 0);
+    place(170);
+    step(.05);
+    step(tower.atkCd);
+    assert.equal(hero.maxHp - hero.hp, 66 + 29);
   }
 });

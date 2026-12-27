@@ -1,5 +1,5 @@
 import { canSiegeFrom, inTowerRing, lanePoint, laneProjection, onTowerRoad } from './lanes.js';
-import { ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, WORLD_H, WORLD_W } from './constants.js';
+import { ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, TURRET_HEAT_CONFIG, WORLD_H, WORLD_W } from './constants.js';
 import { holdsGround } from './valley.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 import { basicShotRadius, isMechIntangible, shotEnd, shotOrigin } from './skill-targeting.js';
@@ -29,6 +29,15 @@ export function isTankingTower(world, tower) {
 export function towerCover(world, tower) {
   if (hasSiegeWave(world, tower)) return 'wave';
   return isTankingTower(world, tower) ? 'hero' : null;
+}
+
+// Soldiers keep their own damage curve. Raising the cost of a dive
+// must not also shorten the time a healthy wave can hold the tower.
+export function defenseDamage(gun, soldier, heat = gun.targetHeatStacks || 0) {
+  const { dmgStep, heroMultiplier, heroStep } = TURRET_HEAT_CONFIG;
+  const base = gun.attackDmg || (gun.kind === 'base' ? 26 : 20);
+  const first = soldier ? base : Math.round(base * heroMultiplier);
+  return Math.round(first * (1 + heat * (soldier ? dmgStep : heroStep)));
 }
 
 // Switching locks does not transfer a soldier's damage multiplier, nor

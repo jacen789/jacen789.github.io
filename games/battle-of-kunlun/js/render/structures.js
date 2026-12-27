@@ -315,6 +315,7 @@ export function drawWild(ctx, camp, view) {
   ctx.restore();
 }
 
+const TOWER_BAR = 96;
 const SHORT_TOWER_BAR = 52;
 
 // Keep height relative to the feet. A moving youngster or the return
@@ -341,14 +342,21 @@ function towerSlot(view, tower, x, foot, positions, gap, halfWidth, above, lastY
 
   // The hero bars and controls have priority. Look for an unoccupied
   // strip down the roof or at the foot before omitting tower HP.
-  const half = SHORT_TOWER_BAR / 2 + 2;
+  for (const width of [TOWER_BAR, SHORT_TOWER_BAR]) {
+    const slot = barSlot(room, tower, width, x, roof, lastY, scale, gap, positions);
+    if (slot) return slot;
+  }
+}
+
+function barSlot(room, tower, width, x, roof, lastY, scale, gap, positions) {
+  const half = width / 2 + 2;
   for (const cx of [x, x - tower.r, x + tower.r]) {
-    if (lastY != null && room(cx, lastY, half, 4)) return { x: cx, y: lastY, short: true };
+    if (lastY != null && room(cx, lastY, half, 4)) return { x: cx, y: lastY, short: true, width };
     for (let h = tower.r * 1.65; h >= roof - gap * 1.8; h -= 6 * scale) {
-      if (room(cx, h, half, 4)) return { x: cx, y: h, short: true };
+      if (room(cx, h, half, 4)) return { x: cx, y: h, short: true, width };
     }
     const y = positions.find(h => room(cx, h, half, 4));
-    if (y != null) return { x: cx, y, short: true };
+    if (y != null) return { x: cx, y, short: true, width };
   }
   return null;
 }
@@ -367,7 +375,7 @@ export function drawObjectiveTag(ctx, tag, view) {
   const text = value == null ? label : label + ' ' + value;
   const span = captionWidth(ctx, text, font);
   const boost = fang ? font / normal : 1;
-  let width = fang ? Math.max(104 * boost, span + 34 * boost) : compact ? 96 : large ? 112 : 88;
+  let width = fang ? Math.max(104 * boost, span + 34 * boost) : tower ? TOWER_BAR : large ? 112 : 88;
   let halfWidth = Math.max(width / 2 + 2, span / 2 + Math.max(3, font * .2));
   let x = fitLabelX(view, s.x, halfWidth + 2);
   if (x === null) return;
@@ -387,7 +395,7 @@ export function drawObjectiveTag(ctx, tag, view) {
     if (!slot) return;
     ({ x, y, short } = slot);
     if (short) {
-      width = SHORT_TOWER_BAR;
+      width = slot.width;
       halfWidth = width / 2 + 2;
       above = 4;
     }
@@ -416,11 +424,11 @@ export function drawObjectiveTag(ctx, tag, view) {
     ctx.restore();
     return;
   }
-  const ratio = Math.max(0, Math.min(1, s.hp / Math.max(1, s.maxHp)));
+  const ratio = Math.max(0, Math.min(1, (tower ? Math.ceil(s.hp) : s.hp) / Math.max(1, s.maxHp)));
   ctx.fillStyle = INK;
   ctx.fillRect(-width / 2 - 2, -1, width + 4, 9);
   ctx.fillStyle = color;
-  const trim = short ? 5 : 0;
+  const trim = short && width === SHORT_TOWER_BAR ? 5 : 0;
   ctx.fillRect(-width / 2 + trim, 1, (width - 2 * trim) * ratio, 5);
   const accent = tag.exposed ? '#ffe183' : '#fff9e5';
   if (short) {

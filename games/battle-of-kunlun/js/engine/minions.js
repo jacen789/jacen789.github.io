@@ -1,3 +1,4 @@
+import { enterCombat } from '../core/team-sight.js';
 import { recordNote } from '../core/battle-log.js';
 import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
@@ -304,6 +305,7 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
   const dmg = Math.min(unit.hp, Math.max(1, Math.round(amount)));
   unit.hp -= dmg;
   if (attacker && attacker.team !== unit.team && !attacker.dead) {
+    enterCombat(attacker);
     for (const ally of world.minions) {
       if (ally.team !== unit.team || !ally.alive || ally.lane !== unit.lane) continue;
       if ((ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 > 230 ** 2) continue;

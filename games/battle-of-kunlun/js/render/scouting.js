@@ -15,7 +15,7 @@ function landmark(c) {
 
 function obscuredTower(s) {
   return {
-    ...s, obscured: true, hp: s.maxHp, lockedTargetId: null, tankId: null, targetHeatStacks: 0,
+    ...s, obscured: true, hp: undefined, lockedTargetId: null, tankId: null, targetHeatStacks: 0,
     laserBeamTimer: 0, hitFlashTimer: 0, underAttackCd: 0,
   };
 }

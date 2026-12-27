@@ -766,6 +766,8 @@ test('a guest sees the last point of a tower, jade and camp until the host finis
   });
   const sync = new GuestSyncState();
   for (const includeSlow of [false, true]) for (const shared of [false, true]) {
+    // A fresh round can revive a tower. A duplicate or late packet cannot.
+    guest.startMultiplayer({ players, localPlayerId: 1 });
     for (const hp of [1095.22, .22, 0]) {
       for (const s of host.structures) {
         s.hp = Math.min(hp, s.maxHp);
@@ -787,6 +789,14 @@ test('a guest sees the last point of a tower, jade and camp until the host finis
       for (const [i, n] of host.neutrals.entries()) {
         assert.equal(guest.neutrals[i].hp, Math.ceil(n.hp), n.id);
         assert.equal(guest.neutrals[i].alive, n.alive, n.id);
+      }
+      const delayed = structuredClone(packet.world);
+      delayed.stH = host.structures.map(st => st.maxHp);
+      sync.applyWorldToSimulation(guest, delayed, { localId: 1, dt: .05 });
+      for (const [i, st] of host.structures.entries()) {
+        const turret = st.kind === 'turret';
+        assert.equal(guest.structures[i].hp, turret ? Math.ceil(st.hp) : st.maxHp, st.id);
+        assert.equal(guest.structures[i].destroyed, turret && st.destroyed, st.id);
       }
     }
   }

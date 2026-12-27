@@ -142,7 +142,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
       ctx.fillStyle = '#081923';
       ctx.fillRect(stX - stR * .38, stY - stR * .38, stR * .76, stR * .76);
     }
-    if (!st.destroyed && (st.hp ?? st.maxHp) < st.maxHp) {
+    if (!st.destroyed && !st.obscured && (st.hp ?? st.maxHp) < st.maxHp) {
       const hpFrac = Math.max(0.08, (st.hp || 0) / Math.max(1, st.maxHp || 100));
       ctx.strokeStyle = col;
       ctx.lineWidth = 1.4;

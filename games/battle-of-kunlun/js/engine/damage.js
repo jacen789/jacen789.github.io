@@ -1,3 +1,4 @@
+import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import {
   BEAST_SPACING,
@@ -171,6 +172,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
     return { killed: false, dmg: 0 };
   }
   if (!opts.bypassShield && (target.shieldTimer || 0) > 0) {
+    enterCombat(target);
     const rotateOnHit = Boolean(opts.hitWall || opts.bounceOnSurvive);
     consumeShieldDeflect(world, target, Boolean(opts.hitWall), opts.shieldLabel || '🛡️ 护盾抵挡伤害!', rotateOnHit);
     return { killed: false, blocked: true, dmg: 0 };
@@ -228,7 +230,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
     world?.addPopup?.(target.x, target.y, '续命', '#fff4bd', 1, .7);
     emitShockwave(world, target.x, target.y, 101, '#ffdc74', 'longevity');
   }
-  target.combatDelay = SKILL_CONFIG.outOfCombatDelay || 2.5;
+  enterCombat(target);
   target.hitFlashTimer = 0.24;
 
   const dmgSimNow = world ? (world.simTime || 0) : 0;
@@ -259,7 +261,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
   if (world && attackerId) {
     const nowSim = world.simTime || 0;
     if (attacker && attacker !== target) {
-      attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
+      enterCombat(attacker);
       attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
       if (!isSameTeam(attacker, target)) {
         target.lastAttackerId = attacker.id;

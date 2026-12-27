@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SimulationWorld } from '../js/engine/world.js';
 import { collectLocalThreats, createThreatScratch } from '../js/engine/ai-perception.js';
-import { selectBasicAim } from '../js/engine/basic-attack.js';
+import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
+import { damageMech } from '../js/engine/damage.js';
+import { performBasicAttack, selectBasicAim } from '../js/engine/basic-attack.js';
 import { queueSwoop, stepSwoops } from '../js/engine/swoop.js';
 import { applyMagneticAimAssist, findAutoAimAngle, salvoTarget } from '../js/core/skill-targeting.js';
 import { hiddenFrom } from '../js/core/team-sight.js';
@@ -119,6 +121,7 @@ test('the team sees still landmarks but no stolen camp health, moving enemies, t
     assert.deepEqual([c.x, c.y], [2200, 2280]);
   }
   assert.ok(field.structures[0].obscured && !field.structures[0].lockedTargetId);
+  assert.equal(field.structures[0].hp, undefined);
   assert.equal(w.structures[0].hp, 211);
   assert.equal(w.neutrals[0].aggroTargetId, foe.id);
   assert.equal(w.mechs.length, 2);
@@ -159,6 +162,33 @@ test('every player and fill-in can break concealment by attacking, and hide agai
         assert.equal(field.mechs.filter(m => m.team === team).length, 5);
         assert.equal(field.mechs.filter(m => m.team !== team).length, fired ? 5 : 0);
       }
+    }
+  }
+});
+
+test('a committed cast or a basic miss reveals brush for exactly 1.5 s, a rejected input does not', () => {
+  for (const team of [0, 1]) for (const slot of [-1, 0, 1, 2]) {
+    const { w, pilot, foe } = position(team);
+    w.state = 'playing';
+    w.obstacles = [];
+    w.bushes = [{ x: pilot.x, y: pilot.y, r: 74 }];
+    const hidden = () => hiddenFrom(w, pilot, foe.team);
+    assert.ok(hidden());
+    const act = () => slot < 0 ? performBasicAttack(w, pilot, Math.PI) : activateHeroSkill(w, pilot, slot, Math.PI);
+    assert.ok(act(), slot);
+    assert.ok(!hidden());
+    stepMechSkillTimers(w, pilot, .1);
+    assert.equal(act(), false, 'cooldown');
+    stepMechSkillTimers(w, pilot, 1.399);
+    assert.ok(!hidden());
+    stepMechSkillTimers(w, pilot, .001);
+    assert.ok(hidden());
+    for (const shieldTimer of [0, 1]) {
+      pilot.shieldTimer = shieldTimer;
+      damageMech(w, pilot, 1, foe.id);
+      assert.ok(!hidden());
+      stepMechSkillTimers(w, pilot, 1.5);
+      assert.ok(hidden());
     }
   }
 });

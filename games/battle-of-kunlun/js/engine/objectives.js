@@ -1,6 +1,7 @@
+import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
-import { towerCover, isTankingTower } from '../core/siege.js';
+import { defenseDamage, towerCover, isTankingTower } from '../core/siege.js';
 import { canSiegeFrom } from '../core/lanes.js';
 import { teamPalette } from '../core/roster.js';
 import { frontTower, protectsJade } from '../core/battle-guide.js';
@@ -181,7 +182,6 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   const tyrantMult = (attacker?.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22) : 1;
 
   let scaled = amount * modDmgMult * tyrantMult;
-  if (!world.duelMode && world.overdrivePhaseActive) scaled *= 1.6;
   let shielded = false;
   if (cover === 'hero') {
     shielded = true;
@@ -205,7 +205,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   updateStructureCue(struct, true);
 
   if (attacker) {
-    attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
+    enterCombat(attacker);
     attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
     if (Number.isInteger(attacker.heroIdx)) {
       const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
@@ -263,8 +263,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
 // Both sides need the same cue. Guests observe the host's phase flag,
 // never a local countdown or a second hit point calculation.
 export function announceClosingPhase(world) {
-  world.showBanner?.(world.duelMode ? '决胜 · 首领强化，灵玉不再回血'
-    : '决胜 · 灵玉停止回血，建筑多受六成伤害', '#f59e0b', 3);
+  world.showBanner?.('决胜 · 首领强化，灵玉不再回血', '#f59e0b', 3);
   world.pushSound?.('bossSpawn');
   for (const camp of world.neutrals || []) {
     if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
@@ -276,7 +275,7 @@ export function announceClosingPhase(world) {
 export function stepStructuresAndNeutrals(world, dt) {
   if (!world || world.state !== 'playing' || !(dt > 0)) return;
 
-  const overdriveSec = world.usedSoloAssist && !world.duelMode ? 120 : COMBAT_DEPTH_CONFIG?.overdrivePhaseSec ?? 180;
+  const overdriveSec = COMBAT_DEPTH_CONFIG.overdrivePhaseSec;
   if ((world.simTime || 0) >= overdriveSec && !world.overdrivePhaseActive) {
     world.overdrivePhaseActive = true;
     announceClosingPhase(world);
@@ -333,7 +332,6 @@ export function stepStructuresAndNeutrals(world, dt) {
   const aggroWin = TURRET_HEAT_CONFIG?.championAggroWindow ?? 1.2;
   const protectPad = TURRET_HEAT_CONFIG?.allyProtectPad ?? 110;
   const maxHeat = TURRET_HEAT_CONFIG?.maxStacks ?? 3;
-  const heatStep = TURRET_HEAT_CONFIG?.dmgStep ?? 0.28;
   const heatReset = TURRET_HEAT_CONFIG?.resetSec ?? 2.5;
   const nowSim = world.simTime || 0;
 
@@ -405,46 +403,40 @@ export function stepStructuresAndNeutrals(world, dt) {
       s.lockX = target ? target.x : 0;
       s.lockY = target ? target.y : 0;
 
-      if (s.atkCd <= 0) {
-        if (target) {
-          if (target.id === s.lastTargetId && (s.heatResetTimer || 0) > 0) {
-            s.targetHeatStacks = Math.min(maxHeat, (s.targetHeatStacks || 0) + 1);
-          } else {
-            s.targetHeatStacks = 0;
-          }
-          s.lastTargetId = target.id;
-          if (s.kind === 'turret') s.tankId = target.kind === 'minion' ? null : target.id;
-          s.heatResetTimer = heatReset;
-
-          // The fire turtle's white shell sheds the extra heat of a
-          // sustained tower lock. A new target always starts cold.
-          if (s.kind === 'turret' && target.kind === 'minion' && !target.ranged && s.targetHeatStacks > 1) {
-            s.targetHeatStacks = 1;
-            emitShockwave(world, target.x, target.y, 34, '#fff4b3', 'shellHeat');
-          }
-          const baseDmg = s.attackDmg || (s.kind === 'base' ? 26 : 20);
-          const dmg = Math.round(baseDmg * (1 + (s.targetHeatStacks || 0) * heatStep));
-          showStructureBeam(s, target.x, target.y);
-          if (world.duelMode) world.pushNetFx('towerShot', -1, target.x, target.y, i);
-          s.atkCd = Math.max(0, (s.attackInterval || 0.95) + nextAttack);
-          if (target.kind === 'minion') damageMinion(world, target, dmg, s.team);
-          else damageMech(
-            world,
-            target,
-            dmg,
-            null,
-            s.kind === 'base' ? '被敌方基地防御金光击毁' : '被敌方守护塔金光击毁',
-            {
-              ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense',
-              color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',
-            }
-          );
-          if (world.state !== 'playing') return;
+      // Losing sight cancels the lock, but not the previous hit's heat.
+      if (s.atkCd <= 0 && target) {
+        if (target.id === s.lastTargetId && (s.heatResetTimer || 0) > 0) {
+          s.targetHeatStacks = Math.min(maxHeat, (s.targetHeatStacks || 0) + 1);
         } else {
-          s.lastTargetId = null;
           s.targetHeatStacks = 0;
-          s.heatResetTimer = 0;
         }
+        s.lastTargetId = target.id;
+        if (s.kind === 'turret') s.tankId = target.kind === 'minion' ? null : target.id;
+        s.heatResetTimer = heatReset;
+
+        // The fire turtle's white shell sheds the extra heat of a
+        // sustained tower lock. A new target always starts cold.
+        if (s.kind === 'turret' && target.kind === 'minion' && !target.ranged && s.targetHeatStacks > 1) {
+          s.targetHeatStacks = 1;
+          emitShockwave(world, target.x, target.y, 34, '#fff4b3', 'shellHeat');
+        }
+        const dmg = defenseDamage(s, target.kind === 'minion');
+        showStructureBeam(s, target.x, target.y);
+        if (world.duelMode) world.pushNetFx('towerShot', -1, target.x, target.y, i);
+        s.atkCd = Math.max(0, (s.attackInterval || 0.95) + nextAttack);
+        if (target.kind === 'minion') damageMinion(world, target, dmg, s.team);
+        else damageMech(
+          world,
+          target,
+          dmg,
+          null,
+          s.kind === 'base' ? '被敌方基地防御金光击毁' : '被敌方守护塔金光击毁',
+          {
+            ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense',
+            color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',
+          }
+        );
+        if (world.state !== 'playing') return;
       }
     }
     syncLockWarning(world);

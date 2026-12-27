@@ -221,18 +221,24 @@ test('the physical attack button survives respawn and is released by a pause', (
   assert.equal(p.input.attackHeld, false);
 });
 
-test('the closing phase accelerates solo sieges at two minutes with assistance', () => {
+test('solos with assistance keep the same jade regeneration and siege pace as rooms', () => {
   const { w, p } = solo();
   const home = getTeamBase(w, 0), other = getTeamTurret(w, 1);
   w.simTime = 120;
   home.hp -= 100;
   const before = home.hp;
   stepStructuresAndNeutrals(w, .05);
-  assert.ok(w.overdrivePhaseActive);
-  assert.equal(home.hp, before);
+  assert.ok(!w.overdrivePhaseActive);
+  assert.ok(home.hp > before);
   // Keep armour open in both measurements to isolate overdrive.
   Object.assign(w.minions.find(m => m.team === p.team), { x: other.x - 80, y: other.y });
-  assert.equal(damageStructure(w, other, 100).dmg, 160);
+  assert.equal(damageStructure(w, other, 100).dmg, 100);
+  const restored = home.hp;
+  w.simTime = 180;
+  stepStructuresAndNeutrals(w, .05);
+  assert.ok(w.overdrivePhaseActive);
+  assert.equal(home.hp, restored);
+  assert.equal(damageStructure(w, other, 100).dmg, 100);
   assert.equal(p.siegeDamage || 0, 0);
 });
 

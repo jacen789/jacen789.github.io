@@ -1,5 +1,5 @@
 import { recordNote } from '../core/battle-log.js';
-import { hiddenFrom } from '../core/team-sight.js';
+import { enterCombat, hiddenFrom } from '../core/team-sight.js';
 import { sendArc } from './world-vfx.js';
 import { fitToArena } from '../core/footing.js';
 import {
@@ -81,6 +81,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
     mech.skillCooldowns[2] = cd;
     if (mech.kind === 'bot') mech.abilityCooldown = cd;
     recordNote(world, mech, 'ultimate');
+    enterCombat(mech);
     applySkillToMech(world, mech, skillId, aimAngle);
     mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
     if (mech.id === world.localMechId) world.pushSound?.('spellblade');
@@ -93,6 +94,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
   if (mech.skillReadyTimers) mech.skillReadyTimers[s] = 0;
   if (mech.skillDeniedTimers) mech.skillDeniedTimers[s] = 0;
   mech.skillCooldowns[s] = skillCooldown(skillDef, mech);
+  enterCombat(mech);
   executeTacticalSkill(world, mech, skillDef, aimAngle);
   mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
   if (mech.id === world.localMechId) world.pushSound?.('spellblade');

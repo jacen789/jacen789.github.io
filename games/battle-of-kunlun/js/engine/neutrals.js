@@ -1,3 +1,4 @@
+import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
 import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, watchTerritory } from './wild-hunt.js';
 import { settleFooting } from '../core/footing.js';
@@ -168,7 +169,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     if (!camp.isBoss) {
       (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
     }
-    attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
+    enterCombat(attacker);
     attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
     if (Number.isInteger(attacker.heroIdx)) {
       const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
