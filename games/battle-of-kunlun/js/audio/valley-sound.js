@@ -1,5 +1,6 @@
 import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
+import { bedUnderfoot } from '../core/riverbed.js';
 import { onScree } from '../core/landmarks.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
@@ -186,7 +187,8 @@ export class ValleySound {
     // Never inherit part of a step from dry ground or a portal jump.
     const contact = dt <= .25 && walked <= dt * 380 + 6 && !(me.pulsePushTime > 0) &&
       !(me.ghostTimer > 0) && !isAirborne(me);
-    const ground = !contact ? null : isOnWater(world, me) ? 'splash' : onScree(me.x, me.y) ? 'scree' : null;
+    const ground = !contact ? null : isOnWater(world, me) ? 'splash' :
+      onScree(me.x, me.y) || bedUnderfoot(world, me)?.artId === 'causeway' ? 'scree' : null;
     if (ground !== this.ground) this.travel = 0;
     this.ground = ground;
     if (ground) {

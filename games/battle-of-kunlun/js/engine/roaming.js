@@ -11,7 +11,7 @@ const home = {
   decoy: 'jade', coil: 'jade', longevity: 'jade',
   ghost: 'crag', quill: 'crag', warden: 'crag', hunt: 'crag',
   blaze: 'ford', barrage: 'mulberry', shield: 'ford', flood: 'ford',
-  pulse: 'bend', stone: 'bend', drought: 'bend', venom: 'bend', sniper: 'bend',
+  pulse: 'bend', stone: 'ford', drought: 'bend', venom: 'bend', sniper: 'bend',
 };
 
 export function beginRoam(world, addUnit, team, heroIdx) {

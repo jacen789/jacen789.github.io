@@ -138,6 +138,81 @@ function driedMud(ctx, r, seed) {
   stones(ctx, r, seed, false);
 }
 
+// All three sections of a causeway share a floor of rough masonry.
+// Seed each facet in world space so a broken section leaves a clean gap
+// and the stones on the other two sections stay exactly where they were.
+function slab(ctx, x, y, size, seed, lift) {
+  const width = size * 1.24;
+  const height = size * .82;
+  const tint = hashCoords(seed, 2, 13);
+  const top = [
+    x - width, y - height * .31, x - width * .61, y - height * .92,
+    x + width * (.31 + tint * .42), y - height * (.84 + tint * .22), x + width, y - height * .27,
+    x + width * .9, y + height * .55, x + width * .2, y + height,
+    x - width * .68, y + height * .84, x - width, y + height * .39,
+  ];
+  polygon(ctx, top.map((v, i) => i % 2 ? v + lift : v), '#584b44');
+  polygon(ctx, top, tint < .21 ? '#8c9185' : tint < .54 ? '#c6b58d' : tint < .83 ? '#a99c7e' : '#dccfa4', '#675e4c', 1.3);
+  polygon(ctx, [...top.slice(0, 6), top[4] - 4, top[5] + 3, top[2] + 1, top[3] + 3], '#fff3c97d');
+  polygon(ctx, [...top.slice(6, 12), x + width * .61, y + height * .34], '#443c342e');
+}
+
+function foundation(ctx, r, seed) {
+  halo(ctx, 1, 4, r * 1.18, r * 1.22, '#164336', .56);
+  lip(ctx, r, seed, 7, '#504538');
+  lip(ctx, r, seed, 2, '#7e6b55');
+  lip(ctx, r * .95, seed, 0, '#b39973');
+  stones(ctx, r * 1.07, seed, false);
+}
+
+function pave(ctx, x, y, r, seed, t, laid) {
+  // Interleaved rows of small weathered stones continue across the joints.
+  const first = Math.floor((y - r) / 21);
+  for (let j = first; j <= first + 9; j++) {
+    for (let i = Math.floor((x - r) / 31) - 1; i <= Math.ceil((x + r) / 31); i++) {
+      const a = hashCoords(i, j, 82), b = hashCoords(i, j, 68);
+      const dx = i * 31 + a * 8 + 15 * (j & 1) - x, dy = j * 21 + b * 7 - y;
+      const d = dx * dx + dy * dy;
+      if (d > (r - 9) ** 2) continue;
+      const key = j * 512 + i;
+      if (laid.has(key)) continue;
+      laid.add(key);
+      const edge = d > (r - 28) ** 2;
+      slab(ctx, dx, dy, (edge ? 8 : 12) + b * 4, i + j * 151, edge ? 6 : 4);
+    }
+  }
+  grains(ctx, r * .92, seed, '#54473256', 67);
+  reeds(ctx, -33, 57, t, .49);
+}
+
+// Only the visible sections meet here. In particular, a hidden shore
+// cannot fill a missing joint in the part that the camera can see.
+export function paintCrossing(ctx, tiles, view, branch) {
+  const laid = new Set();
+  const night = view.world?.weather?.night || 0;
+  for (const layer of [0, 1, 2]) for (const tile of tiles) {
+    const { x, y, radius: r } = tile;
+    const seed = Math.round(x + y);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha *= Math.min(1, tile.life);
+    if (layer === 0) foundation(ctx, r, seed);
+    else if (layer === 1) pave(ctx, x, y, r, seed, view.reduced ? 0 : view.time, laid);
+    else {
+      const near = tiles.filter(z => z !== tile && Math.hypot(z.x - x, z.y - y) < 146);
+      if (near.length === 2) {
+        ctx.save();
+        ctx.translate(7, 18);
+        ctx.scale(.72, .72);
+        branch(ctx);
+        ctx.restore();
+      }
+      if (night > 0) halo(ctx, 0, 0, r * 1.38, r * 1.45, '#132f50', night * .57);
+    }
+    ctx.restore();
+  }
+}
+
 export function paintRiverbed(ctx, tile, view, branch) {
   const { x, y, radius: r, artId } = tile;
   const seed = Math.round(x + y);
@@ -156,8 +231,12 @@ export function paintRiverbed(ctx, tile, view, branch) {
     grains(ctx, r, seed, '#a8704090', 99);
     stones(ctx, r, seed, true);
     reeds(ctx, -28, -39, t, .72);
+    ctx.save();
     ctx.scale(.7, .7);
     branch(ctx);
+    ctx.restore();
   }
+  const night = view.world?.weather?.night || 0;
+  if (night > 0) halo(ctx, 0, 0, r * 1.38, r * 1.45, '#132f50', night * .58);
   ctx.restore();
 }

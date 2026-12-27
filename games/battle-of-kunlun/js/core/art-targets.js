@@ -1,3 +1,4 @@
+import { pierTarget, spanRiver } from './riverbed.js';
 import { hiddenFrom } from './team-sight.js';
 import { canTargetStructure } from './siege.js';
 import { normalizeAngle, pointToSegmentDistSq } from './math.js';
@@ -137,7 +138,8 @@ export function planArt(world, me, slot, input = null, preview = false, aimDista
   else if (sk.aim === 'rescue') {
     if (manual == null) target = injuredAlly(world, me, range, false);
   } else if (!placed && directional && (manual == null || sk.aim === 'spot')) {
-    target = prey(world, me, range, manual, sk.aim === 'prey');
+    const landing = manual == null && world.practice?.roam ? pierTarget(world, me, sk) : null;
+    target = landing || prey(world, me, range, manual, sk.aim === 'prey');
   }
   const locked = target && target !== me && (sk.id === 'stone_e' || sk.aim === 'ally');
   const angle = locked ? bearing(me, target)
@@ -158,6 +160,7 @@ export function planArt(world, me, slot, input = null, preview = false, aimDista
     plan.points.push({ x: end.x, y: end.y, delay: sk.windup });
   } else if (sk.aim === 'path') {
     plan.points = pathCenters(world, me, sk, angle);
+    if (sk.id === 'stone') plan.crossing = spanRiver(world, me, plan.points.at(-1));
   } else if (sk.aim === 'fork') {
     aimFork(world, me, plan);
   } else if (sk.aim === 'fan' || sk.aim === 'line') {

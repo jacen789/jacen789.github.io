@@ -143,6 +143,7 @@ export function stepBeastSkills(world, dt) {
     }
     // A neutral print has no caster, delayed proc or hit ledger.
     if (z.team === -1) {
+      if (z.artId === 'causeway' && world.practice?.roam && z.life > 0) continue;
       z.life -= active;
       if (z.life <= 1e-8 || eroded(world, z)) zones.splice(i, 1);
       continue;
@@ -184,7 +185,7 @@ export function stepBeastSkills(world, dt) {
     }
     z.life -= active;
     if (z.life <= 1e-8) {
-      if ((z.twig || z.trace) && settleRiverbed(world, z)) prune = true;
+      if ((z.twig || z.trace || z.crossing) && settleRiverbed(world, z)) prune = true;
       if (kind === 'recall' && !z.flight.returned) {
         returnQuills(world, caster, sk, z.flight);
         prune = true;
@@ -204,7 +205,7 @@ export function landBeastSkill(world, caster, sk, angle) {
     if (bank) {
       applyTacticalBuff(world, caster, { shieldDur: sk.shieldDur });
       caster.featHits = (caster.featHits || 0) + 1;
-      if (bank.team === -1 && bank.artId !== 'sandbar') recordNote(world, caster, 'mound');
+      if (bank.team === -1 && bank.artId === 'earth_boar') recordNote(world, caster, 'mound');
     }
   }
   if (sk.id === 'coil_e') {
@@ -283,6 +284,7 @@ export function castBeastSkill(world, me, skill, input, aimDistance = null) {
       const zone = place(world, me, sk, point, seen);
       if (sk.id === 'stone_q') sendArc(world, me, point, sk.color, 'pebble', sk.windup);
       zone.origin = origin;
+      if (plan.crossing && point === points.at(-1)) zone.crossing = plan.crossing;
       if (sk.id === 'venom') zone.center = point.center;
       if (sk.id === 'warden_e') {
         blessCircle(world, me, sk);

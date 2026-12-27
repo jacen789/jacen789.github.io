@@ -1,5 +1,7 @@
-import { zoneContains } from './valley.js';
-import { MATCH_DAY_SECONDS } from './config.js';
+import { naturalWater, teamPoint, zoneContains } from './valley.js';
+import { MATCH_DAY_SECONDS, WORLD_H, WORLD_W, riverBend, riverWidth } from './config.js';
+import { LANDMARKS } from './landmarks.js';
+import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 
 // Inert terrain uses the existing surface types. The original spell's
 // team, damage, target list and cooldown never transfer to its remains.
@@ -7,6 +9,7 @@ export const RIVERBED = Object.freeze({
   sandbar: { field: 'bank', radius: 80, duration: MATCH_DAY_SECONDS, name: '沙洲', change: '涨水冲开' },
   backwater: { field: 'flood', radius: 106, duration: MATCH_DAY_SECONDS / 2, name: '余泽', change: '清水无毒' },
   parched: { field: 'dry', radius: 145, duration: MATCH_DAY_SECONDS / 2, name: '旱痕', change: '雨来复湿' },
+  causeway: { field: 'bank', radius: 86, duration: MATCH_DAY_SECONDS, name: '石堤', change: '涨水冲开' },
 });
 
 // Prefer the dry footprint when a fresh source runs into a bank.
@@ -18,4 +21,70 @@ export function bedUnderfoot(world, pilot) {
     if (z.artId === 'backwater') wet = z;
   }
   return wet;
+}
+
+// Give touch and keyboard players a first crossing without making a
+// nearby undisturbed animal their default target. Only at the atlas pier.
+export function atPier(world, me) {
+  if (world.practice?.roam?.site !== 'ford') return false;
+  const here = teamPoint(me.x, me.y, me.team);
+  return Math.hypot(here.x - LANDMARKS.ford.x, here.y - LANDMARKS.ford.y) < 24;
+}
+
+export function pierTarget(world, me, sk) {
+  if (!atPier(world, me)) return null;
+  if (sk.id === 'flood') {
+    // Face the middle of the visible stones in reach from the pier.
+    const beds = world.zones.filter(z => (z.artId === 'causeway' || z.artId === 'sandbar') &&
+      Math.hypot(z.x - me.x, z.y - me.y) <= sk.range);
+    return beds[Math.floor(beds.length / 2)] || null;
+  }
+  if (sk.id !== 'stone' && sk.id !== 'stone_q') return null;
+  const close = p => p && Math.hypot(me.x - p.x, me.y - p.y) <= sk.range;
+  if (sk.id === 'stone') return world.zones.find(z => z.artId === 'sandbar' && close(z)) || null;
+  const mark = me.lastRiverStone;
+  if (close(mark) && naturalWater(world.weather, mark.x, mark.y)) return mark;
+  const { x, y } = LANDMARKS.ford;
+  return teamPoint(x + 180, y, me.team);
+}
+
+// A bend can bring the same bank back under the ray. Cross from one
+// natural shore to its opposite, ignoring skills, puddles and exposed rock.
+function shore(x, y) {
+  const u = (x + y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
+  const offset = (y - x) * Math.SQRT1_2 - riverBend(u);
+  return Math.abs(offset) > riverWidth(u) ? Math.sign(offset) : 0;
+}
+
+export function spanRiver(world, pilot, end) {
+  if (!end || !world.zones?.some(z => z.artId === 'sandbar')) return null;
+  const length = Math.hypot(end.x - pilot.x, end.y - pilot.y);
+  if (length < 100) return null;
+  const dx = (end.x - pilot.x) / length, dy = (end.y - pilot.y) / length;
+  const at = d => ({ x: pilot.x + d * dx, y: pilot.y + d * dy });
+  // Allow a toe in the shallows. The projected end has already been
+  // clipped to a wall. Neither the approach nor the far stair may cross one.
+  let from, side;
+  for (let d = -72; d <= length + 72; d += 8) {
+    const p = at(d);
+    if (p.x < 0 || p.y < 0 || p.x > WORLD_W || p.y > WORLD_H) continue;
+    const land = shore(p.x, p.y);
+    if (!land) continue;
+    if (side && side !== land) {
+      const span = d - from;
+      if (span > 414) return null;
+      const a = at(from);
+      if (lineBlockedByWalls(a.x, a.y, p.x, p.y, world.obstacles, 12)) return null;
+      const anchor = world.zones.find(z => z.artId === 'sandbar' && z.life > 0 &&
+        pointToSegmentDistSq(z.x, z.y, a.x, a.y, p.x, p.y) <= z.radius ** 2 &&
+        pointToSegmentDistSq(z.x, z.y, pilot.x, pilot.y, end.x, end.y) <= z.radius ** 2 &&
+        world.hasSight?.(pilot.team, z) !== false);
+      if (!anchor) return null;
+      const stones = [1, 3, 5].map(n => at(from + span * n / 6));
+      return { anchor, stones };
+    }
+    from = d;
+    side = land;
+  }
+  return null;
 }

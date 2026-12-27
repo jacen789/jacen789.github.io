@@ -1,7 +1,7 @@
 // Persistent ground changes paint first, then strike warnings, then bodies.
 // Overlapping stepping stones and waves share one edge, including on a guest.
 import { RIVERBED } from '../core/riverbed.js';
-import { paintRiverbed } from './riverbed.js';
+import { paintCrossing, paintRiverbed } from './riverbed.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { artLine } from '../core/art-targets.js';
@@ -222,13 +222,16 @@ function paintTile(ctx, group, index, view) {
 
 export function drawChangedGround(ctx, zones, view) {
   // A dry cast covers a wet cast no matter which arrived first.
+  const stones = [];
   for (const kind of surfaces) {
     const group = [];
     for (const z of zones) {
       if (z.kind !== kind || z.delay > 0 || !view.inView(z.x, z.y, z.radius)) continue;
-      if (RIVERBED[z.artId]) paintRiverbed(ctx, z, view, branch);
+      if (z.artId === 'causeway') stones.push(z);
+      else if (RIVERBED[z.artId]) paintRiverbed(ctx, z, view, branch);
       else group.push(z);
     }
+    if (kind === 'bank' && stones.length) paintCrossing(ctx, stones, view, branch);
     for (let i = 0; i < group.length; i++) paintTile(ctx, group, i, view);
   }
 }

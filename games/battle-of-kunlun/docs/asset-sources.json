@@ -198,7 +198,7 @@
     "review": "保留算法与种子，核对项目代码的发布授权",
     "files": {
       "games/battle-of-kunlun/js/audio/field-samples.js": "8956ee8ece5ebc0f0e2b9d61575c7e192ffe7dccbbc31885d3f880329f8016c7",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "8ff5b218a14540725ef1ea5f5b6e77a8c84cdf0492e87102a416574ff08e89fa"
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "8dd29d9d4608f1c28a8881ef874b2f79a648ff656f6a992b1719751065fb4cd1"
     }
   },
   "kunlun-regions": {

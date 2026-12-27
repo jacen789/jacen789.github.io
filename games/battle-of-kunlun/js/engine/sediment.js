@@ -18,7 +18,7 @@ function fedByWater(world, zone) {
 }
 
 const washes = {
-  flood: ['sandbar', 'parched'], flood_e: ['parched'],
+  flood: ['sandbar', 'causeway', 'parched'], flood_e: ['parched'],
   drought: ['backwater'], drought_e: ['backwater'],
 };
 
@@ -43,7 +43,10 @@ export function washAway(world, zone, types) {
 }
 
 export function settleRiverbed(world, zone) {
-  const id = zone.twig ? 'sandbar' : zone.trace;
+  const { crossing } = zone;
+  if (crossing && (!(crossing.anchor.life > 0) || !world.zones.includes(crossing.anchor) ||
+      eroded(world, crossing.anchor))) return false;
+  const id = crossing ? 'causeway' : zone.twig ? 'sandbar' : zone.trace;
   const shape = RIVERBED[id];
   if (!shape || (id === 'parched' && isRaining(world.weather))) return false;
   if (id === 'backwater' && world.zones.some(z =>
@@ -53,17 +56,20 @@ export function settleRiverbed(world, zone) {
   for (const prior of world.zones) {
     if (RIVERBED[prior.artId] && prior.maker === maker) prior.life = 0;
   }
-  world.zones.push({
-    artId: id, kind: shape.field, radius: shape.radius, delay: 0,
-    x: zone.x, y: zone.y, life: shape.duration, maxLife: shape.duration,
-    team: -1, maker, lowWater: !(world.weather?.level > .2),
-  });
+  if (crossing) crossing.anchor.life = 0;
+  for (const { x, y } of crossing?.stones ?? [zone]) {
+    world.zones.push({
+      artId: id, kind: shape.field, radius: shape.radius, delay: 0,
+      x, y, life: shape.duration, maxLife: shape.duration,
+      team: -1, maker, lowWater: !(world.weather?.level > .2),
+    });
+  }
   return true;
 }
 
 export function eroded(world, bed) {
   if (bed.artId === 'parched') return isRaining(world.weather);
-  if (bed.artId !== 'sandbar') return false;
+  if (bed.artId !== 'sandbar' && bed.artId !== 'causeway') return false;
   const level = world.weather?.level ?? 0;
   if (level <= .2) bed.lowWater = true;
   return bed.lowWater && level >= .98;

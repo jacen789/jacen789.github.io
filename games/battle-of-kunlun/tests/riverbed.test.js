@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getHeroKit, HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { isOnWater, zoneContains, hasWaterPath, usesAimDistance } from '../js/core/valley.js';
-import { RIVERBED, bedUnderfoot } from '../js/core/riverbed.js';
+import { RIVERBED, bedUnderfoot, spanRiver } from '../js/core/riverbed.js';
 import { updateMatchWeather } from '../js/core/river-weather.js';
 import { getSkillAimSpec } from '../js/core/skill-targeting.js';
 import { planAim } from '../js/render/aim-guides.js';
@@ -192,4 +192,102 @@ test('a settled crossing survives both binary packet sizes without exporting its
       }
     }
   }
+});
+
+function shoreToShore(team = 0) {
+  const { w, change } = ford('stone', team);
+  for (const [slot, frames] of [[0, 325], [0, 326], [2, 381]]) {
+    assert.ok(castPracticeSkill(w, slot));
+    later(w, frames);
+  }
+  return { w, change };
+}
+
+test('Q Q F at the pier completes a dry crossing on either side, even after several tides and travelling away', () => {
+  for (const team of [0, 1]) {
+    const { w, change } = shoreToShore(team);
+    const path = relics(w);
+    assert.equal(path.length, 3);
+    assert.ok(path.every(z => z.artId === 'causeway' && z.team === -1 && !z.caster));
+    const [a, b, c] = path;
+    const sign = team ? -1 : 1;
+    for (let x = a.x - sign * 90; sign * (c.x - x) >= -90; x += sign * 3) {
+      assert.equal(isOnWater(w, { x, y: b.y }), false, 'the real river crosses the same earth as the art');
+    }
+    const north = { x: b.x, y: b.y - 118 };
+    const south = { x: b.x, y: b.y + 118 };
+    assert.equal(hasWaterPath(w, north, south), false);
+    visitSite(w, 'grove');
+    for (const time of [0, 49, 81, 111, 0, 46]) {
+      updateMatchWeather(w.weather, time);
+      stepBeastSkills(w, 65);
+    }
+    visitSite(w, 'ford');
+    change('flood');
+    assert.deepEqual(relics(w), path);
+    assert.ok(castPracticeSkill(w, 2));
+    later(w, 340);
+    assert.deepEqual(relics(w), [a], 'the first step upstream of the wave is still dry');
+    assert.equal(isOnWater(w, b), true);
+    assert.equal(hasWaterPath(w, north, south), true, 'the breach reopens the water path');
+  }
+});
+
+test('a short, hidden, eroded or misaligned anchor cannot extend the spell into a crossing', () => {
+  const { w, cast } = ford();
+  const m = w.getLocalMech();
+  const far = { x: m.x + 462, y: m.y };
+  const survey = () => spanRiver(w, m, far);
+  assert.equal(survey(), null);
+  cast(0, 325);
+  cast(0, 320);
+  const [anchor] = relics(w);
+  const plan = planAim(w, m, { slot: 2, manual: true, angle: 0 });
+  assert.deepEqual(plan.crossing, survey());
+  assert.equal(plan.crossing?.anchor, anchor);
+  assert.equal(spanRiver(w, m, { x: m.x + 105, y: m.y }), null);
+  assert.equal(spanRiver(w, m, { x: m.x + 321, y: m.y + 321 }), null);
+  const visible = w.hasSight;
+  w.hasSight = () => false;
+  assert.equal(survey(), null);
+  w.hasSight = visible;
+  const obstacles = w.obstacles;
+  w.obstacles = [{ x: m.x + 60, y: m.y, r: 40 }];
+  assert.equal(survey(), null);
+  w.obstacles = obstacles;
+  assert.ok(castPracticeSkill(w, 2, 0));
+  assert.ok(w.zones.some(z => z.crossing));
+  later(w, 34);
+  w.practice.roam.hour = 46;
+  later(w, 390);
+  assert.equal(relics(w).length, 0, 'a flood between the first and last stones undoes the bridge');
+});
+
+test('a real match limits the causeway to one high tide or a day, and both packet sizes preserve visible sections', () => {
+  const { w } = shoreToShore();
+  const path = relics(w);
+  assert.equal(path.length, 3);
+  w.practice = null;
+  assert.ok(observedField(w, 1).zones.every(z => z.artId !== 'causeway'));
+  for (const includeSlow of [true, false]) {
+    const raw = encodeWorldSnapshot(w, { includeSlow }, 0);
+    const payload = encodeStateBin({ meta: { round: 1, tick: 4, simTime: 17000 }, world: raw }, { includeSlow });
+    const copy = decodeStateBin(payload).world;
+    assert.ok(validWorld(copy));
+    const stones = copy.areas.filter(z => z.artId === 'causeway');
+    assert.equal(stones.length, 3);
+    for (const tile of stones) {
+      assert.equal(tile.team, -1);
+      assert.equal(tile.maker, undefined);
+      assert.equal(isOnWater({ zones: copy.areas }, tile), false);
+    }
+  }
+  stepBeastSkills(w, 124);
+  assert.equal(relics(w).length, 3);
+  stepBeastSkills(w, 5);
+  assert.equal(relics(w).length, 0);
+  w.zones = path.map(z => ({ ...z, life: 100 }));
+  updateMatchWeather(w.weather, 46);
+  stepBeastSkills(w, .02);
+  assert.equal(relics(w).length, 0);
 });

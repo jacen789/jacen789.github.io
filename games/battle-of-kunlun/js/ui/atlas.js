@@ -1,4 +1,4 @@
-import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
+import { atPier, bedUnderfoot, RIVERBED } from '../core/riverbed.js';
 import { openDialog, closeDialog } from '../../../../shared/app-kit.js';
 import { HERO_ROSTER, WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
 import { RANGE_NAMES, LANDMARKS, landmarkAt } from '../core/landmarks.js';
@@ -9,6 +9,26 @@ const labels = { mulberry: [13, 13], grove: [48, 18], jade: [17, 41], crag: [22,
 const $ = id => document.getElementById('atlas-' + id);
 function write(element, text) {
   if (element.textContent !== text) element.textContent = text;
+}
+
+function crossingHint(world, pilot) {
+  if (pilot.ownSkill !== 'stone') return null;
+  const pier = atPier(world, pilot);
+  const zones = world.zones.filter(z => Math.hypot(z.x - pilot.x, z.y - pilot.y) <= 490);
+  const road = zones.find(z => z.artId === 'causeway');
+  const building = zones.find(z => z.crossing);
+  if (building) return '石堤合拢 · ' + Math.ceil(building.life + building.delay) + '秒';
+  if (road) return '石堤 · 换夫诸冲开';
+  const stone = zones.find(z => z.artId === 'stone_q');
+  if (stone?.delay > 0) return '等石头落水';
+  if (stone?.sharedTwig !== undefined) return '沙洲露出 · ' + Math.ceil(stone.life) + '秒';
+  if (zones.some(z => z.artId === 'sandbar')) {
+    if (pilot.skillCooldowns[2] > 0) return '等 F · ' + Math.ceil(pilot.skillCooldowns[2]) + '秒';
+    return pier ? '点 F 接通两岸' : '朝沙洲拖 F 架堤';
+  }
+  if (!pier) return null;
+  if (pilot.skillCooldowns[0] > 0) return '等 Q · ' + Math.ceil(pilot.skillCooldowns[0]) + '秒';
+  return pilot.lastRiverStone ? '再点 Q 投到原处' : '点 Q 衔石入水';
 }
 
 export class ValleyAtlas {
@@ -121,8 +141,11 @@ export class ValleyAtlas {
     const sky = world.weather;
     write(title, (spot?.name || '昆仑') + '·' + sky.phase);
     write(tide, skyAction(world));
-    const bed = bedUnderfoot(world, world.getLocalMech());
+    const pilot = world.getLocalMech();
+    const bed = bedUnderfoot(world, pilot);
     const info = bed && RIVERBED[bed.artId];
-    write(help, info ? info.name + ' · ' + info.change : spot?.hint || '打开山海图看风物');
+    const hint = bed?.artId === 'causeway' ? '石堤 · 夫诸能冲开'
+      : info ? info.name + ' · ' + info.change : spot?.hint || '打开山海图看风物';
+    write(help, crossingHint(world, pilot) || hint);
   }
 }

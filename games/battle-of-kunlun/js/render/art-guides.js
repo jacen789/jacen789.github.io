@@ -79,6 +79,12 @@ export function drawArtGuide(ctx, world, pilot, plan) {
     }
     if (sk.id === 'coil') outline(ctx, center, sk.radius / 2, '#d6a5ff', true);
   }
+  if (plan.crossing) {
+    const [a, b, c] = plan.crossing.stones;
+    beam(ctx, a.x, a.y, c.x, c.y, INK, 9, .72);
+    beam(ctx, a.x, a.y, c.x, c.y, '#ffd888', 4, .95);
+    for (const p of [a, b, c]) gem(ctx, p.x, p.y, 11, 14, '#ffe6a2', INK);
+  }
   if (end) {
     arrow(ctx, pilot, end, sk.aim === 'rescue' ? ALLY : SELF, 9);
     landingMarker(ctx, end, pilot.team, landingDanger(world, pilot, end));

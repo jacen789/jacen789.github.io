@@ -531,3 +531,15 @@ test('mute, pause, listener death, backgrounding and disposal leave no environme
     assert.equal(engine.field.buffers, buffers);
   }
 });
+
+test('a new stone landing underfoot replaces splashes, and a breach brings back water under the same step', () => {
+  const { me, w, voices, step, engine } = shore();
+  me.ownSkill = 'ghost';
+  w.zones.push({ artId: 'causeway', kind: 'bank', x: me.x, y: me.y, radius: 86, delay: 0, life: 14 });
+  for (let i = 0; i < 12; i++) { me.x += 6; step(); }
+  assert.ok(voices.has('scree') && !voices.has('splash'));
+  w.zones.length = 0;
+  for (let i = 0; i < 12; i++) { me.x -= 6; step(); }
+  assert.ok(voices.has('splash'));
+  engine.dispose();
+});
