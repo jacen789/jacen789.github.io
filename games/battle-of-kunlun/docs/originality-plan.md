@@ -36,7 +36,7 @@
 | 立绘、封面、山景 | 对照工作区四张生成原图。立绘由两组各十只组成，另有封面原图和山景。页面已披露使用生成图。 | 补齐当时使用的工具、适用条款、输入证明、生成记录、筛选理由和人工创作过程。输出可能与他人近似，勿承诺独占。高相似或输入不明时先替换为自建模型构图。 |
 | 联机 | [PeerJS 1.5.5](https://registry.npmjs.org/peerjs/-/peerjs-1.5.5.tgz) 浏览器包和上游 LICENSE 与发布件一致。按[上游锁文件](https://github.com/peers/peerjs/blob/v1.5.5/package-lock.json)与源码映射核对四项依赖，共十五份源文件。 | [离线声明](../vendor/third-party-notices.html) 包含 PeerJS、peerjs-js-binarypack、eventemitter3、sdp 的 MIT 许可和 webrtc-adapter 的 BSD 三条款。升级时重查实际打包内容及署名。 |
 | 字体 | 首页七字轮廓逐字匹配 [Noto Serif CJK SC Bold 2.003](https://github.com/notofonts/noto-cjk/tree/Serif2.003/Serif)，已补上字体内嵌的 Adobe 署名并附 [OFL 1.1](../../../portal/fonts/ofl.txt)。 | 修改或再分发时保留声明，重新确认保留名称、修改版命名和分发条件。 |
-| 图标、声音与自有代码 | 图标有 SVG，声音由 Web Audio 合成。水流、雨滴、虫声、脚下水花与何罗鱼短吠由本项目的程序生成，未导入外部录音。根 README 原有 MIT 声明，未发现根目录完整 LICENSE。 | 核对绘制、作曲、编写、职务及委托关系。权利人确认署名、年份和授权范围后再补根许可，单列素材边界。尚未作旋律相似性鉴定。禁止把整站素材默认归入代码许可。 |
+| 图标、声音与自有代码 | 图标有 SVG，声音由 Web Audio 合成。水流、雨滴、虫声、脚下水花、虎搏鼓音与何罗鱼短吠由本项目的程序生成，未导入外部录音。根 README 原有 MIT 声明，未发现根目录完整 LICENSE。 | 核对绘制、作曲、编写、职务及委托关系。权利人确认署名、年份和授权范围后再补根许可，单列素材边界。尚未作旋律相似性鉴定。禁止把整站素材默认归入代码许可。 |
 
 ## 发版与争议处理
 

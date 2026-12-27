@@ -1,3 +1,4 @@
+import { lineBlockedByWalls } from '../core/math.js';
 import { artContacts } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { isOnWater } from '../core/valley.js';
@@ -102,6 +103,16 @@ export function strikeArea(world, caster, sk, point, options = {}) {
       pushFieldTarget(world, unit, from, sk.push, reach);
     }
     damageFieldTarget(world, unit, dmg + bonus, owner, { ownerTeam: team });
+    if (sk.id === 'hunt_q' && hits && !caster.dead && unit.alive && !unit.isBoss &&
+        !lineBlockedByWalls(caster.x, caster.y, unit.x, unit.y, world.obstacles)) {
+      // The hoof beat opens the forward line. A body is still cover until
+      // it has really moved. Both banks and walls can shorten this step.
+      const bearing = options.angle ?? caster.angle;
+      const x = -Math.sin(bearing), y = Math.cos(bearing);
+      const side = (unit.x - caster.x) * x + (unit.y - caster.y) * y < -.001 ? -1 : 1;
+      const from = { x: unit.x - x * side * 32, y: unit.y - y * side * 32 };
+      pushFieldTarget(world, unit, from, sk.scatter);
+    }
     if (unit.alive && sk.slowDur) slowMinion(unit, sk.slowDur);
     if (world.state !== 'playing') break;
   }

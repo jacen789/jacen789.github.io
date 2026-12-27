@@ -1,3 +1,4 @@
+import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, waitForCover } from '../core/siege.js';
@@ -57,13 +58,20 @@ function restPlan(world, unit, strat, threats) {
   if (target?.kind !== 'fountain') return null;
   const { x, y } = unit;
   const channel = unit.recallTimer > 0;
+  const inLineOfFire = () =>
+    threats.arrows.some(a => pointToSegmentDistSq(x, y, a.x, a.y, a.nx2, a.ny2) < a.r ** 2) ||
+    threats.sniperRays.some(r => pointToSegmentDistSq(x, y, r.x1, r.y1, r.x2, r.y2) < r.w ** 2);
+  // Step away from a newly visible threat, without dropping the spring
+  // as our destination. Finish a recall already inside its last beat.
+  if (channel && unit.recallTimer > .18 && (
+    threats.enemies.some(e => e.dist < 420 && !lineBlockedByWalls(x, y, e.x, e.y, world.obstacles)) ||
+    threats.bossAoes.some(a => Math.hypot(a.x - x, a.y - y) < a.r + HEAD_R) || inLineOfFire()
+  )) return null;
   if (!target.home && !channel) {
     if (target.dist < 760 || !canStartRecall(unit) || unit.attackAnimTimer > 0 ||
         unit.combatDelay > 1.8 || strat.nearestOppDist < 450 || strat.passingShot ||
         threats.bossAoes.length || threats.mineZones.some(m => Math.hypot(m.x - x, m.y - y) < m.r + HEAD_R) ||
-        threats.arrows.some(a => pointToSegmentDistSq(x, y, a.x, a.y, a.nx2, a.ny2) < a.r ** 2) ||
-        threats.sniperRays.some(r => pointToSegmentDistSq(x, y, r.x1, r.y1, r.x2, r.y2) < r.w ** 2) ||
-        nearestMinion(world, unit, 265) ||
+        inLineOfFire() || nearestMinion(world, unit, 265) ||
         world.structures?.some(s => s.team !== unit.team && !s.destroyed && Math.hypot(s.x - x, s.y - y) <= s.attackRange) ||
         world.neutrals?.some(c => c.alive && Math.hypot(c.x - x, c.y - y) < 255 &&
           !lineBlockedByWalls(x, y, c.x, c.y, world.obstacles))) return null;
@@ -326,10 +334,14 @@ export class ArenaAI {
       // a camp, spend a spell on a tower or stop to wait for an escort.
       const rear = opponent || strat.passingShot;
       const attack = !hidingLowHp && !!rear;
-      return { angle: wait?.angle ?? steerInfo.angle, throttle: 1, boost: false, target: strat.target,
+      const angle = wait?.angle ?? steerInfo.angle;
+      const hunter = mech.ownSkill === 'hunt' && !hidingLowHp;
+      const guard = hunter && skills.wantsS2 && threats.arrows.some(a => a.blockable);
+      const dash = hunter && !guard && retreatPounce(world, mech, strat, threats, angle);
+      return { angle, throttle: 1, boost: false, target: strat.target,
         attack, attackAim: attack ? this._computePredictiveAim(mech, rear, aaCfg.melee ? 0 : aaCfg.speed, aaPierceWalls, obstacles) : null,
         phase: skills.wantsUlt && ['ghost', 'shield', 'decoy'].includes(mech.ownSkill),
-        skill1: false, skill2: false, reason: strat.reason };
+        skill1: dash, skillAim1: angle, skill2: guard, reason: strat.reason };
     }
     return {
       angle: wait?.angle ?? steerInfo.angle,
@@ -341,6 +353,7 @@ export class ArenaAI {
       skill2: skills.wantsS2,
       phase: skills.wantsUlt,
       attackAim,
+      skillDistance1: skills.distance,
       skillAim1: skills.sk0.aim ? skills.aim : skillAim1,
       skillAim2: skills.sk1.aim ? skills.aim : skillAim2,
       ultAim: skills.sk0.aim ? skills.aim : ultAim,

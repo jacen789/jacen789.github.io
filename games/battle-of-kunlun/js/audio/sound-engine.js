@@ -70,6 +70,7 @@ export class SoundEngine extends Synth {
     this.bgmEnabled = true;
 
     this.field = null;
+    this._heardBeats = new WeakSet();
     this._sfxBus = null;
     this._sfxCompressor = null;
     this._bgmGain = null;
@@ -233,17 +234,18 @@ export class SoundEngine extends Synth {
   }
 
   listenToValley(world) {
-    if (this._hiddenPaused || !this._canPlaySfx() || this.fieldFailed) {
+    if (this._hiddenPaused || !this._canPlaySfx() || this.fieldFailed || world?.getLocalMech()?.dead) {
+      for (const wave of world?.shockwaves || []) if (wave.style === 'hunt_q') this._heardBeats.add(wave);
       this.field?.stop();
       return;
     }
     try {
       this.field ??= new ValleySound(this.ctx, this._getSfxDestination());
-      if (world) this.field.listen(world);
+      if (world) this.field.listen(world, this._heardBeats);
       else {
         this.field.stop();
-        // Get the two short cues ready while the player chooses a beast.
-        if (this.field.buffers.size < 2) this.field.prepare();
+        // Get the three short cues ready while the player chooses a beast.
+        if (this.field.buffers.size < 3) this.field.prepare();
       }
     } catch {
       // An unsupported AudioBuffer must not take down combat or its cues.

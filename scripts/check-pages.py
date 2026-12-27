@@ -339,6 +339,33 @@ def check_guide(page, touch):
         press(page, '#practice-close', touch)
         page.locator('#practice').wait_for(state='hidden')
         assert page.locator('.core-mod-btn[aria-checked=true]').inner_text() == seal
+    press(page, 'button.hero-card[data-hero-idx="17"]', touch)
+    press(page, '#guide-btn', touch)
+    press(page, '#manual-play', touch)
+    press(page, '#manual-combo', touch)
+    for button, cover, count in [('加蛫', 'open', 0), ('上坡', 'river', 1), ('撤蛫', 'bank', 1)]:
+        check_hit(page, '#practice-tide')
+        assert page.locator('#practice-tide').inner_text() == button
+        assert page.evaluate(APP + '.world.practice.exchange.cover') == cover
+        assert page.evaluate(APP + '.world.minions.length') == count
+        # The full card should work even when a short phone wraps a hint.
+        assert page.locator('#practice').evaluate('''card => {
+            const button = document.querySelector('#practice-tide');
+            const box = card.getBoundingClientRect();
+            const title = document.querySelector('#practice-title').getBoundingClientRect();
+            const label = button.getBoundingClientRect();
+            return Math.abs(label.y - title.y) < 3 && label.x > title.right &&
+                button === document.elementFromPoint(box.x + box.width / 2, box.bottom - 6);
+        }''')
+        if cover == 'river':
+            press(page, '#btn-skill-1', touch)
+            page.wait_for_function(APP + '.world.practice.exchange.hits > 0')
+            press(page, '#practice-reset', touch)
+            assert page.evaluate(APP + '.world.practice.exchange.cover') == cover
+        press(page, '#practice-tide', touch)
+    assert page.evaluate(APP + '.world.minions.length') == 0
+    press(page, '#practice-close', touch)
+    page.locator('#practice').wait_for(state='hidden')
     press(page, 'button.hero-card[data-hero-idx="19"]', touch)
 
 

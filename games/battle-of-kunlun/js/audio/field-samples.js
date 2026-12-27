@@ -3,7 +3,7 @@ import { createMulberry32 } from '../../../../shared/rng.js';
 // Short mono textures synthesised in small slices. Never borrow
 // the simulation's random stream, even when sound is switched on mid-match.
 export const FIELD_RATE = 22050;
-const seconds = { river: 3.7, rain: 4.3, reeds: 5.6, splash: .43, bark: .32 };
+const seconds = { river: 3.7, rain: 4.3, reeds: 5.6, splash: .43, bark: .32, hoof: .28 };
 const turn = Math.PI * 2;
 
 function* water(data, rand, kind) {
@@ -86,10 +86,25 @@ function* bark(data, rand) {
   }
 }
 
+// A single hide impact. A short scrape and two inharmonic modes share
+// a falling tension envelope. No recording or score is used.
+function* hoof(data, rand) {
+  for (let i = 0; i < data.length; i++) {
+    if (!(i % 1024)) yield;
+    const t = i / FIELD_RATE;
+    const bend = 1 - Math.exp(-42 * t);
+    const body = Math.sin(turn * (99 * t + 1.14 * bend)) * .54;
+    const rim = Math.sin(turn * (242 * t + .82 * bend)) * .29 * Math.exp(-29 * t);
+    const tap = (rand() * 2 - 1) * .27 * Math.exp(-135 * t);
+    data[i] = (body + rim + tap) * Math.exp(-17 * t) * Math.min(1, t * 510, (data.length - i) / 240);
+  }
+}
+
 export function* fieldSamples(kind) {
   const data = new Float32Array(Math.round(FIELD_RATE * seconds[kind]));
   const rand = createMulberry32(2617 + data.length);
   if (kind === 'bark') yield* bark(data, rand);
+  else if (kind === 'hoof') yield* hoof(data, rand);
   else if (kind === 'reeds') yield* reeds(data, rand);
   else yield* water(data, rand, kind);
   if (kind === 'river' || kind === 'rain') {

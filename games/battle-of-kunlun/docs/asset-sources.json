@@ -170,7 +170,7 @@
     "source": "Web Audio 合成器和声音编排",
     "review": "仓库留有源码，待核对作曲、编写和授权记录",
     "files": {
-      "games/battle-of-kunlun/js/audio/sound-engine.js": "f3835e89a3d7269f1eb9683155b33592874a93553f7c40ec40a014d43a58d833",
+      "games/battle-of-kunlun/js/audio/sound-engine.js": "2c0b61d5205c9642a90bccc10d3d4d942fbaae394b8c76659d49a9bf0c2fa460",
       "shared/synth.js": "01e472b14feed02ef97c9b36413e749beb1dd704d29e7a9d50b4b1cf1a8d3d24"
     }
   },
@@ -178,8 +178,8 @@
     "source": "按水面、振动、呼吸和共振编写的 Web Audio 环境声。自有代码现场合成，没有录音采样。",
     "review": "保留算法与种子，核对项目代码的发布授权",
     "files": {
-      "games/battle-of-kunlun/js/audio/field-samples.js": "391de279d123abc44047410ae8c74b0a10f41b3e3604b7ea9a85f8c524e12bc0",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "9a144519c8ed9c89c9cc4743605cfb1689882b869d3bc813718654841faf7c81"
+      "games/battle-of-kunlun/js/audio/field-samples.js": "e3d536ab8328f35bc7eeba609f4d400e0793d57f5f6a34da6fb77eab58a44cc1",
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "b2a1fe1445b732ef6d1ff311c9d4e7dbaab3083bdac2655e5f42b99e070a2643"
     }
   }
 }

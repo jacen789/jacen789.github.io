@@ -181,7 +181,7 @@ export function stepBeastSkills(world, dt) {
   if (recalled) world.zones = zones.filter(z => z.life > 0);
 }
 
-export function landBeastSkill(world, caster, sk) {
+export function landBeastSkill(world, caster, sk, angle) {
   if (sk.id === 'stone_e') {
     const bank = world.zones.find(z => z.kind === 'bank' && (z.team === caster.team || z.team === -1) &&
       zoneContains(z, caster));
@@ -196,7 +196,7 @@ export function landBeastSkill(world, caster, sk) {
     caster.hasteTimer = Math.max(caster.hasteTimer || 0, sk.speedDur);
   }
   if (sk.healHp) blessCircle(world, caster, sk);
-  const hits = strikeArea(world, caster, sk, caster);
+  const hits = strikeArea(world, caster, sk, caster, { angle });
   wave(world, caster, sk);
   return hits;
 }
@@ -212,7 +212,7 @@ function castDash(world, me, plan) {
   if (!sk.impact) return;
   const x = me.x + me.dashVx * me.dashTimer;
   const y = me.y + me.dashVy * me.dashTimer;
-  me.landing = { skill: sk, radius: sk.radius, x, y };
+  me.landing = { skill: sk, radius: sk.radius, x, y, angle };
   if (world.duelMode) world.pushNetFx('takeoff', me.playerId ?? -1, x, y, {
     heroIdx: me.heroIdx, slot: sk.slot, team: me.team, radius: sk.radius,
   });

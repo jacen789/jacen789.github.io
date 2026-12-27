@@ -256,7 +256,7 @@ test('field textures reproduce without consuming match randomness or clipping a 
   };
   try {
     Math.random = () => { throw new Error('simulation RNG'); };
-    for (const kind of ['bark', 'rain', 'river', 'splash', 'reeds']) {
+    for (const kind of ['bark', 'rain', 'river', 'splash', 'reeds', 'hoof']) {
       const pcm = sample(kind);
       assert.ok(pcm.length > 2000 && pcm.every(x => Math.abs(x) < 1));
       assert.ok(pcm.some(x => Math.abs(x) > .05));
@@ -286,9 +286,9 @@ function shore() {
     w.simTime += .05;
     engine.listenToValley(w);
   };
-  for (let i = 0; i < 180 && engine.field?.buffers.size !== 5; i++) step();
+  for (let i = 0; i < 180 && engine.field?.buffers.size !== 6; i++) step();
   step();
-  assert.equal(engine.field.buffers.size, 5);
+  assert.equal(engine.field.buffers.size, 6);
   assert.ok(!engine.fieldFailed);
   return { engine, w, me, fish, step, ctx, nodes, sources, voices: engine.field.voices };
 }
@@ -342,6 +342,63 @@ test('nearby fish bark once per visible strike, including replicated timers, wit
       assert.ok(!voices.has('bark'));
     }
   }
+  engine.dispose();
+});
+
+test('a single visible hoof impact pans with the team, never replaying when sight or sound returns', () => {
+  const { me, w, voices, step, engine } = shore();
+  const hunter = { x: 1980, y: me.y, team: 1, ownSkill: 'hunt' };
+  w.mechs = [me, hunter];
+  const land = (change = {}) => {
+    w.shockwaves = [{ style: 'hunt_q', x: hunter.x, y: hunter.y, alpha: .88, ...change }];
+    step();
+  };
+  const silent = () => assert.ok(!voices.has('hoof') && !engine.fieldFailed);
+  land({ alpha: .35 });
+  silent();
+  land({ style: 'hunt' });
+  silent();
+  hunter.x = 2081;
+  land();
+  silent();
+  hunter.x = 1980;
+  w.obstacles = [{ x: 1870, y: me.y, r: 18 }];
+  land();
+  silent();
+  w.obstacles = [];
+  step();
+  silent();
+  w.isMechStealthedFrom = () => true;
+  land();
+  silent();
+  w.isMechStealthedFrom = () => false;
+  step();
+  silent();
+  w.hasSight = () => false;
+  land();
+  w.hasSight = () => true;
+  step();
+  silent();
+  engine.setEnabled(false);
+  land();
+  engine.setEnabled(true);
+  step();
+  silent();
+  for (const team of [0, 1]) {
+    me.team = team;
+    hunter.team = 1 - team;
+    land();
+    const voice = voices.get('hoof');
+    assert.equal(Math.sign(voice.pan.pan.value), team ? -1 : 1);
+    assert.equal(voice.source.loop, false);
+    voice.source.onended();
+    step();
+    silent();
+  }
+  me.ownSkill = 'hunt';
+  w.mechs = [me];
+  land({ x: me.x });
+  assert.ok(voices.has('hoof'));
   engine.dispose();
 });
 

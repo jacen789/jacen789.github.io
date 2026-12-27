@@ -185,8 +185,11 @@ export class TrainingGround {
 
   changeTide() {
     const sky = this.world.practice.weather;
-    if (!sky) return;
-    this.settings.wetStart = sky.level < .5;
+    if (sky) this.settings.wetStart = sky.level < .5;
+    else if (this.world.practice.exchange && this.world.getLocalMech().ownSkill === 'hunt') {
+      const { cover } = this.world.practice.exchange;
+      this.settings.cover = cover === 'open' ? 'river' : cover === 'river' ? 'bank' : 'open';
+    } else return;
     this.reset();
   }
 
@@ -233,10 +236,22 @@ export class TrainingGround {
     this.waitForTide = this.fan = null;
     this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
       jungle ? openingHunt(this.camp, pilot) : scene.hint;
-    this.help.textContent = this.hint;
+    const { exchange, weather } = this.world.practice;
+    const hunt = exchange && pilot.ownSkill === 'hunt';
+    this.tide.hidden = !weather && !hunt;
     this.title.textContent = jungle ? this.camp.name + '试招' : scene.title;
-    this.tide.hidden = !this.world.practice.weather;
-    document.getElementById('practice-rule').textContent = settings.scene === 'weather' ? '' : settings.scene === 'combo'
+    if (hunt) {
+      const { cover } = exchange;
+      const wet = cover === 'river';
+      this.tide.textContent = cover === 'open' ? '加蛫' : wet ? '上坡' : '撤蛫';
+      this.tide.title = cover === 'open' ? '让蛫在弱水中护卫对手' : wet ? '让蛫站到狸力的土坡上' : '撤掉蛫和土坡';
+      if (cover !== 'open') {
+        this.title.textContent = (wet ? '水中' : '坡上') + (settings.frontline ? '前排' : '后排');
+        this.hint = '虎搏后等蛫让开';
+      }
+    } else this.tide.title = '切换晴雨并归位';
+    this.help.textContent = this.hint;
+    document.getElementById('practice-rule').textContent = weather || hunt ? '' : settings.scene === 'combo'
       ? '实战冷却' : settings.scene === 'portal'
       ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
     document.getElementById('practice-scene').textContent = settings.defending ? '换夔' : scene.action;
@@ -519,7 +534,7 @@ export class TrainingGround {
     let comparison = '';
     if (won) {
       const time = Math.round((round.lastAt - round.firstAt) * 100);
-      const key = round.rival.heroIdx;
+      const key = round.rival.heroIdx + '/' + round.cover;
       const previous = this.lastWins.get(key);
       if (previous != null) {
         const delta = previous - time;
@@ -537,7 +552,7 @@ export class TrainingGround {
     if (rival.dead || pilot.dead) {
       const title = rival.dead ? (pilot.dead ? '同时倒下' : '击倒对手') : '对练落败';
       this.title.textContent = title;
-      document.getElementById('practice-rule').textContent = '归位再练';
+      document.getElementById('practice-rule').textContent = this.tide.hidden ? '归位再练' : '';
       this.help.textContent = rival.dead && round.hits
         ? round.hits + ' 击 · ' + (round.lastAt - round.firstAt).toFixed(2) + ' 秒'
         : '对手剩 ' + Math.ceil(rival.hp) + ' 血';
@@ -547,7 +562,8 @@ export class TrainingGround {
       this.clearInput();
       return;
     }
-    const note = round.hits ? round.hits + ' 击 · 剩 ' + Math.ceil(rival.hp) + ' 血' : this.hint;
+    const guarded = round.blockedAt != null && this.world.simTime - round.blockedAt < 1.1;
+    const note = guarded ? '蛫挡下虎齿' : round.hits ? round.hits + ' 击 · 剩 ' + Math.ceil(rival.hp) + ' 血' : this.hint;
     if (this.help.textContent !== note) this.help.textContent = note;
     if (round.hits || pilot.recoverCd > 0 || pilot.skillCooldowns.some(cd => cd > 0)) this.resume(.3);
   }

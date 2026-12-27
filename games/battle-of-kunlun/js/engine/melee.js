@@ -38,7 +38,7 @@ function reachContact(world, caster, plan, target, padding, tolerance) {
 // A bite stops at the nearest body in the chosen direction. Sweeps can
 // hit several targets, each once. Resolve cover before candidates for a
 // bite, so an invulnerable tower cannot soak a hit intended for a guard.
-function inFront(world, caster, plan, team) {
+export function inFront(world, caster, plan, team) {
   const hits = [];
   let closest = Infinity;
   function add(target, kind, size, tolerance) {
@@ -117,6 +117,10 @@ export function strikeInReach(world, caster, plan, team, isAmbush, mult) {
       hitAny = true;
       if (push) pushFieldTarget(world, target, caster, push, range + HEAD_R + (target.r || 28) + 36);
       damageFieldTarget(world, target, dmg, caster.id, { ownerTeam: team });
+      const round = world.practice?.exchange;
+      if (round && caster.id === world.localMechId && caster.ownSkill === 'hunt' && target.kind === 'minion') {
+        round.blockedAt = world.simTime;
+      }
     }
     world.spawnBurst(target.x, target.y, color, empowered || hasSpellblade ? 6 : 3, 1, { shape: 'spark' });
   }

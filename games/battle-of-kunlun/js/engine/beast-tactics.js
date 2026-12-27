@@ -4,7 +4,7 @@ import { planArt } from '../core/art-targets.js';
 import { inTowerRing } from '../core/lanes.js';
 import { needsTowerShield, towerCover } from '../core/siege.js';
 import { getMechTier, skillCooldown } from '../core/roster.js';
-import { pointToSegmentDistSq } from '../core/math.js';
+import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { isOnWater } from '../core/valley.js';
 
 // Steering judges a moving path. Coiling exposes a stationary beast instead.
@@ -43,6 +43,39 @@ export function waitForPounce(world, me, preyId) {
   return prey.hp > bite && !(aboveHalf > 0 && aboveHalf <= bite);
 }
 
+// Retreat only along the route to the spring. A tactical retreat
+// must not chase a foe, leap into a tower or dash into a blockade.
+export function retreatPounce(world, me, plan, threats, angle) {
+  if (me.skillCooldowns[0] > 0 || me.dashTimer > 0 || me.abilityWindup > 0 || plan.nearestOppDist >= 450) return false;
+  const { end } = planArt(world, me, 0, angle, true);
+  const home = plan.target;
+  return Math.hypot(end.x - home.x, end.y - home.y) + 108 < home.dist &&
+    !world.structures?.some(s => s.team !== me.team && !s.destroyed && inTowerRing(s, end)) &&
+    !threats.enemies.some(t => Math.hypot(t.x - end.x, t.y - end.y) < Math.min(t.dist, 310));
+}
+
+// A short pounce can clear a pair without jumping past the front guard.
+function pounceWave(world, me, q) {
+  if (me.returningToSpring) return null;
+  const wave = [];
+  for (const u of world.minions || []) {
+    if (!u.alive || u.team === me.team || Math.hypot(u.x - me.x, u.y - me.y) > q.dashDist + q.radius ||
+        world.hasSight?.(me.team, u) === false || lineBlockedByWalls(me.x, me.y, u.x, u.y, world.obstacles)) continue;
+    wave.push(u);
+  }
+  if (wave.length < 2) return null;
+  for (const u of wave) {
+    const aim = Math.atan2(u.y - me.y, u.x - me.x);
+    const distance = Math.max(8, Math.min(q.dashDist, Math.hypot(u.y - me.y, u.x - me.x) - 42));
+    const { end } = planArt(world, me, 0, aim, true, distance);
+    if (wave.filter(m => Math.hypot(m.x - end.x, m.y - end.y) <= q.radius).length < 2 ||
+        exposedDive(world, me, end) || world.structures?.some(s =>
+          s.team !== me.team && s.kind === 'base' && inTowerRing(s, end))) continue;
+    return { aim, distance };
+  }
+  return null;
+}
+
 // Bots use the same visible targets and three buttons as a person.
 // Reserve the second half of a combo until its field is active.
 export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, objective, danger) {
@@ -72,7 +105,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
   const sees = type => areas.some(z => z.kind === type && z.team === me.team && z.delay <= 0);
   let slot = -1;
   let settle = false;
-  let aim = angle;
+  let aim = angle, distance = null;
 
   if (me.abilityWindup > 0) slot = 2;
   else if (ready) switch (me.ownSkill) {
@@ -153,6 +186,10 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       else if (canQ && disengage && foe.hpPct > .38) { slot = 0; aim = angle + Math.PI; }
       else if (bite) slot = 0;
       else if (canE && d < 310 && first > 1) slot = 1;
+      else if (canQ && d > 475 && !danger && hp > .4 && !world.practice) {
+        const gather = pounceWave(world, me, q);
+        if (gather) { slot = 0; aim = gather.aim; distance = gather.distance; }
+      }
       break;
     }
     case 'dance':
@@ -180,5 +217,5 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       break;
   }
   if (slot === 2 && f.aim === 'prey') aim = null;
-  return { sk0: q, sk1: e, wantsS1: slot === 0, wantsS2: slot === 1, wantsUlt: slot === 2, aim, throttle: settle ? 0 : 1 };
+  return { sk0: q, sk1: e, wantsS1: slot === 0, wantsS2: slot === 1, wantsUlt: slot === 2, aim, distance, throttle: settle ? 0 : 1 };
 }

@@ -30,7 +30,7 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false, frontline = false, defending = false, wetStart = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene, liveCooldowns: scene === 'combo' || scene === 'weather' };
   world.state = 'playing';
@@ -150,7 +150,18 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
     addUnit(heroIdx, false, WORLD_W / 2 - offset, WORLD_H / 2, 0);
     const rival = addUnit(index, true, WORLD_W / 2 + offset, WORLD_H / 2, 0);
     world.soloAssist = false;
-    world.practice.exchange = { rival, hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false };
+    const escorted = HERO_ROSTER[heroIdx].skill === 'hunt' && (cover === 'river' || cover === 'bank');
+    if (escorted) {
+      world.wave = 1;
+      deployFormation(world, rival.team, laneProjection(rival, 'mid', rival.team).along);
+      const guard = world.minions.find(u => !u.ranged);
+      world.minions = [guard];
+      const sign = flip ? -1 : 1;
+      guard.x = rival.x - sign * 54;
+      guard.y = rival.y + sign * 30;
+      if (cover === 'bank') world.zones.push(wildFootprint('earth_boar', 'practice', guard));
+    }
+    world.practice.exchange = { rival, cover: escorted ? cover : 'open', hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false };
     return world;
   }
   if (scene === 'skip') {

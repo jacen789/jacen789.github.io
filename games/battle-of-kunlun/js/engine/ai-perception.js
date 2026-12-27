@@ -296,6 +296,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     arrows.push({
       x: ar.x,
       y: ar.y,
+      blockable: true,
       nx1: ar.x + vx * short,
       ny1: ar.y + vy * short,
       nx2: ar.x + vx * long,

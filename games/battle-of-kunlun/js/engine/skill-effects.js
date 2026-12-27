@@ -411,7 +411,7 @@ export function finishLanding(world, caster) {
   const { skill, radius } = landing;
   caster.castAnimTimer = .14;
   if (skill.aim) {
-    landing.hits = landBeastSkill(world, caster, skill);
+    landing.hits = landBeastSkill(world, caster, skill, landing.angle);
     settleFooting(world, caster);
     return;
   }

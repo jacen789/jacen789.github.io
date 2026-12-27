@@ -185,13 +185,13 @@ const beasts = [
   {
     skill: 'hunt', name: '驳', role: 'assassin', title: '迎箭御兵，扑杀伤敌',
     light: '#f5ecff', main: '#b3a5ff', dark: '#413270', crest: 'fangs',
-    tale: ['西山经', '白马黑尾，独角虎牙虎爪，食虎豹，可以御兵。'],
+    tale: ['西山经', '白身黑尾，独角虎牙虎爪，音如鼓，食虎豹，可以御兵。'],
     arts: [
       {
         name: '虎搏', tag: '扑向伤敌', cd: 5.6, aim: 'dash', dashDist: 246, dashDur: .24, radius: 132, impact: true,
-        dmg: 31, bonus: 13, woundDur: 1.6, biteHeal: 19,
+        dmg: 31, bonus: 13, woundDur: 1.6, biteHeal: 19, scatter: 102,
         tip: '满血就落地再咬。差一口到半血时，先咬再落地能回血。',
-        summary: '前扑撕咬，停下时造成 31 点伤害和重伤。撕咬半血及以下的神兽，额外造成 13 点伤害并恢复 19 点生命，每扑限回复一次。',
+        summary: '落地造成 31 点伤害和重伤。扑伤神兽时，鼓音惊开敌兵和小兽。对半血及以下的神兽多打 13 点，自己回 19 血，每扑限回一次。',
       },
       {
         name: '御兵', field: 'intercept', tag: '拦箭提速', cd: 8.5, aim: 'aura', radius: 145, duration: 1.7, speedDur: 2.2,

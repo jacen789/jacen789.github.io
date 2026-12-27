@@ -2,6 +2,7 @@ import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
+import { hiddenFrom } from '../core/team-sight.js';
 import { isOnWater, viewSign } from '../core/valley.js';
 
 // No remote actor or camera data enters the continuous soundscape.
@@ -33,7 +34,17 @@ export function hearsCall(world, me, fish) {
 }
 
 const layers = ['river', 'rain', 'reeds'];
-const queue = ['bark', 'splash', ...layers];
+const queue = ['bark', 'splash', 'hoof', ...layers];
+
+// Both the impact and the beast have to be visible. A shockwave can
+// outlive sight of its owner, especially on a delayed guest.
+function hearsHoof(world, me, wave) {
+  return wave.alpha >= .55 && Math.hypot(wave.x - me.x, wave.y - me.y) <= 280 &&
+    !lineBlockedByWalls(me.x, me.y, wave.x, wave.y, world.obstacles) &&
+    world.hasSight(me.team, wave) && world.mechs.some(u =>
+      u.ownSkill === 'hunt' && !u.dead && !u.obscured &&
+      Math.hypot(u.x - wave.x, u.y - wave.y) <= 110 && !hiddenFrom(world, u, me.team));
+}
 
 // The audio context belongs to the game. Buffer sources belong to this
 // single listener and are discarded on pause, backgrounding or mute.
@@ -113,7 +124,7 @@ export class ValleySound {
     voice.gain.gain.setTargetAtTime(level, now, level > 0 ? .14 : .06);
   }
 
-  listen(world) {
+  listen(world, heard) {
     const me = world?.getLocalMech();
     if (!me || me.dead || world.state !== 'playing') return this.stop();
     this.prepare();
@@ -123,6 +134,11 @@ export class ValleySound {
       this.listener = me;
       this.x = me.x;
       this.y = me.y;
+    }
+    for (const wave of world.shockwaves || []) {
+      if (wave.style !== 'hunt_q' || heard.has(wave)) continue;
+      heard.add(wave);
+      if (hearsHoof(world, me, wave)) this.play('hoof', .24, false, viewSign(me.team) * (wave.x - me.x) / 310);
     }
     if (now - this.last < .044) return;
     const dt = now - this.last;

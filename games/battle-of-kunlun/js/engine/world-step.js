@@ -30,7 +30,8 @@ import {
 import { stepGroundSkills } from './ground-skills.js';
 import { stepBarrageArrows, stepSwoops } from './projectiles.js';
 import { finishLanding } from './skill-executors.js';
-import { performBasicAttack } from './basic-attack.js';
+import { performBasicAttack, basicAttackPlan } from './basic-attack.js';
+import { inFront } from './melee.js';
 import { assistPilot } from './solo-assist.js';
 import { isAssisted } from '../core/battle-guide.js';
 import { stepBlazeZones, stepDecoys } from './hazards.js';
@@ -46,6 +47,11 @@ import { checkClosingPhase, getTeamBase, stepStructuresAndNeutrals } from './obj
 // usually consumes it before contact. Manual input remains immediate.
 function computerAttack(world, mech, plan) {
   if (!plan.attack || mech.attackCd > 0 || waitForPounce(world, mech, plan.preyId)) return;
+  if (plan.preyId != null && mech.spellbladeTimer > 0) {
+    const bite = basicAttackPlan(world, mech, plan.attackAim ?? null);
+    const first = inFront(world, mech, bite, mech.team)[0];
+    if (first?.kind === 'field' && first.target.pushTime > 0) return;
+  }
   performBasicAttack(world, mech, plan.attackAim ?? null);
 }
 
@@ -332,7 +338,7 @@ export function simulateWorldStep(world, dt, orders = null) {
         mech.targetAngle = plan.angle;
         desiredAngle = plan.angle;
       }
-      if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, plan.skillAim1 ?? null);
+      if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, plan.skillAim1 ?? null, plan.skillDistance1 ?? null);
       if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, plan.skillAim2 ?? null);
       if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(world, mech, 2, plan.ultAim ?? null);
       computerAttack(world, mech, plan);
@@ -352,7 +358,7 @@ export function simulateWorldStep(world, dt, orders = null) {
           mech.targetAngle = botPlan.angle;
           desiredAngle = botPlan.angle;
         }
-        if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, botPlan.skillAim1 ?? null);
+        if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, botPlan.skillAim1 ?? null, botPlan.skillDistance1 ?? null);
         if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, botPlan.skillAim2 ?? null);
         computerAttack(world, mech, botPlan);
         const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
