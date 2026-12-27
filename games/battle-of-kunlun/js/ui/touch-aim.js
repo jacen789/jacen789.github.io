@@ -39,6 +39,20 @@ export function bindInstantActionPad(ctrl, btnEl, onTrigger) {
   });
 }
 
+// The bottom and right edge can be closer than a full thumb drag.
+// Compress that direction only. The dead zone still belongs to taps.
+export function padReach(startX, startY, dx, dy, range, width, height) {
+  const length = Math.hypot(dx, dy);
+  const dead = CONTROL_TUNING.skillAimDeadzone;
+  if (length < dead) return null;
+  const xEdge = dx > 0 ? width - startX : startX;
+  const yEdge = dy > 0 ? height - startY : startY;
+  const edge = Math.min(dx ? length * xEdge / Math.abs(dx) : Infinity,
+    dy ? length * yEdge / Math.abs(dy) : Infinity);
+  const full = clamp(edge - 4, dead + 4, 68);
+  return range * clamp((length - dead) / (full - dead), 0, 1);
+}
+
 export function bindAimPad(ctrl, btnEl, slotIdx) {
   if (!btnEl) return;
   const padTarget = btnEl.closest?.('.skill-pad') || btnEl;
@@ -49,6 +63,7 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
   let startY = 0;
   let manual = false;
   let aimAngle = null;
+  let aimDistance = null;
   let cancelled = false;
   const basic = slotIdx === -1;
   let holdTimer = 0;
@@ -100,6 +115,7 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     activePtrId = null;
     manual = false;
     aimAngle = null;
+    aimDistance = null;
     cancelled = false;
     btnEl.classList.remove('pressed', 'aiming', 'cancel-hot', 'holding');
     setNubOffset(0, 0);
@@ -125,6 +141,7 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     startY = clientY;
     manual = false;
     aimAngle = null;
+    aimDistance = null;
     cancelled = false;
     btnEl.classList.add('pressed');
     setNubOffset(0, 0);
@@ -175,7 +192,11 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     cancelled = dist >= 18 && isInCancelZone(clientX, clientY);
     btnEl.classList.toggle('cancel-hot', cancelled);
     setCancelUI(true, cancelled);
-    ctrl.onSkillAim({ slot: slotIdx, angle: aimAngle, manual, cancelled });
+    const spec = manual && ctrl.getSkillAimSpec?.(slotIdx);
+    aimDistance = spec?.shape === 'dash'
+      ? padReach(startX, startY, clientX - startX, clientY - startY, spec.range,
+        globalThis.innerWidth ?? Infinity, globalThis.innerHeight ?? Infinity) : null;
+    ctrl.onSkillAim({ slot: slotIdx, angle: aimAngle, distance: aimDistance, manual, cancelled });
   };
 
   const commitAim = (x, y) => {
@@ -189,11 +210,12 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     const wasCancelled = cancelled;
     const shouldCast = !wasCancelled && ctrl.getState() === 'playing';
     const castAngle = manual ? aimAngle : null;
+    const castDistance = manual ? aimDistance : null;
     clearState();
     if (wasCancelled) {
       ctrl.onCancelSkill();
     } else if (shouldCast) {
-      ctrl.onSkill(slotIdx, castAngle);
+      ctrl.onSkill(slotIdx, castAngle, castDistance);
     }
   };
 

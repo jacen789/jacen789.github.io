@@ -27,11 +27,12 @@ export function triggerControllerBasicAttack(ctrl, aimAngle = null) {
   ctrl.sendInput(true);
 }
 
-export function triggerControllerSkill(ctrl, slot = 2, aimAngle = null) {
+export function triggerControllerSkill(ctrl, slot = 2, aimAngle = null, distance = null) {
   if (!ctrl.match || ctrl.match.phase !== 'playing' || ctrl.match.paused || ctrl.host) return;
   const local = ctrl.world?.getLocalMech?.();
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
   ctrl._pendingAim = Number.isFinite(aimAngle) ? aimAngle : null;
+  ctrl._pendingDistance = Number.isFinite(distance) ? distance : null;
   if (s === 0) {
     ctrl.s1Seq++;
     ctrl.sendInput(true);
@@ -102,9 +103,11 @@ export function sendControllerInput(ctrl, urgent = false, recall) {
     if (typeof recall === 'boolean') payload.recall = recall;
     if (tap) payload.tap = true;
     if (Number.isFinite(ctrl._pendingAim)) {
-      payload.aim = Math.round(normalizeAngle(ctrl._pendingAim) * 1000) / 1000;
+      payload.aim = normalizeAngle(ctrl._pendingAim);
+      if (Number.isFinite(ctrl._pendingDistance)) payload.distance = ctrl._pendingDistance;
       ctrl._pendingAim = null;
     }
+    ctrl._pendingDistance = null;
   } else {
     payload.steerOnly = true;
   }

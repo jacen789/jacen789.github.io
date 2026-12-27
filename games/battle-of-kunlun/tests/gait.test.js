@@ -107,3 +107,37 @@ test('each fox spirit follows its own displacement when it bounces on a mirrored
   w.decoys[0].x += 6;
   close(Math.cos(sample(1.06)[0].angle), -1);
 });
+
+test('a near-vertical stride and a row boundary tolerate small input noise without delaying a reversal', () => {
+  const w = createPracticeWorld({ heroIdx: 3, team: 0, coreMod: 0 });
+  const m = w.mechs[0];
+  for (let seam = 0; seam < 32; seam++) {
+    const view = { world: w, team: 0, local: m, facing: new WeakMap() };
+    let heading;
+    for (let n = 0; n < 16; n++) {
+      const a = seam * Math.PI / 16 + (n % 2 ? .019 : -.019) + (n === 15 ? Math.PI : 0);
+      Object.assign(m, { angle: a, strideAngle: a, lastSpeed: 180,
+        x: m.x + 3 * Math.cos(a), y: m.y + 3 * Math.sin(a) });
+      view.time = view.now = 1 + n / 60;
+      const { spriteAngle } = heroActor(m, view);
+      heading ??= spriteAngle;
+      assert.ok(Math.cos(spriteAngle - a) > .96);
+      if (n < 15) close(spriteAngle, heading);
+      else assert.ok(Math.cos(spriteAngle - heading) < -.96);
+    }
+  }
+});
+
+test('an attack keeps the same shoulder when the feet weave under it', () => {
+  const state = {};
+  const m = { heroIdx: 3, ownSkill: 'ghost', angle: 0, x: 0, y: 0, lastSpeed: 160, attackAimAngle: .26 };
+  let first;
+  for (const [i, angle] of [-2.62, -2.32, 2.06, 2.75, -.1].entries()) {
+    Object.assign(m, { strideAngle: angle, attackAnimTimer: .15 - i / 60,
+      x: m.x + 2.6 * Math.cos(angle), y: m.y + 2.6 * Math.sin(angle) });
+    const pose = beastMotion(m, 1 + i / 60, null, state);
+    first ??= pose.turn;
+    assert.equal(pose.turn, first);
+    close(pose.angle + pose.turn * Math.PI / 4, m.attackAimAngle);
+  }
+});

@@ -41,19 +41,19 @@ import { getTeamBase, stepStructuresAndNeutrals } from './objectives.js';
 // simultaneous takeoff and drum as one airborne combo, preserving
 // previously committed casts and the ordinary cooldown buffer.
 const skillInputs = [
-  ['s1Queued', 's1AimAngle'], ['s2Queued', 's2AimAngle'], ['fQueued', 'fAimAngle'],
+  ['s1Queued', 's1AimAngle', 's1Distance'], ['s2Queued', 's2AimAngle', 's2Distance'], ['fQueued', 'fAimAngle', 'fDistance'],
 ];
 const drumOrder = [1, 0, 2], regularOrder = [0, 1, 2];
 
 function playQueuedSkills(world, mech, input) {
   for (const slot of mech.ownSkill === 'pulse' ? drumOrder : regularOrder) {
-    const [key, aim] = skillInputs[slot];
+    const [key, aim, distance] = skillInputs[slot];
     if (!input[key]) continue;
     const cd = mech.skillCooldowns[slot];
     if (cd > 0 && cd <= CONTROL_TUNING.phaseBuffer) continue;
     input[key] = false;
-    if (cd <= 0) activateHeroSkill(world, mech, slot, input[aim] ?? null);
-    input[aim] = null;
+    if (cd <= 0) world.requestSkill(mech, slot, input[aim] ?? null, input[distance]);
+    input[aim] = input[distance] = null;
     if (world.state !== 'playing' || mech.dead) break;
   }
 }
@@ -279,6 +279,21 @@ export function simulateWorldStep(world, dt, orders = null) {
     let desiredAngle = mech.kind === 'remote' ? (mech.input?.angle ?? mech.angle) : mech.targetAngle;
     let moveThrottle = 0;
 
+    // Both pilots may queue the next leap while a landing is in flight.
+    // Never replace a committed impact or lose a guest's chosen endpoint.
+    if (mech.kind === 'remote' || (mech.kind === 'local' && !world.aiEnabled)) {
+      for (let slot = 0; slot < 3; slot++) {
+        if (mech.skillBuffers[slot] > 0 && mech.skillCooldowns[slot] <= 0) {
+          const bufAim = mech.skillBufferAims?.[slot] ?? null;
+          activateHeroSkill(world, mech, slot, bufAim, mech.skillBufferDistances[slot]);
+        }
+        mech.skillBuffers[slot] = Math.max(0, (mech.skillBuffers[slot] || 0) - dt);
+        if (mech.skillBuffers[slot] === 0 && mech.skillBufferAims) {
+          mech.skillBufferAims[slot] = mech.skillBufferDistances[slot] = null;
+        }
+      }
+    }
+
     if (mech.kind === 'local' && world.aiEnabled) {
       const plan = world.ai.decideForMech(world, mech, { recomputeSteer: true });
       if (orders) orders.direct(mech, plan);
@@ -333,16 +348,6 @@ export function simulateWorldStep(world, dt, orders = null) {
       }
     } else {
       moveThrottle = Number.isFinite(mech.moveThrottle) ? mech.moveThrottle : 0;
-      for (let slot = 0; slot < 3; slot++) {
-        if (mech.skillBuffers[slot] > 0 && mech.skillCooldowns[slot] <= 0) {
-          const bufAim = mech.skillBufferAims?.[slot] ?? null;
-          activateHeroSkill(world, mech, slot, bufAim);
-        }
-        mech.skillBuffers[slot] = Math.max(0, (mech.skillBuffers[slot] || 0) - dt);
-        if (mech.skillBuffers[slot] === 0 && mech.skillBufferAims) {
-          mech.skillBufferAims[slot] = null;
-        }
-      }
       if (world.soloAssist && !world.duelMode && !(mech.recallTimer > 0)) {
         const guidance = assistPilot(world, mech, dt);
         if (guidance) {

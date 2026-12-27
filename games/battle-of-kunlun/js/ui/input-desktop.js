@@ -2,7 +2,7 @@ import { pickGround, screenAngle } from '../core/valley.js';
 import { CANVAS_H, CANVAS_W, CONTROL_TUNING } from '../core/constants.js';
 import { mapTouchPoint } from '../core/math.js';
 
-export function computeMouseWorldAngle(ctrl, clientX, clientY) {
+export function computeMouseWorldAngle(ctrl, clientX, clientY, aim = null) {
   if (!ctrl.canvas || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
   const mRect = ctrl.canvas.getBoundingClientRect();
   if (mRect.width <= 0 || mRect.height <= 0) return null;
@@ -20,6 +20,7 @@ export function computeMouseWorldAngle(ctrl, clientX, clientY) {
     const point = hit || pickGround(screenX, screenY, cam, lw, lh);
     const dx = point.x - local.x;
     const dy = point.y - local.y;
+    if (aim) aim.distance = Math.hypot(dx, dy);
     if (Math.hypot(dx, dy) < 8) return local.angle || 0;
     return Math.atan2(dy, dx);
   }
@@ -27,6 +28,20 @@ export function computeMouseWorldAngle(ctrl, clientX, clientY) {
   const dy = pt.y - pt.height * 0.5;
   if (Math.hypot(dx, dy) < 8) return null;
   return screenAngle(dx, dy);
+}
+
+export function cursorAim(ctrl, slot) {
+  const pt = ctrl._cursorClient;
+  const aim = { slot, angle: null, manual: false, cancelled: false };
+  if (pt?.active && ctrl._getMouseWorldAngle) {
+    const dash = ctrl.getSkillAimSpec(slot)?.shape === 'dash';
+    const angle = ctrl._getMouseWorldAngle(pt.x, pt.y, dash ? aim : null);
+    if (Number.isFinite(angle)) {
+      aim.angle = angle;
+      aim.manual = true;
+    }
+  }
+  return aim;
 }
 
 export function createMouseCanvasHandlers(ctrl, getMouseWorldAngle) {
@@ -237,15 +252,7 @@ export function bindDesktopInput(ctrl) {
         ctrl._keyAimSlot = slot;
         ctrl._keyAimCode = keyTag;
         ctrl.skillButtons[slot]?.classList?.add('aiming', 'pressed');
-        const ang = (ctrl._cursorClient?.active && ctrl._getMouseWorldAngle)
-          ? ctrl._getMouseWorldAngle(ctrl._cursorClient.x, ctrl._cursorClient.y)
-          : null;
-        ctrl.onSkillAim({
-          slot,
-          angle: Number.isFinite(ang) ? ang : null,
-          manual: Number.isFinite(ang),
-          cancelled: false,
-        });
+        ctrl.onSkillAim(cursorAim(ctrl, slot));
       } else {
         ctrl.onSkill(slot, null);
       }
@@ -309,12 +316,10 @@ export function bindDesktopInput(ctrl) {
           ? 2
           : -1;
     if (relSlot >= 0 && ctrl._keyAimSlot === relSlot) {
-      const castAng = (ctrl._cursorClient?.active && ctrl._getMouseWorldAngle)
-        ? ctrl._getMouseWorldAngle(ctrl._cursorClient.x, ctrl._cursorClient.y)
-        : null;
+      const aim = cursorAim(ctrl, relSlot);
       ctrl.cancelKeyAim(false);
       if (ctrl.getState() === 'playing') {
-        ctrl.onSkill(relSlot, Number.isFinite(castAng) ? castAng : null);
+        ctrl.onSkill(relSlot, aim.angle, aim.distance);
       }
       return;
     }

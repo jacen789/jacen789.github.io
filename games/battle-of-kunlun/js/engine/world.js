@@ -599,10 +599,10 @@ export class SimulationWorld {
     return checkWorldTeamVictory(this);
   }
 
-  requestSkill(mech, slot = 2, aimAngle = null) {
+  requestSkill(mech, slot = 2, aimAngle = null, aimDistance = null) {
     if (!mech || mech.dead || this.state !== 'playing') return false;
     const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
-    if (activateHeroSkill(this, mech, s, aimAngle)) {
+    if (activateHeroSkill(this, mech, s, aimAngle, aimDistance)) {
       if (mech.id === this.localMechId) this.awaitingPilot = false;
       this.uiDirty = true;
       return true;
@@ -611,6 +611,7 @@ export class SimulationWorld {
     if (curCd <= CONTROL_TUNING.phaseBuffer) {
       mech.skillBuffers[s] = CONTROL_TUNING.phaseBuffer;
       if (mech.skillBufferAims) {
+        mech.skillBufferDistances[s] = Number.isFinite(aimDistance) ? aimDistance : null;
         mech.skillBufferAims[s] = Number.isFinite(aimAngle) ? aimAngle : null;
       }
     } else {
@@ -620,8 +621,8 @@ export class SimulationWorld {
     return false;
   }
 
-  activateSkill(mech, slot = 2, aimAngle = null) {
-    return activateHeroSkill(this, mech, slot, aimAngle);
+  activateSkill(mech, slot = 2, aimAngle = null, aimDistance = null) {
+    return activateHeroSkill(this, mech, slot, aimAngle, aimDistance);
   }
 
   requestRecall(mech, start = !(mech?.recallTimer > 0)) {

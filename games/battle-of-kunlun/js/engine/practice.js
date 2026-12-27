@@ -228,7 +228,7 @@ export function stopPracticePush(target) {
   target.trail?.pushHead(target.x, target.y);
 }
 
-export function castPracticeSkill(world, slot, angle = null) {
+export function castPracticeSkill(world, slot, angle = null, aimDistance = null) {
   const pilot = world.getLocalMech();
   if (pilot.dead) return false;
   let fired;
@@ -237,7 +237,7 @@ export function castPracticeSkill(world, slot, angle = null) {
     fired = performBasicAttack(world, pilot, angle);
   } else {
     pilot.skillCooldowns[slot] = 0;
-    fired = activateHeroSkill(world, pilot, slot, angle);
+    fired = activateHeroSkill(world, pilot, slot, angle, aimDistance);
   }
   // The archer answers. Blocking, dodging and clearing arrows have visible consequences.
   const archer = world.mechs[2];

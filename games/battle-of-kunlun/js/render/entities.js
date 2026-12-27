@@ -1,6 +1,6 @@
 import { publicMark } from '../core/combat-status.js';
 import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
-import { beastMotion, foxMotion } from '../core/beast-motion.js';
+import { beastMotion, foxMotion, spriteBearing } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
@@ -32,7 +32,7 @@ function reflect(ctx, actor, view) {
   stand(ctx, m.x, m.y, -height);
   ctx.scale(1, -1);
   ctx.globalAlpha = (m.ghostTimer > 0 ? .09 : .23) * (1 - height / 106);
-  drawFigure(ctx, m.heroIdx, -angle, pose, size, -actor.turn);
+  drawFigure(ctx, m.heroIdx, -(actor.spriteAngle ?? angle), pose, size, -actor.turn);
   ctx.restore();
 }
 
@@ -217,7 +217,7 @@ export function drawFootprint(ctx, actor, view) {
   if (actor.cover) ctx.clip(actor.cover.clear, 'evenodd');
   if (wet) reflect(ctx, actor, view);
   ctx.translate(x, y);
-  drawSunShadow(ctx, m.heroIdx, angle, actor.pose, size, height, actor.turn);
+  drawSunShadow(ctx, m.heroIdx, actor.spriteAngle ?? angle, actor.pose, size, height, actor.turn);
   if (self && m.overlordBuffTimer > 0) {
     ctx.save();
     ctx.setLineDash([18, 17]);
@@ -301,7 +301,9 @@ export function heroActor(target, view) {
   const charging = target.ownSkill === 'sniper' && view.world.swoops?.some(beam =>
     beam.ownerTeam === target.team && !beam.fired && beam.windup > 0);
   const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now, charging);
-  return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion };
+  const released = target.dashTimer > 0 || target.castAnimTimer > .067 || target.attackAnimTimer > .055;
+  const spriteAngle = spriteBearing(motion, facing, released);
+  return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion, spriteAngle };
 }
 
 function shield(ctx, m, col) {
@@ -399,7 +401,7 @@ function paintFigure(ctx, actor, view, opacity) {
     halo(ctx, 0, -21, 58, 46, '#59ddff', .63);
     ctx.globalAlpha *= self ? .75 : .56;
   } else if (concealed) ctx.globalAlpha *= self ? .87 : .73;
-  drawFigure(ctx, m.heroIdx, angle, pose, 1, actor.turn);
+  drawFigure(ctx, m.heroIdx, actor.spriteAngle ?? angle, pose, 1, actor.turn);
   ctx.globalAlpha = opacity;
   if (m.shieldTimer > 0 || m.spawnProtectTimer > 0 || m.shellGuardTimer > 0) shield(ctx, m, teamPalette(m.team, view.team).light);
   if (m.hitFlashTimer > 0 && !view.reduced) halo(ctx, 0, -24, 42, 37, '#ffbd8b', Math.min(.7, m.hitFlashTimer * 3));

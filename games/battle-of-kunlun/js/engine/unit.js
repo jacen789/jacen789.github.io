@@ -55,6 +55,8 @@ export function clearQueuedActions(unit) {
   input.attackAimAngle = input.s1AimAngle = input.s2AimAngle = input.fAimAngle = null;
   unit.skillBuffers?.fill(0);
   unit.skillBufferAims?.fill(null);
+  unit.skillBufferDistances?.fill(null);
+  input.s1Distance = input.s2Distance = input.fDistance = null;
 }
 
 export function clearGuidance(unit) {
@@ -184,6 +186,7 @@ export function createMech({
     skillCooldowns: [initQCd, initECd, initUltCd],
     skillBuffers: [0, 0, 0],
     skillBufferAims: [null, null, null],
+    skillBufferDistances: [null, null, null],
     skillReadyTimers: [0, 0, 0],
     skillDeniedTimers: [0, 0, 0],
     abilityWindup: 0,

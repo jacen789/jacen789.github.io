@@ -1,7 +1,7 @@
 import { screenAngle, teamPoint } from '../core/valley.js';
 import { CANVAS_H, CANVAS_W, CONTROL_TUNING, WORLD_H, WORLD_W } from '../core/constants.js';
 import { clamp, mapTouchPoint } from '../core/math.js';
-import { computeMouseWorldAngle, createMouseCanvasHandlers } from './input-desktop.js';
+import { createMouseCanvasHandlers } from './input-desktop.js';
 import { bindAimPad, bindInstantActionPad } from './touch-aim.js';
 
 export { bindAimPad, bindInstantActionPad };
@@ -201,9 +201,7 @@ export function bindCanvasControls(ctrl) {
   let peekPointerId = null;
   let peekRect = null;
 
-  const getMouseWorldAngle = (clientX, clientY) => computeMouseWorldAngle(ctrl, clientX, clientY);
-  ctrl._getMouseWorldAngle = getMouseWorldAngle;
-  const mouse = createMouseCanvasHandlers(ctrl, getMouseWorldAngle);
+  const mouse = createMouseCanvasHandlers(ctrl, ctrl._getMouseWorldAngle);
 
   const mapMinimapPoint = (clientX, clientY, rect, requireInside = true) => {
     const mm = ctrl.getMinimapRect?.();

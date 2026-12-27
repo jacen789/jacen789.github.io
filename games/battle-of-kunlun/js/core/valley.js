@@ -328,6 +328,12 @@ export function projectileHeight(shot) {
   return 24 + rise * 4 * t * (1 - t);
 }
 
+// Taps have no distance. A drag has a world-space length, even when
+// crossing a river changes the maximum between preview and release.
+export function chosenReach(range, distance) {
+  return Number.isFinite(distance) ? clamp(distance, Math.min(range, 8), range) : range;
+}
+
 export function dashRange(world, caster, skill) {
   return skill.waterDashDist && isOnWater(world, caster) ? skill.waterDashDist : skill.dashDist;
 }

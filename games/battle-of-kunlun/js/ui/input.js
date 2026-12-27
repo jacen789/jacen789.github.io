@@ -1,6 +1,6 @@
 import { CANVAS_H, CANVAS_W } from '../core/constants.js';
 import { teamAngle } from '../core/valley.js';
-import { bindDesktopInput, computeMouseWorldAngle } from './input-desktop.js';
+import { bindDesktopInput, computeMouseWorldAngle, cursorAim } from './input-desktop.js';
 import {
   bindAimPad,
   bindCanvasControls,
@@ -67,7 +67,7 @@ export class InputController {
     this._lastMouseAttackAngle = null;
     this._keyAimSlot = null;
     this._keyAimCode = null;
-    this._getMouseWorldAngle = (cx, cy) => computeMouseWorldAngle(this, cx, cy);
+    this._getMouseWorldAngle = (cx, cy, aim) => computeMouseWorldAngle(this, cx, cy, aim);
     this._touchState = { steering: false, aimingSlot: -1, attacking: false, peeking: false };
     this._moveSources = {
       key: { active: false, angle: 0, throttle: 0 },
@@ -228,11 +228,10 @@ export class InputController {
       return;
     }
     if (!this._cursorClient?.active || !this._getMouseWorldAngle) return;
-    const ang = this._getMouseWorldAngle(this._cursorClient.x, this._cursorClient.y);
+    const aim = this._keyAimSlot !== null ? cursorAim(this, this._keyAimSlot) : null;
+    const ang = aim ? aim.angle : this._getMouseWorldAngle(this._cursorClient.x, this._cursorClient.y);
     if (!Number.isFinite(ang)) return;
-    if (this._keyAimSlot !== null) {
-      this.onSkillAim({ slot: this._keyAimSlot, angle: ang, manual: true, cancelled: false });
-    }
+    if (aim) this.onSkillAim(aim);
     if (this._attackSources.mouse) {
       this._lastMouseAttackAngle = ang;
       this._syncAttackHold(ang);

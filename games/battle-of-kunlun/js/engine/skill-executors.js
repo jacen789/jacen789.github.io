@@ -8,7 +8,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
-import { dashRange, getFrostRadius, hasLandingImpact } from '../core/valley.js';
+import { getFrostRadius, hasLandingImpact } from '../core/valley.js';
 import { fireSteps, planCast, volleyPath } from '../core/skill-targeting.js';
 import { getMechTier, triggerUnitDash } from './unit.js';
 import { growMech, refundCasterCd } from './combat.js';
@@ -42,9 +42,9 @@ export {
   stepGhostSiphon,
 };
 
-export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
+export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDistance = null) {
   if (!world || !caster || !sk) return;
-  if (sk.aim) return castBeastSkill(world, caster, sk, aimAngle);
+  if (sk.aim) return castBeastSkill(world, caster, sk, aimAngle, aimDistance);
   const tier = getMechTier(caster);
   const evo = tier.evoStage || 0;
   const col = sk.color || '#38bdf8';
@@ -53,13 +53,13 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   const ownerId = caster.id;
   const hasDash = (sk.dashDist || 0) > 0;
   const isDirectional = kind === 'volley' || kind === 'current' || kind === 'mine_cluster' || hasDash;
-  const { angle, prey, relay } = planCast(world, caster, sk, aimAngle);
+  const { angle, prey, relay, reach } = planCast(world, caster, sk, aimAngle, aimDistance);
   const baseAngle = angle ?? caster.angle;
   caster.castAnimTimer = .22;
   caster.castAimAngle = angle;
   world.addCastFlare?.(caster.x, caster.y, col, isDirectional ? baseAngle : null, hasDash ? 'dash' : kind);
   if (hasDash) {
-    triggerUnitDash(world, caster, baseAngle, dashRange(world, caster, sk), sk.dashDur || 0.18, sk);
+    triggerUnitDash(world, caster, baseAngle, reach, sk.dashDur || 0.18, sk);
     if (hasLandingImpact(sk)) startLanding(world, caster, sk, tier.scale);
   }
 
@@ -321,10 +321,10 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   }
 }
 
-export function applySkillToMech(world, mech, skillId, aimAngle = null) {
+export function applySkillToMech(world, mech, skillId, aimAngle = null, aimDistance = null) {
   const meta = SKILL_TYPES[skillId];
   if (!meta || !mech) return;
-  if (meta.aim) return castBeastSkill(world, mech, meta, aimAngle);
+  if (meta.aim) return castBeastSkill(world, mech, meta, aimAngle, aimDistance);
   const tier = getMechTier(mech);
   let dur = meta.duration || 6.0;
   if (skillId === 'ghost') {

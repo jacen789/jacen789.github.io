@@ -2,7 +2,7 @@ import { hiddenFrom } from './team-sight.js';
 import { canTargetStructure } from './siege.js';
 import { normalizeAngle, pointToSegmentDistSq } from './math.js';
 import { directionPenalty, getSkillAimSpec, isMechIntangible, shotEnd } from './skill-targeting.js';
-import { dashEnd, predictKnockback, traceDisplacement } from './valley.js';
+import { chosenReach, dashEnd, predictKnockback, traceDisplacement } from './valley.js';
 
 // Delay the choice of distance until release. Given the same angle and
 // world, a held preview and a host cast produce exactly the same geometry.
@@ -126,12 +126,13 @@ function aimFork(world, me, plan) {
   }
 }
 
-export function planArt(world, me, slot, input = null, preview = false) {
+export function planArt(world, me, slot, input = null, preview = false, aimDistance = null) {
   const { art: sk, range, directional } = getSkillAimSpec(me, slot, world);
   const manual = Number.isFinite(input) ? normalizeAngle(input) : null;
+  const requested = chosenReach(range, manual == null ? null : aimDistance);
   let target = null;
   if (sk.aim === 'ally') target = injuredAlly(world, me, range, true, manual);
-  else if (sk.id === 'stone_e') target = nearestStone(world, me, sk.stoneReach, manual);
+  else if (sk.id === 'stone_e' && requested >= range) target = nearestStone(world, me, sk.stoneReach, manual);
   else if (sk.aim === 'rescue') {
     if (manual == null) target = injuredAlly(world, me, range, false);
   } else if (directional && (manual == null || sk.aim === 'spot')) {
@@ -142,7 +143,7 @@ export function planArt(world, me, slot, input = null, preview = false) {
     : manual ?? (target && target !== me ? bearing(me, target) : me.targetAngle ?? me.angle ?? 0);
   const plan = { sk, target, angle, range, points: [], lines: [], directional };
   if (sk.dashDist) {
-    let reach = range;
+    let reach = requested;
     // Strike the chosen footprint. Running away in a straight line won't
     // outrange a leap just because the takeoff reserved an empty body width.
     if (target && (sk.id === 'stone_e' || sk.aim === 'prey' || sk.aim === 'rescue')) reach = distance(me, target);

@@ -1,3 +1,4 @@
+import { chosenReach } from './core/valley.js';
 import { canStartRecall } from './engine/recall.js';
 import {
   AI_STANCE_LABELS,
@@ -127,7 +128,7 @@ export class BattleOfKunlunApp {
       onSteerAngle: (angle, manual, throttle) => this._handleSteerAngle(angle, manual, throttle),
       onMoveStop: () => this._handleMoveStop(),
       onAimAngle: (angle, manual) => this._handleAimAngle(angle, manual),
-      onSkill: (slot, aimAngle) => this.requestSkill(slot, aimAngle),
+      onSkill: (slot, aimAngle, distance) => this.requestSkill(slot, aimAngle, distance),
       onSkillAim: (aim) => this._handleSkillAim(aim),
       onCancelSkill: () => this.sound.playCancel?.(),
       onRecall: () => this.requestRecall(),
@@ -341,18 +342,18 @@ export class BattleOfKunlunApp {
     }
   }
 
-  requestSkill(slot = 2, aimAngle = null) {
+  requestSkill(slot = 2, aimAngle = null, aimDistance = null) {
     if (this.world.state !== 'playing') return false;
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
-    if (this.practice) return this.practice.cast(slot, validAim);
+    if (this.practice) return this.practice.cast(slot, validAim, aimDistance);
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
-      this.multiplayer.triggerSkill(slot, validAim);
+      this.multiplayer.triggerSkill(slot, validAim, aimDistance);
       this.vibrate(10);
       this.hud.syncSkillPads(this.world);
       return true;
     }
     const local = this.world.getLocalMech();
-    const ok = this.world.requestSkill(local, slot, validAim);
+    const ok = this.world.requestSkill(local, slot, validAim, aimDistance);
     if (ok) this.vibrate(10);
     this.hud.syncSkillPads(this.world);
     return ok;
@@ -642,7 +643,7 @@ export class BattleOfKunlunApp {
       const spec = getSkillAimSpec(this.world.getLocalMech(), aim.slot, this.world);
       this.world.setCameraSkillAim({
         ...aim,
-        range: spec?.range || 320,
+        range: spec?.shape === 'dash' ? chosenReach(spec.range, aim.distance) : spec?.range || 320,
         directional: Boolean(spec?.directional),
       });
     } else {

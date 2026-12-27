@@ -226,12 +226,12 @@ export class TrainingGround {
     this.running = Math.max(this.running, duration);
   }
 
-  cast(slot, angle) {
+  cast(slot, angle, aimDistance) {
     this.endPlacement(true);
     const pilot = this.world.getLocalMech();
     if (pilot.dead) return false;
     const before = pilot.featHits || 0;
-    const fired = castPracticeSkill(this.world, slot, angle);
+    const fired = castPracticeSkill(this.world, slot, angle, aimDistance);
     if (!fired) return false;
     if (pilot.ownSkill === 'stone' && slot === 1) this.returnHits = before;
     // Keep the instruction while arrows converge or the body is still
@@ -263,8 +263,10 @@ export class TrainingGround {
     } else if (pilot.ownSkill === 'barrage' && slot === 1) {
       if (this.camp?.kind === 'flood_ape') this.glideUntil = this.world.simTime + .9;
       const hits = this.fan && this.world.simTime - this.fanAt < .8 ? Math.max(0, ...this.fan.values()) : 0;
-      this.help.textContent = pilot.shortGlide ? '岸上短跃 · 入水再试' :
-        hits > 1 ? hits + ' 箭齐中 · 借水长跃' : '借水长跃';
+      this.glideHint = pilot.shortGlide ? '岸上短跃 · 入水再试' :
+        Number.isFinite(aimDistance) && aimDistance < getSkillAimSpec(pilot, 1, this.world).range
+          ? '借水短跃' : '借水长跃';
+      this.help.textContent = !pilot.shortGlide && hits > 1 ? hits + ' 箭齐中 · ' + this.glideHint : this.glideHint;
       this.fan = null;
     } else if (pilot.ownSkill === 'stone' && slot === 0) {
       this.help.textContent = '等石滩出现再点归山';
@@ -381,7 +383,7 @@ export class TrainingGround {
         return dodgeHints[camp.kind];
       }
       if (!tower) {
-        if (this.glideUntil > world.simTime) return pilot.shortGlide ? '岸上短跃 · 入水再试' : '借水长跃';
+        if (this.glideUntil > world.simTime) return this.glideHint;
         if (this.returnHits != null && pilot.featHits > this.returnHits && pilot.shieldCharges > 0) {
           return '归山落地 · 已得盾';
         }

@@ -585,7 +585,7 @@ export class MultiplayerController {
   processEvents(events) { return processNetEvents(this, events); }
   setAttackHold(held, aimAngle = null) { setControllerAttackHold(this, held, aimAngle); }
   triggerBasicAttack(aimAngle = null) { triggerControllerBasicAttack(this, aimAngle); }
-  triggerSkill(slot = 2, aimAngle = null) { triggerControllerSkill(this, slot, aimAngle); }
+  triggerSkill(slot = 2, aimAngle = null, distance = null) { triggerControllerSkill(this, slot, aimAngle, distance); }
   phase(aimAngle = null) { triggerControllerPhase(this, aimAngle); }
 
   triggerPortal(entryId) {

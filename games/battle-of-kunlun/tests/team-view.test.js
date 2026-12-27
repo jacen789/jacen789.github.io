@@ -249,6 +249,16 @@ test('a red camera preserves uphill movement, pointer hits and positive elevatio
         canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 450 }) },
       };
       near(computeMouseWorldAngle(ctrl, foot.x / 2, foot.y / 2), direction);
+      let preview;
+      const input = new InputController({
+        ...ctrl, getState: () => 'playing', getSkillAimSpec: () => ({ shape: 'dash' }),
+        onSkillAim: aim => { preview = aim; },
+      });
+      input._keyAimSlot = 0;
+      input._cursorClient = { x: foot.x / 2, y: foot.y / 2, active: true };
+      input.updateCursorAim();
+      near(preview.angle, direction);
+      near(preview.distance, Math.hypot(target.x - me.x, target.y - me.y));
       ctrl.pickTarget = () => target;
       near(computeMouseWorldAngle(ctrl, head.x / 2, head.y / 2), direction);
     }

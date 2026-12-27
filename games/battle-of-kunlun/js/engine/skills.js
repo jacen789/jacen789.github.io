@@ -61,12 +61,12 @@ export {
   stepGhostSiphon,
 };
 
-export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
+export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDistance = null) {
   if (!world || world.state !== 'playing' || !mech || mech.dead) return false;
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
   const kit = getHeroKit(mech.heroIdx);
   const skillDef = kit?.[s];
-  if (!skillDef || (skillDef.aim && skillDef.dashDist && mech.dashTimer > 0)) return false;
+  if (!skillDef || (skillDef.dashDist && mech.dashTimer > 0)) return false;
   if (!Array.isArray(mech.skillCooldowns)) mech.skillCooldowns = [0, 0, 0];
 
   if (s === 2) {
@@ -75,6 +75,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
     if ((mech.skillCooldowns[2] || 0) > 0) return false;
     if (mech.skillBuffers) mech.skillBuffers[2] = 0;
     if (mech.skillBufferAims) mech.skillBufferAims[2] = null;
+    if (mech.skillBufferDistances) mech.skillBufferDistances[2] = null;
     if (mech.skillReadyTimers) mech.skillReadyTimers[2] = 0;
     if (mech.skillDeniedTimers) mech.skillDeniedTimers[2] = 0;
     const cd = skillCooldown(skillDef, mech);
@@ -83,7 +84,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
     recordNote(world, mech, 'ultimate');
     mech.recallTimer = 0;
     enterCombat(mech);
-    applySkillToMech(world, mech, skillId, aimAngle);
+    applySkillToMech(world, mech, skillId, aimAngle, aimDistance);
     mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
     if (mech.id === world.localMechId) world.pushSound?.('spellblade');
     return true;
@@ -92,12 +93,13 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
   if ((mech.skillCooldowns[s] || 0) > 0) return false;
   if (mech.skillBuffers) mech.skillBuffers[s] = 0;
   if (mech.skillBufferAims) mech.skillBufferAims[s] = null;
+  if (mech.skillBufferDistances) mech.skillBufferDistances[s] = null;
   if (mech.skillReadyTimers) mech.skillReadyTimers[s] = 0;
   if (mech.skillDeniedTimers) mech.skillDeniedTimers[s] = 0;
   mech.skillCooldowns[s] = skillCooldown(skillDef, mech);
   mech.recallTimer = 0;
   enterCombat(mech);
-  executeTacticalSkill(world, mech, skillDef, aimAngle);
+  executeTacticalSkill(world, mech, skillDef, aimAngle, aimDistance);
   mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
   if (mech.id === world.localMechId) world.pushSound?.('spellblade');
   return true;

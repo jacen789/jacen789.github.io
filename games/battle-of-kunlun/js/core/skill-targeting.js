@@ -2,6 +2,7 @@ import { hiddenFrom } from './team-sight.js';
 import { evolvedArt } from './beast-arts.js';
 import {
   ARENA_OBSTACLES,
+  BEAST_SPACING,
   CONTROL_TUNING,
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
@@ -14,7 +15,7 @@ import {
   getHeroKit,
 } from './constants.js';
 import { clamp, clampRayEnd, normalizeAngle, raycastWallHit, solveBallisticIntercept } from './math.js';
-import { dashRange, isOnWater, traceDisplacement } from './valley.js';
+import { chosenReach, dashRange, isOnWater, traceDisplacement } from './valley.js';
 import { getMechTier, isSameTeam } from './roster.js';
 
 // The shell's brief recovery blocks damage without shedding a tower
@@ -304,7 +305,7 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
 
 // Both the preview and the cast use this bearing. Targeted skills
 // face the selected footprint, not the uncorrected stick angle.
-export function planCast(world, caster, skill, input = null) {
+export function planCast(world, caster, skill, input = null, aimDistance = null) {
   const manual = Number.isFinite(input) ? normalizeAngle(input) : null;
   const bearing = p => p ? Math.atan2(p.y - caster.y, p.x - caster.x) : manual;
   if (skill.id === 'shield') {
@@ -339,7 +340,12 @@ export function planCast(world, caster, skill, input = null) {
     return planSalvo(world, caster, range, skill.id === 'sniper', manual);
   }
   if (skill.id === 'decoy') return { angle: manual ?? findAutoAimAngle(world, caster, 520) };
-  return { angle: tacticalDirection(world, caster, skill, manual) };
+  const angle = tacticalDirection(world, caster, skill, manual);
+  if (skill.dashDist) {
+    const range = dashRange(world, caster, skill);
+    return { angle, reach: chosenReach(range, manual == null ? null : aimDistance) };
+  }
+  return { angle };
 }
 
 function tacticalDirection(world, caster, skill, aimAngle) {
@@ -355,7 +361,12 @@ function tacticalDirection(world, caster, skill, aimAngle) {
 // Finish crossing the current footprint before turning for another
 // pass. Only automatic movement uses this. Manual direction stays free.
 export function phaseThroughAngle(mech, target) {
-  if (mech.ghostContactId != null && target.id === mech.ghostContactId) {
+  // Continue through the whole footprint, including during the
+  // siphon cooldown or a non-damaging phase granted by a companion.
+  const dx = target.x - mech.x, dy = target.y - mech.y;
+  const crossed = dx * mech.dirX + dy * mech.dirY <= 0;
+  if ((mech.ghostContactId != null && target.id === mech.ghostContactId) ||
+      (crossed && dx * dx + dy * dy < BEAST_SPACING ** 2)) {
     return Math.atan2(mech.dirY, mech.dirX);
   }
   return Math.atan2(target.y - mech.y, target.x - mech.x);

@@ -9,6 +9,7 @@ import { settleFooting } from '../core/footing.js';
 import {
   dashEnd,
   holdsGround,
+  isOnWater,
   predictKnockback,
   resolveObstacleCollision,
   resolveStructureCollision,
@@ -275,7 +276,7 @@ export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts 
   mech.dirY = Math.sin(a);
   const landing = dashEnd(world, mech, a, dist, opts);
   mech.overfly = Boolean(opts.overfly);
-  mech.shortGlide = !!opts.waterDashDist && dist < opts.waterDashDist;
+  mech.shortGlide = !!opts.waterDashDist && !isOnWater(world, mech);
   mech.dashVx = (landing.x - mech.x) / dur;
   mech.dashVy = (landing.y - mech.y) / dur;
   mech.dashTimer = dur;

@@ -199,7 +199,8 @@ export function planAim(world, pilot, aim) {
   const sk = getHeroKit(pilot.heroIdx)[aim.slot];
   if (!sk) return null;
   const manual = aim.manual && Number.isFinite(aim.angle) ? aim.angle : null;
-  return sk.aim ? planArt(world, pilot, aim.slot, manual, true) : planCast(world, pilot, sk, manual);
+  return sk.aim ? planArt(world, pilot, aim.slot, manual, true, aim.distance)
+    : planCast(world, pilot, sk, manual, aim.distance);
 }
 
 export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilot, aim)) {
@@ -240,7 +241,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
     volley(ctx, world, pilot, spec, sk, angle);
   } else {
     const dash = spec.shape === 'dash';
-    const end = dash ? dashEnd(world, pilot, angle, spec.range, sk, true) : pilot;
+    const end = dash ? dashEnd(world, pilot, angle, plan.reach ?? spec.range, sk, true) : pilot;
     const { points, pushes, radius, strength, danger } = impactPreview(world, pilot, sk, spec, end);
     const supportive = ['team_shield', 'chorus', 'emp_screen'].includes(sk.kind) || ['greed', 'frenzy', 'shield'].includes(sk.id);
     if (supportive) outline(ctx, pilot, spec.teamRadius, ALLY, true);

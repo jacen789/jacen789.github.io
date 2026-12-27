@@ -1139,3 +1139,27 @@ test('ordered guest recalls survive old inputs and snapshots, and cannot overrid
     assert.equal(remote.recallTimer, 0);
   }
 });
+
+test('a guest can queue two independent dash lengths with intervening steering on either side', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { host, guest, remote, packets } = linkedPlayers(team, 17);
+    const w = host.world;
+    Object.assign(w, { mechs: [w.getLocalMech(), remote], obstacles: [], structures: [], neutrals: [], minions: [] });
+    Object.assign(remote, { x: 1800, y: 1800, spawnProtectTimer: 0 });
+    const bearing = .123456 + (team ? -Math.PI : 0);
+    guest.triggerSkill(0, bearing, 75);
+    guest.sendInput();
+    assert.equal(packets.at(-1).distance, undefined);
+    assert.equal(remote.input.s1Distance, 75);
+    w.simulate(1 / 60);
+    assert.ok(remote.dashTimer > 0);
+    guest.triggerSkill(2, bearing + Math.PI / 2, 101);
+    w.simulate(1 / 60);
+    assert.equal(remote.skillBufferDistances[2], 101);
+    for (let n = 0; n < 48; n++) w.simulate(1 / 60);
+    assert.ok(Math.abs(remote.x - 1800 - 75 * Math.cos(bearing) + 101 * Math.sin(bearing)) < .001);
+    assert.ok(Math.abs(remote.y - 1800 - 75 * Math.sin(bearing) - 101 * Math.cos(bearing)) < .001);
+    assert.equal(remote.input.fDistance, null);
+    assert.equal(remote.skillBufferDistances[2], null);
+  }
+});

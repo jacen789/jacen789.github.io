@@ -233,8 +233,8 @@ function castLines(world, caster, sk, lines) {
   }
 }
 
-export function castBeastSkill(world, me, skill, input) {
-  const plan = planArt(world, me, skill.slot, input);
+export function castBeastSkill(world, me, skill, input, aimDistance = null) {
+  const plan = planArt(world, me, skill.slot, input, false, aimDistance);
   const { sk, points, lines, angle, target } = plan;
   // One live instance per slot also bounds repeated casts in practice.
   world.zones = world.zones.filter(z => z.caster !== me || z.sk.id !== sk.id);

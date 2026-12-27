@@ -301,11 +301,15 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
     // Even a short bite reaches the near side of a large body. Do
     // not keep pushing into it until a shock leaves no way out.
-    if (!isRanged && !isBoss) return { x: camp.x, y: camp.y, inPosition: false };
     const campR = camp.r || (isBoss ? 34 : 26);
     const leash = camp.leashDist || (isBoss ? 290 : 260);
     const hasLoS = aaWallPierce || !lineBlockedByWalls(hx, hy, camp.x, camp.y, obstacles);
     if (!hasLoS) return { x: camp.x, y: camp.y, inPosition: false };
+    // Keep a bite in reach even while phasing. Chasing the exact centre
+    // would reverse the next step, then flip the beast on every frame.
+    if (!isRanged && !isBoss) {
+      return { x: camp.x, y: camp.y, inPosition: dc <= aaCfg.range * .88 + campR };
+    }
     const maxStand = Math.min(aaCfg.range + campR - 14, leash - 20);
     const ideal = isRanged ? clamp(aaCfg.range * 0.72, campR + HEAD_R + 92, maxStand - 8) : maxStand - 8;
     const minStand = Math.max(campR + HEAD_R + 62, Math.min(ideal - 26, aaCfg.range * 0.48));

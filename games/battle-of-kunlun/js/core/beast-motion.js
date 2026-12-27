@@ -56,7 +56,8 @@ function track(state, movement, gaze, walking, time, now, striking) {
   const speed = state.focus != null ? 15 : 10;
   // An abrupt change of course (including landing a dash) can put the
   // old shoulders behind the new stride before easing has caught up.
-  const previous = walking ? approach(movement, state.body, neck) : state.body;
+  const reverse = walking && state.focus == null && Math.cos(movement - state.body) < -.86;
+  const previous = reverse ? movement : walking ? approach(movement, state.body, neck) : state.body;
   state.body = approach(previous, goal, speed * dt);
   const gap = normalizeAngle(aim - state.body);
   let next = Math.abs(gap) > (state.turn ? .32 : .47) ? Math.sign(gap) : 0;
@@ -66,6 +67,23 @@ function track(state, movement, gaze, walking, time, now, striking) {
     if ((next - state.turn) * normalizeAngle(state.body - previous) > 0) state.body = previous;
   }
   state.turn = next;
+}
+
+// Sixteen body headings are drawn from nine rows and a reflection.
+// Keep the last row within a small angular margin of a seam. In the
+// vertical row there is only one pose, so do not flip a leading paw or
+// a wing whenever horizontal motion crosses zero. Never round game aim.
+export function spriteBearing(motion, state, reset = false) {
+  const step = Math.PI / 8;
+  const previous = state?.sprite;
+  const angle = motion.angle;
+  const gap = !reset && previous != null ? Math.abs(normalizeAngle(angle - previous)) : Math.PI / 2;
+  const margin = step * .5 + .067;
+  const result = gap <= margin ? previous
+    : gap >= Math.PI - margin ? normalizeAngle(previous + Math.PI)
+    : Math.round(angle / step) * step;
+  if (state) state.sprite = result;
+  return result;
 }
 
 // The simulation may have taken several steps since the last paint.
@@ -113,6 +131,7 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
     (spell ? cast > .067 : attack > (preview == null ? .055 : .08));
   const gaze = striking || charging ? release : preview;
   let angle = movement, turn = 0, recovering = false;
+  if (state && (!striking || phase > 0)) state.released = null;
   if (phase > 0) {
     if (state) {
       // The next landing still needs the last airborne position and
@@ -131,6 +150,13 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
     if (striking) {
       const delta = normalizeAngle(release - movement);
       if (walking && Math.abs(delta) > neck) turn = shoulder(delta, turn);
+      // The feet can change course mid-swing. The attacking shoulder
+      // stays planted until the release ends or the next shot starts.
+      if (state) {
+        if (state.released === release) turn = state.strikeTurn;
+        state.released = release;
+        state.strikeTurn = turn;
+      }
       angle = normalizeAngle(release - turn * neck);
       if (state) state.followThrough = walking && Math.abs(delta) > 2 * neck ? angle : null;
     } else if (state?.followThrough != null) {

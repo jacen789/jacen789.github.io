@@ -322,21 +322,25 @@ export function handleNetMessage(ctrl, m) {
       const rS2 = cl ? cl.remoteS2 : ctrl.remoteS2;
       const rRec = cl ? (cl.remoteRec || 0) : (ctrl.remoteRec || 0);
       const aim = num(m.aim) && Math.abs(m.aim) <= Math.PI * 2 ? m.aim : null;
+      const distance = aim != null && num(m.distance) && m.distance >= 0 ? m.distance : null;
       if (m.phase > rPhase) {
         rival.input.fQueued = true;
         rival.input.fAimAngle = aim;
+        rival.input.fDistance = distance;
         if (cl) cl.remotePhase = m.phase;
         else ctrl.remotePhase = m.phase;
       }
       if (Number.isSafeInteger(m.s1) && m.s1 > rS1) {
         rival.input.s1Queued = true;
         rival.input.s1AimAngle = aim;
+        rival.input.s1Distance = distance;
         if (cl) cl.remoteS1 = m.s1;
         else ctrl.remoteS1 = m.s1;
       }
       if (Number.isSafeInteger(m.s2) && m.s2 > rS2) {
         rival.input.s2Queued = true;
         rival.input.s2AimAngle = aim;
+        rival.input.s2Distance = distance;
         if (cl) cl.remoteS2 = m.s2;
         else ctrl.remoteS2 = m.s2;
       }
