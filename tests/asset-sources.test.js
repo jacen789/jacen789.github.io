@@ -45,6 +45,8 @@ test('the manual and offline shell include notices for the bundled libraries and
   const notices = text(game + '/vendor/third-party-notices.html');
   assert.ok(text(game + '/index.html').includes('href="' + path + '"'));
   assert.ok(text(game + '/sw.js').includes("'" + path + "'"));
+  const icon = notices.match(/rel="icon"[^>]*href="\.\.\/(icons\/[^"]+)"/)?.[1];
+  assert.ok(icon && text(game + '/sw.js').includes("'./" + icon + "'"), 'the offline notice needs a cached icon');
   for (const file of [game + '/vendor/peerjs-LICENSE', 'portal/fonts/ofl.txt']) {
     assert.ok(notices.includes(text(file).trim().replaceAll('&', '&amp;')), file);
   }
