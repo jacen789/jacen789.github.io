@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
-import { updateMatchWeather } from '../js/core/river-weather.js';
+import { isNight, isRaining, updateMatchWeather } from '../js/core/river-weather.js';
 import { hasWaterPath, isOnWater } from '../js/core/valley.js';
 import { feedingChannel, feedingSite, habitText, resting, shoalActivity, WILD_HABITS } from '../js/core/wild-habits.js';
 import { alertRadius } from '../js/core/wild-strike.js';
@@ -14,6 +14,23 @@ import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snap
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
 import { wildMotion } from '../js/core/field-motion.js';
 import { sceneForTeam } from '../js/render/team-view.js';
+
+test('the first two bosses arrive separately at dusk and after the first rain', () => {
+  const world = new SimulationWorld();
+  world.startSolo({ assist: true });
+  const [dragon, beast] = ['tyrant', 'overlord'].map(kind => world.neutrals.find(c => c.kind === kind));
+  assert.ok(!dragon.alive && !beast.alive);
+  world.neutrals = [dragon, beast];
+  for (let i = 1; i <= 256; i++) {
+    world.simTime = i / 4;
+    updateMatchWeather(world.weather, world.simTime);
+    stepNeutrals(world, .25);
+    assert.equal(dragon.alive, world.simTime >= 42);
+    assert.equal(beast.alive, world.simTime >= 64);
+    if (world.simTime === 42) assert.ok(isRaining(world.weather) && isNight(world.weather));
+    if (world.simTime === 64) assert.ok(!isRaining(world.weather) && isNight(world.weather));
+  }
+});
 
 const clearing = (campKind, skyIndex, team = 0) =>
   createPracticeWorld({ heroIdx: 8, team, coreMod: 0, campKind, skyIndex, scene: 'observe' });

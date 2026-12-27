@@ -448,7 +448,7 @@ test('holo-decoys pass smoothly through capsule walls without obstacle bounce', 
   assert.ok(signedSide > 0, `holo-decoy should cross wall center cleanly (signedSide=${signedSide})`);
 });
 
-test('180s boss transition, no timed bonuses, and VFX decay', () => {
+test('second sunrise boss transition, no timed bonuses, and VFX decay', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: TEAM_BLUE, aiEnabled: false });
   assert.equal(world.overdrivePhaseActive, false);
@@ -458,9 +458,9 @@ test('180s boss transition, no timed bonuses, and VFX decay', () => {
   assert.ok(world.neutrals.every(camp => !camp.dropTime));
   assert.ok(world.mechs.every(m => !m.redBuffTimer && !m.blueBuffTimer));
 
-  world.simTime = 179.95;
+  world.simTime = COMBAT_DEPTH_CONFIG.overdrivePhaseSec - .05;
   world.simulate(0.1);
-  assert.equal(world.overdrivePhaseActive, true, '180s threshold enables Overdrive phase');
+  assert.equal(world.overdrivePhaseActive, true, 'daylight threshold enables Overdrive phase');
   const bossPings = world.minimapPings.length;
   assert.ok(bossPings >= 2, 'Overdrive transition emits boss pings on minimap');
 

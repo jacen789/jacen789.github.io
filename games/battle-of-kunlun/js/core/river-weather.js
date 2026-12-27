@@ -1,4 +1,4 @@
-import { WORLD_H, WORLD_W } from './constants.js';
+import { MATCH_DAY_SECONDS, WORLD_H, WORLD_W } from './constants.js';
 import { clamp } from './math.js';
 
 // Rain wets the ground locally. Night changes takeoff, never the
@@ -75,7 +75,7 @@ export function updateWeather(sky, elapsed, pace = 1) {
 export function updateMatchWeather(sky, elapsed) {
   // Use the wire clock's millisecond resolution on both sides, including
   // the exact tick when the lip is first covered.
-  return updateWeather(sky, Math.round(elapsed * 1000) / 1000, 4);
+  return updateWeather(sky, Math.round(elapsed * 1000) / 1000, MATCH_DAY_SECONDS / 32);
 }
 
 export function inRunoff(sky, x, y) {

@@ -111,7 +111,7 @@ export const LANE_PATHS = Object.freeze({ mid: road([]), top: road(upper), botto
 // Front to back, in pairs related by a half-turn. Snapshots, the portal
 // and objective selection use this same order.
 const defenses = {
-  outer: { name: '外塔', r: 45, maxHp: 1500, attackRange: 265, attackDmg: 19 },
+  outer: { name: '外塔', r: 45, maxHp: 3000, attackRange: 265, attackDmg: 19 },
   inner: { name: '内塔', r: 48, maxHp: 900, attackRange: 245, attackDmg: 21 },
   high: { name: '高地塔', r: 52, maxHp: 780, attackRange: 245, attackDmg: 23 },
 };
@@ -234,13 +234,13 @@ const bankCamps = Object.freeze([
   }),
   Object.freeze({
     id: 'boss_tyrant', kind: 'tyrant', isBoss: true, name: '烛龙',
-    x: 925, y: 925, r: 44, maxHp: 1550, firstSpawn: 25, respawnCd: 65,
+    x: 925, y: 925, r: 44, maxHp: 1550, firstSpawn: 42, respawnCd: 65,
     atkDmg: 26, atkRange: 220, atkInterval: 1.45, aoeCd: 6.0, aoeRadius: 185, aoeDmg: 30,
     leashDist: 290, color: '#f59e0b', accent: '#fde68a', buffDur: 40,
   }),
   Object.freeze({
     id: 'boss_overlord', kind: 'overlord', isBoss: true, name: '穷奇',
-    x: 2675, y: 2675, r: 48, maxHp: 1850, firstSpawn: 45, respawnCd: 75,
+    x: 2675, y: 2675, r: 48, maxHp: 1850, firstSpawn: 64, respawnCd: 75,
     atkDmg: 28, atkRange: 240, atkInterval: 1.40, aoeCd: 5.8, aoeRadius: 205, aoeDmg: 34,
     leashDist: 290, color: '#22d3ee', accent: '#a5f3fc',
   }),

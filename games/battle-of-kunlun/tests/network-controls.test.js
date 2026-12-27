@@ -7,6 +7,7 @@ import {
   ARENA_BASES,
   ARENA_OBSTACLES,
   APP_VERSION,
+  MATCH_DAY_SECONDS,
   HERO_ROSTER,
   SKILL_TIMER_KEYS,
   TEAM_BLUE,
@@ -742,7 +743,7 @@ test('the closing notice and boss pings reach a guest once, including after a mi
   const apply = () => sync.applyWorldToSimulation(guest, encodeWorldSnapshot(host, {}, 1), { localId: 1, dt: .04 });
   apply();
   assert.equal(guest.overdrivePhaseActive, false);
-  host.simTime = 180.5;
+  host.simTime = MATCH_DAY_SECONDS * 2 + .5;
   host.simulate(.04);
   guest.minimapPings.length = 0;
   apply();
@@ -768,7 +769,7 @@ test('a guest sees the last point of a tower, jade and camp until the host finis
   for (const includeSlow of [false, true]) for (const shared of [false, true]) {
     // A fresh round can revive a tower. A duplicate or late packet cannot.
     guest.startMultiplayer({ players, localPlayerId: 1 });
-    for (const hp of [1095.22, .22, 0]) {
+    for (const hp of [3000, 2095.22, 1095.22, .22, 0]) {
       for (const s of host.structures) {
         s.hp = Math.min(hp, s.maxHp);
         s.destroyed = hp <= 0;

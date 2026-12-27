@@ -332,7 +332,7 @@ test('drills use the real arena on both sides and never quietly add bots after t
       if (scene === 'siege') {
         const tower = w.structures.find(s => s.team !== team && s.lane === 'mid' && s.role === 'outer');
         assert.equal(tower.hp, 960);
-        assert.equal(tower.maxHp, 1500);
+        assert.equal(tower.maxHp, 3000);
         assert.equal(w.minions.length, 3);
         assert.equal(hasSiegeWave(w, tower), false);
         advance(w, 150);
@@ -396,7 +396,7 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
       assert.ok(camp.alive && camp.hp > 0 && !camp.dropTime && !p.overlordBuffTimer);
       assert.ok(w.minions.length === 3 && w.minions.every(s => s.team === team && s.lane === tower.lane));
       assert.equal(tower.hp, 960);
-      assert.equal(tower.maxHp, 1500);
+      assert.equal(tower.maxHp, 3000);
       w.setBasicAttackHold(true, p);
       for (let i = 0; i < 240 && camp.alive; i++) advance(w, 1);
       w.setBasicAttackHold(false, p);
@@ -679,7 +679,7 @@ test('sidestepping saves the tower by a sliver and clearing the wave saves over 
     const w = createPracticeWorld({ heroIdx: 2, team, coreMod: 1, scene: 'defense' });
     const [pilot, archer] = w.mechs;
     const home = getTeamTurret(w, team);
-    assert.equal(home.maxHp, 1500);
+    assert.equal(home.maxHp, 3000);
     assert.equal(home.hp, 960);
     const hp = pilot.hp;
     for (let i = 0; i < 18 * hz && !home.destroyed; i++) {
@@ -713,7 +713,7 @@ test('the unescorted training wave leaves just 33 health on the damaged tower an
     const w = createPracticeWorld({ heroIdx: 6, team, coreMod: 0, scene: 'siege' });
     const tower = getTeamTurret(w, 1 - team);
     advance(w, 60 * 20);
-    assert.equal(tower.maxHp, 1500);
+    assert.equal(tower.maxHp, 3000);
     assert.equal(tower.hp, 33);
     assert.equal(tower.destroyed, false);
     assert.equal(w.minions.length, 0);

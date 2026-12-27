@@ -4,7 +4,7 @@ import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { shareExperience } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
-import { STONE_SOURCE, STONE_SPEED, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
+import { MATCH_DAY_SECONDS, COMBAT_DEPTH_CONFIG, STONE_SOURCE, STONE_SPEED, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection } from '../core/lanes.js';
 import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -12,7 +12,11 @@ import { getFrostRadius, holdsGround, isOnWater, zoneContains } from '../core/va
 
 const WAVE_SIZE = LANES.length * 6;
 export const MAX_MINIONS = WAVE_SIZE * 4;
-export const WAVE_SECONDS = 12;
+// Dispatch sets the next departure once. A sunrise cannot double the wave.
+function waveInterval(elapsed) {
+  if (elapsed < MATCH_DAY_SECONDS) return 24;
+  return elapsed < COMBAT_DEPTH_CONFIG.overdrivePhaseSec ? 18 : 12;
+}
 export const minionHealth = ranged => ranged ? 80 : 146;
 
 export function resetLane(world) {
@@ -292,11 +296,9 @@ export function deployFormation(world, team, lead, lane = 'mid') {
 
 export function deployWave(world) {
   world.wave++;
-  world.nextWave = world.simTime + WAVE_SECONDS;
+  world.nextWave = world.simTime + waveInterval(world.simTime);
   for (const lane of LANES) for (const team of [TEAM_BLUE, TEAM_RED]) {
-    const outer = ARENA_TURRETS.find(s => s.team === team && s.lane === lane && s.role === 'outer');
-    const lead = world.wave === 1 ? towerProgress.get(outer.id) + 236 : 212;
-    deployFormation(world, team, lead, lane);
+    deployFormation(world, team, 212, lane);
   }
 }
 

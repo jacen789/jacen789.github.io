@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ARENA_FOUNTAINS, MATCH_DAY_SECONDS } from '../js/core/constants.js';
 import { assistPrompt, pilotSummary, pilotTimeScale, STAR_HITS } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { assistPilot } from '../js/engine/solo-assist.js';
@@ -61,11 +62,11 @@ test('the follow control hides on defeat and returns on the first frame after re
   assert.match(hud.elAssistAction.textContent, /跟队/);
 });
 
-test('assisted pilots begin near their own tower on either team and wait for a gesture', () => {
+test('assisted pilots begin inside their own fountain on either team and wait for a gesture', () => {
   for (const team of [0, 1]) {
     const { w, p } = solo({ team });
-    const tower = getTeamTurret(w, team, p.lane);
-    assert.ok(Math.abs(Math.hypot(tower.x - p.x, tower.y - p.y) - 110) < .01);
+    const spring = ARENA_FOUNTAINS[team];
+    assert.ok(Math.hypot(spring.x - p.x, spring.y - p.y) < spring.r);
     assert.equal(assistPilot(w, p, .5), null);
     assert.equal(p.attackCd, 0);
     assert.match(assistPrompt(w, p, false), /按住 J/);
@@ -234,7 +235,7 @@ test('solos with assistance keep the same jade regeneration and siege pace as ro
   Object.assign(w.minions.find(m => m.team === p.team), { x: other.x - 80, y: other.y });
   assert.equal(damageStructure(w, other, 100).dmg, 100);
   const restored = home.hp;
-  w.simTime = 180;
+  w.simTime = MATCH_DAY_SECONDS * 2;
   stepStructuresAndNeutrals(w, .05);
   assert.ok(w.overdrivePhaseActive);
   assert.equal(home.hp, restored);
@@ -242,7 +243,7 @@ test('solos with assistance keep the same jade regeneration and siege pace as ro
   assert.equal(p.siegeDamage || 0, 0);
 });
 
-test('both jades can recover until three minutes online, then cumulative siege damage sticks without a damage bonus', () => {
+test('both jades can recover until the second sunrise online, then cumulative siege damage sticks without a damage bonus', () => {
   const w = new SimulationWorld();
   w.startMultiplayer({ players: [{ id: 0, team: 0, heroIdx: 13 }, { id: 1, team: 1, heroIdx: 15 }] });
   deployWave(w);
@@ -254,13 +255,13 @@ test('both jades can recover until three minutes online, then cumulative siege d
   stepStructuresAndNeutrals(w, .05);
   assert.ok(bases.every(b => b.hp > b.maxHp - 100));
   const before = bases.map(b => b.hp);
-  w.simTime = 179.9;
+  w.simTime = MATCH_DAY_SECONDS * 2 - .1;
   stepStructuresAndNeutrals(w, .05);
   assert.ok(bases.every((b, i) => b.hp > before[i]));
   assert.equal(w.overdrivePhaseActive, false);
   assert.equal(damageStructure(w, other, 100).dmg, 100);
   const closed = bases.map(b => b.hp);
-  w.simTime = 180;
+  w.simTime = MATCH_DAY_SECONDS * 2;
   stepStructuresAndNeutrals(w, .05);
   assert.ok(w.overdrivePhaseActive);
   assert.match(w.banner.text, /灵玉不再回血/);
@@ -545,10 +546,9 @@ test('each lineup matches the opposing roles on the same roads, including a huma
         const expected = { warrior: 'top', mage: 'mid', assassin: 'mid', marksman: 'bottom', support: 'bottom' };
         assert.equal(m.lane, expected[m.role]);
         assert.equal(m.openingCamp, m.role === 'assassin' ? 'red_buff' : null);
-        const anchor = m.openingCamp ? w.neutrals.find(c => c.id === 'red_buff_' + side)
-          : getTeamTurret(w, side, m.lane);
+        const spring = ARENA_FOUNTAINS[side];
         const gap = other => Math.hypot(m.x - other.x, m.y - other.y);
-        assert.ok(Math.abs(gap(anchor) - (m.openingCamp ? 203 : 110)) < .01);
+        assert.ok(gap(spring) < spring.r);
         assert.ok(!w.minions.some(u => gap(u) < u.r + 22));
         assert.ok(!w.mechs.some(u => u !== m && gap(u) < 46));
       }

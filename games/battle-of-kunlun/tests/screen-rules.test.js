@@ -21,7 +21,7 @@ function replay(width, height) {
   w.toggleFollow();
   const trace = [];
   let zoom;
-  for (let tick = 0; tick < 360; tick++) {
+  for (let tick = 0; tick < 30 * 26; tick++) {
     if (tick === 3) w._camSkillAim = { angle: 0, range: 760 };
     if (tick === 18) {
       zoom = w.camZoom;
@@ -42,6 +42,7 @@ function replay(width, height) {
     ]);
   }
   assert.ok(trace.some(t => t[2].some(m => m[3] < m[4])));
+  assert.equal(w.wave, 2);
   return { trace, zoom, visibleWidth: view.logicalW / w.camZoom };
 }
 

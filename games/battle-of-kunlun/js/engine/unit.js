@@ -71,22 +71,6 @@ export function clearGuidance(unit) {
   unit.huntTarget = null;
 }
 
-// Advance along the road and leave an opening for the first wave.
-export function deployInLane(unit, anchor, advance, offset) {
-  const sign = unit.team === 0 ? 1 : -1;
-  const vertical = (anchor.lane === 'top' && unit.team === 0) || (anchor.lane === 'bottom' && unit.team === 1);
-  const side = anchor.lane && anchor.lane !== 'mid';
-  const dx = sign * (side ? Number(!vertical) : Math.SQRT1_2);
-  const dy = -sign * (side ? Number(vertical) : Math.SQRT1_2);
-  unit.x = anchor.x + advance * dx - offset * dy;
-  unit.y = anchor.y + advance * dy + offset * dx;
-  unit.angle = unit.targetAngle = Math.atan2(dy, dx);
-  unit.dirX = dx;
-  unit.dirY = dy;
-  unit.trail.clear();
-  unit.trail.pushHead(unit.x, unit.y);
-}
-
 export function clearMechSkillTimers(mech) {
   if (!mech) return;
   for (const key of SKILL_TIMER_KEYS) {

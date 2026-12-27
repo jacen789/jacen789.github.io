@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_FOUNTAINS, ARENA_OBSTACLES, LANES, TURRET_HEAT_CONFIG, viewLane, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, ARENA_OBSTACLES, LANES, MATCH_DAY_SECONDS, TURRET_HEAT_CONFIG, viewLane, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { laneLength, lanePoint, laneProjection, laneWaypoint } from '../js/core/lanes.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { isMechIntangible } from '../js/core/skill-targeting.js';
@@ -11,7 +11,7 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { damageFieldTarget, damageStructure, stepStructuresAndNeutrals, getTeamBase, getTeamTurret } from '../js/engine/objectives.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
-import { deployFormation, deployWave, stepLane, MAX_MINIONS, WAVE_SECONDS } from '../js/engine/minions.js';
+import { deployFormation, deployWave, stepLane, MAX_MINIONS } from '../js/engine/minions.js';
 import { encodeStateBin, decodeStateBin, validEvent, validWorld } from '../js/net/codec-snapshot.js';
 import { processNetEvents } from '../js/net/events.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -60,13 +60,34 @@ test('three mirrored lanes trade damage, respect pause and restart with the matc
     stepStructuresAndNeutrals(world, .05);
   }
   assert.ok(world.minions[0].x > before);
+  assert.ok(world.minions.every(u => u.hp === u.maxHp));
+  while (world.simTime < 16) {
+    world.simTime += .05;
+    stepStructuresAndNeutrals(world, .05);
+  }
   assert.ok(world.minions.some(u => u.hp < u.maxHp));
-  world.simTime += WAVE_SECONDS;
+  assert.equal(world.wave, 1);
+  assert.equal(world.nextWave, 24);
+  world.simTime = world.nextWave;
   stepStructuresAndNeutrals(world, .05);
   assert.equal(world.wave, 2);
   world.startSolo({});
   assert.equal(world.minions.length, 0);
   assert.equal(world.wave, 0);
+});
+
+test('the first and later processions start on the same ground and tighten only on departure', () => {
+  const world = lane();
+  const start = () => world.minions.map(({ x, y, lane, team }) => [x, y, lane, team]);
+  const first = start();
+  for (const [time, interval] of [[24, 24], [MATCH_DAY_SECONDS - 1, 24],
+    [MATCH_DAY_SECONDS, 18], [MATCH_DAY_SECONDS * 2 - 1, 18], [MATCH_DAY_SECONDS * 2, 12]]) {
+    world.minions.length = 0;
+    world.simTime = world.nextWave = time;
+    stepStructuresAndNeutrals(world, .05);
+    assert.deepEqual(start(), first);
+    assert.equal(world.nextWave, time + interval);
+  }
 });
 
 test('an escorted wave attacks buildings and draws fire, a diving hero takes aggro', () => {

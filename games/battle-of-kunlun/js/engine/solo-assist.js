@@ -4,32 +4,18 @@ import { canTradeOutside, canTargetStructure, clearStructureShot, hasSiegeWave, 
 import { closestLane, laneWaypoint } from '../core/lanes.js';
 import { leaveLastHit } from './team-play.js';
 import { damageMinion, nearestMinion, pushMinion, pushNeutral } from './minions.js';
-import { settleFooting } from '../core/footing.js';
 import { battleGoal, openingHunt, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { getHeroRole } from '../core/roster.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { aimAtUnit, getBasicAttackConfig, performBasicAttack } from './basic-attack.js';
 import { approachAngle } from '../core/nav-graph.js';
-import { deployInLane, isMechIntangible } from './unit.js';
+import { isMechIntangible } from './unit.js';
 import { activateRecover, woundedCompanion } from './skills.js';
 import { damageNeutral, damageStructure, getTeamBase, getTeamTurret } from './objectives.js';
 import { damageMech } from './damage.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-export function deployAtTowers(world) {
-  // Leave the wave a path, with the escort one step behind the thrower.
-  for (const unit of world.mechs) {
-    const hunt = openingHunt(unit);
-    const anchor = hunt || getTeamTurret(world, unit.team, unit.lane);
-    if (hunt) deployInLane(unit, anchor, -203, 0);
-    else if (unit.role === 'support') deployInLane(unit, anchor, -66, -88);
-    else if (unit.lane === 'mid') deployInLane(unit, anchor, -20, Math.sqrt(110 ** 2 - 20 ** 2));
-    else deployInLane(unit, anchor, 66, 88);
-    settleFooting(world, unit);
-  }
-}
 
 // Once per life the player has time to see danger and decide where to go.
 // Only a continued, undirected press asks the pilot to retreat for them.

@@ -27,7 +27,7 @@ import {
 import { computeMechSpeed, createMech } from './unit.js';
 import { healMech, syncMechMaxHp } from './combat.js';
 import { getBasicAttackConfig, performBasicAttack, selectBasicAim } from './basic-attack.js';
-import { deployAtTowers, offerCover, recordAssistHit } from './solo-assist.js';
+import { offerCover, recordAssistHit } from './solo-assist.js';
 import { isAssisted } from '../core/battle-guide.js';
 import {
   destroyDecoy as destroyDecoyImpl,
@@ -470,7 +470,6 @@ export class SimulationWorld {
 
     spawnPortals(this);
     this.syncArenaRoster();
-    if (assist && !aiEnabled) deployAtTowers(this);
     if (this.awaitingPilot) deployWave(this);
     this.snapCameraToLocal();
     this.state = 'playing';

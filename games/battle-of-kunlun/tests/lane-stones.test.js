@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HEAD_R, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { HEAD_R, MATCH_DAY_SECONDS, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { isOnWater, projectileHeight } from '../js/core/valley.js';
 import { damageMech } from '../js/engine/damage.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
@@ -207,7 +207,7 @@ test('a living front rank doubles the stone only on its own road and on arrival 
       Object.assign(shield, escort);
       w.minions.push(shield);
     }
-    w.simTime = 179.9;
+    w.simTime = MATCH_DAY_SECONDS * 2 - .1;
     const stone = shoot();
     assert.equal(stone.lane, 'mid');
     const start = tower.hp;
@@ -224,7 +224,7 @@ test('a living front rank doubles the stone only on its own road and on arrival 
     if (mode === 'road') shield.lane = 'top';
     if (mode === 'wall') w.obstacles = [{ x: tower.x, y: tower.y - 70, r: 18 }];
     if (mode === 'intercept') Object.assign(pilot, { x: 1440, y: roadY });
-    w.simTime = mode === 'opening' ? 179.99 : 180;
+    w.simTime = MATCH_DAY_SECONDS * 2 - (mode === 'opening' ? .01 : 0);
     checkClosingPhase(w);
     assert.equal(w.overdrivePhaseActive, mode !== 'opening');
     fly(.5);
@@ -243,7 +243,7 @@ test('a stone can land on the frame the phase starts, never early and never twic
     w.minions.push(shield);
     // Set up the last five units of travel on this step.
     shot.x = tower.x - tower.r - shot.radius - 5;
-    w.simTime = 180 - 1 / hz - offset;
+    w.simTime = MATCH_DAY_SECONDS * 2 - 1 / hz - offset;
     w.simulate(1 / hz);
     assert.equal(w.overdrivePhaseActive, !offset);
     assert.equal(tower.maxHp - tower.hp, offset ? 56 : 112);

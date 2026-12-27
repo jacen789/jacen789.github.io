@@ -854,7 +854,7 @@ def check_practice(page, touch):
     press(page, '#practice-scene', touch)
     # Begin at the same damaged outer tower in all three drills. Wait for
     # actual wave contact, not simply the opening damage on its health bar.
-    assert page.evaluate(APP + '.practice.tower?.maxHp === 1500 && ' + APP + '.practice.tower.hp === 960')
+    assert page.evaluate(APP + '.practice.tower?.maxHp === 3000 && ' + APP + '.practice.tower.hp === 960')
     assert '破甲' not in page.locator('#practice-help').inner_text()
     page.wait_for_function(APP + '.practice.tower.hp < 960')
     assert '破甲' in page.locator('#practice-help').inner_text()
@@ -890,7 +890,7 @@ def check_practice(page, touch):
         return defender.hp < defender.maxHp || w.simTime >= 1.5;
     }''')
     assert page.evaluate('.65 < ' + APP + '.world.simTime && ' + APP + '.world.simTime < 1.5')
-    assert page.evaluate(APP + '.practice.tower.hp === 960 && ' + APP + '.practice.tower.maxHp === 1500')
+    assert page.evaluate(APP + '.practice.tower.hp === 960 && ' + APP + '.practice.tower.maxHp === 3000')
     assert page.evaluate(APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
     press(page, '#practice-reset', touch)
     page.wait_for_function(APP + '.world.simTime === 0')
@@ -1256,6 +1256,7 @@ def check_match(page, touch, training=None):
     press(page, '#btn-start', touch)
     page.wait_for_function(APP + ".world.state === 'playing'")
     assert page.locator('.practice-only:visible').count() == 0
+    assert page.locator('#btn-recall').is_disabled()
     if training:
         for name, rect in control_positions(page, touch).items():
             assert all(abs(v - training[name][k]) < 1 for k, v in rect.items()), (name, rect, training[name])
@@ -1291,6 +1292,13 @@ def check_match(page, touch, training=None):
         check_drag_cancel(page)
         check_map_drag(page)
         assert t == page.evaluate(APP + '.world.simTime')
+    # At the new opening both sides are in their spring. Walk out in
+    # screen space (also on the mirrored team) before channeling.
+    page.keyboard.down('w')
+    page.wait_for_function("!document.querySelector('#btn-recall').disabled")
+    page.keyboard.up('w')
+    page.wait_for_function(APP + '.world.getLocalMech().moveThrottle === 0')
+    t = page.evaluate(APP + '.world.simTime')
     if touch:
         press(page, '#btn-recall', True)
     else:
