@@ -10,7 +10,7 @@ export function computeMatchScore(entry) {
 }
 
 export function jadeResult(hp, victory) {
-  return hp > 0 ? (victory ? '我方' : '敌方') + '灵玉剩 ' + hp + ' 点' : '';
+  return hp > 0 ? (victory ? '我方' : '敌方') + '木禾剩 ' + hp + ' 点' : '';
 }
 
 export function createFieldScore() {

@@ -218,7 +218,7 @@ test('only the additional distance actually travelled counts as a river push', (
   assert.equal(p.waterPushes, 1);
   assert.match(pilotSummary(p, true), /借水击退 1 次/);
   p.damageDealt = 800;
-  assert.match(pilotSummary(p, false, true, { hp: 157, maxHp: 2400 }), /7%.*灵玉/);
+  assert.match(pilotSummary(p, false, true, { hp: 157, maxHp: 2400 }), /7%.*木禾/);
 });
 
 test('every kit can be rehearsed repeatedly with a wounded ally, an answering archer and no lane waves', () => {
@@ -619,7 +619,7 @@ test('all ten new opening lessons can be completed by tapping their real skills 
     ['quill', '收毫命中', [[0, 20], [2, 47]]],
     ['venom', '借水噬敌', [[0, 23], [2, 55]]],
     ['drought', '双身交击', [[0, 16]]],
-    ['warden', '九门逐敌', [[0, 25], [2, 23]]],
+    ['warden', '九尾逐敌', [[0, 25], [2, 23]]],
     ['flood', '涉水角抵', [[1, 21], [0, 30]]],
     ['coil', '盘尾钩中', [[null, 36], [0, 26]]],
     ['hunt', '御兵拦箭', [[1, 19], [2, 27], [0, 27]]],

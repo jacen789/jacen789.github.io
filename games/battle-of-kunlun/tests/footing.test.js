@@ -315,7 +315,7 @@ test('the winning leap still settles onto a free spot in the final frame', () =>
   const { a, b, w, cast } = duel('pulse', 0, 185);
   b.team = a.team;
   const jade = { id: 'red-base', hp: 1, maxHp: 500, team: 1, x: b.x + 165, y: b.y,
-    kind: 'base', name: '灵玉', r: 65, combatDelay: 10, attackCd: 5 };
+    kind: 'base', name: '木禾', r: 65, combatDelay: 10, attackCd: 5 };
   w.structures.push(jade);
   const { x, y } = b;
   cast(1);

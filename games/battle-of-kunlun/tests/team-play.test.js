@@ -86,7 +86,7 @@ test('after mid falls both pilots engage a visible defender before a new wave, w
     place(me, inner.attackRange + 54, 0);
     place(enemy, inner.attackRange + 135, 386);
     assert.ok(w.hasSight(team, enemy));
-    assert.equal(battleGoal(w.structures, me, w).label, '塔外交锋');
+    assert.equal(battleGoal(w.structures, me, w).label, '门外交锋');
     const plan = w.ai.decideForMech(w, me);
     assert.equal(plan.target.kind, 'intercept');
     assert.ok(plan.throttle > 0);
@@ -99,7 +99,7 @@ test('after mid falls both pilots engage a visible defender before a new wave, w
     place(enemy, 0, 80);
     assert.equal(canTradeOutside(w, me, enemy, 100), false);
     w.hasSight = () => false;
-    assert.notEqual(battleGoal(w.structures, me, w).label, '塔外交锋');
+    assert.notEqual(battleGoal(w.structures, me, w).label, '门外交锋');
     assert.notEqual(w.ai.decideForMech(w, me).target.kind, 'intercept');
   }
 });

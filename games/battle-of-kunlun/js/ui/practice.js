@@ -57,9 +57,9 @@ const scenes = {
   observe: { title: '观兽', hint: '站在巢外观察', action: '换一处' },
   weather: { title: '河湾', hint: '击鼓震鱼', action: '换精卫' },
   combo: { title: '满血后排', hint: '对手受伤后还击', action: '换前排' },
-  river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
-  siege: { title: '推塔试招', hint: '等白甲蛫先入塔', next: 'defense', action: '练守塔' },
-  defense: { title: '守塔试招', hint: '移动开练 · 躲猎影', next: 'jungle', action: '练打野' },
+  river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练攻门' },
+  siege: { title: '攻门试招', hint: '等白甲蛫进圈', next: 'defense', action: '练守门' },
+  defense: { title: '守门试招', hint: '移动开练 · 躲猎影', next: 'jungle', action: '练打野' },
   skip: { title: '弱水首投', hint: '横移 · 留意队友', action: '换土坡' },
   jungle: { next: 'fang', action: '练夺牙' },
   fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'portal', action: '练传送' },
@@ -710,17 +710,17 @@ export class TrainingGround {
       return '归位再练';
     }
     if (world.practice.scene === 'defense') {
-      if (tower.destroyed) return '外塔失守 · 归位再练';
+      if (tower.destroyed) return '外门失守 · 归位再练';
       if (world.swoops.some(b => b.ownerTeam !== pilot.team && !b.fired)) return '横移躲猎影';
       if (!world.minions.length) {
         if (tower.lockedTargetId != null) return '断兵了 · 击退敌人';
-        return '守住了 · 塔余 ' + Math.ceil(tower.hp);
+        return '守住了 · 门余 ' + Math.ceil(tower.hp);
       }
       return world.minions.some(u => u.ranged && u.alive) ? '先打后排举父' : '清掉蛫 · 断兵线';
     }
-    if (tower.destroyed) return '已破外塔 · 归位再练';
+    if (tower.destroyed) return '已破外门 · 归位再练';
     if (!world.minions.length && (camp || tower.lockedTargetId !== pilot.id)) {
-      if (!camp && !pilot.siegeDamage && tower.hp < tower.maxHp) return '塔余 ' + Math.ceil(tower.hp) + ' · 下次跟兵点塔';
+      if (!camp && !pilot.siegeDamage && tower.hp < tower.maxHp) return '门余 ' + Math.ceil(tower.hp) + ' · 下次跟兵攻门';
       return '兵线已断 · 归位再练';
     }
     if (camp) {

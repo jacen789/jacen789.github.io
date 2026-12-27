@@ -271,7 +271,7 @@ export function leaveRoomOverlay(ctrl) {
   ctrl.onSyncPauseUI();
   ctrl.onSyncHudUI();
   const pill = ctrl.lobby.qs('.pause-pill-text');
-  if (pill) pill.textContent = '已暂停 · 击破敌方灵玉获胜 · 阵亡泉水计时复活';
+  if (pill) pill.textContent = '已暂停 · 斩断敌方木禾获胜 · 阵亡泉水计时复活';
   $('btn-multiplayer')?.focus?.();
 }
 

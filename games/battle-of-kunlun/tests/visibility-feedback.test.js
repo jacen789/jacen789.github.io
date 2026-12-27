@@ -201,7 +201,7 @@ test('tower armour and HP remain legible between the score and skill pad on a sh
   };
   const tag = {
     target: { x: 0, y: 0, kind: 'turret', r: 45, hp: 770, maxHp: 770 },
-    title: '外塔 · 破甲', compactTitle: '破甲', y: -145, value: 770, large: true, exposed: true,
+    title: '外门 · 破甲', compactTitle: '破甲', y: -145, value: 770, large: true, exposed: true,
   };
   drawObjectiveTag(ctx, tag, view);
   assert.deepEqual(fillTextCalls.map(v => v.txt), ['破甲 770']);
@@ -225,8 +225,8 @@ test('small-screen camp, jade and fang labels reserve their displayed size, even
     const size = () => parseFloat(ctx.font.split(' ')[1]);
     ctx.measureText = text => ({ width: size() * text.length });
     for (const [kind, title, value] of [
-      ['base', '灵玉', 2254], ['overlord', '穷奇 · 夺牙', null],
-      ['blue_buff', '灌灌', 193], ['turret', '外塔', 770], ['fang', '即将落牙', '12s'],
+      ['base', '木禾', 2254], ['overlord', '穷奇 · 夺牙', null],
+      ['blue_buff', '灌灌', 193], ['turret', '外门', 770], ['fang', '即将落牙', '12s'],
     ]) {
       const fang = kind === 'fang';
       const target = { x: 0, y: 0, kind, r: 40, hp: 145, maxHp: 2400 };
@@ -265,7 +265,7 @@ for (const kind of ['turret', 'blue_buff', 'red_buff']) {
     const height = (occupied = false) => {
       view.bars = occupied ? [{ x: 0, y: -145, above: 10, below: 10, halfWidth: 130 }] : [];
       const target = { ...landmark, worldActor: landmark };
-      drawObjectiveTag(ctx, { target, title: kind === 'turret' ? '外塔' : '大兽', y: -145, value: landmark.hp }, view);
+      drawObjectiveTag(ctx, { target, title: kind === 'turret' ? '外门' : '大兽', y: -145, value: landmark.hp }, view);
       return view.bars.find(bar => bar.objective === target).y;
     };
     for (const change of [{ now: 9 }, { width: 560 }, { height: 320 }, { team: TEAM_BLUE }]) {
@@ -285,12 +285,12 @@ test('a crowded roof can still place the short HP bar in the lower overflow slot
   const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };
   const view = { textScale: 1, width: 640, height: 360, team: TEAM_BLUE, now: 1,
     objectiveTags: new WeakMap(), bars: [{ x: 0, y: -40, above: 260, below: 136, halfWidth: 200 }] };
-  drawObjectiveTag(ctx, { target, title: '外塔', value: target.hp, y: -145, large: true }, view);
+  drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
   const mark = view.bars.find(bar => bar.objective === target);
   assert.ok(mark.y > 100 && mark.halfWidth === 50, 'keep normal width when only the title is crowded');
   view.bars.pop();
   for (const x of [-80, 80]) view.bars.push({ x, y: 150, above: 60, below: 50, halfWidth: 43 });
-  drawObjectiveTag(ctx, { target, title: '外塔', value: target.hp, y: -145, large: true }, view);
+  drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
   const narrow = view.bars.find(bar => bar.objective === target);
   assert.ok(narrow.y > 100 && narrow.halfWidth < 32);
   assert.equal(view.objectiveTags.get(target).y, mark.y);
@@ -301,7 +301,7 @@ test('tower HP has a stable pixel length across a wave, lock, armour change and 
   const { ctx, fillRectCalls } = createFakeCtx();
   const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 384.12, maxHp: 770 };
   const view = { textScale: 1, width: 780, height: 580, camera: { camX: 0, camY: 0, camZoom: 1 }, hudBounds: [] };
-  for (const title of ['外塔', '外塔 · 破甲', '锁定你', '外塔 · 有甲', '外塔']) {
+  for (const title of ['外门', '外门 · 破甲', '锁定你', '外门 · 有甲', '外门']) {
     const exposed = title.endsWith('破甲');
     view.bars = [];
     fillRectCalls.length = 0;
@@ -313,7 +313,7 @@ test('tower HP has a stable pixel length across a wave, lock, armour change and 
 test('a besieged tower can yield its caption without covering a hero or the controls', () => {
   const { ctx, fillRectCalls, fillTextCalls, lineToCalls } = createFakeCtx();
   const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };
-  const tag = { target, y: -145, title: '外塔 · 破甲', large: true, exposed: true, value: 385 };
+  const tag = { target, y: -145, title: '外门 · 破甲', large: true, exposed: true, value: 385 };
   const view = {
     textScale: 1, width: 640, height: 560, camera: { camX: 0, camY: 0, camZoom: 1 },
     bars: [{ x: 0, y: -53, above: 200, below: 50, halfWidth: 130, body: {} }],
@@ -948,10 +948,10 @@ test('visitors see the threat and one way out in the existing single-line respaw
 test('respawn summaries hide zero shares and keep the actual percentages for a mixed hit', () => {
   const map = { x: 8, y: 7, w: 76, h: 76 };
   for (const [basicPct, skillPct, envPct, text] of [
-    [0, 0, 100, '小兵/塔/野怪100%'],
-    [33, 0, 67, '普攻33% · 小兵/塔/野怪67%'],
+    [0, 0, 100, '小兵/门/野怪100%'],
+    [33, 0, 67, '普攻33% · 小兵/门/野怪67%'],
     [0, 100, 0, '技能100%'],
-    [17, 25, 58, '普攻17% · 技能25% · 兵/塔/野58%'],
+    [17, 25, 58, '普攻17% · 技能25% · 兵/门/野58%'],
   ]) {
     const { ctx, fillTextCalls } = createFakeCtx();
     const local = { dead: true, deathBreakdown: { total: 100, basicPct, skillPct, envPct } };
@@ -992,7 +992,7 @@ test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBre
   assert.match(combinedText, /秒后复生/);
   assert.equal(combinedText.includes('普攻'), true);
   assert.equal(combinedText.includes('技能'), true);
-  assert.ok(combinedText.includes('兵/塔/野' + envPct + '%'));
+  assert.ok(combinedText.includes('兵/门/野' + envPct + '%'));
   for (const c of fillTextCalls) {
     assert.ok(c.x > 0 && c.x < CANVAS_W && c.y > 0 && c.y < CANVAS_H);
   }

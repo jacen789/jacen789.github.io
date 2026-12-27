@@ -298,7 +298,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         inPosition: (unsafeStep || ds >= firingDist - HEAD_R) && ds <= standDist,
         dist: ds,
         kind: siegeObj.kind === 'base' ? 'siege_base' : 'siege_turret',
-        label: siegeObj.kind === 'base' ? '强攻敌方灵玉' : (supported ? '随兵拆' : '进攻') + laneName(lane, selfTeam) + siegeObj.name,
+        label: siegeObj.kind === 'base' ? '强攻敌方木禾' : (supported ? '随兵拆' : '进攻') + laneName(lane, selfTeam) + siegeObj.name,
       },
       siegeScore
     );

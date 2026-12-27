@@ -140,7 +140,7 @@ export function triggerWorldBaseVictory(world, winTeam) {
   const resolvedWin = winTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
   const localTeam = world.getLocalMech()?.team ?? world.preferredTeam;
   world.winnerTeam = resolvedWin;
-  world.gameoverReason = resolvedWin === localTeam ? '我方击破敌方灵玉' : '我方灵玉失守';
+  world.gameoverReason = resolvedWin === localTeam ? '我方斩断敌方木禾' : '我方木禾失守';
   world.gameoverVictory = resolvedWin === localTeam;
   world.state = 'gameover';
   world.barrageArrows = [];

@@ -153,7 +153,7 @@ const FIELD_TIPS = [
 ];
 
 function respawnTip(reason, db) {
-  if (/守护塔|基地防御/.test(reason)) return '等小兵进塔再跟进';
+  if (/开明兽|木禾/.test(reason)) return '让蛫先入圈，再跟进';
   if (reason.includes('泉水')) return '留在敌方泉水的金圈外';
   if (reason.includes('反震')) return '等龟甲消退再贴近';
   return db.skillPct >= 50 ? '留意脚下的红圈' : '和队友一同出发';
@@ -201,7 +201,7 @@ function drawRespawnOverlay(ctx, local, width, height) {
   const parts = [];
   if (db.basicPct) parts.push('普攻' + db.basicPct + '%');
   if (db.skillPct) parts.push('技能' + db.skillPct + '%');
-  if (db.envPct) parts.push((parts.length === 2 ? '兵/塔/野' : '小兵/塔/野怪') + db.envPct + '%');
+  if (db.envPct) parts.push((parts.length === 2 ? '兵/门/野' : '小兵/门/野怪') + db.envPct + '%');
   ctx.fillText(parts.join(' · '), 8, 63, barW);
 }
 

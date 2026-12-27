@@ -19,7 +19,6 @@
       "games/battle-of-kunlun/art/nine-tails.webp": "1b45d97cdf291e726f448c59910d46a778894f12e155b38fd53a25e0ab28c98e",
       "games/battle-of-kunlun/art/quill-boar.webp": "aa651a17596cb8ab49e6d32ff1336649aba8f83dc98ae0c57829c7fa6470186f",
       "games/battle-of-kunlun/art/rain-dragon.webp": "dda8172c7330d813cf17a7008b9a5e1708c5b9e1bdda7ba3ef91d87cbb4add27",
-      "games/battle-of-kunlun/art/sanctuaries.webp": "f9584c95396ef56d573dc52cefbe0ba61d281eb1ef08d35f113974dfde0de2e6",
       "games/battle-of-kunlun/art/scarlet-bird.webp": "ed77444ea9f625543fa69e46c8f342da0ecf0fb870e8e78c41ee379581dad0e3",
       "games/battle-of-kunlun/art/shield-turtle.webp": "b106c7e91490b39405569c7c2f6c27551829f2ca553c0f32a3c92501fb5a51e2",
       "games/battle-of-kunlun/art/spirits.webp": "4d940baeb69f373ec796e078263125b60b5d1b245ea7038fffc417d334e6b392",
@@ -57,8 +56,7 @@
       "kunlun-wild-families.zip": "47072a0f259ffcb63b1d8f6221aed8838cdd91104df62d10b82f81ab508e5494"
     },
     "files": {
-      "games/battle-of-kunlun/art/shrines.webp": "3d78c2bf9c194d5f4b6a5e8ee86f2cc5b6db369b12ad90a157cf6e9469a5b0dd",
-      "games/battle-of-kunlun/art/sun-cast.webp": "f9f430ab46edbfa432dd6f4402a1edb124c144b32a7ca5b404ab001aacf2a944"
+      "games/battle-of-kunlun/art/shrines.webp": "3d78c2bf9c194d5f4b6a5e8ee86f2cc5b6db369b12ad90a157cf6e9469a5b0dd"
     }
   },
   "kunlun-wild-habits": {
@@ -219,6 +217,17 @@
       "games/battle-of-kunlun/audio/night-crossing.mp3": "bcd1a15185760a99b9853394bc44a533fd757c12d408728db72f967738fb49f4",
       "games/battle-of-kunlun/audio/sunlit-ridge.mp3": "05d7cac0c7c0578d79b0a87fc8d7e6d278981ace668306ef746374630596ac64",
       "games/battle-of-kunlun/audio/valley-foley.wav": "24e195dac25874e7c37a26fbd0546ea42a27a8c958b411bfc464fda6899f3561"
+    }
+  },
+  "kunlun-gates": {
+    "source": "本作自建 Blender 开明门、开明兽、木禾、遗址与投影。三种城门和两队木禾采用独立模型，沿用本作兵线与野兽投影脚本。",
+    "review": "使用 Blender 4.3.2 重建两张图集并逐字节比对。检查投影边界与兵线、兽群的透明通道，保留工程和脚本。",
+    "reference": {
+      "kunlun-gates.zip": "5d908f07e8e5cedbd766eb586143b4856b4e4000272c6c1a6d2c8fc0db8a1208"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/sanctuaries.webp": "a6985a91ddaf1982f655a3839713890f30b4f5f7ca1e8c89ec042e1931216de9",
+      "games/battle-of-kunlun/art/sun-cast.webp": "8dccc72e69659ce1046cb6237fff64d760a49c260aacd12e8dbc357fc046acd0"
     }
   }
 }

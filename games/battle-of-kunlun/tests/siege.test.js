@@ -610,10 +610,10 @@ test('the tower actually firing takes precedence over the route and two locks gi
     assert.equal(check().label, '红线锁定');
     assert.equal(check().wait, true);
     outer.lockedTargetId = me.id;
-    assert.equal(check().label, '撤出双塔');
+    assert.equal(check().label, '退出夹击');
     outer.destroyed = true;
     inner.targetHeatStacks = 1;
-    assert.equal(check().label, '出圈避塔');
+    assert.equal(check().label, '立刻退圈');
     inner.lockedTargetId = null;
     assert.equal(check().label, '等兵进圈');
   }

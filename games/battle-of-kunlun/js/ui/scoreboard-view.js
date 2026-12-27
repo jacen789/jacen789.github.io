@@ -75,7 +75,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
     view.elOverEyebrow.textContent = world.usedAIThisRun ? `${base} · 含 AI 托管` : base;
   }
   const beast = HERO_ROSTER[local?.heroIdx]?.name || '神兽';
-  if (view.elOverHeading) view.elOverHeading.textContent = victory ? beast + '凯旋，敌方灵玉已破' : '我方灵玉失守，' + beast + '再战';
+  if (view.elOverHeading) view.elOverHeading.textContent = victory ? beast + '凯旋，敌方木禾已断' : '我方木禾失守，' + beast + '再战';
   const details = view.doc?.getElementById?.('go-stats');
   if (details) details.open = false;
   const card = view.elOvOver?.querySelector?.('.overlay-card');

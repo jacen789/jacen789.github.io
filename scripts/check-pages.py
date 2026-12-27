@@ -612,7 +612,7 @@ def check_rematch_layout(page, touch):
     assert '乘黄' in table.locator('.duel-stat-player.lead').inner_text()
     assert table.locator('.duel-stat-row.blue .duel-stat-heal').first.inner_text() == '11245'
     assert page.locator('.duel-score-vs').inner_text() == '22 : 20'
-    assert page.locator('.duel-jade').inner_text() == '我方灵玉剩 428 点'
+    assert page.locator('.duel-jade').inner_text() == '我方木禾剩 428 点'
     if touch:
         for width, height in [(844, 390), (855, 641), (699, 512), (568, 320), (480, 320)]:
             resize(page, width, height)
@@ -870,7 +870,7 @@ def check_practice(page, touch):
     assert page.evaluate(APP + '.world.mechs.length === 2')
     press(page, '#practice-scene', touch)
     page.wait_for_function(APP + ".practice.world.practice.scene === 'defense'")
-    assert page.locator('#practice-title').inner_text() == '守塔试招'
+    assert page.locator('#practice-title').inner_text() == '守门试招'
     if touch:
         resize(page, 480, 270)
         page.wait_for_function('''() => {
@@ -1743,7 +1743,7 @@ def check_portal(browser, base):
         page.locator('#map-overlay polygon').wait_for()
         page.locator('#arena-info').evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")
         fixed = page.locator('[data-view=river]').bounding_box()
-        for mode, label in [('lane', '外塔'), ('boss', '穷奇'), ('brush', '草丛'), ('river', '弱水')]:
+        for mode, label in [('lane', '外门'), ('boss', '穷奇'), ('brush', '草丛'), ('river', '弱水')]:
             control = '[data-view=' + mode + ']'
             check_hit(page, control)
             page.locator(control).tap()
@@ -1757,12 +1757,12 @@ def check_portal(browser, base):
             assert label in labels
             assert page.locator('#map-overlay [data-wall]').count() == (48 if mode == 'brush' else 0)
             if mode == 'lane':
-                assert labels.count('灵玉') == 2
+                assert labels.count('木禾') == 2
                 assert page.locator('#map-overlay polyline').count() == 3
                 radii = page.locator('#map-overlay [data-range]').evaluate_all(
                     "nodes => nodes.map(n => Number(n.getAttribute('r')))")
                 assert sorted(radii) == [245] * 12 + [265] * 6 + [310] * 2
-                assert all(labels.count(name) == 6 for name in ('高地塔', '内塔', '外塔'))
+                assert all(labels.count(name) == 6 for name in ('高地门', '内门', '外门'))
                 assert all(labels.count(name) == 7 for name in ('上路', '中路', '下路'))
             if mode == 'brush':
                 assert page.locator('#map-overlay [data-bush]').count() == 16

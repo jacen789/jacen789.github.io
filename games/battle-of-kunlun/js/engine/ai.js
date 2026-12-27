@@ -312,14 +312,14 @@ export class ArenaAI {
       const lead = role === 'warrior' && threats.allies.some(a => a.dist < 280);
       wait = waitForCover(world, tower, mech, { lead, rejoining: strat.target.rejoining });
       if (wait && strat.kiting && !wait.throttle) wait = null;
-      if (wait) reason = wait.throttle ? '退出塔圈' : '等兵进圈';
+      if (wait) reason = wait.throttle ? '退出射程' : '等兵进圈';
     }
     if (!wait && strat.target?.kind !== 'siege_turret' && !crossing) {
       const gun = world.structures?.find(s => !s.destroyed && s.kind === 'turret' &&
         s.team !== mech.team && s.lockedTargetId === mech.id);
       if (gun) {
         wait = waitForCover(world, gun, mech);
-        if (wait) reason = '退出塔圈';
+        if (wait) reason = '退出射程';
       }
     }
     // Once the feet are in place, don't step back and forth across a

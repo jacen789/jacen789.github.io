@@ -397,7 +397,7 @@ test('jade health stays with the winning side on rematch and is optional for old
     for (const p of summary.players) {
       lobby.renderSettlement({ match, players, localId: p.id, wins: [1, 0], skipSound: true });
       const label = board.children[3];
-      assert.equal(label.textContent, (p.team === team ? '我方' : '敌方') + '灵玉剩 428 点');
+      assert.equal(label.textContent, (p.team === team ? '我方' : '敌方') + '木禾剩 428 点');
       assert.equal(label.className, p.team === team ? 'duel-jade blue' : 'duel-jade red');
     }
     for (const value of [0, -2, 1.1, ARENA_BASES[team].maxHp + 1, '3', NaN, null]) {
@@ -603,7 +603,7 @@ test('a guest on auto waits for soldiers, fires without drifting, then retreats 
     assert.ok(Math.hypot(remote.x - x, remote.y - y) < .01);
     w.minions.length = 0;
     step(1);
-    assert.equal(w.aiPlan.reason, '退出塔圈');
+    assert.equal(w.aiPlan.reason, '退出射程');
     assert.ok(Math.sin(packets.at(-1).angle) * sign > .9);
     w.aiEnabled = false;
     me.moveThrottle = 0;
@@ -748,7 +748,7 @@ test('the closing notice and boss pings reach a guest once, including after a mi
   guest.minimapPings.length = 0;
   apply();
   assert.equal(guest.overdrivePhaseActive, true);
-  assert.match(guest.banner.text, /灵玉不再回血/);
+  assert.match(guest.banner.text, /木禾不再回血/);
   assert.equal(guest.banner.text, host.banner.text);
   const count = guest.minimapPings.length;
   assert.ok(count >= 2);

@@ -74,7 +74,7 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(59, 130, 246, 0.78)',
     cd: 20.0,
     duration: 5.2,
-    summary: '每 1.85 秒放出猎影，越墙抓住首个敌方神兽，造成 38 点基础伤害。猎物在水里或已减速，便向起扑点拉回，水中更远。前排可以挡住猎影。有人扛塔时可从圈外攻塔。',
+    summary: '每 1.85 秒放出猎影，越墙抓住首个敌方神兽，造成 38 点基础伤害。猎物在水里或已减速，便向起扑点拉回，水中更远。前排可以挡住猎影。有人承伤时可从圈外攻门。',
     perLevel: '扑食距离和张爪宽度逐级增加。每扑先预警半秒，沿途伤及小兵和野怪。',
     counter: '爪痕变亮就横移。用前排或狐影拦截。离水、解除减速后能免于回拉。',
     milestones: Object.freeze({
@@ -310,7 +310,7 @@ export const HERO_KITS = Object.freeze({
       slot: 0, key: 'Q', id: 'sniper_q', name: '掠水翎', icon: '☄️', cd: 6.0, color: '#3b82f6',
       kind: 'volley', count: 1, spread: 0, speed: 925, range: 598, radius: 13, dmg: 30, stripSegs: 2, slowDur: .95, pierce: true, waterPierce: true, hitCdRefund: 1.5, style: 'javelin',
       tag: '借水越墙',
-      summary: '甩出长翎贯穿敌人。站在水中起手可越墙。命中造成 30 点伤害、削去 2 点经验并减速。首次伤到神兽时此招冷却缩短 1.5 秒。点塔仍要跟兵进圈。',
+      summary: '甩出长翎贯穿敌人。站在水中起手可越墙。命中造成 30 点伤害、削去 2 点经验并减速。首次伤到神兽时此招冷却缩短 1.5 秒。攻门仍要跟兵进圈。',
     }),
     Object.freeze({
       slot: 1, key: 'E', id: 'sniper_e', name: '啼猎', icon: '🪶', cd: 11, color: '#80b4ff',

@@ -52,7 +52,7 @@ export const ARENA_BASES = Object.freeze([
     id: 'blue_base',
     team: TEAM_BLUE,
     kind: 'base',
-    name: '基地灵玉',
+    name: '昆仑木禾',
     x: 377,
     y: 3223,
     r: 74,
@@ -67,7 +67,7 @@ export const ARENA_BASES = Object.freeze([
     id: 'red_base',
     team: TEAM_RED,
     kind: 'base',
-    name: '基地灵玉',
+    name: '昆仑木禾',
     x: 3223,
     y: 377,
     r: 74,
@@ -111,9 +111,9 @@ export const LANE_PATHS = Object.freeze({ mid: road([]), top: road(upper), botto
 // Front to back, in pairs related by a half-turn. Snapshots, the portal
 // and objective selection use this same order.
 const defenses = {
-  outer: { name: '外塔', r: 45, maxHp: 3000, attackRange: 265, attackDmg: 19 },
-  inner: { name: '内塔', r: 48, maxHp: 900, attackRange: 245, attackDmg: 21 },
-  high: { name: '高地塔', r: 52, maxHp: 780, attackRange: 245, attackDmg: 23 },
+  outer: { name: '外门', r: 45, maxHp: 3000, attackRange: 265, attackDmg: 19 },
+  inner: { name: '内门', r: 48, maxHp: 900, attackRange: 245, attackDmg: 21 },
+  high: { name: '高地门', r: 52, maxHp: 780, attackRange: 245, attackDmg: 23 },
 };
 
 function towers(lane, role, px, py) {

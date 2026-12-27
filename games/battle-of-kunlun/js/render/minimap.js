@@ -148,10 +148,12 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
     ctx.fillStyle = col;
     ctx.beginPath();
     if (st.kind === 'base') {
-      ctx.moveTo(stX, stY - stR);
-      ctx.lineTo(stX + stR, stY);
-      ctx.lineTo(stX, stY + stR);
-      ctx.lineTo(stX - stR, stY);
+      // Distinct from the diamond-shaped river portals even at radar size.
+      ctx.moveTo(stX, stY - stR * 1.4);
+      for (const [dx, dy] of [[.52, -.52], [.39, .16], [1.1, -.38], [.8, .6], [0, 1.05],
+        [-.8, .6], [-1.1, -.38], [-.39, .16], [-.52, -.52]]) {
+        ctx.lineTo(stX + stR * dx, stY + stR * dy);
+      }
     } else if (st.role === 'outer') {
       ctx.arc(stX, stY, stR, 0, Math.PI * 2);
     } else if (st.role === 'high') {

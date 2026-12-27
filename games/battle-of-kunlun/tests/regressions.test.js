@@ -351,7 +351,7 @@ test('room authority, results and AI rules survive a device change and a stalled
     isTeamWin: true,
     winnerTeam: 1,
     winner: 1,
-    reason: '灵玉被击破',
+    reason: '木禾被斩断',
     summary: {
       duration: 5000,
       mvpId: 1,
@@ -448,7 +448,7 @@ test('HudView shows the second side in blue and updates the objective and crysta
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 1, aiEnabled: false });
   hud.syncHUD(world, { multiplayerActive: false, bestKills: 0 });
-  assert.equal(lbGoalHint.textContent, '击破敌方灵玉获胜');
+  assert.equal(lbGoalHint.textContent, '斩断敌方木禾获胜');
   assert.ok(byId.get('hud-blue-base-hp').textContent.includes('1200'));
   assert.ok(byId.get('hud-red-base-hp').textContent.includes('1200'));
 
@@ -532,7 +532,7 @@ test('AI prioritizes an exposed enemy jade over minor jungle camps', async () =>
 
     const plan = world.ai.decideForMech(world, attacker);
     assert.equal(plan.target?.kind, 'siege_base', `team ${team} target ${plan.target?.kind} (${plan.reason})`);
-    assert.equal(plan.reason, '强攻敌方灵玉', `team ${team} got ${plan.reason}`);
+    assert.equal(plan.reason, '强攻敌方木禾', `team ${team} got ${plan.reason}`);
   }
 });
 
@@ -697,7 +697,7 @@ test('scoreboard, gameover MVP rows, battle poster and lobby basic orb show clea
   soloWorld.state = 'gameover';
   soloWorld.structures.find(s => s.kind === 'base' && s.team === 1).hp = 427.1;
   hud.showGameOver(soloWorld, 0, false);
-  assert.equal(byId.get('go-team-summary').textContent, '敌方灵玉剩 428 点');
+  assert.equal(byId.get('go-team-summary').textContent, '敌方木禾剩 428 点');
   assert.match(byId.get('go-mvp-table').innerHTML, /应龙 · 我/u);
 
   // 2. Multiplayer leaderboard shows "昵称 · 神兽名"

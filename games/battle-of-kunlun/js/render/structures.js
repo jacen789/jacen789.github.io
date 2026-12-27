@@ -3,22 +3,16 @@ import { hasSiegeWave, isTankingTower } from '../core/siege.js';
 import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { feedingSite, habitText, resting } from '../core/wild-habits.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
-import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { GROUND_SCALE } from '../core/valley.js';
+import { beaconHeight, beaconX, drawGuardLights } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, polygon, stand } from './space.js';
 
-// The moving light and the lock start on the floating stone, in the
-// same orthographic projection as the roof. Leave the HP bar above it.
-function beaconHeight(s) {
-  if (s.kind === 'base') return 5;
-  const z = s.role === 'high' ? 260 : s.role === 'inner' ? 231 : 151;
-  return z * RISE_SCALE;
-}
-
+// Leave room for the awns of the grain and the fan of faces.
 function roofTagY(s) {
-  if (s.kind === 'base') return -151;
+  if (s.kind === 'base') return -199;
   return s.role === 'outer' ? -145 : -203;
 }
 
@@ -72,7 +66,7 @@ export function drawTowerLock(ctx, s, { local, time, cssScale = 1 }) {
   ctx.setLineDash([width * 2.7, width * 2.5]);
   ctx.lineDashOffset = -time * width * 12;
   ctx.beginPath();
-  ctx.moveTo(s.x, s.y - beaconHeight(s) / GROUND_SCALE);
+  ctx.moveTo(s.x + beaconX(s, true), s.y - beaconHeight(s) / GROUND_SCALE);
   ctx.lineTo(local.x, local.y - 14 / GROUND_SCALE);
   ctx.strokeStyle = '#381223eb';
   ctx.lineWidth = width * 1.86;
@@ -89,11 +83,10 @@ export function drawTowerLock(ctx, s, { local, time, cssScale = 1 }) {
   ctx.restore();
 }
 
-// A sacred talisman lance arcs from the pagoda finial or jade sanctuary to the target.
+// The shot leaves the guardian's brow or the protected seed.
 export function drawStructureBeam(ctx, s, team) {
   const enemy = s.team !== team;
-  const base = s.kind === 'base';
-  const sx = s.x + (base ? (enemy ? -10 : 10) : 0);
+  const sx = s.x + beaconX(s, enemy);
   const sy = s.y - beaconHeight(s) / GROUND_SCALE;
   const tx = s.laserTargetX;
   const ty = s.laserTargetY - 17 / GROUND_SCALE;
@@ -170,37 +163,15 @@ function showHealth(view, target, range = 520) {
     Math.hypot(target.x - hero.x, target.y - hero.y) <= range;
 }
 
-// Lamp anchors are in the same local coordinates as the door posts in
-// the four temple meshes. A broken roof never shows a flame.
-const lamps = {
-  base: [[-20, 16], [31, 8]],
-  outer: [[-32, 24], [43, 13]],
-  inner: [[-34, 25], [47, 14]],
-  high: [[-42, 0], [52, -13]],
-};
-
-function lightEaves(ctx, s, red, night) {
-  ctx.save();
-  ctx.globalAlpha *= night;
-  for (const [px, y] of lamps[s.kind === 'base' ? 'base' : s.role] || []) {
-    const x = red ? -px : px;
-    halo(ctx, x, y + 6, 27, 33, '#ffa137', .8);
-    halo(ctx, x, y, 13, 16, '#ffd881', .9);
-    ctx.fillStyle = '#fff4af';
-    ctx.fillRect(x - 2.5, y - 4.5, 5, 9);
-  }
-  ctx.restore();
-}
-
 export function drawStructure(ctx, s, view) {
-  const { visible, team, time, tags } = view;
+  const { visible, team, tags } = view;
   const base = s.kind === 'base';
-  const radius = base ? 112 : 76;
+  const radius = base ? 120 : 82;
   const red = s.team !== team;
   const color = red ? '#ff6960' : '#48dfff';
   const ruined = s.destroyed || s.hp <= 0;
-  const underRoof = !ruined && visible.some(m => Math.abs(m.x - s.x) < radius + 24 &&
-    m.y < s.y && s.y - m.y < (base || s.role === 'outer' ? 222 : 276));
+  const obscuresUnit = !ruined && visible.some(m => Math.abs(m.x - s.x) < radius + 24 &&
+    m.y < s.y && s.y - m.y < (s.role === 'outer' ? 222 : 276));
   ctx.save();
   halo(ctx, s.x, s.y, radius * 1.22, radius * 1.14, '#041324', ruined ? .32 : .65);
   const night = view.world.weather?.night || 0;
@@ -208,37 +179,28 @@ export function drawStructure(ctx, s, view) {
     halo(ctx, s.x + (red ? -10 : 10), s.y + 64, radius * 1.42, radius * 1.07, '#ffb35a', .42 * night);
   }
   const exposed = !base && !ruined && hasSiegeWave(view.world, s);
-  if (!base && !ruined) {
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(time * .22);
-    if (exposed) ctx.setLineDash([18, 24]);
-    disk(ctx, 0, 0, 84, null, exposed ? '#ffe086' : color + 'ac', exposed ? 5 : 3);
-    ctx.restore();
-  }
+  const shielded = base && view.towers[s.team];
   stand(ctx, s.x, s.y);
-  if (underRoof) ctx.globalAlpha = .42;
-  if (!drawSanctuary(ctx, red ? 1 : 0, s, ruined)) {
-    gem(ctx, 0, -29, radius * .5, 54, ruined ? '#545e6f' : color);
-  } else if (!ruined && night) {
-    lightEaves(ctx, s, red, night);
+  if (obscuresUnit) ctx.globalAlpha = .42;
+  if (drawSanctuary(ctx, red ? 1 : 0, s, ruined)) {
+    drawGuardLights(ctx, s, red, view, exposed, shielded, color);
+  } else {
+    // Loading or degraded mode still distinguishes the crop from a gate.
+    if (base) {
+      polygon(ctx, [0, 14, -39, -42, -10, -30, 0, -80, 10, -30, 39, -42], ruined ? '#545e6f' : color);
+    } else {
+      polygon(ctx, [-46, 18, -46, -52, 0, -70, 46, -52, 46, 18, 20, 18, 20, -32, -20, -32, -20, 18],
+        ruined ? '#545e6f' : color);
+    }
   }
   if (!ruined) {
-    const x = base ? (red ? -10 : 10) : 0;
-    const y = -beaconHeight(s);
-    const hit = (s.hitFlashTimer || 0) > 0;
-    const light = hit ? '#ffe0b6' : exposed ? SELF : color;
-    halo(ctx, x, y, base ? 42 : 36, base ? 46 : 36, light, hit ? 1 : .65 + .16 * Math.sin(time * 3));
-    const size = base ? 10 : s.role === 'high' ? 14 : s.role === 'inner' ? 7 : 11;
-    gem(ctx, x, y, size, size * 1.5, light, '#ffffdd');
-    const shielded = base && view.towers[s.team];
     const locked = red && s.lockedTargetId != null && s.lockedTargetId === view.local?.id;
     const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
-    // The jade has no separate tower-lock instruction in the HUD.
+    // The tree has no separate gate-lock instruction in the HUD.
     const showLock = locked && (base || !view.objectiveVisible);
-    const title = showLock ? '锁定你' : base ? shielded ? '灵玉 · 有盾' : '灵玉'
+    const title = showLock ? '锁定你' : base ? shielded ? '木禾 · 有盾' : '木禾'
       : armour ? s.name + ' · ' + armour : s.name;
-    // Keep the bar visible between shots, including a distant allied tower.
+    // Keep the bar visible between shots, including a distant allied gate.
     const engaged = exposed || s.lockedTargetId != null || s.laserBeamTimer > 0 || s.underAttackCd > 0;
     const quietAlly = !red && view.local && !view.local.dead && !view.world._camPeek?.active &&
       s.hp >= s.maxHp && (view.crowded || (!base && !inTowerRing(s, view.local)));

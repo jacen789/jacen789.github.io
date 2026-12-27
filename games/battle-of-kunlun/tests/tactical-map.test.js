@@ -117,9 +117,9 @@ test('the same breach identifies the fallen side, the local lane and the exposed
     w.startSolo({ heroIdx: 8, team });
     const tower = w.structures.find(t => t.team === 0 && t.lane === 'top' && t.role === 'inner');
     showStructureEvent(w, tower, 'breach');
-    assert.equal(w.banner.text, team ? '击破敌方下路内塔' : '我方上路内塔失守');
+    assert.equal(w.banner.text, team ? '击破敌方下路内门' : '我方上路内门失守');
     showStructureEvent(w, tower, 'unseal');
-    assert.equal(w.banner.text, team ? '打通下路 · 敌方灵玉失盾' : '上路失守 · 我方灵玉失盾');
+    assert.equal(w.banner.text, team ? '打通下路 · 敌方木禾失盾' : '上路失守 · 我方木禾失盾');
   }
 });
 
@@ -261,12 +261,12 @@ test('an exposed jade calls visible defenders before the first hit, without reve
     const route = battleGoal(w.structures, pilot);
     assert.equal(goal().target.team, 1 - team);
     for (const s of w.structures) if (s.kind === 'turret' && s.team === team) s.destroyed = true;
-    check('敌近灵玉');
+    check('敌近木禾');
     assert.deepEqual(battleGoal(w.structures, pilot), route);
     w.bushes = [{ ...point(375), r: 60 }];
     check(advance);
     foe.brushExposed = true;
-    check('敌近灵玉');
+    check('敌近木禾');
     w.bushes = [];
     const wall = point(210);
     w.obstacles = [{ ...wall, r: 32, x1: wall.x, y1: wall.y - 160, x2: wall.x, y2: wall.y + 160 }];
@@ -276,15 +276,15 @@ test('an exposed jade calls visible defenders before the first hit, without reve
     w.minions = [scout];
     check(advance);
     w.obstacles = [];
-    check('敌近灵玉');
+    check('敌近木禾');
     Object.assign(pilot, point(50, 132));
-    check('守住灵玉');
+    check('守住木禾');
     scout.alive = false;
     assert.equal(goal().target.team, 1 - team);
     base.underAttackCd = .4;
-    assert.equal(goal().label, '守住灵玉');
+    assert.equal(goal().label, '守住木禾');
     Object.assign(pilot, point(1030, 1030));
-    assert.equal(goal().label, '回防灵玉');
+    assert.equal(goal().label, '回防木禾');
     const enemyTower = w.structures.find(s => s.kind === 'turret' && s.team !== team);
     enemyTower.lockedTargetId = pilot.id;
     assert.equal(goal().target, enemyTower);
@@ -307,7 +307,7 @@ test('auto play explains its own plan once, keeping tower locks and home warning
     assert.equal(read(), team ? '上路护射' : '下路护射');
     world.simTime = 23;
     const route = read();
-    assert.ok(route.includes('外塔'));
+    assert.ok(route.includes('外门'));
     const home = world.structures.find(s => s.kind === 'base' && s.team === team);
     const threat = world.structures.find(s => s.kind === 'turret' && s.team !== team);
     world.aiEnabled = true;
@@ -321,7 +321,7 @@ test('auto play explains its own plan once, keeping tower locks and home warning
     assert.equal(hud.elAiReason.hidden, false);
     home.underAttackCd = 1;
     showStructureEvent(world, home, 'siege');
-    assert.equal(read(), '守住灵玉');
+    assert.equal(read(), '守住木禾');
     assert.equal(hud.inlineSiege, world.banner);
     threat.lockedTargetId = pilot.id;
     assert.equal(read(), '红线锁定');
@@ -375,10 +375,10 @@ test('the score folds only its own siege notice and the canvas keeps distinct th
     check(false);
     showStructureEvent(world, base, 'siege');
     check(true);
-    assert.equal(hud.elGoal.textContent, '守住灵玉');
+    assert.equal(hud.elGoal.textContent, '守住木禾');
     pilot.x = pilot.y = 1400;
     check(true);
-    assert.equal(hud.elGoal.textContent, '回防灵玉');
+    assert.equal(hud.elGoal.textContent, '回防木禾');
     enemy.lockedTargetId = pilot.id;
     check(false);
     enemy.lockedTargetId = null;

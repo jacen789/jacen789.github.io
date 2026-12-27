@@ -21,7 +21,7 @@ export const BEAST_TALES = Object.freeze({
 });
 
 const maps = {
-  lane: ['lane', '○外塔 □内塔 △高地塔\n浅圈标出射程'],
+  lane: ['lane', '○外门 □内门 △高地门\n浅圈标出射程'],
   terrain: ['terrain', '山墙挡视线。绿叶是草丛，菱形是云门。'],
   wild: ['boss', '烛龙睁眼，穷奇展翼\n金牙双方都能抢'],
 };

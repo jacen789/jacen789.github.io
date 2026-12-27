@@ -451,8 +451,8 @@ export class RoomViewController {
     const isTeamWin = Boolean(match.isTeamWin || (players && players.length > 2));
     const isWinner = isTeamWin ? (!isDraw && match.winnerTeam === myTeam) : (match.winner === localId);
 
-    this._resultTitle = isDraw ? '双方灵玉同时失守'
-      : isTeamWin ? (isWinner ? '敌方灵玉已破' : '我方灵玉失守')
+    this._resultTitle = isDraw ? '双方木禾同时失守'
+      : isTeamWin ? (isWinner ? '敌方木禾已断' : '我方木禾失守')
         : (isWinner ? '漂亮，你赢了！' : '惜败，再来一局。');
     this.setCardView('result');
 

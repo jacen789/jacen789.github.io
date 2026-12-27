@@ -76,7 +76,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 18px system-ui, sans-serif';
   const result = matchData.multiplayer
-    ? (draw ? '双方灵玉同时被击破' : victory ? '我方击破敌方灵玉' : '我方灵玉失守')
+    ? (draw ? '双方木禾同时倒下' : victory ? '我方斩断敌方木禾' : '我方木禾失守')
     : matchData.reason || '5v5 昆仑双阙';
   const jade = draw ? '' : jadeResult(matchData.remainingJadeHp, victory);
   const subtitle = [result, jade, matchData.usedAI && '含 AI 托管'].filter(Boolean).join('  ·  ');
@@ -184,7 +184,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.fillStyle = '#9fbdbd';
   ctx.font = '600 15px system-ui, sans-serif';
   const dur = Math.max(0, Math.floor(matchData.durationSec || 0));
-  ctx.fillText(`两阙守玉  ·  用时 ${Math.floor(dur / 60)}分${dur % 60}秒  ·  jacen789.github.io`, W * 0.5, H - 56);
+  ctx.fillText(`九门护禾  ·  用时 ${Math.floor(dur / 60)}分${dur % 60}秒  ·  jacen789.github.io`, W * 0.5, H - 56);
 
   return canvas;
 }

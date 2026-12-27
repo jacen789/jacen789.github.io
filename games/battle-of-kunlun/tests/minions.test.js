@@ -38,7 +38,7 @@ test('tower, jade and fountain finishes count as defense, with a clean slate nex
     Object.assign(enemy, { x: source.x + offset, y: source.y, hp: 1, spawnProtectTimer: 0 });
     for (let i = 0; i < 100 && !enemy.dead; i++) stepStructuresAndNeutrals(w, .02);
     assert.ok(enemy.dead, kind);
-    assert.match(enemy.deathReason, { turret: /守护塔/, base: /基地/, fountain: /泉水/ }[kind]);
+    assert.match(enemy.deathReason, { turret: /开明兽/, base: /木禾/, fountain: /泉水/ }[kind]);
     assert.equal(w.teamKills[team], 1);
     assert.deepEqual(w.fieldScore[team], { minionKills: 0, defenseKills: 1, wildDeaths: 0 });
     w.startSolo({});
@@ -167,20 +167,20 @@ test('only defenders hear a siege alarm, and all seats see tower and boss claims
     relay('siege');
     assert.equal(host.banner, null);
     assert.equal(ally.banner, null);
-    assert.match(enemy.banner.text, /外塔正遭攻击/);
+    assert.match(enemy.banner.text, /外门正遭攻击/);
     damageStructure(host, tower, 1, me.id);
     assert.ok(!host.drainEvents().netEvents.some(e => e.fx === 'siege'));
     damageStructure(host, tower, 50000, me.id);
     relay('breach');
-    assert.equal(host.banner.text, '击破敌方中路外塔');
+    assert.equal(host.banner.text, '击破敌方中路外门');
     assert.equal(ally.banner.text, host.banner.text);
-    assert.equal(enemy.banner.text, '我方中路外塔失守');
+    assert.equal(enemy.banner.text, '我方中路外门失守');
     assert.equal(enemy.banner.color, teamPalette(team, 1 - team).light);
     assert.equal(ally.banner.color, teamPalette(team, team).light);
     assert.ok(!getTeamTurret(enemy, 1 - team).destroyed, 'cues never write to the authoritative health snapshot');
     damageStructure(host, getTeamBase(host, team), 4, host.getHumanMech(1).id);
     relay('siege');
-    assert.match(ally.banner.text, /灵玉告急/);
+    assert.match(ally.banner.text, /木禾告急/);
     assert.equal(host.banner.text, ally.banner.text);
     for (const camp of host.neutrals.filter(c => c.isBoss)) {
       camp.respawnTimer = 10;
@@ -340,7 +340,7 @@ test('the red and blue pilot see their own upper lane, and the next bend before 
       const enemy = getTeamTurret(world, 1 - team, side);
       const goal = battleGoal(world.structures, hero);
       assert.equal(goal.target, enemy);
-      assert.equal(goal.label, name + '外塔');
+      assert.equal(goal.label, name + '外门');
       const next = laneWaypoint(hero, enemy);
       const from = laneProjection(hero, side, team);
       assert.ok(Math.abs(laneProjection(next, side, team).along - from.along - 300) < .001);

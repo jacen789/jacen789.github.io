@@ -15,12 +15,12 @@ test('both teams get actionable directions as structures are destroyed or threat
     assert.equal(tower.kind, 'turret');
     assert.notEqual(tower.team, team);
     assert.equal(tower.role, 'outer');
-    assert.equal(battleGoal(buildings, local).label, '攻破外塔');
+    assert.equal(battleGoal(buildings, local).label, '攻破外门');
     tower.destroyed = true;
     const inner = battleGoal(buildings, local);
     assert.equal(inner.target.role, 'inner');
     assert.equal(inner.target.team, 1 - team);
-    assert.equal(inner.label, '攻破内塔');
+    assert.equal(inner.label, '攻破内门');
     inner.target.hp = 0;
     const high = battleGoal(buildings, local);
     assert.equal(high.target.role, 'high');
@@ -64,7 +64,7 @@ test('the HUD uses the shared match clock for guests and the simulation clock fo
   assert.equal(hud.elGoal.textContent, '下路护射');
   world.simTime = 18;
   hud.syncHUD(world);
-  assert.equal(hud.elGoal.textContent, '攻破外塔');
+  assert.equal(hud.elGoal.textContent, '攻破外门');
   assert.match(hud.elClock.title, /560 步/);
   assert.equal(states.moonlit, false);
   updateMatchWeather(world.weather, 90);

@@ -1,7 +1,7 @@
 {
   "name": "昆仑对战 · Battle of Kunlun",
   "short_name": "昆仑对战",
-  "description": "在弱水两岸展开 5v5 对战，选一只《山海经》神兽，随兵破塔，攻下灵玉。仅横屏运行。",
+  "description": "在弱水两岸展开 5v5 对战，选一只《山海经》神兽，随兵破门，斩断木禾。仅横屏运行。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

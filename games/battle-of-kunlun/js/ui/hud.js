@@ -409,8 +409,8 @@ export class HudView {
         c.redTowers = red;
         this.elDefence.classList.toggle('tracking-towers', tracking);
         this.elDefence.setAttribute('aria-label', tracking
-          ? `剩余防御塔，我方 ${blue}，敌方 ${red}`
-          : `灵玉生命，我方 ${bHp}，敌方 ${rHp}`);
+          ? `剩余开明门，我方 ${blue}，敌方 ${red}`
+          : `木禾生命，我方 ${bHp}，敌方 ${rHp}`);
         this.elBlueTowers.textContent = this.elLbBlueTowers.textContent = String(blue);
         this.elRedTowers.textContent = this.elLbRedTowers.textContent = String(red);
         this.elLbBlueJade.textContent = String(bHp);
@@ -429,7 +429,7 @@ export class HudView {
       if (c.blueBaseShield !== bShield) {
         c.blueBaseShield = bShield;
         this.elBlueBaseBar.classList.toggle('shielded', bShield);
-        this.elBlueBaseBar.title = bShield ? '我方防线，灵玉有护盾' : '我方灵玉，无护盾';
+        this.elBlueBaseBar.title = bShield ? '我方防线，木禾有护盾' : '我方木禾，无护盾';
       }
       if (c.blueBaseAtk !== bAtk) {
         c.blueBaseAtk = bAtk;
@@ -449,7 +449,7 @@ export class HudView {
       if (c.redBaseShield !== rShield) {
         c.redBaseShield = rShield;
         this.elRedBaseBar.classList.toggle('shielded', rShield);
-        this.elRedBaseBar.title = rShield ? '敌方防线，灵玉有护盾' : '敌方灵玉，无护盾';
+        this.elRedBaseBar.title = rShield ? '敌方防线，木禾有护盾' : '敌方木禾，无护盾';
       }
       if (c.redBaseAtk !== rAtk) {
         c.redBaseAtk = rAtk;
@@ -471,7 +471,7 @@ export class HudView {
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
     const aiVisible = Boolean(world.state === 'playing' && world.aiEnabled);
-    const goalHint = '击破敌方灵玉获胜';
+    const goalHint = '斩断敌方木禾获胜';
     if (c.goalHint !== goalHint) {
       c.goalHint = goalHint;
       const lbHint = this._qs('.lb-goal-hint') || this._qs('.lb-hint');

@@ -264,7 +264,7 @@ test('both jades can recover until the second sunrise online, then cumulative si
   w.simTime = MATCH_DAY_SECONDS * 2;
   stepStructuresAndNeutrals(w, .05);
   assert.ok(w.overdrivePhaseActive);
-  assert.match(w.banner.text, /灵玉不再回血/);
+  assert.match(w.banner.text, /木禾不再回血/);
   w.simTime = 705;
   stepStructuresAndNeutrals(w, .05);
   assert.deepEqual(bases.map(b => b.hp), closed);

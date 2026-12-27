@@ -1,6 +1,6 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=14';
+} from './kunlun-map.js?v=15';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -107,7 +107,7 @@ export function drawKunlunDiagram(view, overlay) {
         stroke: teams[node.team], 'stroke-width': 25, fill: ink, 'data-tower': node.role,
       }, svgEl('title', { text: (node.team ? '敌方' : '我方') + laneName(node.lane) + node.name }), shape));
     }
-    for (const base of ARENA_BASES) parts.push(label(base, '灵玉', teams[base.team]));
+    for (const base of ARENA_BASES) parts.push(label(base, '木禾', teams[base.team]));
     for (const lane of LANES) {
       const path = LANE_PATHS[lane];
       const center = path.length > 2 ? path[Math.floor(path.length / 2)] : { x: WORLD_W / 2, y: WORLD_H / 2 };

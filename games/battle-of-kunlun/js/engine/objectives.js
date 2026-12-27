@@ -131,7 +131,7 @@ export function showStructureEvent(world, struct, kind) {
   const lane = laneName(struct.lane, viewer);
   if (kind === 'siege') {
     if (viewer === struct.team) {
-      const msg = struct.kind === 'base' ? '灵玉告急 · 回防' : lane + struct.name + '正遭攻击';
+      const msg = struct.kind === 'base' ? '木禾告急 · 回防' : lane + struct.name + '正遭攻击';
       world.showBanner?.(msg, '#fb7185', 2, struct.id);
     }
     return;
@@ -153,7 +153,7 @@ export function showStructureEvent(world, struct, kind) {
     // Events and snapshots can overtake one another. Present the host's
     // result without predicting, or changing, the health of another tower.
     const fallen = lost ? '我方' + lane + struct.name + '失守' : '击破敌方' + lane + struct.name;
-    const opened = lost ? lane + '失守 · 我方灵玉失盾' : '打通' + lane + ' · 敌方灵玉失盾';
+    const opened = lost ? lane + '失守 · 我方木禾失盾' : '打通' + lane + ' · 敌方木禾失盾';
     world.showBanner?.(kind === 'unseal' ? opened : fallen, winner.light, 2.4);
   }
 }
@@ -263,7 +263,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
 // Both sides need the same cue. Guests observe the host's phase flag,
 // never a local countdown or a second hit point calculation.
 export function announceClosingPhase(world) {
-  world.showBanner?.('决胜 · 首领强化，灵玉不再回血，蛫护投石翻倍', '#f59e0b', 3);
+  world.showBanner?.('决胜 · 首领强化，木禾不再回血，蛫护投石翻倍', '#f59e0b', 3);
   world.pushSound?.('bossSpawn');
   for (const camp of world.neutrals || []) {
     if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
@@ -435,7 +435,7 @@ export function stepStructuresAndNeutrals(world, dt) {
           target,
           dmg,
           null,
-          s.kind === 'base' ? '被敌方基地防御金光击毁' : '被敌方守护塔金光击毁',
+          s.kind === 'base' ? '被敌方木禾击倒' : '被敌方开明兽击倒',
           {
             ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense',
             color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',

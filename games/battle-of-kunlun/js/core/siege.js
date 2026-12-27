@@ -240,28 +240,28 @@ export function siegeHint(world, tower, pilot, cover = towerCover(world, tower))
   const outside = !inTowerRing(tower, pilot);
   const wild = !onTowerRoad(tower, pilot);
   if (tower.lockedTargetId === pilot.id) {
-    if (lockHeat(tower) > 0 || pilot.hp < pilot.maxHp * .55) return drill ? '塔火危险 · 快退圈' : '出圈避塔';
+    if (lockHeat(tower) > 0 || pilot.hp < pilot.maxHp * .55) return drill ? '连续锁定 · 快退圈' : '立刻退圈';
     if (!cover) return drill ? '红线锁定 · 可退圈' : '红线锁定';
-    if (wild) return drill ? '扛塔中 · 回石路' : '回到石路';
-    if (cover === 'wave') return drill ? '已破甲 · 注意塔火' : '塔锁定你';
-    return drill ? '你在扛塔 · 可强拆' : '你在扛塔';
+    if (wild) return drill ? '正被锁定 · 回石路' : '回到石路';
+    if (cover === 'wave') return drill ? '已破甲 · 守兽瞄准' : '守兽瞄准';
+    return drill ? '你在承伤 · 可强攻' : '你在承伤';
   }
   if (!cover) {
     if (!outside) return drill ? '先退圈等小兵' : '退圈等兵';
     if (drill && world.minions?.some(u => u.alive && !u.ranged && u.team === pilot.team && u.lane === tower.lane)) {
-      return '等蛫先扛塔火';
+      return '让蛫先顶住';
     }
-    return drill ? '等小兵进塔圈' : '等兵进圈';
+    return drill ? '等小兵进圈' : '等兵进圈';
   }
   if (wild && pilot.ownSkill === 'sniper' && pilot.skillCooldowns?.[2] <= 0) {
-    if (!drill) return '猎影攻塔';
-    return cover === 'wave' ? '已破甲 · 猎影攻塔' : '队友扛塔 · 可放猎影';
+    if (!drill) return '猎影攻门';
+    return cover === 'wave' ? '已破甲 · 猎影攻门' : '队友承伤 · 可放猎影';
   }
-  if (wild) return drill ? '踏上石路点塔' : '回到石路';
+  if (wild) return drill ? '上石路攻门' : '回到石路';
   if (cover === 'wave') {
     if (outside) return drill ? '已破甲 · 跟兵进圈' : '跟兵进圈';
-    return drill ? '已破甲 · 拆塔' : '破甲拆塔';
+    return drill ? '已破甲 · 破门' : '破甲攻门';
   }
-  if (outside) return drill ? '队友扛塔 · 进圈' : '进圈强拆';
-  return drill ? '队友扛塔 · 强拆' : '队友扛塔';
+  if (outside) return drill ? '队友承伤 · 进圈' : '进圈强攻';
+  return drill ? '队友承伤 · 强攻' : '队友承伤';
 }

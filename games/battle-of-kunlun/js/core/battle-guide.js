@@ -197,7 +197,7 @@ function jadeWarning(structures, base, local, world) {
       !hiddenFrom(world, m, local.team));
     if (!invader && !visibleApproachingWave(world, base)) return null;
   }
-  const label = world && near(local) ? '守住灵玉' : hit ? '回防灵玉' : '敌近灵玉';
+  const label = world && near(local) ? '守住木禾' : hit ? '回防木禾' : '敌近木禾';
   return { target: base, label, alert: true };
 }
 
@@ -243,7 +243,7 @@ export function battleGoal(structures, local, world = null) {
     let locked;
     for (const s of structures) {
       if (s.lockedTargetId !== local.id || s.kind !== 'turret' || s.team === local.team || !intact(s)) continue;
-      if (locked) return { target: locked, label: '撤出双塔', wait: true, alert: true };
+      if (locked) return { target: locked, label: '退出夹击', wait: true, alert: true };
       locked = s;
     }
     if (locked) return { target: locked, label: siegeHint(world, locked, local), wait: true, alert: true };
@@ -278,7 +278,7 @@ export function battleGoal(structures, local, world = null) {
       const cover = towerCover(world, tower);
       if (!world.practice && !cover) {
         const foe = exposedOpponent(world, local);
-        if (foe) return { target: foe, label: '塔外交锋' };
+        if (foe) return { target: foe, label: '门外交锋' };
       }
       return { target: tower, label: siegeHint(world, tower, local, cover), wait: !cover };
     }
@@ -286,7 +286,7 @@ export function battleGoal(structures, local, world = null) {
     const high = lane === 'mid' ? '攻上高地' : label + '高地';
     return { target: tower, label: tower.role === 'high' ? high : label + tower.name };
   }
-  return crystal ? { target: crystal, label: '摧毁敌玉' } : null;
+  return crystal ? { target: crystal, label: '斩断木禾' } : null;
 }
 
 export function streakLabel(count) {
@@ -339,8 +339,8 @@ const retryTactics = {
   quill: '扇射后向侧面挪，让敌人横在你和毫尖之间。',
   venom: '先铺毒泽，再把人拉回九首合咬的地方。',
   drought: '盯住河口。等敌人借水时蒸干它，再用双身夹击。',
-  warden: '先让对手交出突进，再立九门截住后排。',
-  flood: '先用涌泉聚敌，从侧面把对手冲进己方塔圈。',
+  warden: '先让对手交出突进，再用九尾镇关截住后排。',
+  flood: '先用涌泉聚敌，从侧面把对手冲进己方门下。',
   coil: '藏进草里停半秒，盘尾钩人，留衔尾脱身。',
   hunt: '等射手交出散射再御兵突入，逐豹留给半血的猎物。',
   dance: '跟住一个伤员。金羽合拢时用踏歌多跳一步。',
@@ -353,7 +353,7 @@ const feats = {
   ghost: '穿身命中', shield: '格挡', blaze: '火雷命中', sniper: '隔墙命中',
   frenzy: '截住飞箭', greed: '接力救援',
   stone: '借石得盾', quill: '收毫命中', venom: '借水噬敌', drought: '双身交击',
-  warden: '九门逐敌', flood: '涉水角抵', coil: '盘尾钩中', hunt: '御兵拦箭',
+  warden: '九尾逐敌', flood: '涉水角抵', coil: '盘尾钩中', hunt: '御兵拦箭',
   dance: '舞步救援', longevity: '挡下致命一击',
 };
 
@@ -380,13 +380,13 @@ export function pilotSummary(local, victory, assisted = false, foe = null) {
   if (!scores.length && local.damageDealt > 0) scores.push('造成 ' + Math.round(local.damageDealt) + ' 点伤害');
   let advice = '';
   if (!victory || !scores.length) {
-    if (!local.damageDealt) advice = assisted ? '按住普攻或 J，可以自动走向目标。' : '试试跟队友一起沿金箭头攻塔。';
+    if (!local.damageDealt) advice = assisted ? '按住普攻或 J，可以自动走向目标。' : '试试跟队友一起沿金箭头攻门。';
     else if (!victory && foe?.hp > 0 && foe.hp <= foe.maxHp * .15) {
-      advice = '敌玉只剩 ' + Math.ceil(foe.hp / foe.maxHp * 100) + '%。下次跟小兵进门，直接打灵玉。';
-    } else if (!local.siegeDamage && local.deaths < 3) advice = '等小兵吸引塔火，再跟上拆塔。';
+      advice = '敌方木禾只剩 ' + Math.ceil(foe.hp / foe.maxHp * 100) + '%。下次跟小兵进门，直接打木禾。';
+    } else if (!local.siegeDamage && local.deaths < 3) advice = '等小兵吸引火力，再跟上破门。';
     else if (retryTactics[local.ownSkill]) advice = retryTactics[local.ownSkill];
-    else if (local.deaths >= 3) advice = '生命变低时，往己方灵玉方向撤。';
-    else advice = '看到红箭头时，赶回己方灵玉防守。';
+    else if (local.deaths >= 3) advice = '生命变低时，往己方木禾方向撤。';
+    else advice = '看到红箭头时，赶回己方木禾防守。';
   }
   return scores.slice(0, 3).join(' · ') + (scores.length && advice ? '。' : '') + advice;
 }

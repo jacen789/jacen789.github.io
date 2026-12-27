@@ -66,13 +66,13 @@ export function evaluateMatchWin(ctrl) {
   let winTeam = null;
   if (redDead && blueDead) {
     winTeam = -1;
-    m.reason = '双方基地灵玉同归于尽';
+    m.reason = '双方木禾同时倒下';
   } else if (redDead) {
     winTeam = TEAM_BLUE;
-    m.reason = '灵玉被击破';
+    m.reason = '木禾被斩断';
   } else if (blueDead) {
     winTeam = TEAM_RED;
-    m.reason = '灵玉被击破';
+    m.reason = '木禾被斩断';
   } else {
     return;
   }

@@ -268,7 +268,7 @@ export class LobbyView {
     setTxt('hero-spot-wall', this._getHeroWallInfo(hero));
     const ultimate = kit[2];
     setTxt('hero-spot-counter', '如何化解 · ' + ultimate.counter);
-    setTxt('hero-spot-growth', '清兵、打野、拆塔、参战获得经验。' + ultimate.perLevel);
+    setTxt('hero-spot-growth', '清兵、打野、破门、参战获得经验。' + ultimate.perLevel);
     for (const [tier, cue] of Object.entries(ultimate.milestones)) {
       setTxt('hero-spot-ms-' + tier, ((tier - 1) * 5 + 1) + ' 级 · ' + cue);
     }
