@@ -211,7 +211,7 @@ export const ARENA_BUSHES = Object.freeze([
   Object.freeze({ id: 15, x: 1450, y: 3340, r: 90 }),
 ]);
 
-export const ARENA_NEUTRAL_CAMPS = Object.freeze([
+const bankCamps = Object.freeze([
   Object.freeze({
     id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '灌灌',
     x: 704, y: 1660, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
@@ -260,6 +260,22 @@ export const ARENA_NEUTRAL_CAMPS = Object.freeze([
   ]),
 ]);
 
+// Keep the shoals in the water, out of the way of the three stone roads,
+// the two gate exits and both guardians. Opposing approaches are mirrored.
+function shoalCenter(along) {
+  const { x, y } = riverPoint(along);
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+const shoals = [-1780, -755, 755, 1780].map((along, index) => Object.freeze({
+  id: 'heluo_' + index, kind: 'heluo', isBoss: false, name: '何罗鱼',
+  ...shoalCenter(along), r: 23, maxHp: 168, firstSpawn: 0, respawnCd: 36, experience: 4,
+  atkDmg: 12, atkRange: 126, atkInterval: 1.92, leashDist: 226,
+  color: '#71dafb', accent: '#b7f8ff',
+}));
+
+export const ARENA_NEUTRAL_CAMPS = Object.freeze([...bankCamps, ...shoals]);
+
 // The map has one landmark per camp. In combat the original guardians
 // keep their network slots, followed by each pair in the same order on
 // both peers. The open side of the triangle faces the practice approach.
@@ -280,6 +296,7 @@ function youngAtNest(parent, index) {
 }
 
 export const ARENA_WILDLIFE = Object.freeze([
-  ...ARENA_NEUTRAL_CAMPS,
-  ...ARENA_NEUTRAL_CAMPS.flatMap(youngAtNest),
+  ...bankCamps,
+  ...bankCamps.flatMap(youngAtNest),
+  ...shoals,
 ]);

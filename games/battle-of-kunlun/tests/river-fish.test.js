@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ARENA_PORTALS, ARENA_TURRETS, ARENA_WILDLIFE, LANES, WORLD_H, WORLD_W, laneHalfWidth, riverPoint,
+} from '../js/core/constants.js';
+import { laneProjection } from '../js/core/lanes.js';
+import { hasWaterPath, isOnWater } from '../js/core/valley.js';
+import { alertRadius, inWildStrike, waveConnected } from '../js/core/wild-strike.js';
+import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
+import { wildFootprint } from '../js/engine/wild-hunt.js';
+import { createPracticeWorld } from '../js/engine/practice.js';
+import { validBattleEntry } from '../js/core/battle-log.js';
+
+const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function hunt(team) {
+  const w = createPracticeWorld({ heroIdx: 10, team, coreMod: 0, scene: 'jungle', campKind: 'heluo' });
+  return { w, fish: w.practice.camp, pilot: w.getLocalMech() };
+}
+
+test('shoals swim in mirrored bends and never extend the alert area into a gate, road, tower or adjacent nest', () => {
+  const { w } = hunt(0);
+  const homes = ARENA_WILDLIFE.filter(m => m.kind === 'heluo');
+  assert.deepEqual(ARENA_WILDLIFE.slice(18), homes);
+  assert.equal(homes.length, 4);
+  for (const home of homes) {
+    const r = alertRadius(home);
+    for (const gate of ARENA_PORTALS) assert.ok(d(home, gate) > r + gate.r + 60);
+    for (const t of ARENA_TURRETS) assert.ok(d(home, t) > r + t.attackRange + 60);
+    for (const lane of LANES) {
+      assert.ok(Math.sqrt(laneProjection(home, lane, 0).offsetSq) > r + laneHalfWidth(lane, home) + 32);
+    }
+    for (const neighbor of ARENA_WILDLIFE) if (neighbor !== home && !neighbor.parentId) {
+      assert.ok(d(home, neighbor) > r + alertRadius(neighbor));
+    }
+  }
+  w.mechs = [];
+  const fish = w.neutrals.filter(m => m.kind === 'heluo');
+  for (let k = 0; k < 240; k++) {
+    w.simTime += .05;
+    stepNeutrals(w, .05);
+    for (const [i, m] of fish.entries()) {
+      const twin = fish[3 - i];
+      assert.ok(Math.abs(m.x + twin.x - WORLD_W) < .001);
+      assert.ok(Math.abs(m.y + twin.y - WORLD_H) < .001);
+      assert.ok(hasWaterPath(w, m, homes[i]));
+      assert.ok(d(m, homes[i]) < 33);
+      assert.ok(!m.aggroTargetId && !m.strike);
+    }
+  }
+  assert.ok(fish.every((m, i) => d(m, homes[i]) > 20));
+});
+
+test('cutting water after the tell cancels the whole crest, even with both endpoints still wet', () => {
+  for (const team of [0, 1]) for (const hz of [24, 60]) {
+    for (const mode of ['open', 'dry', 'bank', 'expired', 'shield', 'evade']) {
+      const { w, fish, pilot } = hunt(team);
+      const start = { x: pilot.x, y: pilot.y }, hp = pilot.hp;
+      for (let i = 0; i < hz / 2; i++) w.simulate(1 / hz);
+      assert.ok(fish.strike.remaining > 0);
+      assert.equal(pilot.hp, hp);
+      assert.ok(inWildStrike(fish, pilot, w));
+      const middle = { x: (pilot.x + fish.x) / 2, y: (pilot.y + fish.y) / 2 };
+      if (mode === 'shield') Object.assign(pilot, { shieldTimer: 1, shieldCharges: 1 });
+      if (mode === 'evade') {
+        pilot.x += team ? -57 : 57;
+        pilot.y += team ? 57 : -57;
+      }
+      if (['bank', 'dry', 'expired'].includes(mode)) {
+        w.zones.push({ ...wildFootprint('earth_boar', fish.id, middle), radius: 16,
+          kind: mode === 'dry' ? 'dry' : 'bank', life: mode === 'expired' ? .05 : 3 });
+        w.zones.push(wildFootprint('flood_ape', fish.id, middle));
+        assert.ok(isOnWater(w, fish) && isOnWater(w, pilot));
+        assert.equal(waveConnected(w, fish), false);
+        assert.equal(inWildStrike(fish, pilot, w), false);
+      }
+      for (let i = 0; i < hz * .7; i++) w.simulate(1 / hz);
+      const hit = mode === 'open' || mode === 'expired';
+      assert.equal(hp - pilot.hp, hit ? 12 : 0, mode);
+      if (mode !== 'evade') assert.ok(Math.abs(d(pilot, start) - (hit ? 48 : 0)) < .05, mode);
+      if (mode === 'shield') assert.equal(pilot.shieldCharges, 0);
+    }
+  }
+});
+
+test('a dry attacker can lure the fish only after the waterway reaches the bank', () => {
+  for (const team of [0, 1]) {
+    const { w, fish, pilot } = hunt(team);
+    const sign = team === 0 ? -1 : 1;
+    Object.assign(pilot, riverPoint(sign * 1780, sign * 185));
+    assert.ok(!isOnWater(w, pilot));
+    damageNeutral(w, fish, 1, pilot.id);
+    for (let i = 0; i < 30; i++) stepNeutrals(w, 1 / 60);
+    assert.equal(fish.aggroTargetId, null);
+    assert.equal(fish.strike, null);
+    w.zones.push(wildFootprint('flood_ape', 'wet', pilot));
+    assert.ok(hasWaterPath(w, fish, pilot));
+    damageNeutral(w, fish, 1, pilot.id);
+    for (let i = 0; i < 45; i++) stepNeutrals(w, 1 / 60);
+    assert.ok(fish.strike?.remaining > 0);
+    assert.ok(inWildStrike(fish, pilot, w));
+    w.zones.length = 0;
+    for (let i = 0; i < 45; i++) stepNeutrals(w, 1 / 60);
+    assert.equal(pilot.hp, pilot.maxHp);
+    assert.equal(pilot.pulsePushTime, 0);
+  }
+});
+
+test('a witnessed hunt pays once, leaves no buff or pickup and respawns without a pending strike', () => {
+  const { w, pilot, fish } = hunt(0);
+  w.practice = null;
+  w.hasSight = team => team === 0;
+  const start = pilot.powerLen;
+  stepNeutrals(w, .1);
+  stepNeutrals(w, .05);
+  assert.ok(fish.strike);
+  damageNeutral(w, fish, 800, pilot.id);
+  damageNeutral(w, fish, 800, pilot.id);
+  assert.equal(pilot.powerLen - start, 4);
+  assert.equal(fish.respawnTimer, 36);
+  assert.ok(!fish.strike && !fish.dropTime && !pilot.blueBuffTimer && !pilot.redBuffTimer);
+  assert.equal(w.battleLogs[0].length, 1);
+  assert.equal(w.battleLogs[1].length, 0);
+  const [row] = w.battleLogs[0];
+  assert.ok(validBattleEntry(row, 0));
+  assert.equal(row.target, 'heluo');
+  pilot.x = pilot.y = WORLD_W / 2;
+  for (let i = 0; i < 361; i++) stepNeutrals(w, .1);
+  assert.ok(fish.alive && !fish.strike && fish.hp === fish.maxHp);
+});

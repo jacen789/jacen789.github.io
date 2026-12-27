@@ -22,6 +22,7 @@ const campApproaches = {
   red_buff: [-60, -119],
   flood_ape: [-130, 50],
   earth_boar: [-126, 54],
+  heluo: [-83, -75],
   tyrant: [-78, 166],
   overlord: [78, -166],
 };

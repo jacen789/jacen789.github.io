@@ -121,7 +121,18 @@ export function drawKunlunDiagram(view, overlay) {
       // Keep names on the outer bank. The short leaders must never
       // point at the neighbouring animal, even on the narrow chart.
       const sign = camp.y < WORLD_H / 2 ? 1 : -1;
-      const dx = camp.kind === 'earth_boar' ? 350 : camp.kind === 'flood_ape' ? -166 : 0;
+      if (camp.kind === 'heluo') {
+        // Keep the inner bends clear of the adjoining bank names.
+        const mark = svgEl('path', {
+          'data-nest': camp.kind, d: 'M-56 0L-112 -60V60L-56 0Q25 -95 100 0Q25 95 -56 0Z',
+          transform: 'translate(' + camp.x + ' ' + camp.y + ') rotate(' + (sign > 0 ? 45 : 225) + ')',
+          fill: camp.accent, stroke: ink, 'stroke-width': 15,
+        });
+        parts.push(mark);
+        if (Math.abs(camp.x - WORLD_W / 2) > 1000) parts.push(label(camp, camp.name, camp.accent, -290 * sign));
+        continue;
+      }
+      const dx = camp.kind === 'earth_boar' ? 350 : camp.kind === 'flood_ape' ? -545 : 0;
       const dy = camp.kind === 'blue_buff' ? 357 : -350;
       const x = camp.x + sign * dx, y = camp.y + sign * dy;
       const mark = camp.isBoss

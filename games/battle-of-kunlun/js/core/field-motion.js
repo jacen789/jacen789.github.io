@@ -76,6 +76,7 @@ export function wildMotion(camp, view) {
   const actor = camp.worldActor ?? camp;
   const s = sample(camp, view, actor);
   const bird = camp.kind === 'blue_buff' || camp.kind === 'fledgling';
+  const fish = camp.kind === 'heluo';
   const tiger = camp.kind === 'overlord';
   const big = tiger || camp.kind === 'tyrant';
   const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;
@@ -88,7 +89,7 @@ export function wildMotion(camp, view) {
     const offset = Math.hypot(x - camp.x, y - camp.y);
     const previous = Math.hypot(x - camp.x + s.dx, y - camp.y + s.dy);
     const returning = !target && !camp.alert && !camp.strike && !(camp.aoeWindup > 0);
-    const walking = !(camp.pushTime > 0) && (camp.chasing || (returning && offset < previous));
+    const walking = !(camp.pushTime > 0) && (camp.chasing || (returning && (fish || offset < previous)));
     if (walking && s.distance > .01 && s.distance < 64) {
       s.angle = Math.atan2(s.dy, s.dx);
       advance(s, big ? (tiger ? 8.5 : 13) * GUARDIAN_SCALE : 6, big ? 6 : 4);
@@ -104,7 +105,9 @@ export function wildMotion(camp, view) {
     ? camp.strike.remaining < .14 : camp.atkCd > (camp.atkInterval || 1.25) - .18);
   const walking = s.walking && !view.reduced;
   let pose = big ? 0 : 4;
-  if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);
+  if (fish && camp.strike) pose = striking ? 5 : 4;
+  else if (fish && walking) pose = Math.floor((view.time || 0) * 6 + phase) % 4;
+  else if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);
   else if (striking || (!big && camp.hitFlashTimer > 0)) pose = big ? 7 : 5;
   else if (bird && !view.reduced) pose = Math.floor(view.time * 5 + phase) % 5;
   const lift = bird && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;

@@ -229,7 +229,10 @@ test('animal readings use personal encounters, one per species, without extra lo
   assert.equal(raw.length, w.neutrals.length);
   assert.ok(raw.every(r => r.kind === 'wild' || r.kind === 'boss'));
   const notes = selectFieldNotes(raw, hero);
-  assert.deepEqual(notes.map(x => x.name).sort(), ['长右', '狸力', '灌灌', '狌狌', '烛龙', '穷奇'].sort());
+  assert.deepEqual(notes.map(x => x.name).sort(), ['长右', '狸力', '何罗鱼', '灌灌', '狌狌', '烛龙', '穷奇'].sort());
+  const fish = notes.find(x => x.name === '何罗鱼');
+  assert.match(fish.quote, /一首而十身/);
+  assert.match(fish.idea, /石滩/);
   assert.ok(notes.every(x => x.chapter && x.quote && x.idea && x.event === '你击败了它'));
   assert.deepEqual(selectFieldNotes(raw, ally), []);
   assert.deepEqual(selectFieldNotes(w.battleLogs[rival.team], rival), []);

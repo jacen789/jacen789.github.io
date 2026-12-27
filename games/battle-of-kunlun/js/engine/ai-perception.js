@@ -1,5 +1,5 @@
 import { hiddenFrom } from '../core/team-sight.js';
-import { WILD_STRIKES } from '../core/wild-strike.js';
+import { waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround } from '../core/valley.js';
 import {
@@ -220,6 +220,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     if (!camp?.alive || snapshot.hasSight?.(selfTeam, camp) === false) continue;
     if (camp.strike?.remaining > 0 &&
         camp.strike.remaining <= WILD_STRIKES[camp.kind].windup - REACTION_SECONDS) {
+      if (camp.kind === 'heluo' && !waveConnected(snapshot, camp)) continue;
       const { x, y } = camp.strike;
       const { line, radius } = WILD_STRIKES[camp.kind];
       if (line && pointToSegmentDistSq(hx, hy, camp.x, camp.y, x, y) < (radius + 185) ** 2) {

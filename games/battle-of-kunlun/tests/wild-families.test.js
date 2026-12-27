@@ -37,12 +37,12 @@ function assertFooting({ world, pilot, members }) {
   }
 }
 
-test('ten landmarks hold four mirrored families, four solitary bank animals and two sleeping bosses', () => {
+test('fourteen landmarks hold four families, four bank animals, four river fish and two sleeping bosses', () => {
   const { world } = drill('blue_buff');
-  assert.equal(ARENA_NEUTRAL_CAMPS.length, 10);
-  assert.deepEqual(ARENA_WILDLIFE.slice(0, 10), ARENA_NEUTRAL_CAMPS);
-  assert.equal(new Set(world.neutrals.map(n => n.id)).size, 18);
-  assert.equal(world.neutrals.filter(n => n.alive).length, 16);
+  assert.equal(ARENA_NEUTRAL_CAMPS.length, 14);
+  assert.deepEqual(ARENA_WILDLIFE.filter(n => !n.parentId), ARENA_NEUTRAL_CAMPS);
+  assert.equal(new Set(world.neutrals.map(n => n.id)).size, 22);
+  assert.equal(world.neutrals.filter(n => n.alive).length, 20);
   for (const keeper of ARENA_NEUTRAL_CAMPS) {
     const children = world.neutrals.filter(n => n.parentId === keeper.id);
     assert.equal(children.length, families.includes(keeper.kind) ? 2 : 0);

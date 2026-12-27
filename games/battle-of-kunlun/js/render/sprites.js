@@ -4,6 +4,10 @@ import { SpriteSheet, sheetReady as ready } from './sprite-sheet.js';
 
 export { artRevision } from './sprite-sheet.js';
 
+// The shoal sheet packs 5 × 6 coloured views, followed by the five
+// rows of half-size shadows for both directions of the fixed sun.
+const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=203', import.meta.url));
+const SHOAL_ROW = 10 * 5;
 const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url));
 const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=196', import.meta.url), { shared: true });
 
@@ -213,11 +217,14 @@ export function smallFrame(type, angle, pose) {
 }
 
 export function drawSmallShadow(ctx, x, y, frame, height = 0, scale = 1) {
-  if (!ready(shadows) || !ready(props)) return;
-  const s = shadows.width / 12;
+  const fish = frame.row >= SHOAL_ROW;
+  const sheet = fish ? shoal : shadows;
+  if (!ready(sheet) || (!fish && !ready(props))) return;
+  const s = sheet.width / 12;
+  const top = fish ? (10 + frame.row - SHOAL_ROW) * s : buildingRows * sheet.width / 3 + frame.row * s;
   const a = ctx.globalAlpha;
-  ctx.globalAlpha *= .41;
-  stamp(ctx, shadows, (frame.pose + (frame.flip ? 6 : 0)) * s, buildingRows * shadows.width / 3 + frame.row * s,
+  ctx.globalAlpha *= fish ? .30 : .41;
+  stamp(ctx, sheet, (frame.pose + (frame.flip ? 6 : 0)) * s, top,
     s, x - 68 * scale + height * .46, y - 68 * scale + height * .43, 160 * scale, 160 * scale);
   ctx.globalAlpha = a;
 }
@@ -363,11 +370,15 @@ export function drawProp(ctx, id, size = 1) {
 }
 
 export function drawSmallFigure(ctx, { row, pose, flip }) {
-  if (!ready(props)) return false;
-  const tile = props.width / 12;
+  const fish = row >= SHOAL_ROW;
+  const sheet = fish ? shoal : props;
+  if (!ready(sheet)) return false;
+  const tile = sheet.width / (fish ? 6 : 12);
   const index = row * 6 + pose;
+  const col = fish ? pose : index % 12;
+  const line = fish ? row - SHOAL_ROW : 4 + Math.floor(index / 12);
   if (flip) ctx.scale(-1, 1);
-  stamp(ctx, props, index % 12 * tile, (4 + Math.floor(index / 12)) * tile,
+  stamp(ctx, sheet, col * tile, line * tile,
     tile, -72, -88, 144, 144);
   if (flip) ctx.scale(-1, 1);
   return true;

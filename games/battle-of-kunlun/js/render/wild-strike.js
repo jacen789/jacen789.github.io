@@ -1,4 +1,4 @@
-import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { waveConnected, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { disk, ENEMY, halo, INK, polygon, stand, TAU, telegraph } from './space.js';
 
@@ -25,6 +25,11 @@ export function drawWildWarning(ctx, camp, view) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(Math.atan2(dy, dx));
+  if (camp.kind === 'heluo') {
+    drawCrest(ctx, length, radius, progress, ink, !view.world || waveConnected(view.world, camp));
+    ctx.restore();
+    return;
+  }
   if (WILD_STRIKES[camp.kind].field) {
     drawUplift(ctx, radius, camp.kind === 'flood_ape', progress, ink);
     ctx.restore();
@@ -72,6 +77,46 @@ export function drawWildWarning(ctx, camp, view) {
 // A locked wake or a pair of furrows advances only during the wind-up.
 // The four short edges bound damage. The gentler ground left after the
 // strike extends farther, with no second hit.
+// Two banks of foam describe the width of the strike. Warm edges
+// advance towards the fixed tip and vanish when the waterway is cut.
+function drawCrest(ctx, length, radius, t, ink, flowing) {
+  const lead = -length * (1 - t);
+  if (flowing) {
+    ctx.beginPath();
+    ctx.moveTo(-length, -radius);
+    ctx.lineTo(0, -radius);
+    ctx.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(-length, radius);
+    ctx.arc(-length, 0, radius, Math.PI / 2, 1.5 * Math.PI);
+    ctx.fillStyle = '#f3573733';
+    ctx.fill();
+  }
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(1, side);
+    if (flowing) {
+      ctx.lineWidth = 3.2 * ink;
+      ctx.strokeStyle = t > .74 ? '#ffdeb1' : '#ff8560';
+      ctx.beginPath();
+      ctx.moveTo(-length, radius);
+      ctx.lineTo(0, radius);
+      ctx.arc(0, 0, radius, Math.PI / 2, .17, true);
+      ctx.stroke();
+      const end = Math.min(radius * .62, lead + 18);
+      polygon(ctx, [-length, radius * .8, end, radius * .89, end + 6, radius * .62,
+        end - 4, radius * .71, lead - 9, radius * .46], '#59d9faad', '#f0fffc', 1.5 * ink);
+    } else {
+      ctx.strokeStyle = '#ace7eeae';
+      ctx.lineWidth = 2 * ink;
+      ctx.beginPath();
+      ctx.moveTo(-length, 10);
+      ctx.quadraticCurveTo(-length + 10, 15, -length + 22, 27);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 function drawUplift(ctx, radius, water, t, ink) {
   ctx.save();
   ctx.lineJoin = 'round';
@@ -229,6 +274,26 @@ function drawClaws(ctx, x, y, angle, opacity) {
 export function drawWildRelease(ctx, camp, view) {
   const { x, y, remaining } = camp.strike;
   const { radius, line, windup, reach } = WILD_STRIKES[camp.kind];
+  if (camp.kind === 'heluo') {
+    if (remaining > 0) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(y - camp.y, x - camp.x));
+    const fade = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
+    ctx.globalAlpha *= fade;
+    const reach = view.reduced ? radius * .7 : radius * (1.4 - fade);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(1, side);
+      ctx.translate(reach, 0);
+      polygon(ctx, [-39, 31, -11, 25, 7, 15, 12, 2, -8, 12, -7, 4, -20, 19],
+        '#0babc6e6', '#d3fffa', 2.5);
+      polygon(ctx, [-8, 34, 17, 18, 13, 27], '#b7faff');
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
   const slam = camp.kind === 'red_buff' && Math.hypot(x - camp.x, y - camp.y) <= reach + 25;
   ctx.save();
   if (remaining > 0) {

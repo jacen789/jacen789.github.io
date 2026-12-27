@@ -213,7 +213,7 @@ def check_guide(page, touch):
     assert page.locator('#manual-hero').inner_text() == '乘黄'
     assert 'E 延年' in page.locator('#manual-kit').inner_text()
     for tab, marker, count in [('lane', '[data-tower]', 18), ('terrain', '[data-gate]', 2),
-                               ('wild', '[data-nest]', 10), ('annals', '#beast-index li', 20)]:
+                               ('wild', '[data-nest]', 14), ('annals', '#beast-index li', 20)]:
         press(page, '#manual-' + tab, touch)
         assert page.locator('#reading-' + tab).is_visible()
         prefix = '#manual-map svg ' if tab != 'annals' else ''
@@ -228,6 +228,15 @@ def check_guide(page, touch):
             marks = [page.locator('#manual-map [data-nest=' + kind + '] path').get_attribute('d')
                      for kind in ('tyrant', 'overlord')]
             assert all(marks) and marks[0] != marks[1]
+            assert page.locator('#manual-map [data-nest=heluo]').count() == 4
+            assert page.locator('#manual-map').evaluate('''root => {
+                const labels = [...root.querySelectorAll('text')].map(el => el.getBoundingClientRect());
+                return [...root.querySelectorAll('[data-nest=heluo]')].every(fish => {
+                    const r = fish.getBoundingClientRect();
+                    return labels.every(t => r.right <= t.left || t.right <= r.left ||
+                        r.bottom <= t.top || t.bottom <= r.top);
+                });
+            }''')
         if tab == 'terrain':
             assert page.locator('#manual-map [data-bush]').count() == 16
             assert page.locator('#manual-map [data-wall]').count() == 48
@@ -244,7 +253,7 @@ def check_guide(page, touch):
     page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 12')
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
-    camps = ['blue_buff', 'red_buff', 'flood_ape', 'earth_boar', 'tyrant', 'overlord']
+    camps = ['blue_buff', 'red_buff', 'flood_ape', 'heluo', 'earth_boar', 'tyrant', 'overlord']
     trials = [('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal')]
     for tab, key in trials:
@@ -255,7 +264,7 @@ def check_guide(page, touch):
         if scene == 'fang':
             page.locator(trial).scroll_into_view_if_needed()
         elif tab in ('lane', 'wild'):
-            # The three lane drills and six camp encounters should be
+            # The three lane drills and seven camp encounters should be
             # reachable before the browser scrolls a focused button.
             # Measure the open dialog, not an intermediate spring scale.
             page.locator('#controls-guide').evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")

@@ -25,6 +25,12 @@ function ring(kind, gap = 130, team = 0) {
   const pilot = w.startSolo({ team, heroIdx: 1, coreMod: 1 });
   const camp = w.neutrals.find(n => n.kind === kind);
   Object.assign(camp, { x: 1400, y: 1400, homeX: 1400, homeY: 1400, hp: camp.maxHp, alive: true, respawnTimer: 0 });
+  if (kind === 'heluo') {
+    // These shared attack tests take place on an uninterrupted channel.
+    // Only the short approach should start inside its smaller territory.
+    w.zones.push({ x: camp.x, y: camp.y, radius: 610, delay: 0, life: 20, kind: 'flood' });
+    if (gap <= 165) gap = 120;
+  }
   Object.assign(pilot, { x: camp.x + gap, y: camp.y, ghostTimer: 0, spawnProtectTimer: 0 });
   Object.assign(w, { state: 'playing', mechs: [pilot], neutrals: [camp], structures: [], obstacles: [], bushes: [], nextWave: Infinity });
   const step = (frames = 1) => {
@@ -77,7 +83,8 @@ test('attacking from outside the ring earns a reply, lateral movement dodges and
     const hp = pilot.hp;
     step(60);
     assert.equal(camp.aggroTargetId, null);
-    assert.equal(camp.x, camp.homeX);
+    if (kind === 'heluo') assert.ok(distance(camp, { x: camp.homeX, y: camp.homeY }) <= 33);
+    else assert.equal(camp.x, camp.homeX);
     damageNeutral(w, camp, 1, pilot.id);
     wait(() => camp.strike);
     const { x, y } = camp.strike;
@@ -152,7 +159,8 @@ test('knockback interrupts a committed strike. Defeat and respawn leave no invis
     step(60);
     assert.equal(camp.strike, null);
     assert.equal(camp.alive, true);
-    assert.equal(camp.x, camp.homeX);
+    if (kind === 'heluo') assert.ok(distance(camp, { x: camp.homeX, y: camp.homeY }) <= 33);
+    else assert.equal(camp.x, camp.homeX);
     assert.equal(pilot.hp, pilot.maxHp);
   }
 });

@@ -159,8 +159,8 @@ test('holding attack in either new camp selects the alert animal without startin
   }
 });
 
-test('both packets carry ten active camps and four unowned fields, with mirrored guest geometry', () => {
-  assert.equal(ARENA_NEUTRAL_CAMPS.length, 10);
+test('both packets carry fourteen active camps and four unowned fields, with mirrored guest geometry', () => {
+  assert.equal(ARENA_NEUTRAL_CAMPS.length, 14);
   const players = [{ id: 0, team: 0, heroIdx: 10 }, { id: 1, team: 1, heroIdx: 4 }];
   const [w, guest] = players.map(({ id }) => {
     const world = new SimulationWorld();

@@ -23,7 +23,7 @@ export function canTravel(unit, entry) {
 }
 
 const campTraits = {
-  blue_buff: '回气', red_buff: '疾行', flood_ape: '拍水', earth_boar: '拱土', tyrant: '强攻', overlord: '夺牙',
+  blue_buff: '回气', red_buff: '疾行', flood_ape: '拍水', earth_boar: '拱土', heluo: '扑浪', tyrant: '强攻', overlord: '夺牙',
 };
 export const CAMP_LABELS = Object.freeze(Object.fromEntries(
   ARENA_NEUTRAL_CAMPS.map(c => [c.kind, c.name + ' · ' + campTraits[c.kind]])

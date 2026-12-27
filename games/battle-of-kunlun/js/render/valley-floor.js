@@ -3,7 +3,7 @@ import { alertRadius } from '../core/wild-strike.js';
 import { hashCoords } from '../../../../shared/rng.js';
 import { lanePoint, laneProjection } from '../core/lanes.js';
 import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
-import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
+import { GROUND_SCALE, hasWaterPath, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawProp, terrainSheet } from './sprites.js';
 import { drawLairReliefs } from './lair-marks.js';
 import { drawGroundLabel } from './nameplate.js';
@@ -171,6 +171,7 @@ export function drawCampSigns(ctx, w, view) {
     const distance = Math.hypot(dx, dy);
     const gap = Math.abs(distance - radius);
     if (gap >= 75 || lineBlockedByWalls(camp.x, camp.y, pilot.x, pilot.y, w.obstacles)) continue;
+    if (camp.kind === 'heluo' && !hasWaterPath(w, camp, pilot)) continue;
     ctx.save();
     ctx.translate(hx + dx / distance * radius, hy + dy / distance * radius);
     ctx.rotate(Math.atan2(dy, dx));

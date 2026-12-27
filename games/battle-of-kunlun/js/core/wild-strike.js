@@ -1,3 +1,4 @@
+import { hasWaterPath } from './valley.js';
 import { pointToSegmentDistSq } from './math.js';
 
 // Both the marker and damage check use the centre of the feet. The aim
@@ -17,6 +18,7 @@ export const WILD_STRIKES = Object.freeze({
     line: false, radius: 61, windup: .77, speed: 164, reach: 100,
     field: 'bank', groundRadius: 96, duration: 3.8,
   },
+  heluo: { line: true, radius: 36, windup: .72, speed: 147, reach: 110, push: 30 },
   tyrant: { line: true, radius: 52, windup: .62, speed: 102, reach: 166 },
   overlord: { line: false, radius: 74, windup: .72, speed: 154, reach: 148 },
 });
@@ -36,10 +38,17 @@ export function alertRadius(camp) {
   return Math.min(camp.atkRange, camp.isBoss ? 206 : 175);
 }
 
-export function inWildStrike(camp, unit) {
+// Evaluate both the locked waterway and the feet of anyone grazing it.
+// A bank can break the crest even when its two ends are still wet.
+export function waveConnected(world, camp) {
+  return hasWaterPath(world, camp, camp.strike);
+}
+
+export function inWildStrike(camp, unit, world = null) {
   const { radius, line } = WILD_STRIKES[camp.kind];
   const { x, y } = camp.strike;
   const offset = line ? pointToSegmentDistSq(unit.x, unit.y, camp.x, camp.y, x, y)
     : (unit.x - x) ** 2 + (unit.y - y) ** 2;
-  return offset <= radius ** 2;
+  if (offset > radius ** 2) return false;
+  return camp.kind !== 'heluo' || !world || (waveConnected(world, camp) && hasWaterPath(world, camp, unit));
 }

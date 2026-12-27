@@ -367,7 +367,7 @@ test('lane and jungle stay clear of free bonuses from time, walking or player de
   const portals = world.portals.map(({ x, y }) => [x, y]);
   const minors = world.neutrals.filter(c => !c.isBoss);
   assert.deepEqual(minors.map(c => c.name).sort(), [
-    '狌狌', '狌狌', '灌灌', '灌灌', '长右', '长右', '狸力', '狸力',
+    '狌狌', '狌狌', '灌灌', '灌灌', '长右', '长右', '狸力', '狸力', '何罗鱼', '何罗鱼', '何罗鱼', '何罗鱼',
     '小灌灌', '小灌灌', '小灌灌', '小灌灌', '小狌狌', '小狌狌', '小狌狌', '小狌狌',
   ].sort());
   for (const c of minors) {
@@ -796,7 +796,7 @@ test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero com
   const local = world.getLocalMech();
   const ally = world.mechs.find((s) => s.team === TEAM_BLUE && s !== local);
   const enemy = world.mechs.find((s) => s.team === TEAM_RED);
-  assert.equal(ARENA_NEUTRAL_CAMPS.length, 10);
+  assert.equal(ARENA_NEUTRAL_CAMPS.length, 14);
 
   const blueCamp = world.neutrals.find(c => c.kind === 'blue_buff');
   Object.assign(local, { x: blueCamp.x - 270, y: blueCamp.y, hp: 70, combatDelay: 3,

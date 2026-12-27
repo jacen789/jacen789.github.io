@@ -198,6 +198,21 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
           ctx.fillText(text, hx, y, r * 1.7);
         }
       }
+    } else if (camp.kind === 'heluo' && detail) {
+      const known = !camp.obscured && camp.alive;
+      ctx.save();
+      ctx.translate(known ? cx : hx, known ? cy : hy);
+      ctx.rotate(-Math.PI / 4);
+      ctx.fillStyle = known ? camp.accent : '#8db5c5a0';
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.quadraticCurveTo(2, -7, 8, 0);
+      ctx.quadraticCurveTo(2, 7, -4, 0);
+      ctx.lineTo(-9, 4);
+      ctx.lineTo(-9, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     } else if (camp.obscured) {
       ctx.fillStyle = '#bcd8d9a0';
       ctx.fillRect(hx - 1.25, hy - 1.25, 2.5, 2.5);

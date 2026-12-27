@@ -1,6 +1,6 @@
 import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
-import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, watchTerritory } from './wild-hunt.js';
+import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, swimBend, watchTerritory } from './wild-hunt.js';
 import { settleFooting } from '../core/footing.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { teamPalette } from '../core/roster.js';
@@ -347,7 +347,7 @@ export function stepNeutrals(world, dt) {
       continue;
     }
     if (!aggroTarget) {
-      if (distFromHome > 0.25) {
+      if (!swimBend(world, camp, dt) && distFromHome > 0.25) {
         const returnStep = Math.min(distFromHome, (camp.isBoss ? 140 : 185) * dt);
         moveAnimal(world, camp, (hx - camp.x) * returnStep / distFromHome, (hy - camp.y) * returnStep / distFromHome);
         settleHeroesAroundNeutrals(world);

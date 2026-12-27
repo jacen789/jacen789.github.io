@@ -1,4 +1,4 @@
-import { inWildStrike } from '../core/wild-strike.js';
+import { inWildStrike, waveConnected } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
 import { planArt } from '../core/art-targets.js';
@@ -15,7 +15,7 @@ import { artRevision } from '../render/sprites.js';
 const blockedHint = '被挡住了 · 斜走绕开';
 const dodgeHints = {
   fledgling: '横移躲羽', young_ape: '后撤躲拍',
-  flood_ape: '躲开拍水', earth_boar: '躲开拱土',
+  heluo: '横移或上岸', flood_ape: '躲开拍水', earth_boar: '躲开拱土',
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
@@ -43,6 +43,7 @@ export function firstThrowHint(world, pilot) {
 
 function openingHunt(camp, pilot) {
   if (camp.kind === 'earth_boar') return pilot.ownSkill === 'stone' ? '躲开拱土再归山' : '引它拱土 · 盖住弱水';
+  if (camp.kind === 'heluo') return '十身收拢 · 横移避浪';
   if (camp.kind === 'flood_ape') return '引它拍水 · 借水出招';
   return '击败' + CAMP_LABELS[camp.kind];
 }
@@ -54,7 +55,7 @@ function nearbyStrike(world, camp, pilot) {
   for (const other of world.neutrals) {
     if (!other.alive || !(other.strike?.remaining > 0) ||
         (threat && other.strike.remaining >= threat.strike.remaining) ||
-        !inWildStrike(other, pilot) || !world.hasSight(pilot.team, other) ||
+        !inWildStrike(other, pilot, world) || !world.hasSight(pilot.team, other) ||
         lineBlockedByWalls(other.x, other.y, pilot.x, pilot.y, world.obstacles)) continue;
     threat = other;
   }
@@ -379,7 +380,8 @@ export class TrainingGround {
         if (camp.kind === 'earth_boar' && pilot.ownSkill === 'stone') return this.hint;
         if (camp.kind === 'flood_ape') return '躲开拍水 · 留意水洼';
         if (camp.kind === 'earth_boar') return '躲开拱土 · 留意干地';
-        if (!tower && !inWildStrike(camp, pilot)) return '已出范围 · 可以反击';
+        if (camp.kind === 'heluo' && !waveConnected(world, camp)) return '水路已断 · 可以反击';
+        if (!tower && !inWildStrike(camp, pilot, world)) return '已出范围 · 可以反击';
         return dodgeHints[camp.kind];
       }
       if (!tower) {
@@ -401,7 +403,7 @@ export class TrainingGround {
       return fangControl(camp, world.mechs).contested ? '把对手逼出圈' : '守住圈 · 等牙落地';
     }
     if (!tower) {
-      if (camp?.kind === 'flood_ape' || camp?.kind === 'earth_boar') return '经验已结算 · 无需拾取';
+      if (camp?.kind === 'heluo' || camp?.kind === 'flood_ape' || camp?.kind === 'earth_boar') return '经验已结算 · 无需拾取';
       if (camp?.hasYoung) {
         const young = world.neutrals.some(n => n.alive && n.parentId === camp.id && world.hasSight(pilot.team, n));
         const blessing = camp.kind === 'blue_buff' ? pilot.blueBuffTimer > 0 && '回气加快'

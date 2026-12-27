@@ -96,7 +96,7 @@ const _singleObsScratch = [null];
 const GRAPH_CACHE = new WeakMap();
 const TACTICAL_ANCHORS = [
   [WORLD_W / 2, WORLD_H / 2],
-  ...ARENA_NEUTRAL_CAMPS.map(p => [p.x, p.y]),
+  ...ARENA_NEUTRAL_CAMPS.filter(p => p.kind !== 'heluo').map(p => [p.x, p.y]),
   ...ARENA_PORTALS.map(p => [p.x, p.y]),
   [400, WORLD_H / 2], [WORLD_W - 400, WORLD_H / 2],
   [WORLD_W / 2, 400], [WORLD_W / 2, WORLD_H - 400],

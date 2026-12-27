@@ -268,14 +268,14 @@ export function drawWildRange(ctx, camp, view) {
 }
 
 // The four guard and ranged rows occupy slots 2 through 5.
-const wildFrames = { blue_buff: 0, red_buff: 1, fledgling: 8, young_ape: 9, flood_ape: 6, earth_boar: 7 };
+const wildFrames = { blue_buff: 0, red_buff: 1, fledgling: 8, young_ape: 9, flood_ape: 6, earth_boar: 7, heluo: 10 };
 
 export function drawWild(ctx, camp, view) {
   const { x, y, r, name, kind } = camp;
   const { angle, pose, lift, big } = wildMotion(camp, view);
   const col = camp.color || SELF;
   const frame = big ? null : smallFrame(wildFrames[kind], angle, pose);
-  const scale = camp.parentId ? .73 : 1;
+  const scale = camp.parentId ? .73 : kind === 'heluo' ? .88 : 1;
   ctx.save();
   if (big) {
     ctx.save();

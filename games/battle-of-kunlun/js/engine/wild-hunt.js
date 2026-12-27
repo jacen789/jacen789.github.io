@@ -1,14 +1,16 @@
 import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
-import { holdsGround } from '../core/valley.js';
+import { hasWaterPath, holdsGround, isOnWater } from '../core/valley.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
-import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, nestKeeper, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, nestKeeper, waveConnected, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { queuePulseKnockback } from './unit-motion.js';
 import { damageMech } from './damage.js';
 import { damageMinion } from './minions.js';
 
 function seen(world, camp, hero) {
-  return !isMechIntangible(hero) && !world.isMechStealthedFrom?.(hero, -1) &&
-    !lineBlockedByWalls(camp.x, camp.y, hero.x, hero.y, world.obstacles);
+  if (isMechIntangible(hero) || world.isMechStealthedFrom?.(hero, -1)) return false;
+  if (camp.kind === 'heluo') return hasWaterPath(world, camp, hero);
+  return !lineBlockedByWalls(camp.x, camp.y, hero.x, hero.y, world.obstacles);
 }
 
 function lockTarget(camp, id) {
@@ -98,6 +100,7 @@ function clearGround(world, camp, x, y) {
 
 function tryStep(world, camp, x, y, chasing) {
   if (chasing) {
+    if (camp.kind === 'heluo' && !isOnWater(world, { x, y })) return false;
     const keeper = nestKeeper(world, camp);
     const limit = camp.isBoss ? BOSS_ROAM_RADIUS : camp.parentId ? 206 : 92;
     if ((x - keeper.homeX) ** 2 + (y - keeper.homeY) ** 2 > limit ** 2 ||
@@ -126,6 +129,20 @@ export function moveAnimal(world, camp, dx, dy, chasing = false) {
   const step = Math.hypot(dx, dy) / gap;
   const tx = camp.x - ry * step * side, ty = camp.y + rx * step * side;
   return !neighborInPath(world, camp, tx, ty) && tryStep(world, camp, tx, ty, chasing);
+}
+
+// The patrol stays inside the fixed territory. Mirrored shoals keep the
+// same rhythm. A forced landing on shore still takes the normal way home.
+export function swimBend(world, camp, dt) {
+  if (camp.kind !== 'heluo' || camp.returning || camp.combatDelay > 0 || !isOnWater(world, camp)) return false;
+  const sign = camp.homeX < WORLD_W / 2 ? 1 : -1;
+  const phase = (world.simTime || 0) * .68 + Math.abs(camp.homeX - WORLD_W / 2) * .008;
+  const along = Math.cos(phase) * 23, across = Math.sin(phase) * 17;
+  const dx = camp.homeX + sign * (along - across) - camp.x;
+  const dy = camp.homeY + sign * (along + across) - camp.y;
+  const fraction = Math.min(1, 34 * dt / Math.max(.01, Math.hypot(dx, dy)));
+  moveAnimal(world, camp, dx * fraction, dy * fraction, true);
+  return true;
 }
 
 // Survivors can be standing over a respawn point. Leave their active
@@ -196,7 +213,11 @@ function changeBank(world, camp) {
 function release(world, camp) {
   const skill = WILD_STRIKES[camp.kind];
   if (skill.field) changeBank(world, camp);
-  const hits = unit => inWildStrike(camp, unit) &&
+  if (camp.kind === 'heluo' && !waveConnected(world, camp)) {
+    camp.strike = null;
+    return;
+  }
+  const hits = unit => inWildStrike(camp, unit, world) &&
     !lineBlockedByWalls(camp.x, camp.y, unit.x, unit.y, world.obstacles);
   // Capture all contacts first. A shield can kill or displace the
   // attacker in the middle of the damage loop, after it has struck.
@@ -205,9 +226,12 @@ function release(world, camp) {
     if (unit.alive && hits(unit)) damageMinion(world, unit, camp.atkDmg, -1);
   }
   for (const hero of heroes) {
-    damageMech(world, hero, camp.atkDmg, null, `遭 ${camp.name} 击倒`, {
+    const hit = damageMech(world, hero, camp.atkDmg, null, `遭 ${camp.name} 击倒`, {
       ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'wild', campKind: camp.kind, color: camp.color,
     });
+    if (skill.push && hit.dmg > 0 && !hero.dead) {
+      queuePulseKnockback(hero, camp, skill.push, Infinity, null, world);
+    }
   }
 }
 

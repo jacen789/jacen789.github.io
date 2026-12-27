@@ -145,7 +145,8 @@ test('a locked wild attack keeps one accurate stationary footprint until impact'
       drawWildWarning(ctx, camp, { cssScale: .35 });
       assert.deepEqual(arcCalls.map(a => a.r), remaining <= 0 ? [] :
         // The splash and furrows use a fill and four broken edge strokes at the same radius.
-        Array(strike.field ? 5 : strike.line ? 2 : 1).fill(strike.radius));
+        // The fish adds two separate foam edges at its leading end.
+        Array(strike.field ? 5 : kind === 'heluo' ? 4 : strike.line ? 2 : 1).fill(strike.radius));
     }
   }
 });
