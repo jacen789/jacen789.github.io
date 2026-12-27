@@ -1570,9 +1570,10 @@ def check_restricted_browser(browser, base):
 
 
 def check_updating_game(browser):
-    # Serve the real offline package under a previous cache name, then hold
-    # one response in the next install. Neither link may await that request.
+    # Serve a previous package, then drop one image once and hold a second
+    # response during the update. Neither launch link may await the retry.
     published, blocked, finish = Event(), Event(), Event()
+    art_requests = []
     worker = Path(GAME + 'sw.js').read_text()
     previous = re.sub(r'(\$\{CACHE_PREFIX\}v)\d+', r'\g<1>0', worker).encode()
 
@@ -1585,7 +1586,15 @@ def check_updating_game(browser):
                 self.end_headers()
                 self.wfile.write(previous)
                 return
+            if self.path == '/' + GAME + 'art/wild-habits.webp' and published.is_set():
+                art_requests.append('habits')
+                if art_requests.count('habits') == 1:
+                    self.send_response(503)
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                    return
             if self.path == '/' + GAME + 'art/valley.webp' and published.is_set():
+                art_requests.append('map')
                 blocked.set()
                 if not finish.wait(60):
                     return self.send_error(504)
@@ -1606,6 +1615,10 @@ def check_updating_game(browser):
             published.set()
             page.goto(base)
             assert blocked.wait(12), 'The portal did not start a background update'
+            assert page.evaluate('''async ([scope, oldCache]) => {
+                const installing = (await caches.keys()).find(k => k !== oldCache && k.startsWith('battle-of-kunlun-v'));
+                return !!installing && !await caches.match(scope, {cacheName: installing});
+            }''', [url, old_cache]), 'The portal must not see an unfinished entry'
             page.locator('.card-link').tap()
             page.wait_for_url(url, wait_until='commit', timeout=5000)
             page.wait_for_function(APP + '?.lobby')
@@ -1625,6 +1638,7 @@ def check_updating_game(browser):
             page.close()
             other.wait_for_function("!window.release.waiting && window.release.active?.state === 'activated'")
             assert old_cache not in other.evaluate('caches.keys()')
+            assert art_requests.count('habits') == 2 and art_requests.count('map') == 1, art_requests
             ctx.set_offline(True)
             other.locator('.card-link').click()
             other.wait_for_function(APP + '?.lobby')
@@ -1633,7 +1647,7 @@ def check_updating_game(browser):
             finish.set()
             ctx.close()
             server.shutdown()
-    print('PASS launch and demo during update, deferred activation and offline relaunch', flush=True)
+    print('PASS selective retry, launch and demo during update, deferred activation and offline relaunch', flush=True)
 
 
 def check_portal(browser, base):

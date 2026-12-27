@@ -1,7 +1,7 @@
-importScripts('../../shared/sw-shell.js?v=2');
+importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v229`;
+const CACHE_NAME = `${CACHE_PREFIX}v230`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
