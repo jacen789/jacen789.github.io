@@ -220,7 +220,7 @@
 :is(.wild-trials, .field-note) [data-camp]::before {
   content: '';
   aspect-ratio: 1;
-  background: url(../art/spirits.webp?v=224) 33.333% 100% / 1000% 1100% no-repeat;
+  background: url(../art/spirits.webp?v=225) 33.333% 100% / 1000% 1100% no-repeat;
 }
 .wild-trials .river-duel[data-camp] {
   grid-column: span 2;
@@ -238,14 +238,14 @@
   .wild-trials .river-duel[data-camp]::before { display: none }
 }
 :is(.wild-trials, .field-note) [data-camp="heluo"]::before {
-  background: url(../art/heluo.webp?v=224) 80% 15.385% / 600% auto no-repeat;
+  background: url(../art/heluo.webp?v=225) 80% 15.385% / 600% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="overlord"]::before { background-position-x: 88.889% }
 /* One square cell in the 12 × 29 atlas. Use the same crop in the
    manual and journal, including the opposing lane file. */
 .lane-beasts > div::before,
 :is(.wild-trials, .field-note) :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"], [data-camp="gui"], [data-camp="jufu"])::before {
-  background: url(../art/shrines.webp?v=224) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
+  background: url(../art/shrines.webp?v=225) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="blue_buff"]::before { --cell-x: 11; --cell-y: 5 }
 :is(.wild-trials, .field-note) [data-camp="red_buff"]::before { --cell-x: 4; --cell-y: 8 }

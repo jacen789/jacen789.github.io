@@ -48,30 +48,45 @@ export class ComboCoach {
     if (lesson) this.sync();
   }
 
-  sync() {
+  sync(afterFinish = 0) {
     const { app, title, help, renderer, lesson, suspended } = this.ground;
-    const { mode, phase, next, index, steps, wrong, pilot, round, world } = lesson;
-    const state = [phase, index, wrong, suspended].join('/');
+    const { mode, watching, phase, next, index, steps, wrong, pilot, round, world } = lesson;
+    const live = mode === 'realtime';
+    // Slow playback previews the next tap. At match speed only flash
+    // an actual release, including two successive taps on the same pad.
+    const cue = !live && phase === 'cue';
+    const flash = live && index > 0 && world.simTime - lesson.lastCastAt + afterFinish < .16;
+    const lit = suspended ? -1 : cue ? index : flash ? index - 1 : -1;
+    const state = [phase, index, wrong, suspended, lit].join('/');
     if (state === this.state) return;
     this.state = state;
-    const watching = mode === 'watch';
     const done = round.done;
-    const cue = phase === 'cue' && !suspended;
-    this.show.textContent = watching ? (done ? '再看' : suspended ? '继续' : '暂停') : 'AI 示范';
+    const alternate = live ? '看慢放' : '看原速';
+    this.show.textContent = watching ? (done ? alternate : suspended ? '继续' : '暂停') : 'AI 示范';
     this.follow.textContent = watching ? '跟练' : suspended && !done ? '继续' : '重练';
     this.keys.forEach((k, i) => {
-      k.classList.toggle('complete', i < index);
-      if (i === index && cue) k.setAttribute('aria-current', 'step');
+      k.classList.toggle('complete', i < index && i !== lit);
+      if (i === lit) k.setAttribute('aria-current', 'step');
       else k.removeAttribute('aria-current');
     });
     this.lit?.classList.remove('lesson-cue');
     this.lit = null;
     renderer.setSkillAim(null);
+    if (lit >= 0) {
+      const { slot } = steps[lit];
+      this.lit = slot < 0 ? app.input.attackButton : app.input.skillButtons[slot];
+      this.lit.classList.add('lesson-cue');
+    }
     const sky = round.comparison?.sky?.title;
     if (done) {
       const success = phase === 'finished' && !pilot.dead && !next;
       title.textContent = success ? (watching ? '示范结束' : '跟练完成') : '未连上';
-      this.hint.textContent = success ? (watching ? '点跟练，换你试试' : '点自由练，自己连') : '归位再试一次';
+      if (watching) document.getElementById('practice-reset').textContent = '再看';
+      this.hint.textContent = success ? (watching ? '点跟练，换你试试' : '点自由练，自己连') : '再试一次';
+      if (success && live) {
+        const span = (lesson.lastCastAt - lesson.firstCastAt).toFixed(2);
+        this.hint.textContent = steps.length + ' 键用时 ' + span + ' 秒';
+      }
       if (success && round.rear) {
         const { rear } = round;
         const reached = world.practice.echoHits > 0;
@@ -88,10 +103,16 @@ export class ComboCoach {
       return;
     }
     const action = watching ? (sky ? '示范 ' : 'AI 示范 ') : '跟练 ';
-    title.textContent = (sky ? sky + '·' : '') + action + Math.min(steps.length, index + 1) + '/' + steps.length;
+    title.textContent = live ? (sky ? sky + '·' : 'AI ') + '原速示范' :
+      (sky ? sky + '·' : '') + action + Math.min(steps.length, index + 1) + '/' + steps.length;
     if (suspended) {
       this.hint.textContent = '已暂停';
       help.textContent = '点继续，接着上一招';
+      return;
+    }
+    if (live) {
+      this.hint.textContent = '看右侧按键节奏';
+      help.textContent = index ? 'AI 按 ' + steps[index - 1].key + ' · ' + index + '/' + steps.length : '准备出招';
       return;
     }
     if (!cue) {
@@ -100,8 +121,6 @@ export class ComboCoach {
       return;
     }
     const { slot, key } = next;
-    this.lit = slot < 0 ? app.input.attackButton : app.input.skillButtons[slot];
-    this.lit.classList.add('lesson-cue');
     renderer.setSkillAim(slot < 0 ? { slot, basic: basicAttackPlan(world, pilot, null) } : { slot });
     const name = slot < 0 ? '普攻' : getHeroKit(pilot.heroIdx)[slot].name;
     this.hint.textContent = (watching ? 'AI 按 ' : wrong ? '请按 ' : '按 ') + key + ' · ' + name;

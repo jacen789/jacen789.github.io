@@ -45,8 +45,42 @@ test('every visible lesson can be repeated on real cooldowns with the displayed 
       assert.equal(demo.world.practice.liveCooldowns, true);
       assert.equal(demo.press(0), false);
       const reference = run(demo);
-      assert.deepEqual(run(start(hero, 'follow', options)), reference, hero.name);
+      for (const mode of ['follow', 'realtime']) {
+        const other = start(hero, mode, options);
+        assert.deepEqual(run(other), reference, hero.name);
+        assert.equal(other.lastCastAt, demo.lastCastAt);
+      }
     }
+  }
+});
+
+test('at match speed there is no extra wait or lost fraction of a frame between actual releases', () => {
+  const hero = HERO_ROSTER.find(h => h.skill === 'hunt');
+  const slow = start(hero, 'watch');
+  const times = [];
+  while (!slow.round.done) {
+    const was = slow.index;
+    slow.advance(.05);
+    if (slow.index !== was) times.push(slow.lastCastAt);
+  }
+  assert.equal(times.length, 5);
+  for (const dt of [1 / 120, 1 / 60, 1 / 23, .06]) {
+    const demo = start(hero, 'realtime');
+    assert.ok(demo.watching && !demo.press(0));
+    let clock = -demo.preview;
+    const casts = [];
+    while (!demo.round.done && clock < 10) {
+      const was = demo.index;
+      demo.advance(dt);
+      clock += dt;
+      if (demo.index !== was) casts.push(demo.lastCastAt);
+      if (clock <= 0 || demo.round.done) continue;
+      assert.ok(Math.abs(clock - demo.world.simTime) <= 1 / 60 + 1e-8);
+    }
+    assert.deepEqual(casts, times);
+    assert.equal(demo.phase, 'finished');
+    assert.equal(demo.firstCastAt, times[0]);
+    assert.equal(demo.round.hits, slow.round.hits);
   }
 });
 
@@ -112,7 +146,7 @@ test('驳 waits for the guard to clear, while the unassisted trial keeps its own
 
 test('the rain drill breaks Lu Wu’s shield, then a real F only reaches the archer along joined water', () => {
   const hero = HERO_ROSTER.find(h => h.skill === 'pulse');
-  for (const mode of ['watch', 'follow']) for (const team of [0, 1]) for (const coreMod of [0, 1, 2]) {
+  for (const mode of ['watch', 'follow', 'realtime']) for (const team of [0, 1]) for (const coreMod of [0, 1, 2]) {
     const basic = start(hero, mode, { team, coreMod });
     assert.equal(comboKeys('pulse', basic.round), 'E → Q');
     assert.equal(basic.round.rear, undefined);
@@ -138,7 +172,7 @@ test('the rain drill breaks Lu Wu’s shield, then a real F only reaches the arc
 
 test('the same shore, opponent and key sequence produce a tighter three-arrow fan after dark', () => {
   const hero = HERO_ROSTER.find(h => h.skill === 'barrage');
-  for (const team of [0, 1]) for (const frontline of [false, true]) for (const mode of ['watch', 'follow']) {
+  for (const team of [0, 1]) for (const frontline of [false, true]) for (const mode of ['watch', 'follow', 'realtime']) {
     const day = start(hero, mode, { team, frontline });
     const night = start(hero, mode, { team, frontline, skyIndex: day.round.comparison.next });
     assert.equal(night.round.comparison.next, 0);

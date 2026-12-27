@@ -119,13 +119,18 @@ export class ComboLesson {
     this.steps = comboSteps(this.pilot.ownSkill, this.round);
     this.mode = mode;
     this.index = 0;
+    this.firstCastAt = null;
     this.lastCastAt = 0;
+    // One moment to find the pilot after a reset. The first cast and
+    // every subsequent cast still happen on the same simulation ticks.
+    this.preview = mode === 'realtime' ? .75 : 0;
     this.remainder = 0;
     this.phase = 'moving';
     this.prepare();
   }
 
   get next() { return this.steps[this.index]; }
+  get watching() { return this.mode === 'watch' || this.mode === 'realtime'; }
 
   prepare() {
     const { pilot, round, world, next } = this;
@@ -149,7 +154,7 @@ export class ComboLesson {
       ? (round.cover === 'bank' ? .47 : .36) : next.after;
     if (since + 1e-8 < delay || cd > 0 || (next.ready && !next.ready(pilot, world))) return;
     this.phase = 'cue';
-    this.remainder = 0;
+    if (this.mode !== 'realtime') this.remainder = 0;
     this.hold = this.index ? .78 : 1.1;
     this.wrong = false;
   }
@@ -170,6 +175,7 @@ export class ComboLesson {
       // This map belongs only to the fan that just left the wing.
       this.fan = this.world.barrageArrows.at(-1)?.volley;
     }
+    this.firstCastAt ??= this.world.simTime;
     this.lastCastAt = this.world.simTime;
     this.phase = 'moving';
     this.index++;
@@ -179,13 +185,26 @@ export class ComboLesson {
 
   advance(dt) {
     if (this.round.done) return;
-    if (this.phase === 'cue') {
+    const live = this.mode === 'realtime';
+    if (this.phase === 'cue' && !live) {
       if (this.mode === 'watch' && (this.hold -= dt) <= 0) this.cast();
       return;
     }
+    if (this.preview > 0) {
+      const used = Math.min(this.preview, dt);
+      this.preview -= used;
+      dt -= used;
+      if (this.preview > 0) return;
+    }
     const waiting = !this.next && this.world.simTime - this.lastCastAt >= .55;
-    this.remainder += dt * (waiting ? 1 : this.mode === 'watch' ? .55 : .82);
-    while (this.phase === 'moving' && this.remainder + 1e-8 >= tick) {
+    this.remainder += dt * (live || waiting ? 1 : this.mode === 'watch' ? .55 : .82);
+    while (!this.round.done) {
+      if (this.phase === 'cue') {
+        if (!live) break;
+        this.cast();
+        continue;
+      }
+      if (this.remainder + 1e-8 < tick) break;
       this.remainder -= tick;
       this.world.advanceFrame(tick);
       this.prepare();

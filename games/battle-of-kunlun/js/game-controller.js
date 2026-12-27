@@ -111,7 +111,7 @@ export class BattleOfKunlunApp {
       isDuelActive: () => this.multiplayer.active,
       isPractice: () => Boolean(this.practice),
       ignoresCooldown: () => Boolean(this.practice && !this.world.practice?.liveCooldowns),
-      getState: () => this._screenBlocked ? 'blocked' : this.practice?.lesson?.mode === 'watch' ? 'watching' : this.world.state,
+      getState: () => this._screenBlocked ? 'blocked' : this.practice?.lesson?.watching ? 'watching' : this.world.state,
       getLocalMech: () => this.world.getLocalMech(),
       pickTarget: (x, y) => this.renderer.pickTarget(x, y),
       getCamera: () => this.renderer.camera || ({

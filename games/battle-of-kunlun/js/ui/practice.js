@@ -18,6 +18,7 @@ import { clearQueuedActions } from '../engine/unit.js';
 import { OPENING_HINTS } from './battle-tips.js';
 import { artRevision } from '../render/sprites.js';
 
+const resultFade = 1.25;
 const traces = {
   single: '震到鱼 · 未传雷', blocked: '石滩截住了雷', cut: '水断 · 雷止半途',
   empty: '已躲开余雷', hit: '余雷击中精卫', guard: '挡住余雷',
@@ -212,8 +213,8 @@ export class TrainingGround {
   }
 
   showDemo() {
-    if (this.lessonMode === 'watch' && !this.suspended && !this.finished) return this.suspend();
-    this.startLesson('watch');
+    if (this.lesson?.watching && !this.finished) return this.suspended ? this.resume() : this.suspend();
+    this.startLesson(this.lessonMode === 'watch' ? 'realtime' : 'watch');
   }
 
   switchScene() {
@@ -697,7 +698,7 @@ export class TrainingGround {
         : '对手剩 ' + Math.ceil(rival.hp) + ' 血';
       round.done = true;
       this.showExchange(round, rival.dead && !pilot.dead && round.hits > 0);
-      this.fade = 1.25;
+      this.fade = resultFade;
       this.clearInput();
       return;
     }
@@ -800,13 +801,15 @@ export class TrainingGround {
       // Leave the hit count and time available for comparison without
       // freezing a white impact or damage numerals over the character.
       this.fade -= step;
+      // A lethal tap can end the simulation in the same frame it lit up.
+      if (this.lesson && this.coach.lit) this.coach.sync(resultFade - this.fade);
       world.stepVFX(step);
       world.updateCamera(step);
     } else if (this.lesson && active && !this.finished) {
       this.lesson.advance(step);
       this.coach.sync();
       this.app._drainWorldAudioAndHaptics();
-      if (this.finished) this.fade = 1.25;
+      if (this.finished) this.fade = resultFade;
     } else if (active && !this.finished && this.running > 0) {
       world.advanceFrame(step);
       this.app._drainWorldAudioAndHaptics();

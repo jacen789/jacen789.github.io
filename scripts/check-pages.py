@@ -459,6 +459,33 @@ def check_lesson(page, touch):
     check_hit(page, '#manual-show')
     press(page, '#manual-show', touch)
     assert page.evaluate(lesson + '.mode === "watch"')
+    page.wait_for_function(lesson + '.phase === "finished"', timeout=30000)
+    assert page.locator('#combo-show').inner_text() == '看原速'
+    last_at = page.evaluate(lesson + '.lastCastAt')
+    # The last J kills immediately. Observing the actual pads catches
+    # a release cleared by the result display in that same frame.
+    playback = page.evaluate_handle("""() => {
+        const keys = document.getElementById('combo-keys');
+        const shown = [];
+        const observer = new MutationObserver(() => {
+            const high = keys.querySelector('[aria-current]');
+            const low = document.querySelector('.lesson-cue .skill-keycap');
+            if (high) shown.push([high.textContent, low?.textContent]);
+        });
+        observer.observe(keys, {subtree: true, attributes: true, attributeFilter: ['aria-current']});
+        return () => { observer.disconnect(); return shown; };
+    }""")
+    press(page, '#combo-show', touch)
+    assert page.evaluate(lesson + '.mode === "realtime"')
+    page.wait_for_function(lesson + '.phase === "finished"')
+    assert playback.evaluate('read => read()') == [[key, key] for key in 'QJJFJ']
+    playback.dispose()
+    assert page.evaluate(lesson + '.lastCastAt') == last_at
+    assert page.evaluate(lesson + '.round.hits === 5')
+    assert page.locator('#practice-reset').inner_text() == '再看'
+    assert page.locator('#combo-show').inner_text() == '看慢放'
+    press(page, '#combo-show', touch)
+    assert page.evaluate(lesson + '.mode === "watch"')
     press(page, '#practice-close', touch)
 
 
