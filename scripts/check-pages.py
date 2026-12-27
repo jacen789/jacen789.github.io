@@ -255,13 +255,13 @@ def check_guide(page, touch):
     page.locator('#practice').wait_for(state='hidden')
     camps = ['blue_buff', 'red_buff', 'flood_ape', 'heluo', 'earth_boar', 'tyrant', 'overlord']
     trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
-              ('wild', 'fang'), ('terrain', 'portal')]
+              ('wild', 'fang'), ('terrain', 'portal'), ('terrain', 'weather')]
     for tab, key in trials:
         press(page, '#guide-btn', touch)
         press(page, '#manual-' + tab, touch)
         scene = 'jungle' if key in camps else key
         trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]'
-        if scene == 'fang':
+        if scene in ('fang', 'weather'):
             page.locator(trial).scroll_into_view_if_needed()
         elif tab in ('lane', 'wild'):
             # The three lane drills and seven camp encounters should be
@@ -279,7 +279,22 @@ def check_guide(page, touch):
         press(page, trial, touch)
         page.wait_for_function(APP + f'.practice?.world?.practice.scene === "{scene}"')
         pilot = APP + '.world.getLocalMech()'
-        assert page.evaluate(pilot + '.heroIdx') == 12
+        assert page.evaluate(pilot + '.heroIdx') == (6 if scene == 'weather' else 12)
+        if scene == 'weather':
+            practice = APP + '.world.practice'
+            assert page.evaluate(practice + '.camp.kind') == 'heluo'
+            assert page.locator('#practice-tide').inner_text() == '候雨'
+            check_hit(page, '#practice-tide')
+            press(page, '#practice-tide', touch)
+            assert page.locator('#practice-tide').inner_text() == '候晴'
+            press(page, '#btn-skill-1', touch)
+            page.wait_for_function(practice + '.echoHits === 1')
+            assert page.evaluate(pilot + '.skillCooldowns[0] > 0')
+            press(page, '#practice-scene', touch)
+            assert page.evaluate(pilot + '.ownSkill') == 'stone'
+            assert page.locator('#practice-scene').inner_text() == '换夔'
+            press(page, '#practice-reset', touch)
+            assert page.evaluate(practice + '.weather.defending && ' + practice + '.weather.wetStart')
         if scene == 'combo':
             target = APP + '.world.practice.exchange.rival'
             assert page.evaluate(target + '.hp === 145')

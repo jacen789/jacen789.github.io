@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=2');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v206`;
+const CACHE_NAME = `${CACHE_PREFIX}v207`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -34,6 +34,7 @@ const APP_SHELL = [
   './art/shield-turtle.webp',
   './art/shrines.webp',
   './art/heluo.webp',
+  './art/headwater.webp',
   './art/stone-crow.webp',
   './art/striped-horse.webp',
   './art/sun-cast.webp',
@@ -102,6 +103,7 @@ const APP_SHELL = [
   './js/core/wild-strike.js',
   './js/core/footing.js',
   './js/core/valley.js',
+  './js/core/river-weather.js',
   './js/core/team-sight.js',
   './js/core/beast-arts.js',
   './js/core/art-targets.js',
@@ -134,6 +136,7 @@ const APP_SHELL = [
   './js/engine/wild-hunt.js',
   './js/engine/objectives.js',
   './js/engine/practice.js',
+  './js/engine/weather-trial.js',
   './js/engine/progression.js',
   './js/engine/projectiles.js',
   './js/engine/skill-effects.js',
@@ -177,6 +180,7 @@ const APP_SHELL = [
   './js/render/strikes.js',
   './js/render/spell-bursts.js',
   './js/render/valley-floor.js',
+  './js/render/river-weather.js',
   './js/render/structures.js',
   './js/render/wild-strike.js',
   './js/render/scene.js',

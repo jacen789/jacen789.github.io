@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { inWildStrike, waveConnected } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
@@ -5,12 +6,33 @@ import { planArt } from '../core/art-targets.js';
 import { laneName, SKILL_CONFIG } from '../core/constants.js';
 import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
-import { GROUND_SCALE, isOnWater, viewSign, zoneContains } from '../core/valley.js';
+import { GROUND_SCALE, hasWaterPath, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
 import { setPracticeFrame } from '../engine/world-camera.js';
 import { clearQueuedActions } from '../engine/unit.js';
 import { OPENING_HINTS } from './battle-tips.js';
 import { artRevision } from '../render/sprites.js';
+
+const traces = {
+  single: '震到鱼 · 未传雷', blocked: '石滩截住了雷', cut: '水断 · 雷止半途',
+  empty: '已躲开余雷', hit: '余雷击中精卫', guard: '挡住余雷',
+};
+
+function bendHint(world, pilot) {
+  const { camp, weather: sky } = world.practice;
+  const bird = sky.defending ? pilot : world.mechs[1];
+  if (sky.lift > 0 && !hiddenFrom(world, world.mechs[1], pilot.team)) return '夔抬足 · 快衔石';
+  if (world.groundMarks.some(m => m.source)) return sky.defending ? '快横移上岸' : '余雷沿水传开';
+  if (sky.until > world.simTime) return traces[sky.outcome];
+  if (!camp.alive) return '鱼已败 · 归位再试';
+  if (!world.hasSight(pilot.team, camp)) return '回河湾找鱼';
+  if (camp.strike) return '十身收拢 · 躲浪';
+  if (hiddenFrom(world, bird, pilot.team)) return '靠近看水路';
+  if (Math.hypot(camp.x - bird.x, camp.y - bird.y) > SKILL_CONFIG.waterEcho.reach) return '已离开传雷范围';
+  if (hasWaterPath(world, camp, bird)) return sky.defending ? '看夔何时抬足' : '水通 · 击鼓震鱼';
+  if (sky.defending) return isOnWater(world, pilot) ? '沟断 · 潭里安全' : '高岸不传雷';
+  return '沟断 · 试击鼓';
+}
 
 const blockedHint = '被挡住了 · 斜走绕开';
 const dodgeHints = {
@@ -19,6 +41,7 @@ const dodgeHints = {
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
+  weather: { title: '河湾', hint: '击鼓震鱼', action: '换精卫' },
   combo: { title: '满血后排', hint: '对手受伤后还击', action: '换前排' },
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
   siege: { title: '推塔试招', hint: '等白甲蛫先入塔', next: 'defense', action: '练守塔' },
@@ -111,6 +134,8 @@ export class TrainingGround {
     this.canvas = app.canvas;
     this.renderer = app.renderer;
     this.help = document.getElementById('practice-help');
+    this.title = document.getElementById('practice-title');
+    this.tide = document.getElementById('practice-tide');
     this.abort = new AbortController();
     const on = (type, handler) => this.canvas.addEventListener(type, handler,
       { capture: true, signal: this.abort.signal, passive: false });
@@ -146,10 +171,20 @@ export class TrainingGround {
   }
 
   switchScene() {
-    if (this.settings.scene === 'combo') this.settings.frontline = !this.settings.frontline;
+    if (this.settings.scene === 'weather') {
+      this.settings.defending = !this.settings.defending;
+      this.settings.wetStart = this.settings.defending;
+    } else if (this.settings.scene === 'combo') this.settings.frontline = !this.settings.frontline;
     else if (this.settings.scene === 'skip') this.settings.bank = !this.settings.bank;
     else this.settings.scene = scenes[this.settings.scene].next;
     this.settings.campKind = undefined;
+    this.reset();
+  }
+
+  changeTide() {
+    const sky = this.world.practice.weather;
+    if (!sky) return;
+    this.settings.wetStart = sky.level < .5;
     this.reset();
   }
 
@@ -182,7 +217,7 @@ export class TrainingGround {
     this.camp = this.world.practice.camp;
     const jungle = settings.scene === 'jungle';
     this.suspended = false;
-    this.running = ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
+    this.running = settings.scene === 'weather' ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
       settings.scene === 'river' && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
@@ -197,11 +232,13 @@ export class TrainingGround {
     this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
       jungle ? openingHunt(this.camp, pilot) : scene.hint;
     this.help.textContent = this.hint;
-    document.getElementById('practice-title').textContent = jungle ? this.camp.name + '试招' : scene.title;
-    document.getElementById('practice-rule').textContent = settings.scene === 'combo'
+    this.title.textContent = jungle ? this.camp.name + '试招' : scene.title;
+    this.tide.hidden = !this.world.practice.weather;
+    document.getElementById('practice-rule').textContent = settings.scene === 'weather' ? '' : settings.scene === 'combo'
       ? '实战冷却' : settings.scene === 'portal'
       ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
-    document.getElementById('practice-scene').textContent = scene.action;
+    document.getElementById('practice-scene').textContent = settings.defending ? '换夔' : scene.action;
+    if (this.world.practice.weather) this.feedback(pilot);
     app.hud.clearKillFeed();
     this.renderer.reset(0);
     app.syncPauseUI();
@@ -251,7 +288,7 @@ export class TrainingGround {
     if (pilot.dead) return false;
     const before = pilot.featHits || 0;
     const fired = castPracticeSkill(this.world, slot, angle, aimDistance);
-    if (this.world.practice.exchange) {
+    if (this.world.practice.liveCooldowns) {
       // Even a press inside the attack cooldown can queue a real follow-up.
       this.resume();
       if (slot >= 0 && fired) this.app.vibrate(10);
@@ -313,7 +350,7 @@ export class TrainingGround {
   }
 
   grab(e) {
-    if (this.world.practice.exchange || this.world._camPeek || !this.renderer.camera) return null;
+    if (this.world.practice.liveCooldowns || this.world._camPeek || !this.renderer.camera) return null;
     const rect = this.canvas.getBoundingClientRect();
     const sx = this.renderer.logicalW / rect.width, sy = this.renderer.logicalH / rect.height;
     const px = (e.clientX - rect.left) * sx, py = (e.clientY - rect.top) * sy;
@@ -497,7 +534,7 @@ export class TrainingGround {
     const rival = round.rival;
     if (rival.dead || pilot.dead) {
       const title = rival.dead ? (pilot.dead ? '同时倒下' : '击倒对手') : '对练落败';
-      document.getElementById('practice-title').textContent = title;
+      this.title.textContent = title;
       document.getElementById('practice-rule').textContent = '归位再练';
       this.help.textContent = rival.dead && round.hits
         ? round.hits + ' 击 · ' + (round.lastAt - round.firstAt).toFixed(2) + ' 秒'
@@ -516,6 +553,16 @@ export class TrainingGround {
   feedback(pilot) {
     const round = this.world.practice?.exchange;
     if (round) return this.exchangeFeedback(pilot, round);
+    const sky = this.world.practice.weather;
+    if (sky) {
+      const cue = bendHint(this.world, pilot);
+      const title = sky.phase;
+      const tide = sky.level < .5 ? '候雨' : '候晴';
+      if (this.title.textContent !== title) this.title.textContent = title;
+      if (this.tide.textContent !== tide) this.tide.textContent = tide;
+      if (this.help.textContent !== cue) this.help.textContent = cue;
+      return;
+    }
     if (this.world.practice.firstStone) {
       const note = firstThrowHint(this.world, pilot);
       if (note && this.help.textContent !== note) this.help.textContent = note;

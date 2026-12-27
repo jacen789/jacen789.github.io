@@ -110,13 +110,16 @@ export function setPracticeFrame(world, tower) {
   const box = lesson.opening;
   const width = world._viewLogicalW || CANVAS_W;
   const height = world._viewLogicalH || CANVAS_H;
-  const zoom = Math.min(getCameraModeConfig(world).zoomScale,
+  // The lip of the stream is only a few steps wide. Bring both banks
+  // into focus at rest, blending back to the chosen lens on departure.
+  const lens = getCameraModeConfig(world).zoomScale * (lesson.weather ? 1.09 : 1);
+  const zoom = Math.min(lens,
     width * (bounds.right - bounds.left) / Math.max(1, box.right - box.left));
   // Allow room for the names above an archer or a tall tower. The local
   // player remains in the inner part of the screen when space permits.
   const reach = width / zoom;
   const across = clamp(0, box.right - (bounds.right - .5) * reach, box.left + (.5 - bounds.left) * reach);
-  const top = lesson.scene === 'defense' ? .405 : lesson.scene === 'siege' ? .325 : .245;
+  const top = lesson.scene === 'defense' ? .405 : lesson.scene === 'siege' ? .325 : lesson.weather ? .23 : .245;
   lesson.frame = {
     zoom,
     x: across * sign,

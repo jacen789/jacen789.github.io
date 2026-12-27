@@ -1,3 +1,4 @@
+import { openBend } from './weather-trial.js';
 import { createMulberry32 } from '../../../../shared/rng.js';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
 import { laneProjection } from '../core/lanes.js';
@@ -29,9 +30,9 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false, frontline = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false, frontline = false, defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
-  world.practice = { scene };
+  world.practice = { scene, liveCooldowns: scene === 'combo' || scene === 'weather' };
   world.state = 'playing';
   world.nextWave = Infinity;
   initArenaStructures(world);
@@ -57,6 +58,10 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
     const skill = HERO_ROSTER[heroIdx].skill === primary ? alternative : primary;
     return HERO_ROSTER.findIndex(hero => hero.skill === skill);
   };
+  if (scene === 'weather') {
+    openBend(world, addUnit, team, defending, wetStart);
+    return world;
+  }
   if (scene === 'portal') {
     // Both origins can be approached, passed through and used repeatedly.
     const gate = world.portals[0];
@@ -252,8 +257,8 @@ export function castPracticeSkill(world, slot, angle = null, aimDistance = null)
   const pilot = world.getLocalMech();
   if (pilot.dead) return false;
   const round = world.practice?.exchange;
-  if (round) {
-    if (round.rival.dead) return false;
+  if (world.practice.liveCooldowns) {
+    if (round?.rival.dead) return false;
     return slot === -1 ? world.triggerBasicAttack(pilot, angle) :
       world.requestSkill(pilot, slot, angle, aimDistance);
   }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="206" />
+  <meta name="application-version" content="207" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,158 +13,161 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=206" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=207" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=206" />
+  <link rel="manifest" href="manifest.webmanifest?v=207" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="css/tokens.css?v=206" />
-  <link rel="stylesheet" href="css/layout.css?v=206" />
-  <link rel="stylesheet" href="css/hud.css?v=206" />
-  <link rel="stylesheet" href="css/scoreboard.css?v=206" />
-  <link rel="stylesheet" href="css/controls.css?v=206" />
-  <link rel="stylesheet" href="css/lobby.css?v=206" />
-  <link rel="stylesheet" href="css/selection.css?v=206" />
-  <link rel="stylesheet" href="css/guide.css?v=206" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=206" />
+  <link rel="stylesheet" href="css/tokens.css?v=207" />
+  <link rel="stylesheet" href="css/layout.css?v=207" />
+  <link rel="stylesheet" href="css/hud.css?v=207" />
+  <link rel="stylesheet" href="css/scoreboard.css?v=207" />
+  <link rel="stylesheet" href="css/controls.css?v=207" />
+  <link rel="stylesheet" href="css/lobby.css?v=207" />
+  <link rel="stylesheet" href="css/selection.css?v=207" />
+  <link rel="stylesheet" href="css/guide.css?v=207" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=207" />
   <script type="importmap">
     {"imports": {
       "../../shared/app-kit.js": "../../shared/app-kit.js?v=3",
       "../../shared/kunlun-diagram.js": "../../shared/kunlun-diagram.js?v=11",
       "../../shared/kunlun-map.js": "../../shared/kunlun-map.js?v=13",
-      "./js/game-controller.js": "./js/game-controller.js?v=206",
-      "./js/game-session.js": "./js/game-session.js?v=206",
-      "./js/audio/sound-engine.js": "./js/audio/sound-engine.js?v=206",
-      "./js/core/battle-guide.js": "./js/core/battle-guide.js?v=206",
-      "./js/core/battle-log.js": "./js/core/battle-log.js?v=206",
-      "./js/core/combat-status.js": "./js/core/combat-status.js?v=206",
-      "./js/core/lanes.js": "./js/core/lanes.js?v=206",
-      "./js/core/config.js": "./js/core/config.js?v=206",
-      "./js/core/constants.js": "./js/core/constants.js?v=206",
-      "./js/core/heroes.js": "./js/core/heroes.js?v=206",
-      "./js/core/match-score.js": "./js/core/match-score.js?v=206",
-      "./js/core/math.js": "./js/core/math.js?v=206",
-      "./js/core/nav-graph.js": "./js/core/nav-graph.js?v=206",
-      "./js/core/roster.js": "./js/core/roster.js?v=206",
-      "./js/core/skill-targeting.js": "./js/core/skill-targeting.js?v=206",
-      "./js/core/beast-arts.js": "./js/core/beast-arts.js?v=206",
-      "./js/core/art-targets.js": "./js/core/art-targets.js?v=206",
-      "./js/engine/tactical-buffs.js": "./js/engine/tactical-buffs.js?v=206",
-      "./js/engine/art-impact.js": "./js/engine/art-impact.js?v=206",
-      "./js/engine/beast-skills.js": "./js/engine/beast-skills.js?v=206",
-      "./js/engine/beast-tactics.js": "./js/engine/beast-tactics.js?v=206",
-      "./js/render/aim-marks.js": "./js/render/aim-marks.js?v=206",
-      "./js/render/art-guides.js": "./js/render/art-guides.js?v=206",
-      "./js/render/spell-fields.js": "./js/render/spell-fields.js?v=206",
-      "./js/render/strikes.js": "./js/render/strikes.js?v=206",
-      "./js/render/spell-bursts.js": "./js/render/spell-bursts.js?v=206",
-      "./js/ui/hero-grid.js": "./js/ui/hero-grid.js?v=206",
-      "./js/ui/guide.js": "./js/ui/guide.js?v=206",
-      "./js/core/siege.js": "./js/core/siege.js?v=206",
-      "./js/core/skill-data.js": "./js/core/skill-data.js?v=206",
-      "./js/core/beast-motion.js": "./js/core/beast-motion.js?v=206",
-      "./js/core/field-motion.js": "./js/core/field-motion.js?v=206",
-      "./js/core/wild-strike.js": "./js/core/wild-strike.js?v=206",
-      "./js/core/footing.js": "./js/core/footing.js?v=206",
-      "./js/core/valley.js": "./js/core/valley.js?v=206",
-      "./js/core/team-sight.js": "./js/core/team-sight.js?v=206",
-      "./js/engine/ai-perception.js": "./js/engine/ai-perception.js?v=206",
-      "./js/engine/ai-skills.js": "./js/engine/ai-skills.js?v=206",
-      "./js/engine/ai-steering.js": "./js/engine/ai-steering.js?v=206",
-      "./js/engine/ai-targeting.js": "./js/engine/ai-targeting.js?v=206",
-      "./js/engine/team-play.js": "./js/engine/team-play.js?v=206",
-      "./js/engine/ai.js": "./js/engine/ai.js?v=206",
-      "./js/engine/world-events.js": "./js/engine/world-events.js?v=206",
-      "./js/engine/basic-attack.js": "./js/engine/basic-attack.js?v=206",
-      "./js/engine/melee.js": "./js/engine/melee.js?v=206",
-      "./js/engine/combat.js": "./js/engine/combat.js?v=206",
-      "./js/engine/hero-combat.js": "./js/engine/hero-combat.js?v=206",
-      "./js/engine/damage.js": "./js/engine/damage.js?v=206",
-      "./js/engine/death-respawn.js": "./js/engine/death-respawn.js?v=206",
-      "./js/engine/ground-skills.js": "./js/engine/ground-skills.js?v=206",
-      "./js/engine/thunder.js": "./js/engine/thunder.js?v=206",
-      "./js/engine/hazards.js": "./js/engine/hazards.js?v=206",
-      "./js/engine/recall.js": "./js/engine/recall.js?v=206",
-      "./js/engine/minions.js": "./js/engine/minions.js?v=206",
-      "./js/engine/neutrals.js": "./js/engine/neutrals.js?v=206",
-      "./js/engine/lane-stones.js": "./js/engine/lane-stones.js?v=206",
-      "./js/engine/wild-hunt.js": "./js/engine/wild-hunt.js?v=206",
-      "./js/engine/objectives.js": "./js/engine/objectives.js?v=206",
-      "./js/engine/practice.js": "./js/engine/practice.js?v=206",
-      "./js/engine/progression.js": "./js/engine/progression.js?v=206",
-      "./js/engine/projectiles.js": "./js/engine/projectiles.js?v=206",
-      "./js/engine/skill-effects.js": "./js/engine/skill-effects.js?v=206",
-      "./js/engine/skill-executors.js": "./js/engine/skill-executors.js?v=206",
-      "./js/engine/skills.js": "./js/engine/skills.js?v=206",
-      "./js/engine/swoop.js": "./js/engine/swoop.js?v=206",
-      "./js/engine/solo-assist.js": "./js/engine/solo-assist.js?v=206",
-      "./js/engine/unit-motion.js": "./js/engine/unit-motion.js?v=206",
-      "./js/engine/unit.js": "./js/engine/unit.js?v=206",
-      "./js/engine/world-camera.js": "./js/engine/world-camera.js?v=206",
-      "./js/engine/world-scoreboard.js": "./js/engine/world-scoreboard.js?v=206",
-      "./js/engine/world-spawner.js": "./js/engine/world-spawner.js?v=206",
-      "./js/engine/world-step.js": "./js/engine/world-step.js?v=206",
-      "./js/engine/world-vfx.js": "./js/engine/world-vfx.js?v=206",
-      "./js/engine/world.js": "./js/engine/world.js?v=206",
-      "./js/net/codec-input.js": "./js/net/codec-input.js?v=206",
-      "./js/net/codec-snapshot.js": "./js/net/codec-snapshot.js?v=206",
-      "./js/net/codec.js": "./js/net/codec.js?v=206",
-      "./js/net/events.js": "./js/net/events.js?v=206",
-      "./js/net/guest-entities.js": "./js/net/guest-entities.js?v=206",
-      "./js/net/guest-sync.js": "./js/net/guest-sync.js?v=206",
-      "./js/net/match-summary.js": "./js/net/match-summary.js?v=206",
-      "./js/net/messages.js": "./js/net/messages.js?v=206",
-      "./js/net/multiplayer-match.js": "./js/net/multiplayer-match.js?v=206",
-      "./js/net/multiplayer.js": "./js/net/multiplayer.js?v=206",
-      "./js/net/input-queue.js": "./js/net/input-queue.js?v=206",
-      "./js/net/room-session.js": "./js/net/room-session.js?v=206",
-      "./js/net/room-view.js": "./js/net/room-view.js?v=206",
-      "./js/net/snapshot-decode.js": "./js/net/snapshot-decode.js?v=206",
-      "./js/net/snapshot-encode.js": "./js/net/snapshot-encode.js?v=206",
-      "./js/net/sync.js": "./js/net/sync.js?v=206",
-      "./js/net/transport.js": "./js/net/transport.js?v=206",
-      "./js/platform/career.js": "./js/platform/career.js?v=206",
-      "./js/platform/poster.js": "./js/platform/poster.js?v=206",
-      "./js/platform/profile-store.js": "./js/platform/profile-store.js?v=206",
-      "./js/platform/qrcode.js": "./js/platform/qrcode.js?v=206",
-      "./js/platform/storage.js": "./js/platform/storage.js?v=206",
-      "./js/render/valley-floor.js": "./js/render/valley-floor.js?v=206",
-      "./js/render/structures.js": "./js/render/structures.js?v=206",
-      "./js/render/wild-strike.js": "./js/render/wild-strike.js?v=206",
-      "./js/render/scene.js": "./js/render/scene.js?v=206",
-      "./js/render/edge-indicators.js": "./js/render/edge-indicators.js?v=206",
-      "./js/render/aim-guides.js": "./js/render/aim-guides.js?v=206",
-      "./js/render/projectiles.js": "./js/render/projectiles.js?v=206",
-      "./js/render/ground-effects.js": "./js/render/ground-effects.js?v=206",
-      "./js/render/impacts.js": "./js/render/impacts.js?v=206",
-      "./js/render/effects.js": "./js/render/effects.js?v=206",
-      "./js/render/entities.js": "./js/render/entities.js?v=206",
-      "./js/render/minimap.js": "./js/render/minimap.js?v=206",
-      "./js/render/map-markers.js": "./js/render/map-markers.js?v=206",
-      "./js/render/minions.js": "./js/render/minions.js?v=206",
-      "./js/render/nameplate.js": "./js/render/nameplate.js?v=206",
-      "./js/render/overlay.js": "./js/render/overlay.js?v=206",
-      "./js/render/renderer.js": "./js/render/renderer.js?v=206",
-      "./js/render/team-view.js": "./js/render/team-view.js?v=206",
-      "./js/render/scouting.js": "./js/render/scouting.js?v=206",
-      "./js/render/space.js": "./js/render/space.js?v=206",
-      "./js/render/lair-marks.js": "./js/render/lair-marks.js?v=206",
-      "./js/render/ridges.js": "./js/render/ridges.js?v=206",
-      "./js/render/sprite-sheet.js": "./js/render/sprite-sheet.js?v=206",
-      "./js/render/sprites.js": "./js/render/sprites.js?v=206",
-      "./js/ui/career-modal.js": "./js/ui/career-modal.js?v=206",
-      "./js/ui/emblems.js": "./js/ui/emblems.js?v=206",
-      "./js/ui/hud-skills.js": "./js/ui/hud-skills.js?v=206",
-      "./js/ui/battle-log.js": "./js/ui/battle-log.js?v=206",
-      "./js/ui/field-notes.js": "./js/ui/field-notes.js?v=206",
-      "./js/ui/hud.js": "./js/ui/hud.js?v=206",
-      "./js/ui/input-desktop.js": "./js/ui/input-desktop.js?v=206",
-      "./js/ui/input-touch.js": "./js/ui/input-touch.js?v=206",
-      "./js/ui/input.js": "./js/ui/input.js?v=206",
-      "./js/ui/lobby.js": "./js/ui/lobby.js?v=206",
-      "./js/ui/battle-tips.js": "./js/ui/battle-tips.js?v=206",
-      "./js/ui/practice.js": "./js/ui/practice.js?v=206",
-      "./js/ui/scoreboard-view.js": "./js/ui/scoreboard-view.js?v=206",
-      "./js/ui/touch-aim.js": "./js/ui/touch-aim.js?v=206"
+      "./js/game-controller.js": "./js/game-controller.js?v=207",
+      "./js/game-session.js": "./js/game-session.js?v=207",
+      "./js/audio/sound-engine.js": "./js/audio/sound-engine.js?v=207",
+      "./js/core/battle-guide.js": "./js/core/battle-guide.js?v=207",
+      "./js/core/battle-log.js": "./js/core/battle-log.js?v=207",
+      "./js/core/combat-status.js": "./js/core/combat-status.js?v=207",
+      "./js/core/lanes.js": "./js/core/lanes.js?v=207",
+      "./js/core/config.js": "./js/core/config.js?v=207",
+      "./js/core/constants.js": "./js/core/constants.js?v=207",
+      "./js/core/heroes.js": "./js/core/heroes.js?v=207",
+      "./js/core/match-score.js": "./js/core/match-score.js?v=207",
+      "./js/core/math.js": "./js/core/math.js?v=207",
+      "./js/core/nav-graph.js": "./js/core/nav-graph.js?v=207",
+      "./js/core/roster.js": "./js/core/roster.js?v=207",
+      "./js/core/skill-targeting.js": "./js/core/skill-targeting.js?v=207",
+      "./js/core/beast-arts.js": "./js/core/beast-arts.js?v=207",
+      "./js/core/art-targets.js": "./js/core/art-targets.js?v=207",
+      "./js/engine/tactical-buffs.js": "./js/engine/tactical-buffs.js?v=207",
+      "./js/engine/art-impact.js": "./js/engine/art-impact.js?v=207",
+      "./js/engine/beast-skills.js": "./js/engine/beast-skills.js?v=207",
+      "./js/engine/beast-tactics.js": "./js/engine/beast-tactics.js?v=207",
+      "./js/render/aim-marks.js": "./js/render/aim-marks.js?v=207",
+      "./js/render/art-guides.js": "./js/render/art-guides.js?v=207",
+      "./js/render/spell-fields.js": "./js/render/spell-fields.js?v=207",
+      "./js/render/strikes.js": "./js/render/strikes.js?v=207",
+      "./js/render/spell-bursts.js": "./js/render/spell-bursts.js?v=207",
+      "./js/ui/hero-grid.js": "./js/ui/hero-grid.js?v=207",
+      "./js/ui/guide.js": "./js/ui/guide.js?v=207",
+      "./js/core/siege.js": "./js/core/siege.js?v=207",
+      "./js/core/skill-data.js": "./js/core/skill-data.js?v=207",
+      "./js/core/beast-motion.js": "./js/core/beast-motion.js?v=207",
+      "./js/core/field-motion.js": "./js/core/field-motion.js?v=207",
+      "./js/core/wild-strike.js": "./js/core/wild-strike.js?v=207",
+      "./js/core/footing.js": "./js/core/footing.js?v=207",
+      "./js/core/valley.js": "./js/core/valley.js?v=207",
+      "./js/core/river-weather.js": "./js/core/river-weather.js?v=207",
+      "./js/core/team-sight.js": "./js/core/team-sight.js?v=207",
+      "./js/engine/ai-perception.js": "./js/engine/ai-perception.js?v=207",
+      "./js/engine/ai-skills.js": "./js/engine/ai-skills.js?v=207",
+      "./js/engine/ai-steering.js": "./js/engine/ai-steering.js?v=207",
+      "./js/engine/ai-targeting.js": "./js/engine/ai-targeting.js?v=207",
+      "./js/engine/team-play.js": "./js/engine/team-play.js?v=207",
+      "./js/engine/ai.js": "./js/engine/ai.js?v=207",
+      "./js/engine/world-events.js": "./js/engine/world-events.js?v=207",
+      "./js/engine/basic-attack.js": "./js/engine/basic-attack.js?v=207",
+      "./js/engine/melee.js": "./js/engine/melee.js?v=207",
+      "./js/engine/combat.js": "./js/engine/combat.js?v=207",
+      "./js/engine/hero-combat.js": "./js/engine/hero-combat.js?v=207",
+      "./js/engine/damage.js": "./js/engine/damage.js?v=207",
+      "./js/engine/death-respawn.js": "./js/engine/death-respawn.js?v=207",
+      "./js/engine/ground-skills.js": "./js/engine/ground-skills.js?v=207",
+      "./js/engine/thunder.js": "./js/engine/thunder.js?v=207",
+      "./js/engine/hazards.js": "./js/engine/hazards.js?v=207",
+      "./js/engine/recall.js": "./js/engine/recall.js?v=207",
+      "./js/engine/minions.js": "./js/engine/minions.js?v=207",
+      "./js/engine/neutrals.js": "./js/engine/neutrals.js?v=207",
+      "./js/engine/lane-stones.js": "./js/engine/lane-stones.js?v=207",
+      "./js/engine/wild-hunt.js": "./js/engine/wild-hunt.js?v=207",
+      "./js/engine/objectives.js": "./js/engine/objectives.js?v=207",
+      "./js/engine/practice.js": "./js/engine/practice.js?v=207",
+      "./js/engine/weather-trial.js": "./js/engine/weather-trial.js?v=207",
+      "./js/engine/progression.js": "./js/engine/progression.js?v=207",
+      "./js/engine/projectiles.js": "./js/engine/projectiles.js?v=207",
+      "./js/engine/skill-effects.js": "./js/engine/skill-effects.js?v=207",
+      "./js/engine/skill-executors.js": "./js/engine/skill-executors.js?v=207",
+      "./js/engine/skills.js": "./js/engine/skills.js?v=207",
+      "./js/engine/swoop.js": "./js/engine/swoop.js?v=207",
+      "./js/engine/solo-assist.js": "./js/engine/solo-assist.js?v=207",
+      "./js/engine/unit-motion.js": "./js/engine/unit-motion.js?v=207",
+      "./js/engine/unit.js": "./js/engine/unit.js?v=207",
+      "./js/engine/world-camera.js": "./js/engine/world-camera.js?v=207",
+      "./js/engine/world-scoreboard.js": "./js/engine/world-scoreboard.js?v=207",
+      "./js/engine/world-spawner.js": "./js/engine/world-spawner.js?v=207",
+      "./js/engine/world-step.js": "./js/engine/world-step.js?v=207",
+      "./js/engine/world-vfx.js": "./js/engine/world-vfx.js?v=207",
+      "./js/engine/world.js": "./js/engine/world.js?v=207",
+      "./js/net/codec-input.js": "./js/net/codec-input.js?v=207",
+      "./js/net/codec-snapshot.js": "./js/net/codec-snapshot.js?v=207",
+      "./js/net/codec.js": "./js/net/codec.js?v=207",
+      "./js/net/events.js": "./js/net/events.js?v=207",
+      "./js/net/guest-entities.js": "./js/net/guest-entities.js?v=207",
+      "./js/net/guest-sync.js": "./js/net/guest-sync.js?v=207",
+      "./js/net/match-summary.js": "./js/net/match-summary.js?v=207",
+      "./js/net/messages.js": "./js/net/messages.js?v=207",
+      "./js/net/multiplayer-match.js": "./js/net/multiplayer-match.js?v=207",
+      "./js/net/multiplayer.js": "./js/net/multiplayer.js?v=207",
+      "./js/net/input-queue.js": "./js/net/input-queue.js?v=207",
+      "./js/net/room-session.js": "./js/net/room-session.js?v=207",
+      "./js/net/room-view.js": "./js/net/room-view.js?v=207",
+      "./js/net/snapshot-decode.js": "./js/net/snapshot-decode.js?v=207",
+      "./js/net/snapshot-encode.js": "./js/net/snapshot-encode.js?v=207",
+      "./js/net/sync.js": "./js/net/sync.js?v=207",
+      "./js/net/transport.js": "./js/net/transport.js?v=207",
+      "./js/platform/career.js": "./js/platform/career.js?v=207",
+      "./js/platform/poster.js": "./js/platform/poster.js?v=207",
+      "./js/platform/profile-store.js": "./js/platform/profile-store.js?v=207",
+      "./js/platform/qrcode.js": "./js/platform/qrcode.js?v=207",
+      "./js/platform/storage.js": "./js/platform/storage.js?v=207",
+      "./js/render/valley-floor.js": "./js/render/valley-floor.js?v=207",
+      "./js/render/river-weather.js": "./js/render/river-weather.js?v=207",
+      "./js/render/structures.js": "./js/render/structures.js?v=207",
+      "./js/render/wild-strike.js": "./js/render/wild-strike.js?v=207",
+      "./js/render/scene.js": "./js/render/scene.js?v=207",
+      "./js/render/edge-indicators.js": "./js/render/edge-indicators.js?v=207",
+      "./js/render/aim-guides.js": "./js/render/aim-guides.js?v=207",
+      "./js/render/projectiles.js": "./js/render/projectiles.js?v=207",
+      "./js/render/ground-effects.js": "./js/render/ground-effects.js?v=207",
+      "./js/render/impacts.js": "./js/render/impacts.js?v=207",
+      "./js/render/effects.js": "./js/render/effects.js?v=207",
+      "./js/render/entities.js": "./js/render/entities.js?v=207",
+      "./js/render/minimap.js": "./js/render/minimap.js?v=207",
+      "./js/render/map-markers.js": "./js/render/map-markers.js?v=207",
+      "./js/render/minions.js": "./js/render/minions.js?v=207",
+      "./js/render/nameplate.js": "./js/render/nameplate.js?v=207",
+      "./js/render/overlay.js": "./js/render/overlay.js?v=207",
+      "./js/render/renderer.js": "./js/render/renderer.js?v=207",
+      "./js/render/team-view.js": "./js/render/team-view.js?v=207",
+      "./js/render/scouting.js": "./js/render/scouting.js?v=207",
+      "./js/render/space.js": "./js/render/space.js?v=207",
+      "./js/render/lair-marks.js": "./js/render/lair-marks.js?v=207",
+      "./js/render/ridges.js": "./js/render/ridges.js?v=207",
+      "./js/render/sprite-sheet.js": "./js/render/sprite-sheet.js?v=207",
+      "./js/render/sprites.js": "./js/render/sprites.js?v=207",
+      "./js/ui/career-modal.js": "./js/ui/career-modal.js?v=207",
+      "./js/ui/emblems.js": "./js/ui/emblems.js?v=207",
+      "./js/ui/hud-skills.js": "./js/ui/hud-skills.js?v=207",
+      "./js/ui/battle-log.js": "./js/ui/battle-log.js?v=207",
+      "./js/ui/field-notes.js": "./js/ui/field-notes.js?v=207",
+      "./js/ui/hud.js": "./js/ui/hud.js?v=207",
+      "./js/ui/input-desktop.js": "./js/ui/input-desktop.js?v=207",
+      "./js/ui/input-touch.js": "./js/ui/input-touch.js?v=207",
+      "./js/ui/input.js": "./js/ui/input.js?v=207",
+      "./js/ui/lobby.js": "./js/ui/lobby.js?v=207",
+      "./js/ui/battle-tips.js": "./js/ui/battle-tips.js?v=207",
+      "./js/ui/practice.js": "./js/ui/practice.js?v=207",
+      "./js/ui/scoreboard-view.js": "./js/ui/scoreboard-view.js?v=207",
+      "./js/ui/touch-aim.js": "./js/ui/touch-aim.js?v=207"
     }}
   </script>
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
@@ -205,7 +208,7 @@
           <span id="hud-objective">攻破外塔</span>
         </div>
         <section id="practice" class="hud-strip practice-only" aria-labelledby="practice-title">
-          <strong><span id="practice-title">弱水试招</span><small id="practice-rule">技能免冷却</small></strong>
+          <strong><span id="practice-title">弱水试招</span><small id="practice-rule">技能免冷却</small><button type="button" id="practice-tide" title="切换晴雨并归位" hidden>候雨</button></strong>
           <span id="practice-help" role="status">拖动对手调整站位</span>
         </section>
         <div id="hud-kill-feed" class="hud-kill-feed" aria-live="polite" aria-atomic="false"></div>
@@ -401,7 +404,7 @@
                     </header>
                     <div class="manual-body">
                       <figure id="manual-map" hidden aria-hidden="true">
-                        <img loading="lazy" src="./art/valley.webp?v=206" alt="">
+                        <img loading="lazy" src="./art/valley.webp?v=207" alt="">
                         <svg></svg>
                         <figcaption></figcaption>
                       </figure>
@@ -481,6 +484,12 @@
                           <button type="button" data-trial="portal" aria-controls="practice">练传送 ↗</button>
                         </div>
                         <p>进圈看小地图上的出口。点<b>「传送」</b>或按 <b>G</b> 才会过去。走过或被推入都不会传送。两端共用 5 秒冷却。</p>
+                        <div class="manual-exercise">
+                          <h3>雨接浅沟</h3>
+                          <button type="button" data-trial="weather" aria-controls="practice">试天候 ↗</button>
+                        </div>
+                        <p>夔在两岸之间击鼓，打到何罗鱼，余雷能沿水路传到精卫脚下。试一次晴天，再点<b>候雨</b>回到涨水开局。换精卫，趁夔抬脚<b>衔石</b>断水，或横移上岸。夜色不减视野。天候目前仅在此处试招。</p>
+                        <p class="manual-note">《海外北经》写烛阴「视为昼，瞑为夜」。《大荒东经》写夔出入水有风雨。把何罗鱼当作传雷的跳板，是本作的推演。</p>
                         <h3>借水推敌</h3>
                         <p>弱水、雨区、水道、洪水和毒泽里，推拉最远多六成。青色箭头标出多走的距离。精卫和肥遗能让脚下变干，陆吾让圈内同伴站稳。</p>
                         <h3>进草与卡位</h3>
@@ -861,6 +870,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=206"></script>
+  <script type="module" src="./js/app.js?v=207"></script>
 </body>
 </html>

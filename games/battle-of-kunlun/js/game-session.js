@@ -99,6 +99,7 @@ export function bindToolbarAndOverlayButtons(app) {
   bindBtn('btn-portal', () => app.requestPortal());
   bindBtn('practice-camera', () => app.cycleCameraMode());
   bindBtn('practice-reset', () => app.practice?.reset());
+  bindBtn('practice-tide', () => app.practice?.changeTide());
   bindBtn('practice-scene', () => app.practice?.switchScene());
   bindBtn('practice-close', () => app.practice?.close());
   bindBtn('btn-start', () => app.startGame(false));

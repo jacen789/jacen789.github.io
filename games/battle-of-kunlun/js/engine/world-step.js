@@ -1,3 +1,4 @@
+import { stepWeatherTrial } from './weather-trial.js';
 import { wallAttacker } from './hero-combat.js';
 import { stepRecall } from './recall.js';
 import { isBrushExposed } from '../core/team-sight.js';
@@ -159,6 +160,7 @@ export function simulateWorldStep(world, dt, orders = null) {
   if (world.state !== 'playing') return;
   world.stepSeconds = dt;
   world.simTime += dt;
+  if (world.practice?.weather) stepWeatherTrial(world, dt);
 
   for (const po of world.portals) {
     if (po.cd > 0) po.cd = Math.max(0, po.cd - dt);

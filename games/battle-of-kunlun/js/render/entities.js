@@ -301,6 +301,12 @@ export function heroActor(target, view) {
   const charging = target.ownSkill === 'sniper' && view.world.swoops?.some(beam =>
     beam.ownerTeam === target.team && !beam.fired && beam.windup > 0);
   const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now, charging);
+  const lift = view.world.practice?.weather?.lift;
+  if (lift > 0 && target.ownSkill === 'pulse') {
+    // The wind-up is a visible commitment, not a second invulnerable jump.
+    motion.pose = lift > .25 ? 8 : 9;
+    motion.height += Math.min(1, (1.25 - lift) * 3, lift * 6) * 31;
+  }
   const released = target.dashTimer > 0 || target.castAnimTimer > .067 || target.attackAnimTimer > .055;
   const spriteAngle = spriteBearing(motion, facing, released);
   return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion, spriteAngle };

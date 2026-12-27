@@ -1,3 +1,4 @@
+import { inRunoff } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
@@ -108,6 +109,8 @@ export function isOnWater(world, target) {
   }
   if (flooded) return true;
   if (isInRiver(target.x, target.y)) return true;
+  const sky = world?.practice?.weather;
+  if (sky && inRunoff(sky, target.x, target.y)) return true;
   for (const stream of world?.streams || []) {
     if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,
       stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2) return true;

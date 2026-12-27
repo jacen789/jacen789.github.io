@@ -74,6 +74,16 @@
       "games/battle-of-kunlun/art/heluo.webp": "f9ed659b3ccf9ca097bf1ab990f3bc8bfcdb285801541797e95b3a7ccd776182"
     }
   },
+  "kunlun-headwater": {
+    "source": "河湾双向枯水与涨水地势 · 原创 Blender 程序建模与日照渲染",
+    "review": "已核对采样与导出图，保留地形剖面、脚本和可复现工程",
+    "reference": {
+      "kunlun-headwater.zip": "8bc520211c13f752ccf4f26b5b62ea0535c57a1996ebc471bee9a99ea0654cde"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/headwater.webp": "9a107ccf145dce8febd0db1bbe1aefc684694c1dbba61444756a5325871c48ed"
+    }
+  },
   "map-reduction": {
     "source": "地图预览 · 来自战场谷地",
     "review": "已对照构图，保留缩放与压缩记录",

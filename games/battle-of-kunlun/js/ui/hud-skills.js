@@ -129,7 +129,7 @@ export function syncHudSkillPads(hud, world) {
   const kit = getHeroKit(hIdx);
   hud.syncPortal(world, local);
   syncRecall(hud, world, local);
-  const showCooldowns = !world.practice || Boolean(world.practice.exchange);
+  const showCooldowns = !world.practice || world.practice.liveCooldowns;
   const disabled = world.state !== 'playing' || Boolean(local?.dead);
 
   for (const ui of hud.skillSlots) {

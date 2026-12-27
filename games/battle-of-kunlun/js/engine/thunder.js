@@ -8,6 +8,35 @@ import { emitShockwave } from './world-vfx.js';
 
 const echo = SKILL_CONFIG.waterEcho;
 
+// A trial reports the actual last trace, not the current bank or
+// the caster's animation. A later flood cannot relabel a missed strike.
+function recordTrace(world, outcome) {
+  const sky = world.practice?.weather;
+  if (sky) {
+    sky.outcome = outcome;
+    sky.until = world.simTime + 2.5;
+  }
+}
+
+// Attribute an early block only if removing the actual shoal restores
+// the source, reach and uninterrupted water. A dry day is not a parry.
+function traceFirstBeat(world, beat) {
+  const lesson = world.practice;
+  if (!lesson?.weather || !beat.struck.has(lesson.camp.id)) return;
+  const fish = lesson.camp;
+  const bird = world.mechs.find(m => m.team !== beat.team);
+  if (world.hasSight(beat.team, fish) === false || !bird || hiddenFrom(world, bird, beat.team)) return;
+  if (lesson.weather.defending && world.zones.some(z => z.kind === 'bank') &&
+      !beat.struck.has(bird.id) && !isMechIntangible(bird) &&
+      Math.hypot(bird.x - fish.x, bird.y - fish.y) <= echo.reach &&
+      !hasWaterPath(world, fish, bird)) {
+    const unblocked = Object.create(world);
+    unblocked.zones = world.zones.filter(z => z.kind !== 'bank');
+    if (hasWaterPath(unblocked, fish, bird)) return recordTrace(world, 'blocked');
+  }
+  recordTrace(world, 'single');
+}
+
 // One pending footprint per caster. A second drumbeat still deals its
 // normal damage but cannot flood the same crossing with warnings.
 export function startThunder(world, owner, team, x, y, radius) {
@@ -25,7 +54,9 @@ export function recordThunderHit(world, beat, target, result) {
 }
 
 export function carryThunder(world, beat) {
-  if (!beat?.sources.length || world.state !== 'playing') return;
+  if (!beat || world.state !== 'playing') return;
+  if (world.practice?.weather) traceFirstBeat(world, beat);
+  if (!beat.sources.length) return;
   const { owner, team, struck } = beat;
   let closest = Infinity, point, source;
   for (const enemy of world.mechs) {
@@ -66,6 +97,7 @@ export function advanceThunder(world, mark, dt) {
     else to = mid;
   }
   const edge = sample(from);
+  recordTrace(world, 'cut');
   emitShockwave(world, edge.x, edge.y, 33, '#9ce5ed', 'fizzle', { team: mark.team });
   return false;
 }
@@ -82,12 +114,13 @@ export function landThunder(world, mark) {
   }
   const color = '#a1e8ff';
   emitShockwave(world, x, y, radius, color, 'spark', { team });
-  if (!target) return;
+  if (!target) return recordTrace(world, 'empty');
   const hit = damageMech(world, target, echo.dmg, owner, '被水中余雷击倒', {
     color, ownerTeam: team, mode: 'cut', shieldLabel: '护盾挡住余雷',
   });
+  recordTrace(world, hit.dmg ? 'hit' : 'guard');
   if (hit.dmg) recordNote(world, world.getMechById(owner), 'echo', target);
-  if (hit.dmg && world.practice && owner === world.localMechId) {
+  if (hit.dmg && world.practice && (world.practice.weather || owner === world.localMechId)) {
     world.practice.echoHits = (world.practice.echoHits || 0) + 1;
   }
   if (!hit.dmg || hit.killed || world.state !== 'playing') return;
