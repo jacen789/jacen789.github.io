@@ -1,5 +1,5 @@
 import { setOpenPasses } from '../core/mountain-passes.js';
-import { campAlive, ENRAGED_BOSS } from './snapshot-decode.js';
+import { campAlive, ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
 import { setWildVitality } from '../engine/neutrals.js';
 import { WILD_ACTIONS } from '../core/wild-habits.js';
 import { settleFooting } from '../core/footing.js';
@@ -97,8 +97,8 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
 
   const statMap = syncState._statMapScratch;
   statMap.clear();
-  if (Array.isArray(w.st) && w.st.length >= 4) {
-    for (let i = 0; i + 3 < w.st.length; i += 4) {
+  if (Array.isArray(w.st) && w.st.length >= STAT_STRIDE) {
+    for (let i = 0; i + STAT_STRIDE <= w.st.length; i += STAT_STRIDE) {
       statMap.set(w.st[i], i);
     }
   }
@@ -108,6 +108,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     sn.assists = w.st[idx + 1] || 0;
     sn.damageDealt = w.st[idx + 2] || 0;
     sn.healingDone = w.st[idx + 3] || 0;
+    sn.allyHealing = w.st[idx + 4] || 0;
     if (sn.playerId >= 0 && world.duelStats?.[sn.playerId]) {
       const ds = world.duelStats[sn.playerId];
       ds.assists = sn.assists;
@@ -119,6 +120,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       hst.assists = sn.assists;
       hst.damageDealt = sn.damageDealt;
       hst.healingDone = sn.healingDone;
+      hst.allyHealing = sn.allyHealing;
     }
   };
 
@@ -314,7 +316,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     keepPoolIds.add(eid);
     const rProf = isRemoteHuman && getPlayerProfile ? getPlayerProfile(e.p) : null;
     const hIdx = rProf?.color ?? (e.s % HERO_ROSTER.length);
-    const eCoreMod = isRemoteHuman ? resolveMod(rProf?.coreMod, e.cm) : 0;
+    const eCoreMod = resolveMod(isRemoteHuman ? rProf?.coreMod : 0, e.cm);
     const heroMeta = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const en = acquireGuestMech(syncState, eid, {
       kind: isRemoteHuman ? 'remote' : 'bot',

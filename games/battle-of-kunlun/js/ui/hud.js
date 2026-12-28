@@ -29,7 +29,7 @@ import {
 } from './hud-skills.js';
 
 export const LEADERBOARD_HEAD_HTML =
-  '<div class="lb-head-row"><span>神兽</span><span>等级</span><span>K/D/A</span><span>伤害</span><span>经验</span></div>';
+  '<div class="lb-head-row"><span>神兽</span><span>等级<small>灵印</small></span><span>K/D/A<small>助疗</small></span><span>伤害<small>总治疗</small></span><span>经验</span></div>';
 
 export class HudView {
   constructor(doc = typeof document !== 'undefined' ? document : null) {

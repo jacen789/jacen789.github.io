@@ -313,6 +313,25 @@ export class GameRenderer {
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
     drawBattlefield(ctx, field, view);
+    if (viewState.destination && !aim && !local?.dead) {
+      const goal = viewState.destination;
+      const { x, y } = teamPoint(goal.x, goal.y, myTeam);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1 / zoom, 1 / zoom);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-8, -7);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(8, -7);
+      ctx.strokeStyle = '#102e33';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = '#92ffe2';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.restore();
+    }
     if (!aim && (!world.practice || world.practice.scene === 'fang')) {
       drawObjectiveCue(ctx, world, local, elapsed);
     }

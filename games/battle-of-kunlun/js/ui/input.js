@@ -1,4 +1,5 @@
 import { CANVAS_H, CANVAS_W } from '../core/constants.js';
+import { createMoveOrder, steerToOrder } from './move-order.js';
 import { teamAngle } from '../core/valley.js';
 import { bindDesktopInput, computeMouseWorldAngle, cursorAim } from './input-desktop.js';
 import {
@@ -26,6 +27,8 @@ export class InputController {
     this.getState = opts.getState || (() => 'menu');
     this.getLocalMech = opts.getLocalMech || (() => null);
     this.pickTarget = opts.pickTarget;
+    this.walkMap = opts.walkMap || (() => null);
+    this.destination = null;
     this.getCamera = opts.getCamera || (() => ({ camX: 0, camY: 0, camZoom: 1 }));
     this.getMinimapRect = opts.getMinimapRect || (() => null);
     this.getLogicalSize = opts.getLogicalSize || (() => ({ w: CANVAS_W, h: CANVAS_H }));
@@ -113,7 +116,7 @@ export class InputController {
   }
 
   hasActiveMoveInput() {
-    return Boolean(this._moveSources.joy.active || this._moveSources.key.active || this._moveSources.swipe.active);
+    return Boolean(this.destination || this._moveSources.joy.active || this._moveSources.key.active || this._moveSources.swipe.active);
   }
 
   clearJoyGuide() {
@@ -159,6 +162,22 @@ export class InputController {
     }, 220);
   }
 
+  walkTo(point) {
+    const map = this.walkMap();
+    if (!map || this.getState() !== 'playing' || this._touchState.aimingSlot >= 0) return;
+    const pilot = this.getLocalMech();
+    if (!pilot || pilot.dead) return;
+    this.onManualTakeover();
+    this.destination = createMoveOrder(map, pilot, point);
+    this.syncMoveState(true);
+  }
+
+  cancelWalk() {
+    if (!this.destination) return;
+    this.destination = null;
+    this.onMoveStop();
+  }
+
   syncMoveState(manual = false) {
     if (this.getState() !== 'playing') return false;
     const src = this._moveSources.joy.active
@@ -169,8 +188,17 @@ export class InputController {
           ? this._moveSources.swipe
           : null;
     if (src) {
+      this.destination = null;
       this.onSteerAngle(teamAngle(src.angle, this.getLocalMech()?.team), manual, src.throttle);
       return true;
+    }
+    if (this.destination) {
+      const step = steerToOrder(this.walkMap(), this.getLocalMech(), this.destination);
+      if (step) {
+        this.onSteerAngle(step.angle, manual, step.throttle);
+        return true;
+      }
+      this.destination = null;
     }
     this.onMoveStop();
     return false;
@@ -201,6 +229,7 @@ export class InputController {
   }
 
   resetInputs() {
+    this.destination = null;
     this._keysHeld.up = false;
     this._keysHeld.down = false;
     this._keysHeld.left = false;

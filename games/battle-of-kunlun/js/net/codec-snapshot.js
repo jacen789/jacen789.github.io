@@ -23,6 +23,7 @@ import {
   ARROW_STYLES,
   BUILDINGS,
   EXT_MAGIC,
+  STAT_STRIDE,
   HUNT_PHASES,
   campAlive,
   OWNER_CODE,
@@ -403,14 +404,15 @@ export function encodeStateBin(m, opts = {}) {
     }
 
     const stArr = Array.isArray(w.st) ? w.st : [];
-    const stCount = Math.min(20, Math.floor(stArr.length / 4));
+    const stCount = Math.min(20, Math.floor(stArr.length / STAT_STRIDE));
     u8(stCount);
     for (let i = 0; i < stCount; i++) {
-      const k = i * 4;
+      const k = i * STAT_STRIDE;
       u16(clamp(stArr[k] || 0, 0, 65535));
       u8(clamp(stArr[k + 1] || 0, 0, 255));
       u16(clamp(stArr[k + 2] || 0, 0, 65535));
       u16(clamp(stArr[k + 3] || 0, 0, 65535));
+      u16(clamp(stArr[k + 4] || 0, 0, 65535));
     }
   }
 

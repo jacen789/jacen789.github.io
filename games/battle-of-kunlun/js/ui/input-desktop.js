@@ -2,19 +2,24 @@ import { pickGround, screenAngle, usesAimDistance } from '../core/valley.js';
 import { CANVAS_H, CANVAS_W, CONTROL_TUNING } from '../core/constants.js';
 import { mapTouchPoint } from '../core/math.js';
 
-export function computeMouseWorldAngle(ctrl, clientX, clientY, aim = null) {
+function canvasPoint(ctrl, clientX, clientY) {
   if (!ctrl.canvas || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
   const mRect = ctrl.canvas.getBoundingClientRect();
   if (mRect.width <= 0 || mRect.height <= 0) return null;
   const pt = mapTouchPoint(clientX, clientY, mRect, ctrl.isRotated());
+  const size = ctrl.getLogicalSize?.() || {};
+  const lw = size.w || CANVAS_W;
+  const lh = size.h || CANVAS_H;
+  return { pt, lw, lh, screenX: (pt.x / pt.width) * lw, screenY: (pt.y / pt.height) * lh };
+}
+
+export function computeMouseWorldAngle(ctrl, clientX, clientY, aim = null) {
+  const click = canvasPoint(ctrl, clientX, clientY);
+  if (!click) return null;
+  const { pt, lw, lh, screenX, screenY } = click;
   const local = ctrl.getLocalMech();
   if (local) {
     const cam = ctrl.getCamera();
-    const size = ctrl.getLogicalSize?.() || { w: CANVAS_W, h: CANVAS_H };
-    const lw = size.w || CANVAS_W;
-    const lh = size.h || CANVAS_H;
-    const screenX = (pt.x / pt.width) * lw;
-    const screenY = (pt.y / pt.height) * lh;
     // Pick the visible body when covered, otherwise aim at the ground.
     const hit = ctrl.pickTarget?.(screenX, screenY);
     const point = hit || pickGround(screenX, screenY, cam, lw, lh);
@@ -76,6 +81,14 @@ export function createMouseCanvasHandlers(ctrl, getMouseWorldAngle) {
       if (e.button === 2) {
         if (ctrl._keyAimSlot !== null) {
           ctrl.cancelKeyAim(true);
+          return;
+        }
+        const click = ctrl.walkMap?.() && canvasPoint(ctrl, e.clientX, e.clientY);
+        if (click) {
+          const { screenX: x, screenY: y, lw, lh } = click;
+          const map = ctrl.getMinimapRect?.();
+          if (map && x >= map.x && x <= map.x + map.w && y >= map.y && y <= map.y + map.h) return;
+          ctrl.walkTo(pickGround(x, y, ctrl.getCamera(), lw, lh));
         }
         return;
       }

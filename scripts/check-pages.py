@@ -1094,6 +1094,7 @@ def check_tactical_map(page):
             const entries = world.getLeaderboardEntries().map((m, i) => ({
                 ...m, isHuman: true, name: '金羽', heroName: '文鳐鱼', level: 12,
                 kills: 10, deaths: 11, assists: 12, damageDealt: 13063,
+                coreMod: i % 3, healingDone: 16808, allyHealing: 15343,
                 alive: false, respawnTimer: 13, mvpBadge: m.isSelf ? 'MVP' : 'SVP'
             }));
             const sample = Object.create(world);
@@ -1105,8 +1106,11 @@ def check_tactical_map(page):
                 return rows.length === 10 && list.scrollHeight <= list.clientHeight + 1 &&
                     rows.every(row => row.querySelector('.lb-name').textContent === '文鳐鱼' &&
                         row.querySelector('.lb-alias').textContent === '金羽' &&
+                        row.querySelector('.lb-aid').textContent === '15343' &&
+                        row.querySelector('.lb-heal').textContent === '16808' &&
+                        ['狂袭', '磐石', '乘风'].includes(row.querySelector('.lb-seal').textContent) &&
                         row.querySelector('.lb-respawn-tag').textContent === '13s' &&
-                        [...row.querySelectorAll('.lb-primary, .lb-alias, .lb-kda, .lb-hero, .lb-dmg')].every(el =>
+                        [...row.querySelectorAll('.lb-primary, .lb-alias, .lb-kda, .lb-hero, .lb-dmg, .lb-aid, .lb-heal, .lb-seal')].every(el =>
                             el.scrollWidth <= el.clientWidth + 1));
             } finally {
                 hud.syncLeaderboard(world, true);

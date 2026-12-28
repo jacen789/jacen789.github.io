@@ -36,6 +36,8 @@ export const ARROW_STYLES = Object.freeze(['arrow', 'scute', 'claw', 'fireball',
 
 export const HUNT_PHASES = Object.freeze([null, 'alert', 'chase', 'push', 'shock', 'strike', ...WILD_ACTIONS]);
 export const EXT_MAGIC = 0xa5;
+// Slow stats per seat: key, assists, damage, effective healing, subset given to teammates.
+export const STAT_STRIDE = 5;
 // The lower four bits track heat. Actual tanking and a wave inside
 // the rim are independent of each other and of the current lock.
 export const TOWER_TANKING = 1 << 4;
@@ -425,13 +427,15 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       if (off < len) {
         const stCount = u8();
         if (stCount > 20) return null;
-        st = new Array(stCount * 4);
+        st = new Array(stCount * STAT_STRIDE);
         for (let i = 0; i < stCount; i++) {
-          const k = i * 4;
+          const k = i * STAT_STRIDE;
           st[k] = u16();
           st[k + 1] = u8();
           st[k + 2] = u16();
           st[k + 3] = u16();
+          st[k + 4] = u16();
+          if (st[k + 4] > st[k + 3]) return null;
         }
       } else {
         st = [];
@@ -858,7 +862,9 @@ export function validWorld(w) {
     (w.heights === undefined || (Array.isArray(w.heights) && (!w.heights.length ||
       (w.heights.length === w.ar?.length / 4 && w.heights.every((h) => Number.isInteger(h) && h >= 0 && h <= 255))))) &&
     (w.sn === undefined || nums(w.sn, 64)) &&
-    (w.st === undefined || nums(w.st, 80)) &&
+    (w.st === undefined || (nums(w.st, STAT_STRIDE * 20) && w.st.length % STAT_STRIDE === 0 &&
+      w.st.every((v, i) => Number.isSafeInteger(v) && v >= 0 && v <= 65535 &&
+        (i % STAT_STRIDE !== 4 || v <= w.st[i - 1])))) &&
     (w.openPasses === undefined || (Number.isInteger(w.openPasses) && w.openPasses >= 0 && w.openPasses <= 255)) &&
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
     (w.nu === undefined || (nums(w.nu, 4 * ARENA_WILDLIFE.length) && w.nu.length % 4 === 0 &&

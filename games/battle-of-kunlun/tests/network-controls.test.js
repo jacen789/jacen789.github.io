@@ -31,6 +31,7 @@ import { RoomViewController } from '../js/net/room-view.js';
 import { handleNetMessage } from '../js/net/messages.js';
 import { handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
 import { assignedTeam, getHeroRole, matchRows, teamPalette } from '../js/core/roster.js';
+import { healMech } from '../js/engine/progression.js';
 import { grantKillRewards } from '../js/engine/death-respawn.js';
 import { laneProjection } from '../js/core/lanes.js';
 import { deployFormation } from '../js/engine/minions.js';
@@ -1206,4 +1207,40 @@ test('a guest can queue two independent dash lengths with intervening steering o
     assert.equal(remote.input.fDistance, null);
     assert.equal(remote.skillBufferDistances[2], null);
   }
+});
+
+test('both teams see the actual seals and only effective, friendly healing in slow state and JSON', () => {
+  const players = [
+    { id: 0, team: 0, heroIdx: 19, coreMod: 1 },
+    { id: 1, team: 1, heroIdx: 1, coreMod: 2 },
+    { id: 2, team: 0, heroIdx: 4, coreMod: 0 },
+  ];
+  const host = new SimulationWorld();
+  host.startMultiplayer({ players, localPlayerId: 0 });
+  const healer = host.getHumanMech(0);
+  const ally = host.getHumanMech(2);
+  healer.hp -= 10;
+  ally.hp -= 15;
+  healMech(host, healer, 22, undefined, healer);
+  healMech(host, ally, 40, undefined, healer);
+  healMech(host, ally, 40, undefined, healer);
+  const state = encodeWorldSnapshot(host, { includeSlow: true }, 1);
+  const binary = encodeStateBin({ meta: { round: 1, tick: 4 }, world: state }, { includeSlow: true });
+  for (const raw of [state, decodeStateBin(binary).world]) {
+    assert.ok(validWorld(raw));
+    const guest = new SimulationWorld();
+    guest.startMultiplayer({ players, localPlayerId: 1 });
+    new GuestSyncState().applyWorldToSimulation(guest, raw, { localId: 1, dt: .04 });
+    for (const world of [host, guest]) {
+      const entries = world.getLeaderboardEntries();
+      for (const p of players) {
+        const row = entries.find(e => e.team === p.team && e.heroIdx === p.heroIdx);
+        assert.equal(row.coreMod, p.coreMod);
+        assert.equal(row.healingDone, p.id === 0 ? 25 : 0);
+        assert.equal(row.allyHealing, p.id === 0 ? 15 : 0);
+      }
+    }
+  }
+  assert.equal(validWorld({ ...state, st: [0, 0, 0, 13, 14] }), false);
+  assert.equal(validWorld({ ...state, st: [0, 0, 0, 13] }), false);
 });

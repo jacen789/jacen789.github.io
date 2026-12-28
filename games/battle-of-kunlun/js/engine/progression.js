@@ -51,7 +51,10 @@ export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster
     healer.healingDone = (healer.healingDone || 0) + gained;
     if (Number.isInteger(healer.heroIdx)) {
       const hst = world.getHeroStat?.(healer.team, healer.heroIdx) || world.heroStats?.[healer.heroIdx];
-      if (hst) hst.healingDone = (hst.healingDone || 0) + gained;
+      if (hst) {
+        hst.healingDone = (hst.healingDone || 0) + gained;
+        if (healer !== mech && healer.team === mech.team) hst.allyHealing = (hst.allyHealing || 0) + gained;
+      }
     }
     if (healer.playerId >= 0 && world.duelStats?.[healer.playerId]) {
       world.duelStats[healer.playerId].healingDone = (world.duelStats[healer.playerId].healingDone || 0) + gained;

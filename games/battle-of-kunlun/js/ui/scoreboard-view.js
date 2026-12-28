@@ -1,7 +1,7 @@
 import { portraitPosition } from '../core/heroes.js';
 import { fieldScoreRows, jadeResult } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
-import { HERO_ROSTER, TEAM_BLUE } from '../core/constants.js';
+import { CORE_MODULES, HERO_ROSTER, TEAM_BLUE } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed, SOLO_LEVELS } from '../core/battle-guide.js';
 import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
@@ -139,6 +139,13 @@ function _buildLbRow(doc, e) {
     alias ? domNode(doc, 'span', 'lb-player', tag, domNode(doc, 'span', 'lb-alias', alias)) : null,
   );
   identity.title = label;
+  const mod = CORE_MODULES[e.coreMod] || CORE_MODULES[0];
+  const seal = domNode(doc, 'small', 'lb-seal ' + mod.id, mod.shortName);
+  seal.title = mod.name + ' · ' + mod.desc;
+  const healing = Math.round(e.healingDone || 0);
+  const aid = Math.min(healing, Math.round(e.allyHealing || 0));
+  const help = aid > 0 ? domNode(doc, 'small', 'lb-aid', aid) : null;
+  if (help) help.title = '为队友恢复 ' + aid + ' 点生命';
   return domNode(
     doc,
     'div',
@@ -151,9 +158,10 @@ function _buildLbRow(doc, e) {
         !e.alive && e.respawnTimer > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `${Math.ceil(e.respawnTimer)}s`) : null),
       identity,
     ),
-    domNode(doc, 'span', 'lb-tier', e.level || 1),
-    domNode(doc, 'span', 'lb-kda', `${e.kills}/${e.deaths}/${e.assists || 0}`),
-    domNode(doc, 'span', 'lb-dmg', Math.round(e.damageDealt || 0)),
+    domNode(doc, 'span', 'lb-tier', e.level || 1, seal),
+    domNode(doc, 'span', 'lb-kda', `${e.kills}/${e.deaths}/${e.assists || 0}`, help),
+    domNode(doc, 'span', 'lb-dmg', Math.round(e.damageDealt || 0),
+      healing ? domNode(doc, 'small', 'lb-heal', healing) : null),
     domNode(doc, 'span', 'lb-l', Math.max(0, (e.length ?? 5) - 5)),
   );
 }
@@ -183,7 +191,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
 
   const allies = entries.filter((e) => e.isAlly);
   const enemies = entries.filter((e) => !e.isAlly);
-  const sig = `${myTeam}|${entries.map((e) => `${formatCombatantLabel(e.name, e.heroName)}:${e.level}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 'up' : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
+  const sig = `${myTeam}|${entries.map((e) => `${formatCombatantLabel(e.name, e.heroName)}:${e.level}:${e.coreMod}:${e.healingDone}:${e.allyHealing}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 'up' : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
   if (!force && sig === c.lbHtml) return;
   c.lbHtml = sig;
 
@@ -195,7 +203,12 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
         'div',
         'lb-col',
         domNode(doc, 'div', `lb-team-divider ${cls}`, `${label} (${list.length})`),
-        domNode(doc, 'div', 'lb-head-row', ...['神兽', '等级', 'K/D/A', '伤害', '经验'].map((t) => domNode(doc, 'span', '', t))),
+        domNode(doc, 'div', 'lb-head-row',
+          domNode(doc, 'span', '', '神兽'),
+          domNode(doc, 'span', '', '等级', domNode(doc, 'small', '', '灵印')),
+          domNode(doc, 'span', '', 'K/D/A', domNode(doc, 'small', 'lb-aid', '助疗')),
+          domNode(doc, 'span', '', '伤害', domNode(doc, 'small', 'lb-heal', '总治疗')),
+          domNode(doc, 'span', '', '经验')),
         ...list.map((e) => _buildLbRow(doc, e)),
       );
     view.elLbBody.replaceChildren(
@@ -210,7 +223,8 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
     const rowCls = `lb-row${e.isSelf ? ' is-self' : ''}${e.isAlly ? ' is-ally' : ' is-enemy'}${e.alive ? '' : ' is-dead'}`;
     const respawnTag = !e.alive && (e.respawnTimer || 0) > 0 ? `<span class="lb-respawn-tag">⏳${Math.ceil(e.respawnTimer)}s</span>` : '';
     const mvp = e.mvpBadge === 'MVP' ? '<span class="mvp-tag">MVP</span>' : e.mvpBadge === 'SVP' ? '<span class="svp-tag">SVP</span>' : '';
-    return `<div class="${rowCls}"><span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${escapeHtml(e.color || '#38bdf8')}"></span><span class="lb-name">${escapeHtml(e.icon || '')}${escapeHtml(label)}</span>${respawnTag}${mvp}</span><span class="lb-tier">${escapeHtml(e.level || 1)}</span><span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="lb-dmg">${Math.round(e.damageDealt || 0)}</span><span class="lb-l">${Math.max(0, (e.length ?? 5) - 5)}</span></div>`;
+    const seal = CORE_MODULES[e.coreMod] || CORE_MODULES[0];
+    return `<div class="${rowCls}"><span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${escapeHtml(e.color || '#38bdf8')}"></span><span class="lb-name">${escapeHtml(e.icon || '')}${escapeHtml(label)}</span>${respawnTag}${mvp}</span><span class="lb-tier">${escapeHtml(e.level || 1)}<small class="lb-seal ${seal.id}">${seal.shortName}</small></span><span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}<small class="lb-aid">${Math.round(e.allyHealing || 0)}</small></span><span class="lb-dmg">${Math.round(e.damageDealt || 0)}<small class="lb-heal">${Math.round(e.healingDone || 0)}</small></span><span class="lb-l">${Math.max(0, (e.length ?? 5) - 5)}</span></div>`;
   };
 
   view.elLbBody.innerHTML =

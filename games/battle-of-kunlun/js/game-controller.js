@@ -72,6 +72,7 @@ export class BattleOfKunlunApp {
     this.soloCoreMod = 0;
     this.soloAssist = true;
     this.soloBlessing = false;
+    this.clickMove = false;
     this.difficulty = 'standard';
     this._loadPreferencesAndProfile();
 
@@ -119,6 +120,7 @@ export class BattleOfKunlunApp {
       getState: () => this._screenBlocked ? 'blocked' : this.practice?.lesson?.watching ? 'watching' : this.world.state,
       getLocalMech: () => this.world.getLocalMech(),
       pickTarget: (x, y) => this.renderer.pickTarget(x, y),
+      walkMap: () => this.clickMove && !this.practice?.lesson && !this.practice?.drag ? this.world : null,
       getCamera: () => this.renderer.camera || ({
         camX: this.world.camX,
         camY: this.world.camY,
@@ -373,6 +375,7 @@ export class BattleOfKunlunApp {
         this.practice || this.renderer._skillAim) return false;
     const unit = world.getLocalMech();
     if (!unit || unit.dead) return false;
+    this.input?.cancelWalk?.();
     const start = !(unit.recallTimer > 0);
     if (start && !canStartRecall(unit)) return false;
     this._handleManualTakeover();
@@ -397,6 +400,7 @@ export class BattleOfKunlunApp {
     const local = world.getLocalMech();
     const entry = portalAt(world, local);
     if (!canTravel(local, entry)) return false;
+    this.input?.cancelWalk?.();
     this._handleManualTakeover();
     if (this.multiplayer.active && !this.multiplayer.host) {
       return this.multiplayer.triggerPortal(entry.id);
@@ -573,6 +577,7 @@ export class BattleOfKunlunApp {
     const next = Boolean(enabled);
     if (!next) this._blurAutoAi = false;
     else if (this.world) this.world.usedAIThisRun = true;
+    if (next) this.input?.cancelWalk?.();
     this.world.aiEnabled = next;
     const local = this.world.getLocalMech?.();
     if (local) {
@@ -877,6 +882,7 @@ export class BattleOfKunlunApp {
       inlineSiege: this.hud.inlineSiege,
       objectiveVisible: this.hud.objectiveVisible,
       joyOrigin: this.input?.joyOrigin,
+      destination: this.input?.destination,
       tacticalMap: this.hud.leaderboardExpanded ? this.hud.elTacticalMap : null,
       touchAiming: this._touchAiming,
       multiplayer: this.multiplayer.getCanvasOverlayState(),

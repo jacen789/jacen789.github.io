@@ -51,6 +51,7 @@ export function loadAppPreferencesAndProfile(app) {
       if (typeof prefs.aiStance === 'string' && AI_STANCES.includes(prefs.aiStance)) {
         app.world.aiStance = prefs.aiStance;
       }
+      app.clickMove = prefs.clickMove === true;
       if (typeof prefs.cameraMode === 'string' && CAMERA_VIEW_MODES.some((m) => m.id === prefs.cameraMode)) {
         app.world.setCameraMode?.(prefs.cameraMode);
       }
@@ -71,6 +72,7 @@ export function saveAppPreferences(app) {
       speedIdx: app.world.speedIdx,
       soloAssist: app.soloAssist,
       difficulty: app.difficulty,
+      clickMove: Boolean(app.clickMove),
       soundEnabled: app.sound.enabled,
       bgmEnabled: app.sound.bgmEnabled,
       aiStance: app.world.aiStance,
@@ -138,6 +140,7 @@ export function bindToolbarAndOverlayButtons(app) {
   bindBtn('solo-assist', () => app._toggleAssist());
   bindBtn('pause-assist', () => app._toggleAssist());
   bindBtn('assist-hint', () => {
+    app.input?.cancelWalk?.();
     if (app.world.toggleFollow()) app.hud.syncHUD(app.world, { multiplayerActive: false, bestKills: app.bestKills });
   });
   bindBtn('pause-menu', () => {
@@ -173,6 +176,19 @@ export function bindToolbarAndOverlayButtons(app) {
   });
   bindBtn('btn-speed', () => app.cycleSpeed());
   bindBtn('btn-cam-mode', () => app.cycleCameraMode());
+  const walkButton = document.getElementById('btn-click-move');
+  const syncWalk = () => {
+    if (!walkButton) return;
+    walkButton.setAttribute('aria-pressed', String(Boolean(app.clickMove)));
+    walkButton.textContent = app.clickMove ? '右键走位开' : '右键走位关';
+  };
+  syncWalk();
+  bindBtn('btn-click-move', () => {
+    app.clickMove = !app.clickMove;
+    app.input.cancelWalk();
+    syncWalk();
+    app._savePreferences();
+  });
   bindBtn('btn-lb-open', () => app.toggleLeaderboard());
   bindBtn('btn-go-poster', () => app._exportSoloPoster());
   bindBtn('btn-career', () => app.openCareerModal());

@@ -27,6 +27,8 @@ export function buildLeaderboardEntries(world) {
     const dst = sn.playerId >= 0 ? world.duelStats?.[sn.playerId] : null;
     const item = {
       heroIdx: hIdx,
+      coreMod: sn.coreMod ?? 0,
+      allyHealing: Math.max(sn.allyHealing || 0, st.allyHealing || 0),
       name: sn.name || hero.name,
       heroName: hero.name,
       icon: hero.roleIcon,
@@ -68,6 +70,8 @@ export function buildLeaderboardEntries(world) {
       roleLabel: hero.roleLabel,
       color: teamPalette(p.team, myTeam).color,
       team: p.team,
+      coreMod: p.coreMod ?? 0,
+      allyHealing: st.allyHealing || 0,
       isAlly: p.team === myTeam,
       isSelf: false,
       isHuman: false,
@@ -101,6 +105,8 @@ export function buildLeaderboardEntries(world) {
       roleLabel: hero.roleLabel,
       color: teamPalette(pTeam, myTeam).color,
       team: pTeam,
+      coreMod: spec.coreMod ?? 0,
+      allyHealing: st.allyHealing || 0,
       isAlly: pTeam === myTeam,
       isSelf: false,
       isHuman: false,

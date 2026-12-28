@@ -528,7 +528,8 @@ test('respawn panel credits the killer even without a damage breakdown', () => {
 test('sound engine exposes playback status and HUD names level and experience', () => {
   assert.equal(typeof SoundEngine.prototype.isBGMPlaying, 'function');
   const hudCode = fs.readFileSync(path.join(GAME_ROOT, 'js', 'ui', 'hud.js'), 'utf8');
-  assert.ok(hudCode.includes('<span>等级</span>') && hudCode.includes('<span>经验</span>'));
+  assert.ok(hudCode.includes('<span>等级<small>灵印</small></span>') && hudCode.includes('<span>经验</span>'));
+  assert.ok(hudCode.includes('<small>助疗</small>') && hudCode.includes('<small>总治疗</small>'));
   assert.equal(hudCode.includes('<span>长</span>'), false);
 });
 

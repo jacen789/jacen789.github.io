@@ -32,6 +32,7 @@ export function createBotUnit(world, x, y, heroIdx, team, length = 5) {
   bot.assists = st.assists || 0;
   bot.damageDealt = st.damageDealt || 0;
   bot.healingDone = st.healingDone || 0;
+  bot.allyHealing = st.allyHealing || 0;
   syncMechMaxHp(bot, true);
   return bot;
 }

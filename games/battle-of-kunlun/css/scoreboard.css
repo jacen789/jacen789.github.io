@@ -852,3 +852,56 @@
     #log-count { display: none }
   }
 }
+
+@layer responsive {
+  .lb-head-row small, .lb-row small {
+    display: block;
+    margin-top: 1px;
+    white-space: nowrap;
+    font-size: max(10px, .9em);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.12;
+  }
+  .lb-seal.assault { color: #ffd692 }
+  .lb-seal.aegis { color: #9dd6ff }
+  .lb-seal.velocity { color: #a7e8cb }
+  .lb-seal { font-family: var(--story-font) }
+  .lb-aid, .lb-heal { color: #86e9c6 }
+  .lb-head-row { line-height: 1.1; color: #b4cbd4 }
+  .lb-row .lb-dmg { font-size: inherit; font-variant-numeric: tabular-nums }
+  .lb-kda, .lb-dmg { align-self: center }
+  @container arena (height < 420px) {
+    .lb-col { gap: 2px }
+    .lb-row { padding-block: 2px }
+    .lb-team-divider { padding-block: 3px }
+    .lb-head-row { padding-block: 1px; font-size: 10px }
+  }
+  @container roster (width < 217px) {
+    .lb-col :is(.lb-head-row, .lb-row) { grid-template-columns: minmax(0, 1fr) 22px 46px 32px }
+    .lb-col :is(.lb-head-row, .lb-row) > :nth-child(4) { display: block }
+    .lb-avatar { display: none }
+    .lb-primary .mvp-tag, .lb-primary .svp-tag { display: none }
+    .lb-row { font-size: 10px }
+  }
+}
+
+@layer responsive {
+  .lb-row :is(.lb-kda, .lb-dmg):not(:has(small))::after {
+    content: "";
+    display: block;
+    margin-top: 1px;
+    height: max(11.2px, 1.008em);
+  }
+  @container arena (height < 312px) {
+    .lb-col { position: relative; gap: 1px }
+    .lb-col .lb-team-divider {
+      position: absolute; top: 2px; left: 0; margin: 0;
+      font-size: 10px; padding: 3px 7px;
+    }
+    .lb-col .lb-head-row > :first-child { visibility: hidden }
+    .lb-row { font-size: 10.5px; padding-block: 1px; line-height: 1.12 }
+    .lb-head-row, .lb-row { min-height: 0 }
+    .lb-hero { max-height: 23px }
+  }
+}
