@@ -1,3 +1,4 @@
+import { creditDamage } from './contribution.js';
 import { heroDamage, softenFocus } from './hero-combat.js';
 import { recordNote } from '../core/battle-log.js';
 import { enterCombat } from '../core/team-sight.js';
@@ -262,7 +263,10 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
     target.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: dmgSimNow };
   }
   const dmgBucket = opts.dmgSource === 'basic' ? 'basic' : opts.dmgSource === 'env' ? 'env' : 'skill';
-  target.dmgRec[dmgBucket] = (target.dmgRec[dmgBucket] || 0) + dmg;
+  // A finisher still displays its full impact. Credit the life at risk
+  // before the hit, even if a life-saving blessing fires afterwards.
+  const credited = Math.min(dmg, Math.max(0, before));
+  target.dmgRec[dmgBucket] = (target.dmgRec[dmgBucket] || 0) + credited;
   target.dmgRec.lastAt = dmgSimNow;
 
   const isLocalTarget = world && target.id === world.localMechId;
@@ -286,7 +290,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
     const nowSim = world.simTime || 0;
     if (attacker && attacker !== target) {
       enterCombat(attacker);
-      attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
+      creditDamage(world, attacker, credited);
       if (!isSameTeam(attacker, target)) {
         target.lastAttackerId = attacker.id;
         target.lastAttackerTeam = attacker.team ?? TEAM_BLUE;
@@ -299,13 +303,6 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
         if (!target._recentDamagers) target._recentDamagers = new Map();
         target._recentDamagers.set(attacker.id, nowSim);
       }
-      if (Number.isInteger(attacker.heroIdx)) {
-        const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
-        if (dst) dst.damageDealt = (dst.damageDealt || 0) + dmg;
-      }
-      if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
-        world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
-      }
     } else if (!attacker && Number.isInteger(opts.ownerTeam) && opts.ownerTeam !== (target.team ?? TEAM_RED)) {
       target.lastAttackerId = attackerId;
       target.lastAttackerTeam = opts.ownerTeam;
@@ -313,7 +310,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
       target.lastAttackerTime = nowSim;
       if (Number.isInteger(opts.killerHeroIdx) && opts.killerHeroIdx >= 0) {
         const dst = world.getHeroStat?.(opts.ownerTeam, opts.killerHeroIdx) || world.heroStats?.[opts.killerHeroIdx];
-        if (dst) dst.damageDealt = (dst.damageDealt || 0) + dmg;
+        if (dst) dst.damageDealt = (dst.damageDealt || 0) + credited;
       }
     }
   }

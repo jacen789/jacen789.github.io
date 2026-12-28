@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeMatchScore } from '../js/core/match-score.js';
+import { damageMech } from '../js/engine/damage.js';
 import { healMech } from '../js/engine/progression.js';
 import { damageNeutral, damageStructure } from '../js/engine/objectives.js';
 import { stepPendingSpawns } from '../js/engine/world-spawner.js';
@@ -33,6 +34,7 @@ test('blocked attacks give no siege credit, and even a lethal attack spends only
   assert.equal(damageStructure(w, base, 99999, bot.id).dmg, 32);
   assert.equal(damageStructure(w, base, 99999, bot.id).dmg, 0);
   assert.equal(row().siegeDamage, 32);
+  assert.equal(row().damageDealt, 32);
   const before = row().mvpScore;
   w.mechs.splice(w.mechs.indexOf(bot), 1);
   w.queueBotRespawn(bot.heroIdx, bot.team, .1);
@@ -66,4 +68,20 @@ test('boss credit counts each recent combatant and healer once, excluding bystan
   for (const m of [rival, late, bystander]) assert.equal(m.bossClaims || 0, 0);
   assert.equal(killer.wildDamage, hp);
   assert.equal(w.getLeaderboardEntries().filter(r => r.bossClaims).length, 3);
+});
+
+test('the impact still shows full force, but a finisher only earns the remaining hero health once', () => {
+  for (const owner of [0, 1]) {
+    const world = new SimulationWorld();
+    const players = [0, 1].map(id => ({ id, team: id, heroIdx: id, coreMod: 1 }));
+    world.startMultiplayer({ players, localPlayerId: 0 });
+    const hero = world.getHumanMech(owner), victim = world.getHumanMech(1 - owner);
+    Object.assign(victim, { spawnProtectTimer: 0, hp: 3, shieldTimer: 0 });
+    const impact = damageMech(world, victim, 300, hero.id, '交锋', { dmgSource: 'basic' });
+    assert.ok(impact.killed && impact.dmg > 3);
+    for (const entry of [hero, world.getHeroStat(owner, hero.heroIdx), world.duelStats[owner],
+      world.getLeaderboardEntries().find(p => p.team === owner && p.heroIdx === hero.heroIdx)]) {
+      assert.equal(entry.damageDealt, 3);
+    }
+  }
 });

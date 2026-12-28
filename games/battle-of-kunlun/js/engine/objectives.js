@@ -1,4 +1,4 @@
-import { creditObjective } from './contribution.js';
+import { creditDamage } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
@@ -204,7 +204,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   const dmg = Math.min(struct.hp - floor, Math.max(1, Math.round(scaled)) * multiplier);
   if (dmg <= 0) return { destroyed: false, dmg: 0 };
   if (attacker) {
-    creditObjective(world, attacker, 'siegeDamage', dmg);
+    creditDamage(world, attacker, dmg, 'siegeDamage');
     if (!opts.starburst) world.recordPilotHit?.(attacker, struct);
   }
   const unseal = struct.kind === 'turret' && dmg >= struct.hp && isBaseShielded(world, struct.team);
@@ -213,14 +213,6 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
 
   if (attacker) {
     enterCombat(attacker);
-    attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
-    if (Number.isInteger(attacker.heroIdx)) {
-      const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
-      if (dst) dst.damageDealt = (dst.damageDealt || 0) + dmg;
-    }
-    if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
-      world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
-    }
     if (attacker.id === world.localMechId) {
       world.pushSound?.(shielded ? 'hit' : 'hitHeavy');
       world.addPopup?.(

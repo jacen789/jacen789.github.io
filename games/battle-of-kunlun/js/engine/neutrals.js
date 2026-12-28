@@ -1,4 +1,4 @@
-import { creditBoss, creditObjective } from './contribution.js';
+import { creditBoss, creditDamage, creditFang } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
 import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, swimBend, watchTerritory } from './wild-hunt.js';
@@ -109,7 +109,7 @@ function takeFang(world, camp) {
   const { carrier } = fangControl(camp, world.mechs);
   if (!carrier) return;
   camp.dropTime = 0;
-  creditObjective(world, carrier, 'fangClaims');
+  creditFang(world, carrier);
   carrier.overlordBuffTimer = FANG_SECONDS;
   recordHunt(world, camp, carrier.team, carrier, true);
   announceBoss(world, camp, 'fang', carrier.team);
@@ -174,16 +174,8 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     alertNest(world, camp, attacker);
     camp.lastHitByTeam = attacker.team;
     (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
-    creditObjective(world, attacker, 'wildDamage', dmg);
+    creditDamage(world, attacker, dmg, 'wildDamage');
     enterCombat(attacker);
-    attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
-    if (Number.isInteger(attacker.heroIdx)) {
-      const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
-      if (dst) dst.damageDealt = (dst.damageDealt || 0) + dmg;
-    }
-    if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
-      world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
-    }
     if (attacker.id === world.localMechId) {
       world.pushSound?.('hit');
       world.addPopup?.(

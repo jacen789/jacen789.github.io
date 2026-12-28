@@ -15,12 +15,21 @@ export function contributors(world, team, killer, attackers) {
 
 // The live unit, its respawn slot and the human seat outlive one
 // another in different ways. Keep the three ledgers in sync.
-export function creditObjective(world, actor, key, amount = 1) {
-  const slot = world.getHeroStat?.(actor.team, actor.heroIdx);
+function creditContribution(world, actor, key, amount = 1) {
+  const slot = world.getHeroStat?.(actor.team, actor.heroIdx) ?? world.heroStats?.[actor.heroIdx];
   const seat = actor.playerId >= 0 && world.duelStats?.[actor.playerId];
   for (const target of [actor, slot, seat]) {
     if (target) target[key] = (target[key] || 0) + amount;
   }
+}
+
+export function creditDamage(world, actor, amount, category) {
+  creditContribution(world, actor, 'damageDealt', amount);
+  if (category) creditContribution(world, actor, category, amount);
+}
+
+export function creditFang(world, carrier) {
+  creditContribution(world, carrier, 'fangClaims');
 }
 
 export function creditBoss(world, camp, team, killer) {
@@ -28,7 +37,7 @@ export function creditBoss(world, camp, team, killer) {
   for (const ally of world.mechs) {
     if (ally.team !== team || ally.dead) continue;
     if (ally === killer || attackers?.get(ally.id) >= cutoff || helpers.has(ally.id)) {
-      creditObjective(world, ally, 'bossClaims');
+      creditContribution(world, ally, 'bossClaims');
     }
   }
   camp.hunters?.clear();
