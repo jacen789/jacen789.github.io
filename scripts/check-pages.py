@@ -1489,6 +1489,30 @@ def check_match(page, touch, training=None):
     # Measure while the match awaits input. A live fight can kill the pilot
     # between viewports and correctly hide the follow button until respawn.
     check_fullscreen(page, touch)
+    # Stationary clock in the top corner. The forecast has its own space
+    # and the live weather glyph stays clear of a double-digit minute.
+    assert page.evaluate("""() => {
+        const {hud, world} = window.__BATTLE_OF_KUNLUN__;
+        const weather = world.weather;
+        const clock = document.querySelector('#hud-clock');
+        const goal = document.querySelector('#hud-objective');
+        const next = document.querySelector('#hud-forecast');
+        try {
+            world.weather = {...weather, condition: 'storm', conditionAge: 1, remaining: 3, next: '雨歇', arrival: 20};
+            hud.syncHUD(world, {matchTimeMs: 678000});
+            const stamp = document.createRange();
+            stamp.selectNodeContents(clock);
+            const mark = getComputedStyle(clock, '::before');
+            const edge = clock.getBoundingClientRect().left + parseFloat(mark.left) + parseFloat(mark.width);
+            return clock.dataset.weather === '雷' && clock.textContent === '11:18' &&
+                stamp.getBoundingClientRect().left >= edge + 2 &&
+                goal.innerText.includes('雷') && next.innerText === '歇3s' &&
+                [clock, goal, next].every(e => e.clientWidth >= e.scrollWidth - 1);
+        } finally {
+            world.weather = weather;
+            hud.syncHUD(world);
+        }
+    }""")
     if touch:
         check_hud_insets(page)
         check_landscape_hud(page, auto=False)

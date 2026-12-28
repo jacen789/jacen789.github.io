@@ -83,10 +83,10 @@ export function updateWeather(sky, elapsed, pace = 1) {
 // runs its own short clock and does not opt into these match events.
 export const WEATHER_PERIOD = MATCH_DAY_SECONDS * 2;
 export const CONDITIONS = Object.freeze({
-  wind: { name: '谷风', sign: '风', cue: '顺风下坡，近岸风停' },
-  storm: { name: '雷雨', sign: '雷', cue: '水中易见，传雷更远' },
-  mist: { name: '河雾', sign: '雾', cue: '水中静行，更难被看见' },
-  snow: { name: '飞雪', sign: '雪', cue: '狌狌避雪，地上留足迹' },
+  wind: { name: '谷风', sign: '风', hint: '顺风下坡加速', cue: '顺风下坡，近岸风停' },
+  storm: { name: '雷雨', sign: '雷', hint: '水中雷传更远', cue: '水中易见，传雷更远' },
+  mist: { name: '河雾', sign: '雾', hint: '静行涉水隐蔽', cue: '水中静行，更难被看见' },
+  snow: { name: '飞雪', sign: '雪', hint: '踏雪留下足迹', cue: '狌狌避雪，地上留足迹' },
 });
 
 const skies = [
@@ -96,7 +96,7 @@ const skies = [
 
 function matchSky(sky, t) {
   sky.condition = null;
-  sky.strength = sky.conditionLeft = 0;
+  sky.strength = sky.conditionLeft = sky.conditionAge = 0;
   for (let i = 0; i <= skies.length; i++) {
     const [start, end, key] = skies[i % skies.length];
     if (t < start || i === skies.length) {
@@ -107,6 +107,7 @@ function matchSky(sky, t) {
     if (t < end) {
       sky.condition = key;
       sky.conditionLeft = end - t;
+      sky.conditionAge = t - start;
       sky.strength = ramp(t, start, start + 2) * ramp(t, end, end - 2);
     }
   }

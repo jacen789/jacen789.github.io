@@ -2,6 +2,7 @@ import { ENEMY_ABILITY_TIMING, HEAD_R, MECH_BASE_SPEED, getHeroKit } from '../co
 import { acrossPass, blocksRepair, MOUNTAIN_PASSES, passSide, seamAt } from '../core/mountain-passes.js';
 import { lineBlockedByWalls, pointToSegmentDistSq, segmentIntersectsCapsule } from '../core/math.js';
 import { planArt, wetSeam } from '../core/art-targets.js';
+import { hasSiegeWave } from '../core/siege.js';
 import { dashEnd, isOnWater } from '../core/valley.js';
 import { isRaining, updateMatchWeather } from '../core/river-weather.js';
 
@@ -28,7 +29,7 @@ function routeSaving(unit, pass, goal) {
   return Math.min(around(1), around(-1)) - distance(unit, pass) - distance(pass, goal);
 }
 
-const GUARD_SAVING = 56;
+const GUARD_SAVING = 44;
 
 function flank(goal, threats) {
   return threats.expert && (goal.kind === 'drop' || goal.kind === 'neutral_boss' ||
@@ -39,12 +40,12 @@ function flank(goal, threats) {
 // ridge. A routine rotation still requires a much shorter detour.
 function usefulCut(world, unit, goal, pass, threats) {
   const defence = goal.kind === 'defend_tower' || goal.kind === 'defend_base';
-  const urgent = defence || flank(goal, threats);
+  const urgent = defence || flank(goal, threats) || goal.kind === 'neutral_boss';
   const gap = distance(unit, pass);
-  if (world.obstacles?.[pass.wall.id] !== pass.wall || gap > (urgent ? 420 : 270)) return false;
+  if (world.obstacles?.[pass.wall.id] !== pass.wall || gap > (urgent ? 450 : 360)) return false;
   const near = passSide(pass, unit), far = passSide(pass, goal);
-  if (near * far >= 0 || Math.abs(far) < 90 || Math.abs(near) < 48) return false;
-  if (routeSaving(unit, pass, goal) <= (urgent ? GUARD_SAVING : 82)) return false;
+  if (near * far >= 0 || Math.abs(far) < 66 || Math.abs(near) < 40) return false;
+  if (routeSaving(unit, pass, goal) <= (urgent ? GUARD_SAVING : 60)) return false;
   const lip = acrossPass(pass, Math.sign(near) * 56);
   const exit = acrossPass(pass, Math.sign(far) * 96);
   if (lineBlockedByWalls(unit.x, unit.y, lip.x, lip.y, world.obstacles, HEAD_R)) return false;
@@ -52,10 +53,38 @@ function usefulCut(world, unit, goal, pass, threats) {
   return !world.mechs.some(m => m.team === unit.team && m !== unit && !m.dead && distance(m, exit) < 85);
 }
 
+// A lane waypoint lies on the near side even when a useful route to
+// the lair crosses the ridge. Scout a public spawn between waves. Keep
+// a short commitment across the opening, never through new pressure.
+function lairRoute(world, unit, strategy) {
+  if (world.practice || strategy.target?.kind !== 'siege_turret' ||
+      strategy.lanePressure || strategy.canShootStructure || strategy.nearestOppDist < 420 ||
+      unit.hp < unit.maxHp * .72 || !strategy.target.structObj ||
+      hasSiegeWave(world, strategy.target.structObj)) return;
+  for (const camp of world.neutrals || []) {
+    if (!camp.isBoss || !camp.alive) continue;
+    const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;
+    const dist = Math.hypot(x - unit.x, y - unit.y);
+    if (dist > 830) continue;
+    if (unit.lairRoute?.until > world.simTime && unit.lairRoute.id === camp.id) {
+      if (world.openPasses & unit.lairRoute.bit) return;
+      return { x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name, lair: camp.id };
+    }
+    // On a solo scout protect our own lane. Across the valley only
+    // offer this route to a teammate already at the lair.
+    const support = world.mechs.some(m => m !== unit && m.team === unit.team && !m.dead &&
+      Math.hypot(m.x - x, m.y - y) < 520);
+    if (!support && (world.overdrivePhaseActive || !world.structures.some(t =>
+        t.team === unit.team && t.kind === 'turret' && !t.destroyed && distance(t, unit) < 405))) continue;
+    return { x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name, lair: camp.id };
+  }
+}
+
 // An independent bot may spend movement on a shortcut. Never commit
 // a human's abilities, jump into a live tower or set up under attack.
 export function openShortcut(world, unit, strategy, threats) {
-  const { target: goal, blockedByWall, nearestOppDist } = strategy;
+  const { target, nearestOppDist } = strategy;
+  let goal = target;
   const drum = unit.ownSkill === 'pulse';
   if (unit.kind !== 'bot' || !(drum || unit.ownSkill === 'flood') || !unit.skillCooldowns) return;
   const [q, e, f] = unit.skillCooldowns;
@@ -63,9 +92,11 @@ export function openShortcut(world, unit, strategy, threats) {
       seamAt(world, unit.landing, false)) {
     return { angle: unit.angle, skill1: !unit.landing.charged, throttle: 0, target: goal, reason: '合鼓开山' };
   }
-  if (!goal || !blockedByWall || goal.inPosition || goal.kind === 'fountain' ||
+  if (!goal || goal.inPosition || goal.kind === 'fountain' || goal.kind === 'withdraw' ||
       strategy.kiting || unit.dashTimer > 0 || unit.voltStunTimer > 0 ||
-      nearestOppDist < 365) return;
+      nearestOppDist < 320) return;
+  goal = lairRoute(world, unit, strategy) || target;
+  if (!strategy.blockedByWall && goal === target && goal.kind !== 'neutral_boss') return;
   if (!drum && f > 0) {
     const wave = world.zones?.find(z => z.caster === unit && z.contact && z.delay > 0);
     if (wave && usefulCut(world, unit, goal, wave.contact.pass, threats)) {
@@ -73,12 +104,17 @@ export function openShortcut(world, unit, strategy, threats) {
     }
     return;
   }
-  if (drum ? q > 0 || e > 0 : goal.kind !== 'defend_tower' && goal.kind !== 'defend_base' && !flank(goal, threats)) return;
-  if (drum && unit.combatDelay > 0) return;
+  if (drum ? q > 0 || e > 0 : goal.kind !== 'defend_tower' && goal.kind !== 'defend_base' &&
+      goal.kind !== 'neutral_boss' && !flank(goal, threats)) return;
+  if (drum && unit.combatDelay > .5) return;
   const pass = MOUNTAIN_PASSES.find(p => usefulCut(world, unit, goal, p, threats));
   if (!pass) return;
   const angle = angleTo(unit, pass);
   const plan = { target: goal, angle, throttle: 0 };
+  const commit = () => {
+    if (goal.lair == null) return;
+    unit.lairRoute = { id: goal.lair, bit: pass.bit, until: world.simTime + 5 };
+  };
   if (drum) {
     const sk = getHeroKit(unit.heroIdx)[1];
     const reach = Math.min(sk.dashDist, distance(unit, pass) + 56);
@@ -89,6 +125,7 @@ export function openShortcut(world, unit, strategy, threats) {
       }
       return;
     }
+    commit();
     return { ...plan, skill2: true, skillAim2: angle, skillDistance2: reach, reason: '跃向石脉' };
   }
   // Only spend the stag's long cooldown for urgent defence or a contested objective. A spring
@@ -115,9 +152,13 @@ export function openShortcut(world, unit, strategy, threats) {
     const lost = MECH_BASE_SPEED * windup - gap;
     if (lost > 0 && routeSaving(unit, pass, goal) < lost + GUARD_SAVING) return;
   }
-  if (wet) return { ...plan, phase: true, ultAim: angle, reason: '冲开山口' };
+  if (wet) {
+    commit();
+    return { ...plan, phase: true, ultAim: angle, reason: '冲开山口' };
+  }
   if (e <= 0) {
     if (gap > springSkill.range) return { ...plan, reason: '靠近石脉' };
+    commit();
     return { ...plan, skill2: true, skillAim2: angle, skillDistance2: gap, reason: '引泉浸石' };
   }
   if (spring?.delay > 0) {

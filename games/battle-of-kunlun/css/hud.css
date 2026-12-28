@@ -98,7 +98,7 @@
   .hud-strip {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 48px;
+    grid-template-columns: minmax(0, 1fr) 50px;
     grid-template-rows: 16px 13px auto;
     gap: 1px 4px;
     align-content: center;
@@ -226,10 +226,11 @@
   #hud-strip {
     column-gap: 2px;
     & #hud-team-score { font-size: 12.5px; word-spacing: -2px }
-    & #hud-team-score.long-score { font-size: 10.5px; word-spacing: -3px }
+    & #hud-team-score.long-score { font-size: 10.5px; word-spacing: -1.4px }
   }
   #hud-clock[data-weather] {
     position: relative;
+    padding-left: 15px;
     border-color: transparent;
     &::before {
       content: attr(data-weather);
@@ -245,7 +246,7 @@
     }
     &[data-weather="雷"]::before { color: #ffdb90 }
     &[data-weather="雪"]::before { color: #e3fdff }
-    &[data-forecast]::before { color: #ffdf96; top: -2px }
+    &[data-forecast]::before { top: -1px }
     &[data-forecast]::after {
       content: "";
       position: absolute;
@@ -260,8 +261,32 @@
     &[data-forecast="3"] { --until: 60% }
     &[data-forecast="2"] { --until: 80% }
   }
-  #hud-objective {
+  .hud-tactic {
     grid-area: 3 / 1 / 4 / -1;
+    display: flex;
+    gap: 4px;
+    align-items: baseline;
+    justify-content: center;
+    min-width: 0;
+  }
+  #hud-forecast:empty { display: none }
+  #hud-forecast {
+    font: 700 11px/13px var(--fx-font-sans);
+    color: #ffdb90;
+    white-space: nowrap;
+    padding-left: 4px;
+    border-left: 1px solid #e8d89766;
+  }
+  #hud-objective:empty + #hud-forecast { padding-left: 0; border-left: 0 }
+  #hud-objective.sky-hint { color: #a1f2e4 }
+  @container score (width < 116px) {
+    .hud-tactic:has(#hud-forecast:not(:empty)) { gap: 3px }
+    .hud-tactic:has(#hud-forecast:not(:empty)) #hud-objective { font-size: 10.5px }
+  }
+  #hud-objective {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
     font: 650 11.5px/15px var(--fx-font-sans);
     color: #ffe2a5;
     white-space: nowrap;

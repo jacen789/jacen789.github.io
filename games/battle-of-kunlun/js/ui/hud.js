@@ -101,6 +101,7 @@ export class HudView {
     if (!this.doc) return;
     this.shell = this._qs('.app-shell');
     this.elClock = this._el('hud-clock');
+    this.elForecast = this._el('hud-forecast');
     this.elGoal = this._el('hud-objective');
     this.elTeamScore = this._el('hud-team-score');
     this.elDefence = this._el('hud-defence');
@@ -484,6 +485,7 @@ export class HudView {
     }
 
     // Guests interpolate snapshots without advancing the local simulation.
+    let weatherHint = '', nextMark = '';
     if (this.elClock) {
       const seconds = matchTimeMs == null ? world.simTime || 0 : matchTimeMs / 1000;
       const time = Math.floor(seconds);
@@ -495,10 +497,15 @@ export class HudView {
       const sky = CONDITIONS[world.weather?.condition];
       const soon = !world.practice && nextSkyChange(world.weather, seconds);
       const forecast = soon ? soon.seconds + ' 秒后' + soon.name : '';
-      if (c.sight !== reach || c.sky !== sky || c.forecast !== forecast) {
+      const phase = world.weather?.phase;
+      const mark = sky?.sign || (phase === '黎明' ? '曙' : phase === '涨水' || phase === '夜雨' ? '雨' : '');
+      if (sky && world.weather.conditionAge < 2.8) weatherHint = sky.hint;
+      if (soon) nextMark = soon.sign + soon.seconds + 's';
+      if (c.sight !== reach || c.mark !== mark || c.sky !== sky || c.forecast !== forecast) {
+        c.mark = mark;
         c.sky = sky;
         c.forecast = forecast;
-        if (soon || sky) this.elClock.setAttribute?.('data-weather', (soon || sky).sign);
+        if (mark) this.elClock.setAttribute?.('data-weather', mark);
         else this.elClock.removeAttribute?.('data-weather');
         if (soon) this.elClock.setAttribute?.('data-forecast', String(soon.seconds));
         else this.elClock.removeAttribute?.('data-forecast');
@@ -511,7 +518,12 @@ export class HudView {
       const goal = battleGoal(world.structures, local, world);
       // A pilot can cross a lane while heading for a boss. During auto
       // play the dock already names that plan, not the road underfoot.
-      const label = aiVisible && local && !local.dead && !goal?.alert ? '' : goal?.label || '查看战绩';
+      if (goal?.alert) weatherHint = '';
+      const label = weatherHint || (aiVisible && local && !local.dead && !goal?.alert ? '' : goal?.label || '查看战绩');
+      if (this.elForecast) {
+        const chip = goal?.alert || label.length > 6 ? '' : nextMark;
+        if (c.chip !== chip) this.elForecast.textContent = c.chip = chip;
+      }
       // Keep an acknowledged warning folded through its fade-out. If
       // another danger takes the slot, the original notice can still show.
       const alarm = world.banner;
@@ -523,6 +535,7 @@ export class HudView {
       }
       if (c.objective !== label) {
         c.objective = label;
+        this.elGoal.classList?.toggle('sky-hint', Boolean(weatherHint));
         this.elGoal.textContent = label;
       }
     }

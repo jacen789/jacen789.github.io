@@ -389,6 +389,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     if (!camp) continue;
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
     const firstHunt = opening && homeCamp.id === camp.id;
+    const throughPass = isBoss && self.lairRoute && self.lairRoute.id === camp.id &&
+      self.lairRoute.until > snapshot.simTime && (snapshot.openPasses & self.lairRoute.bit) &&
+      !pressure && !assigned.includes(self) && nearestOppDist > 320 && selfHpPct > .62;
     // Only public boss landmarks and the assigned opening camp can
     // generate a distant scouting order. Everything else needs to
     // be in reach before we pay for the team-wide visibility check.
@@ -402,10 +405,10 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       // reacting to its health, attack or aggro across the mountains.
       const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;
       const dist = Math.hypot(x - hx, y - hy);
-      if (isBoss && camp.alive && selfHpPct >= .45 && (hunter || snapshot.practice)) {
+      if (isBoss && camp.alive && selfHpPct >= .45 && (hunter || snapshot.practice || throughPass)) {
         const support = threats.allies.filter(a => Math.hypot(a.x - x, a.y - y) < 520).length;
         consider({ x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name },
-          1040 + support * 130 + (selfHpPct > .65 ? 85 : -90) - dist * .26);
+          throughPass ? 1280 : 1040 + support * 130 + (selfHpPct > .65 ? 85 : -90) - dist * .26);
       } else if (firstHunt && snapshot.hasSight(selfTeam, { x, y }) === false) {
         consider({ x, y, dist, kind: 'neutral_buff', label: '探查' + camp.name }, 1360 - dist * .1);
       }
@@ -430,7 +433,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         !threats.allies.some(a => a.hpPct >= .56 && a.dist < 1200 &&
           nearerHelper(a, camp, dc, self)) &&
         enemies.filter(e => !e.intangible && Math.hypot(e.x - camp.x, e.y - camp.y) < 520).length <= alliesNear + 1;
-      if (!contest && !snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
+      if (!contest && !throughPass && !snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
           (pressure || dc > 830 || !(engaged || alliesNear && dc < 520))) continue;
       const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26 +
         (contest ? (camp.hp < camp.maxHp * .4 ? 380 : 220) : 0);
@@ -445,7 +448,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           kind: 'neutral_boss',
           label: stand.escaping ? '避开震地' : camp.kind === 'tyrant' ? '争夺烛龙' : '争夺穷奇',
         },
-        bossScore
+        throughPass ? Math.max(bossScore, 1280) : bossScore
       );
     } else if (firstHunt || dc < huntRange) {
       // Finish a nearby pack only while hunting it. A lone youngster
@@ -612,6 +615,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     primarySiegeStruct,
     canShootStructure,
     passingShot,
+    lanePressure: pressure,
     soldier: wave.shot,
     kiting,
     reason: roleLabel || best.label,

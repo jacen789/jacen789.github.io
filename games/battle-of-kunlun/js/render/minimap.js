@@ -1,5 +1,5 @@
 import { MOUNTAIN_PASSES, acrossPass } from '../core/mountain-passes.js';
-import { stubbleAt } from '../core/reeds.js';
+import { STUBBLE, stubbleAt } from '../core/reeds.js';
 import { exposedPieces } from '../core/stone-ford.js';
 import { GULLY, POOL } from '../core/river-weather.js';
 import { portalAt, canTravel } from '../core/battle-guide.js';
@@ -50,14 +50,20 @@ function drawCover(ctx, world, sx, sy, detail) {
       ctx.stroke();
     }
   }
-  if (detail) for (const pass of MOUNTAIN_PASSES) {
+  if (detail || world.openPasses) for (const pass of MOUNTAIN_PASSES) {
     if (world.openPasses & pass.bit) {
-      ctx.fillStyle = '#ffc46f';
+      ctx.fillStyle = '#ffcf74';
       for (const s of [-1, 1]) {
         const lip = acrossPass(pass, 0, s * 77);
-        ctx.fillRect(lip.x * sx - 1.5, lip.y * sy - 1.5, 3, 3);
+        const x = lip.x * sx, y = lip.y * sy;
+        if (!detail) {
+          ctx.fillStyle = '#372712';
+          ctx.fillRect(x - 1.9, y - 1.9, 3.8, 3.8);
+          ctx.fillStyle = '#ffcf74';
+        }
+        ctx.fillRect(x - 1.25, y - 1.25, 2.5, 2.5);
       }
-    } else {
+    } else if (detail) {
       const a = acrossPass(pass, -31), b = acrossPass(pass, 31);
       ctx.strokeStyle = '#ffd792';
       ctx.lineWidth = 1.4;
@@ -66,6 +72,19 @@ function drawCover(ctx, world, sx, sy, detail) {
       ctx.lineTo(b.x * sx, b.y * sy);
       ctx.stroke();
     }
+  }
+  if (!detail) for (const zone of world.zones || []) {
+    if (zone.artId !== STUBBLE.id || !(zone.life > 0)) continue;
+    const x = zone.x * sx, y = zone.y * sy;
+    ctx.beginPath();
+    ctx.moveTo(x - 1.8, y + 2.2);
+    ctx.lineTo(x + 1.8, y - 2.2);
+    ctx.strokeStyle = '#3b201c';
+    ctx.lineWidth = 3.6;
+    ctx.stroke();
+    ctx.strokeStyle = '#ff9c70';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
   }
   if (detail) for (const bush of world.bushes || ARENA_BUSHES) {
     const x = bush.x * sx, y = bush.y * sy, r = (bush.r || 85) * sx;
@@ -405,6 +424,9 @@ function drawContacts(ctx, world, myTeam, size, frame, peek, detail) {
 // The guest receives serials, not the host's local minion ids.
 function mapVisibility(world, team) {
   let key = team + ':' + (world.openPasses || 0);
+  for (const zone of world.zones || []) {
+    if (zone.artId === STUBBLE.id && zone.life > 0) key += 'r' + zone.x + ',' + zone.y;
+  }
   for (const u of world.minions || []) {
     if (u.alive && u.team !== team) key += '/' + (u.serial ?? u.id);
   }

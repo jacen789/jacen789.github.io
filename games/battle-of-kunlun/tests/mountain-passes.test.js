@@ -295,6 +295,30 @@ test('a stag anticipates the end of rain, but saves both casts if the dry detour
   }
 });
 
+test('a healthy guard between waves can scout the lair through a new pass and commits beyond the opening', () => {
+  for (const team of [0, 1]) for (const skill of ['pulse', 'flood']) {
+    const w = new SimulationWorld({ random: createMulberry32(99) });
+    w.startSolo({ rosterSeed: 16, team: skill === 'pulse' ? team : 1 - team, heroIdx: 7 });
+    const pass = MOUNTAIN_PASSES[team ? 3 : 0];
+    const gate = w.structures.find(s => s.team === team && s.lane === 'top' && s.role === 'outer');
+    const guard = w.mechs.find(m => m.ownSkill === skill && m.team === team);
+    const start = acrossPass(pass, Math.sign(passSide(pass, gate)) * 280, 30);
+    const angle = Math.atan2(pass.y - start.y, pass.x - start.x);
+    Object.assign(guard, start, { angle, targetAngle: angle, skillCooldowns: [0, 0, 0], abilityCooldown: 0, spawnProtectTimer: 0 });
+    Object.assign(w, { simTime: 114, nextWave: 129, wave: 4 });
+    updateMatchWeather(w.weather, w.simTime);
+    const boss = w.neutrals.find(m => m.kind === 'tyrant');
+    Object.assign(boss, { alive: true, hp: boss.maxHp, respawnTimer: 0 });
+    const threats = createThreatScratch();
+    const travel = { target: { kind: 'siege_turret', structObj: gate }, nearestOppDist: Infinity, lanePressure: true };
+    assert.equal(openShortcut(w, guard, travel, threats), undefined);
+    later(w, 180);
+    assert.equal(w.openPasses, pass.bit);
+    assert.ok(passSide(pass, start) * passSide(pass, guard) < 0);
+    assert.equal(w.ai.decideForMech(w, guard).target.kind, 'neutral_boss');
+  }
+});
+
 test('only a safe approach and exit permit a shortcut, with no control of player skills', () => {
   const { w, pass, gate, guard } = pressuredGate(0, 'pulse', 220, 41);
   const side = Math.sign(passSide(pass, guard));

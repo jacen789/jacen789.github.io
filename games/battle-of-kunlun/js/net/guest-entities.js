@@ -1,4 +1,4 @@
-import { setOpenPasses } from '../core/mountain-passes.js';
+import { updatePasses } from '../engine/mountain-work.js';
 import { campAlive, ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
 import { setWildVitality } from '../engine/neutrals.js';
 import { WILD_ACTIONS } from '../core/wild-habits.js';
@@ -86,7 +86,8 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   dt = 0.04,
 } = {}) {
   const raw = w._raw || w;
-  const staticChanged = raw !== syncState._lastAppliedRaw;
+  const previous = syncState._lastAppliedRaw;
+  const staticChanged = raw !== previous;
   syncState._lastAppliedRaw = raw;
   const decayDt = num(dt) && dt > 0 ? Math.min(0.25, dt) : 0.04;
   const modCount = CORE_MODULES?.length || 3;
@@ -495,7 +496,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     }
   }
 
-  setOpenPasses(world, w.openPasses ?? 0);
+  updatePasses(world, w.openPasses ?? 0, Boolean(previous));
   if (Array.isArray(w.stH) && w.stH.length > 0) {
     if (!Array.isArray(world.structures) || world.structures.length === 0) {
       initArenaStructures(world);

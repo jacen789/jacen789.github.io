@@ -1,5 +1,10 @@
 import { isRaining } from '../core/river-weather.js';
-import { glideSource } from '../core/valley.js';
+import { glideSource, isOnWater, zoneContains } from '../core/valley.js';
+import { hiddenFrom } from '../core/team-sight.js';
+import { MOUNTAIN_PASSES, blocksRepair } from '../core/mountain-passes.js';
+import { dryReeds } from '../core/reeds.js';
+import { artContacts, planArt } from '../core/art-targets.js';
+import { canFlyOverWall, fireSteps, getSkillAimSpec, isMechIntangible, planCast, salvoTarget } from '../core/skill-targeting.js';
 import { canStartRecall } from '../engine/recall.js';
 import { drawEmblem } from './emblems.js';
 import { SKILL_TIPS } from './battle-tips.js';
@@ -21,9 +26,47 @@ function cooldownText(seconds) {
   return (Math.ceil(seconds * 10) / 10).toFixed(1) + 's';
 }
 
+// Reuse the tap plan, including intervening walls and visible blockers.
+// No hint from a concealed or invulnerable opponent.
+function wetContact(world, local, skill) {
+  let plan;
+  for (const enemy of world.mechs || []) {
+    if (enemy.team === local.team || isMechIntangible(enemy)) continue;
+    const reach = (skill.dashDist || skill.range || 0) + skill.radius;
+    if (Math.hypot(enemy.x - local.x, enemy.y - local.y) > reach ||
+        hiddenFrom(world, enemy, local.team) || !isOnWater(world, enemy)) continue;
+    plan ||= planArt(world, local, skill.slot, null, true);
+    const hits = point => !(enemy.shieldTimer > (point.delay || skill.dashDur || 0)) &&
+      artContacts(enemy, plan.sk.radius, point, plan.lines);
+    if (plan.end ? hits(plan.end) : plan.points.some(hits)) return true;
+  }
+  return false;
+}
+
 // Trade the icon for one short, actionable cue inside the same button.
 // The original name, key, hit box and cooldown all remain in place.
-function skyCue(world, local, skill) {
+export function skyCue(world, local, skill) {
+  if (skill.id === 'sniper_q' && canFlyOverWall(world, local, skill)) return '越墙';
+  if (skill.id === 'sniper' && world.mechs) {
+    const target = salvoTarget(world, local, getSkillAimSpec(local, 2, world).range, true);
+    if (target && (target.voltStunTimer > 0 || isOnWater(world, target))) return '拉回';
+  }
+  if (skill.id === 'blaze_e' && !isRaining(world.weather) && world.mechs) {
+    const { angle } = planCast(world, local, skill);
+    if (fireSteps(world, local, skill, angle).some(p => dryReeds(world, p, local.team))) return '烧草';
+  }
+  if (skill.id === 'stone_q' && world.openPasses && MOUNTAIN_PASSES.some(pass =>
+    (world.openPasses & pass.bit) && Math.hypot(pass.x - local.x, pass.y - local.y) <= skill.range &&
+    world.hasSight?.(local.team, pass) && !world.mechs.some(m => !m.dead &&
+      !hiddenFrom(world, m, local.team) && blocksRepair(pass, m)))) return '补山';
+  if (skill.id === 'stone_e' && world.zones?.some(z => z.kind === 'bank')) {
+    const { target, end } = planArt(world, local, skill.slot, null, true);
+    if (target && target.life > skill.dashDur && zoneContains(target, end)) return '石盾';
+  }
+  if (skill.id === 'drought_e' && wetContact(world, local, skill)) return '蒸伤';
+  if (skill.id === 'flood_q' && wetContact(world, local, skill)) return '水盾';
+  if (skill.id === 'venom_e' && wetContact(world, local, skill)) return '强拉';
+  if (skill.id === 'venom' && wetContact(world, local, skill)) return '增伤';
   if (skill.id === 'barrage_e') {
     const source = glideSource(world, local);
     return source === 'night' ? '夜飞' : source === 'water' ? '借水' : '';
