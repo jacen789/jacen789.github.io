@@ -503,3 +503,22 @@ test('even the widest hunting shadow can be sidestepped after its bearing locks'
     }
   }
 });
+
+test('a stationary half-turn takes the same arc despite rounding near either side of pi', () => {
+  const { w, pilot } = trial(16);
+  for (const angle of [-1.3, 0, 2.1248561003119693]) {
+    const { x, y } = pilot;
+    for (const difference of [Math.PI, -Math.PI, Math.PI - 1e-15, -Math.PI + 1e-15, Math.PI - .01]) {
+      const target = normalizeAngle(angle + difference);
+      pilot.angle = angle;
+      for (let frame = 0; frame < 6; frame++) {
+        const before = pilot.angle;
+        stepMechTurnAndMove(pilot, 1 / 60, 200, null, target, 0, [], w);
+        const turn = normalizeAngle(pilot.angle - before);
+        assert.ok(difference === Math.PI - .01 ? turn > 0 : turn < 0);
+        assert.equal(pilot.x, x);
+        assert.equal(pilot.y, y);
+      }
+    }
+  }
+});

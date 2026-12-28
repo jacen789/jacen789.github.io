@@ -254,7 +254,10 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       clearStructureShot(snapshot, self, siegeObj, aaCfg, aaWallPierce);
     const holdRange = canShootStructure && ds < standDist + 35;
     const angFromStruct = Math.atan2(hy - siegeObj.y, hx - siegeObj.x);
-    const firingDist = standDist * .92;
+    // Standing still can extend a tail. Do not use that bonus to
+    // push an already settled pilot backwards and cancel the bonus.
+    const restingDist = aaCfg.coiledRange ? heroDef.attack.range * .78 + (siegeObj.r || 36) : standDist;
+    const firingDist = Math.min(standDist, restingDist) * .92;
     let tx = holdRange ? siegeObj.x + Math.cos(angFromStruct) * firingDist : siegeObj.x;
     let ty = holdRange ? siegeObj.y + Math.sin(angFromStruct) * firingDist : siegeObj.y;
     let unsafeStep = false;

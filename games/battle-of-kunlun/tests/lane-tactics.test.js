@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA_FOUNTAINS, BEAST_SPACING, currentBasicAttack, HEAD_R, HERO_ROSTER, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { planArt } from '../js/core/art-targets.js';
 import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { hasSiegeWave, provokesTower } from '../js/core/siege.js';
 import { deployFormation } from '../js/engine/minions.js';
@@ -452,5 +453,56 @@ test('the back row can stand and fire past a teammate from outside the tree ring
     assert.equal(order.target.kind, 'siege_base');
     assert.ok(order.attack && !order.throttle);
     assert.ok(Math.hypot(me.x - tree.x, me.y - tree.y) > tree.attackRange);
+  }
+});
+
+test('coiling extends a shot without walking back and cancelling it', () => {
+  for (const team of [0, 1]) {
+    const { w, me, plan, end } = openRoad(team, 16, 'mid', 207);
+    w.minions.length = 0;
+    me.skillCooldowns.fill(5);
+    for (const timer of [0, 1, 0, 1]) {
+      me.tailReadyTimer = timer;
+      const shot = plan();
+      assert.equal(shot.target.kind, 'siege_base');
+      assert.ok(shot.attack && !shot.throttle && shot.target.inPosition);
+    }
+    Object.assign(me, lanePoint('mid', team, end - 268));
+    assert.equal(plan().target.inPosition, true, 'a coiled tail can keep the extra reach');
+    me.tailReadyTimer = 0;
+    assert.equal(plan().target.inPosition, false);
+  }
+});
+
+test('a pounce aimed at a tree stops within reach of both the impact and the next swing', () => {
+  for (const team of [0, 1]) for (const hero of [15, 17, 18, 19]) {
+    const { me, w, tree, plan } = openRoad(team, hero, 'mid', hero === 18 ? 261 : 285);
+    w.minions.length = 0;
+    me.skillCooldowns = [0, 10, 10];
+    const order = plan();
+    assert.ok(order.skill1 && order.skillDistance1 > 0);
+    const { end, sk } = planArt(w, me, 0, order.skillAim1, true, order.skillDistance1);
+    const gap = Math.hypot(end.x - tree.x, end.y - tree.y) - tree.r;
+    assert.ok(gap > HEAD_R && gap < Math.min(sk.radius, currentBasicAttack(me).range));
+    assert.ok(order.skillDistance1 < sk.dashDist);
+    assert.equal(planArt(w, me, 0, order.skillAim1, true).reach, sk.dashDist);
+  }
+});
+
+test('support keeps a rescue near a partner and uses it when the partner is wounded', () => {
+  for (const team of [0, 1]) for (const hero of [18, 19]) {
+    const { me, w, ally, end, plan } = openRoad(team, hero, 'mid', 261);
+    w.minions.length = 0;
+    me.skillCooldowns = [0, 10, 10];
+    Object.assign(ally, lanePoint('mid', team, end - 381, 65), { dead: false, spawnProtectTimer: 0 });
+    w.mechs.push(ally);
+    assert.equal(plan().skill1, false);
+    ally.hp = ally.maxHp * .2;
+    const rescue = plan();
+    assert.ok(rescue.skill1 && rescue.skillDistance1 == null);
+    const cast = planArt(w, me, 0, rescue.skillAim1, true, rescue.skillDistance1);
+    assert.ok(Math.hypot(cast.end.x - ally.x, cast.end.y - ally.y) < cast.sk.teamRadius);
+    if (hero === 19) assert.equal(cast.target, ally);
+    else assert.ok(Math.cos(cast.angle - Math.atan2(ally.y - me.y, ally.x - me.x)) > .995);
   }
 });

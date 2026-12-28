@@ -1,11 +1,11 @@
-import { ARENA_FOUNTAINS, COMBAT_DEPTH_CONFIG, currentBasicAttack } from '../core/constants.js';
+import { ARENA_FOUNTAINS, COMBAT_DEPTH_CONFIG, HEAD_R, currentBasicAttack } from '../core/constants.js';
 import { evolvedArt } from '../core/beast-arts.js';
 import { planArt } from '../core/art-targets.js';
 import { inTowerRing } from '../core/lanes.js';
 import { needsTowerShield, towerCover } from '../core/siege.js';
 import { getMechTier, skillCooldown } from '../core/roster.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
-import { isOnWater } from '../core/valley.js';
+import { chosenReach, isOnWater } from '../core/valley.js';
 
 // Steering judges a moving path. Coiling exposes a stationary beast instead.
 function safeToCoil(me, threats) {
@@ -88,6 +88,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
   if (target === objective && target) wall = false;
   const range = target ? Math.hypot(me.x - target.x, me.y - target.y) : Infinity;
   const angle = target ? Math.atan2(target.y - me.y, target.x - me.x) : null;
+  const building = target?.kind === 'turret' || target?.kind === 'base';
   const hp = me.hp / Math.max(1, me.maxHp);
   const close = d < 220;
   const threatened = danger || (hp < .42 && close);
@@ -100,6 +101,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
   for (const a of threats.allies) {
     if (a.hpPct < (ally?.hpPct ?? .84) && a.dist < careReach) ally = a;
   }
+  const reserveAid = building && me.role === 'support' && threats.allies.some(a => a.dist < careReach);
   const disengage = d < 380 && (hp < .35 || (hp < .55 && foe.hpPct > .75 && !ally && danger));
   const areas = world.zones || [];
   const sees = type => areas.some(z => z.kind === type && z.team === me.team && z.delay <= 0);
@@ -196,7 +198,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       if (canE && (d <= e.radius || needsTowerShield(world, me, e.teamRadius) ||
         (ally && ally.dist < e.teamRadius && (threatened || d < 450)))) slot = 1;
       else if (canF && ((ally && ally.dist < f.teamRadius + 20) || d < f.radius)) slot = 2;
-      else if (canQ && (ally || (d < 195 && !wall) || (target !== foe && range > 235 && range < q.dashDist + 99 && !wall))) {
+      else if (canQ && (ally || (d < 195 && !wall) || (!reserveAid && target !== foe && range > 235 && range < q.dashDist + 99 && !wall))) {
         slot = 0;
         if (ally) aim = Math.atan2(ally.y - me.y, ally.x - me.x);
         else if (d < 195) aim = angle + Math.PI;
@@ -208,13 +210,20 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
         aim = null;
       } else if (canE && Math.min(hp, ally?.hpPct ?? 1) < .51 && (danger || d < 490)) slot = 1;
       else if (canF && ((ally && ally.dist < f.teamRadius && ally.hpPct < .66) || hp < .54)) slot = 2;
-      else if (canQ && (ally || d < 210 || (range > 235 && range < q.dashDist + 40 && !wall &&
+      else if (canQ && (ally || d < 210 || (!reserveAid && range > 235 && range < q.dashDist + 40 && !wall &&
         (hp < .76 || target === objective || threats.allies.some(a => a.dist < 260))))) {
         slot = 0;
         if (ally) aim = ally.dist > q.dashDist ? Math.atan2(ally.y - me.y, ally.x - me.x) : null;
         else if (hp < .52 || d < 196) aim = angle + Math.PI;
       }
       break;
+  }
+  // Land on the near side of a building, close enough for both the
+  // impact and the next swing. Keep rescues and escape bearings intact.
+  if (slot === 0 && building && q.dashDist && q.impact && distance == null && aim === angle &&
+      !(ally && me.role === 'support')) {
+    const reach = Math.min(q.radius, currentBasicAttack(me).range) - HEAD_R;
+    distance = chosenReach(q.dashDist, range - (target.r || 36) - reach);
   }
   if (slot === 2 && f.aim === 'prey') aim = null;
   return { sk0: q, sk1: e, wantsS1: slot === 0, wantsS2: slot === 1, wantsUlt: slot === 2, aim, distance, throttle: settle ? 0 : 1 };

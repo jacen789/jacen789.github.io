@@ -322,7 +322,10 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
   const target = Number.isFinite(desiredAngle) ? desiredAngle : mech.angle;
   const diff = normalizeAngle(target - mech.angle);
   const maxTurn = turnRate * dt;
-  mech.angle = Math.abs(diff) <= maxTurn ? target : normalizeAngle(mech.angle + Math.sign(diff) * maxTurn);
+  // At rest both half-turns are equally short. Opposite atan2 bearings
+  // can differ by a few ulps across engines even on the same ground point.
+  const turn = throttle <= .001 && Math.abs(Math.abs(diff) - Math.PI) < 1e-12 ? -1 : Math.sign(diff);
+  mech.angle = Math.abs(diff) <= maxTurn ? target : normalizeAngle(mech.angle + turn * maxTurn);
 
   if (throttle <= 0.001) {
     mech.dirX = Math.cos(mech.angle);
