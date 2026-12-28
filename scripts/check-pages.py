@@ -2089,6 +2089,8 @@ def check_cold_lobby(browser, base):
         total = len(paths)
         press(page, '#training-menu', True)
         assert not page.locator('#offline-media').is_visible()
+        page.wait_for_load_state('networkidle')
+        assert not any('/audio/' in path for path in paths), paths
         press(page, '#training-dialog [data-dismiss]', True)
         page.locator('#btn-start').tap()
         page.wait_for_function(APP + '.world.awaitingPilot')
@@ -2096,6 +2098,8 @@ def check_cold_lobby(browser, base):
             e => e.name.includes('/art/valley.webp') && e.decodedBodySize > 0)""")
         page.wait_for_function("""performance.getEntriesByType('resource').some(
             e => e.name.includes('/art/relief.json?v=') && e.decodedBodySize > 0)""")
+        page.wait_for_function("""performance.getEntriesByType('resource').some(
+            e => e.name.includes('/audio/valley-foley.mp3') && e.decodedBodySize > 0)""")
         assert not errors, errors
     finally:
         page.close()
@@ -2105,10 +2109,17 @@ def check_cold_lobby(browser, base):
 def check_updating_game(browser):
     # Hold a shell response during update. Neither launch link may await it.
     # Only explicit download (or actual play) may fetch replacement media.
-    published, blocked, finish = Event(), Event(), Event()
+    published, blocked, finish, first_batch = Event(), Event(), Event(), Event()
     art_requests, shell_requests, initial = [], [], []
     worker = Path(GAME + 'sw.js').read_text()
-    total = len(re.findall(r"'\./(?:art|audio)/[^']+': '[a-f0-9]{64}'", worker))
+    media = re.findall(r"'\./((?:art|audio)/[^']+)': \['[a-f0-9]{64}', (\d+)\]", worker)
+    total = len(media)
+
+    def remaining_size(size):
+        if size >= 1_000_000:
+            return f'余 {size / 1e6:.1f} MB'
+        return f'余 {(size + 999) // 1000} KB'
+
     # Install two older images from local fixtures. Other media must survive
     # the update without a network request or a second copy.
     previous = re.sub(r'(\$\{CACHE_PREFIX\}v)\d+', r'\g<1>0', worker)
@@ -2139,6 +2150,8 @@ def check_updating_game(browser):
             path = self.path.split('?')[0]
             if path.startswith(('/' + GAME + 'art/', '/' + GAME + 'audio/')):
                 (art_requests if published.is_set() else initial).append(path)
+                if not published.is_set() and len(initial) > 1 and not first_batch.wait(45):
+                    return self.send_error(504)
                 if published.is_set() and path.endswith('/wild-habits.webp') and art_requests.count(path) <= 2:
                     self.send_response(503)
                     self.send_header('Cache-Control', 'no-store')
@@ -2179,7 +2192,21 @@ def check_updating_game(browser):
                     .observe(status, {childList: true});
             }''')
             press(page, '#offline-download', True)
+            page.wait_for_function("document.querySelector('#offline-clear').textContent === '暂停下载'")
+            check_hit(page, '#offline-clear')
+            press(page, '#offline-clear', True)
+            page.wait_for_function("document.querySelector('#offline-clear').textContent === '暂停中'")
+            first_batch.set()
+            page.wait_for_function("document.querySelector('#offline-download').textContent.includes('补齐离线包')")
+            assert f'4/{total}' in page.locator('#offline-download').inner_text()
+            assert page.locator('#offline-clear').inner_text() == '清理媒体'
+            first = initial[1:]
+            assert len(set(first)) == 4
+            missing = sum(int(size) for file, size in media if '/' + GAME + file not in first)
+            assert remaining_size(missing) in page.locator('#offline-download').inner_text()
+            press(page, '#offline-download', True)
             page.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')", timeout=60000)
+            assert all(initial.count(path) == 1 for path in first)
             assert page.locator('#training-dialog').is_visible()
             assert any(re.search(rf'\b[1-9]/{total}$', row) for row in page.evaluate('progress'))
             old_cache = GAME.split('/')[1] + '-v0'
@@ -2218,7 +2245,8 @@ def check_updating_game(browser):
                                     arg=f'{total - 2}/{total}')
             press(other, '#offline-download', True)
             other.wait_for_function("document.querySelector('#offline-download').textContent.includes('重试')")
-            assert other.locator('#offline-download').inner_text().endswith(f'{total - 1}/{total}')
+            retry_size = remaining_size(Path(GAME + 'art/wild-habits.webp').stat().st_size)
+            assert other.locator('#offline-download').inner_text() == f'重试下载 · {total - 1}/{total} · {retry_size}'
             press(other, '#offline-download', True)
             other.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')")
             assert sorted(Path(p).name for p in art_requests) == ['valley.webp'] + ['wild-habits.webp'] * 3, art_requests
@@ -2246,10 +2274,11 @@ def check_updating_game(browser):
             other.wait_for_function(APP + '?.lobby')
             assert not errors and not other_errors, (errors, other_errors)
         finally:
+            first_batch.set()
             finish.set()
             ctx.close()
             server.shutdown()
-    print('PASS selective retry, launch and demo during update, deferred activation and offline relaunch', flush=True)
+    print('PASS pause and resume, selective retry, launch and demo during update, deferred activation and offline relaunch', flush=True)
 
 
 def check_portal(browser, base):

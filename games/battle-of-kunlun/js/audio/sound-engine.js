@@ -173,7 +173,6 @@ export class SoundEngine extends Synth {
       super.ensure();
       if (!this.ctx) return;
       this._ensureGraph();
-      if (this.enabled) this.recordings?.acquire('cuts');
       if (!this._iosUnlocked) {
         this._iosUnlocked = true;
         const src = this.ctx.createBufferSource();
@@ -285,6 +284,7 @@ export class SoundEngine extends Synth {
       return;
     }
     try {
+      if (world) this.recordings?.acquire('cuts');
       this.recordings?.forest(world, pilot);
       this.field ??= new ValleySound(this.ctx, this._getSfxDestination(), this.recordings);
       if (world) this.field.listen(world, this._heardBeats);

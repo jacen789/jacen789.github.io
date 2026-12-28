@@ -1,8 +1,8 @@
 {
   "esbuild": "0.28.2",
-  "release": "295",
+  "release": "296",
   "inputs": {
-    "../../scripts/build-game.mjs": "b30120bc7f3494fc9439f19b5a8ad32575ec00dc4f95603b8d88024d2020151a",
+    "../../scripts/build-game.mjs": "8f8e8c9822badc11b8f6453e4ee395342429c9c2866b50e34f524850e9bbe678",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
     "../../shared/battle-of-kunlun-storage.js": "03c3e7d321e21961ba990995709ad50cdfd40ef08f08657d4a7300b9caf75e16",
     "../../shared/canvas-path.js": "30e272c2c2389eca93690c2a6691a85f4dc2873f40cdca17bb4b0d7848414081",
@@ -12,7 +12,7 @@
     "../../shared/retire-shells.js": "7f18f9b4f6990d8eabac7165b743f9d8b44d33dc67fc48e9391bc209b13c912d",
     "../../shared/rng.js": "40369c007de437828bf1349eae1fb97ba11d2e27d863e6ab1d8e1ee69b16175e",
     "../../shared/screen-awake.js": "ff42e35f005a6fcfa0031146f7f632820da179f30ffe6c781885cd711b2578d2",
-    "../../shared/sw-shell.js": "4016f6c765e03048de1548f095e53954b9c36e9db5667d8c4cc10c71db940d3d",
+    "../../shared/sw-shell.js": "15733eccba86a1452ae543a048398e848b8c77e88a6d0d61053bdf8f17ba5990",
     "../../shared/synth.js": "01e472b14feed02ef97c9b36413e749beb1dd704d29e7a9d50b4b1cf1a8d3d24",
     "css/app.css": "96951b353835ccb244fc0ad2d821e01262cf84473ab9e130114b3a366c123253",
     "css/controls.css": "098c2d4aef4f76ed6f1406eb8c9e3d7bc84e41e4a71a95e86fa6aaf7d8fa6089",
@@ -27,7 +27,7 @@
     "js/activities.js": "aad156f6a62717ebbecb68788ae8b919aa0f3700b78692a483df60a1a35d1aad",
     "js/app.js": "3f13fb790f1d1b4de7125eb8153b1388330525c9cdad47ddb009690a4fbfbb84",
     "js/audio/field-samples.js": "4bc0e66ec155444bd7e1cdf2b3d1c12532bf304745eb4c815131a60b09f526b6",
-    "js/audio/sound-engine.js": "d35a4b885f9c818d62d50eb99c10f85cf4c7ccc720f659b1ce550a9c61197951",
+    "js/audio/sound-engine.js": "ea5c3376d98f9a4d0d62b097f93d492e3f8ceaedb5b9ff65e9e93f4513c35ecb",
     "js/audio/valley-recordings.js": "1705c65e755781bb783ffe55fd08486a233b9b6d5bb12bde7568bac80eae3099",
     "js/audio/valley-sound.js": "eb164bd10523d3dd776f7d53c0a95daa208f1679353016df505e2422da0abfe4",
     "js/core/art-targets.js": "c2dfc9d37e89a3a463b522ad0a5b54dabac2927c43226ac18f3fb6efb3cd13d6",
@@ -37,7 +37,7 @@
     "js/core/beast-motion.js": "850870ed14204371465c28ba86591bab820b2307ffe241c1358eb60bbf2b834a",
     "js/core/beast-poses.js": "307eb44521b7a18735766d3a51c7ef9063db644e7324c83a1f70c046e789d791",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "79f3022fb4182bff8dff3e858dafb8190b27866ddada708ecfb449f59aee0b8b",
+    "js/core/config.js": "982b751ead48335174c010349947a169e4731dc2c7e8f0969ef0183ed93d9843",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -146,7 +146,7 @@
     "js/net/transport.js": "d7e74705c8d38bb126c3a5aa4ace905a16db1654ad4287b6d84a0769b7fca4bb",
     "js/platform/career.js": "142f70a1b6944b5600170b5ecce91b1fb8281fb34bfcb13da7a9e2b49bde6e5a",
     "js/platform/load-activities.js": "f0bc2eff600ca92bad443f49009cc2e8aac4b8c0028eb88243caea8c349a993e",
-    "js/platform/offline.js": "c92dd60e8bc18efc9a89e57ada1d18878a5d99f8b4de8a5eed923e6bdf59740c",
+    "js/platform/offline.js": "030a87769532f42969f3feb18e963d2a383370636419b0c4a6d5841ba1867675",
     "js/platform/poster.js": "af8686efcb3d97d1330712623e98c03c6819994d4a07497b7015b9cfd9ba5cd1",
     "js/platform/profile-store.js": "058963806fde7ec90ddfbf49cafa8891504c6a50233e903580098ffd877b031c",
     "js/platform/qrcode.js": "f64dbdc451b339495bb3f8e3755335182fd033e9cafeff7b010827a0e4e0d4ea",
@@ -222,11 +222,11 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "92e6b1465859c857541da4f239c05919c2ad5c55deb5c46493bbcfff90c601e2",
-    "dist/js/activities-jqefc2og.js": "210648c2f41cbb4675212c7437f643b2454571581d2ea4fa07f36ed4ea13a06c",
-    "dist/js/chunk-m4ahmso7.js": "7ecfd5a5cfa0002f362c21c3536c3c3e500fbc18e00eeff70bd83cfc0a058681",
+    "dist/js/app.js": "c52ab759c7fba8dc31b6dcad72ba7b49b80d7a9d668767958c84fc9f8fa8ef1d",
+    "dist/js/activities-a7kdlxsi.js": "803443839ca5284994cc19b6502492a87e73a98731110c36c36fd3f4d0248216",
+    "dist/js/chunk-2qyluyg5.js": "5cfe1d5d673d742966f81661ddfb1e71530d32570674fc88f2baa8ee91e30a56",
     "dist/app.css": "e33811cb0e8eac475b8a9b179a2b1df6c9b7d8feebe5533ef4e211357b30379d",
-    "index.html": "0ce8a618666e5be0f3a8d7174e3a6f8877aedf29c1aa8010adefa313b4810f2c",
-    "sw.js": "b9d8f8cf8a2d531f5652c04813584e993ae1bc4dd3512e288a9d2c647a565c13"
+    "index.html": "7a129c74079d099f6cfdb2906cc27eb1ac396ed4ca440729c918a64085eff159",
+    "sw.js": "23ee916c24e49e2524e1de52a8eb4b938a58773b0a67d34fc4ea5c64a97cfad0"
   }
 }

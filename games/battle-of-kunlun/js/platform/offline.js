@@ -12,6 +12,7 @@ export function prepareOffline() {
   const training = document.getElementById('training-dialog');
   let current;
   let failed = false;
+  let downloading = false;
 
   function refresh(action = 'status') {
     if (current || !workers.controller) return;
@@ -22,30 +23,33 @@ export function prepareOffline() {
       clearTimeout(timer);
       port1.close();
       current = null;
+      downloading = false;
     };
-    const update = ({ state, count = 0, total = 0, bytes = 0 }) => {
+    const update = ({ state, count = 0, total = 0, bytes = 0, paused = false }) => {
       clearTimeout(timer);
       if (state === 'unavailable') {
         row.hidden = true;
         close();
         return;
       }
-      const pending = state === 'progress';
+      downloading = state === 'progress';
       if (state === 'failed') failed = action !== 'clear';
       else if (action !== 'status' || count === total) failed = false;
       row.hidden = false;
       const progress = count + '/' + total;
-      const size = (bytes / 1e6).toFixed(1) + ' MB';
+      const size = bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + ' MB' : Math.ceil(bytes / 1000) + ' KB';
+      const remaining = bytes ? ' · 余 ' + size : '';
       const complete = count === total;
-      download.disabled = pending || complete;
-      clear.hidden = !count;
-      clear.disabled = pending;
-      clear.textContent = action === 'clear' && state === 'failed' ? '重试清理' : '清理媒体';
-      download.textContent = pending ? '正在下载 · ' + progress
+      download.disabled = downloading || complete;
+      clear.hidden = !downloading && !count;
+      clear.disabled = paused;
+      clear.textContent = downloading ? (paused ? '暂停中' : '暂停下载')
+        : action === 'clear' && state === 'failed' ? '重试清理' : '清理媒体';
+      download.textContent = downloading ? (paused ? '保存中 · ' : '正在下载 · ') + progress
         : complete ? '单人离线包已就绪 · ' + progress
-        : failed ? '重试下载 · ' + progress
-        : count ? '补齐离线包 · ' + progress + ' · ' + size : '下载单人离线包 · ' + size;
-      if (pending) watch(90000);
+        : failed ? '重试下载 · ' + progress + remaining
+        : count ? '补齐离线包 · ' + progress + remaining : '下载单人离线包 · ' + size;
+      if (downloading) watch(90000);
       else close();
     };
     function watch(ms) {
@@ -56,7 +60,10 @@ export function prepareOffline() {
         if (action === 'status') row.hidden = true;
         else {
           download.disabled = clear.disabled = false;
-          if (action === 'download') download.textContent = '下载中断 · 重试';
+          if (action === 'download') {
+            download.textContent = '下载中断 · 重试';
+            clear.textContent = '清理媒体';
+          }
           else clear.textContent = '重试清理';
         }
       }, ms);
@@ -72,9 +79,16 @@ export function prepareOffline() {
   document.getElementById('training-menu').addEventListener('click', check);
   download.addEventListener('click', () => refresh('download'));
   clear.addEventListener('click', () => {
+    if (downloading) {
+      current.postMessage('pause');
+      return;
+    }
     if (window.confirm('清理本游戏已缓存的图片与声音？程序和战绩会保留。下次游玩需要联网加载素材。')) {
       refresh('clear');
     }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (training.open && !document.hidden) check();
   });
   workers.addEventListener('controllerchange', check);
   registerServiceWorker().then(registration => {

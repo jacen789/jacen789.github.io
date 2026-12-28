@@ -31,14 +31,15 @@ function browser() {
       };
     },
   };
-  function release(version, files, reply) {
+  function release(version, files, reply, build = {}) {
     const listeners = {};
     const context = {
       URL, Request, caches, crypto: webcrypto, setTimeout: fn => queueMicrotask(fn),
       async fetch(href, opts) {
         const path = './' + new URL(href).pathname.slice(new URL(scope).pathname.length);
         requested.push([path, opts.cache]);
-        assert.equal(href, url(path) + '?v=' + digest(files[path]).slice(0, 16));
+        if (path === './app.js') assert.equal(href, url(path) + '?v=' + version);
+        else assert.equal(href, url(path) + '?v=' + digest(files[path]).slice(0, 16));
         return new Response(reply?.(path) ?? files[path]);
       },
       self: {
@@ -47,15 +48,19 @@ function browser() {
       },
     };
     runInNewContext(source, context);
-    const hashes = Object.fromEntries(Object.entries(files).map(([key, value]) => [key, digest(value)]));
-    context.registerAppShell('arena-', 'arena-v' + version, ['./', './app.js'], hashes, 150);
+    const assets = Object.fromEntries(Object.entries(files).map(([key, value]) =>
+      [key, [digest(value), Buffer.byteLength(value)]]));
+    context.registerAppShell('arena-', 'arena-v' + version, ['./', './app.js'], assets, build);
     return {
       run(type) { return new Promise((resolve, reject) => listeners[type]({ waitUntil: task => task.then(resolve, reject) })); },
-      async manage(action = 'status') {
+      async manage(action = 'status', receive) {
         const updates = [];
         let job;
         listeners.message({ data: { type: 'offline-media', action },
-          source: { url: scope }, ports: [{ postMessage(result) { updates.push({ ...result }); } }],
+          source: { url: scope }, ports: [{ postMessage(result) {
+            updates.push({ ...result });
+            receive?.(result, data => this.onmessage?.({ data }));
+          } }],
           waitUntil(task) { job = task; } });
         assert.ok(job);
         await job;
@@ -78,7 +83,7 @@ test('a code-only release reuses every file, changed art waits for activation an
   await previous.run('install');
   await previous.run('activate');
   assert.deepEqual(requested, []);
-  assert.deepEqual(await previous.manage(), [{ state: 'ready', count: 0, total: 2, bytes: 150 }]);
+  assert.deepEqual(await previous.manage(), [{ state: 'ready', count: 0, total: 2, bytes: 16 }]);
   const first = await previous.manage('download');
   assert.deepEqual(first.map(item => item.count), [0, 1, 2, 2]);
   assert.equal(first.at(-1).state, 'ready');
@@ -141,6 +146,7 @@ test('a corrupt file cannot complete the media pack or block the shell and retry
   const steps = await after.manage('download');
   assert.equal(steps.at(-1).state, 'failed');
   assert.equal(steps.at(-1).count, 1);
+  assert.equal(steps.at(-1).bytes, 4);
   assert.ok(cache('arena-v3').has(scope));
   assert.ok(!storage.has('arena-v2'));
   requested.length = 0;
@@ -175,4 +181,64 @@ test('concurrent play and download share a request, and explicit clear leaves co
   assert.equal(await (await app.get(clip)).text(), 'b');
   assert.equal(requested.length, 3);
   assert.equal((await app.manage())[0].count, 1);
+});
+
+test('pause finishes only requests already shared with play and resume fetches each remaining file once', async () => {
+  const { requested, release } = browser();
+  const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['./part' + i, 'sample' + i]));
+  const app = release(6, files);
+  let pause;
+  const first = await app.manage('download', (status, send) => {
+    if (status.state === 'progress' && status.count === 1 && !status.paused && !pause) {
+      pause = send;
+      send('pause');
+    }
+  });
+  assert.ok(first.some(s => s.paused));
+  assert.equal(first.at(-1).state, 'ready');
+  assert.equal(first.at(-1).count, 4);
+  assert.equal(first.at(-1).bytes, 8 * 7 + 2);
+  assert.equal(requested.length, 4);
+  const rest = await app.manage('download', () => pause('pause'));
+  assert.equal(rest.at(-1).count, 12);
+  assert.equal(rest.at(-1).bytes, 0);
+  assert.equal(requested.length, 12);
+  assert.equal(new Set(requested.map(([url]) => url)).size, 12);
+});
+
+test('a confirmed clear from a second tab waits for in-flight media before deleting it', async () => {
+  const { requested, release, cache } = browser();
+  const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['./part' + i, 'sample' + i]));
+  const app = release(6, files);
+  await app.run('install');
+  let clearing;
+  await app.manage('download', s => {
+    if (s.state === 'progress' && s.count === 1 && !s.paused && !clearing) clearing = app.manage('clear');
+  });
+  assert.equal((await clearing).at(-1).count, 0);
+  assert.equal((await app.manage()).at(-1).count, 0);
+  assert.equal(requested.length, 4);
+  assert.ok(cache('arena-v6').has(scope));
+});
+
+test('fresh shell reuses the page URL, retries only stale code, and never publishes a mixed build', async () => {
+  const { storage, requested, release } = browser();
+  const good = release(7, {}, () => 'seven', { './app.js?v=7': digest('seven') });
+  await good.run('install');
+  assert.deepEqual(requested, [['./app.js', 'default']]);
+  assert.equal(await (await good.get('./app.js?v=7')).text(), 'seven');
+  requested.length = 0;
+  let first = true;
+  const stale = release(8, {}, () => {
+    if (!first) return 'eight';
+    first = false;
+    return 'seven';
+  }, { './app.js?v=8': digest('eight') });
+  await stale.run('install');
+  assert.deepEqual(requested, [['./app.js', 'default'], ['./app.js', 'reload']]);
+  assert.equal(await (await stale.get('./app.js?v=8')).text(), 'eight');
+  const failed = release(9, {}, () => 'eight', { './app.js?v=9': digest('nine') });
+  await assert.rejects(failed.run('install'), /Incomplete file/);
+  assert.ok(!storage.has('arena-v9'));
+  assert.equal(await (await stale.get('./app.js?v=8')).text(), 'eight');
 });

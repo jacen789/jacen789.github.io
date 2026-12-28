@@ -270,10 +270,16 @@ test('the published bundle, source inputs and offline media revisions are curren
   for (const [file, expected] of Object.entries({ ...record.inputs, ...record.outputs })) {
     assert.equal(digest(path.join(dir, file)), expected, file + ' changed, run npm run build:game');
   }
-  const assets = [...worker.matchAll(/'(\.\/(?:art|audio)\/[^']+)': '([a-f0-9]{64})'/g)];
+  const assets = [...worker.matchAll(/'(\.\/(?:art|audio)\/[^']+)': \['([a-f0-9]{64})', (\d+)\]/g)];
   const scripts = Object.keys(record.outputs).filter(name => name.startsWith('dist/js/'));
   assert.ok(scripts.some(name => name.startsWith('dist/js/activities-')));
   for (const name of scripts) assert.ok(worker.includes("'./" + name + "'"), 'Offline module ' + name);
+  for (const file of ['dist/app.css', ...scripts]) {
+    const suffix = ['dist/app.css', 'dist/js/app.js'].includes(file) ? '?v=' + record.release : '';
+    const key = './' + file + suffix;
+    assert.ok(worker.includes(`'${key}': '${record.outputs[file]}'`), 'Stale bundle digest ' + file);
+    if (suffix) assert.ok(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').includes('"' + key + '"'));
+  }
   const urls = ['dist/app.css', ...scripts, 'index.html'].map(name => fs.readFileSync(path.join(dir, name), 'utf8')).join('\n');
   const paths = new Set(assets.map(m => m[1]));
   for (const name of ['art', 'audio']) {
@@ -282,7 +288,8 @@ test('the published bundle, source inputs and offline media revisions are curren
       assert.ok(paths.has(item), 'Missing offline asset ' + item);
     }
   }
-  for (const [, file, hash] of assets) {
+  for (const [, file, hash, bytes] of assets) {
+    assert.equal(fs.statSync(path.join(dir, file)).size, Number(bytes), 'Stale media size ' + file);
     assert.equal(digest(path.join(dir, file)), hash, file + ' changed, run npm run build:game');
     assert.ok(urls.includes(file.slice(1) + '?v=' + hash.slice(0, 16)), 'Missing content URL for ' + file);
   }

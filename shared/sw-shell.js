@@ -19,19 +19,25 @@ async function matchesDigest(response, expected) {
   return Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, '0')).join('') === expected;
 }
 
-async function fetchMedia(file, retry = false) {
+async function fetchVerified(file, retry = false) {
   const response = await fetch(file.request, { cache: retry ? 'reload' : 'default' });
-  if (!await matchesDigest(response, file.hash)) throw new TypeError('Incomplete media: ' + file.url);
+  if (!await matchesDigest(response, file.hash)) throw new TypeError('Incomplete file: ' + file.url);
   return response;
 }
 
-async function installShell(cacheName, shellUrls, entry) {
+async function installShell(cacheName, shellUrls, entry, bundles) {
   const cache = await caches.open(cacheName);
   const files = [...shellUrls].map(url => new Request(url, { cache: 'reload' }));
   const root = files.find(file => file.url === entry);
   const existing = !root || (await cache.keys()).length > 0;
-  const pending = existing ? [] : files.filter(file => file !== root).map(file =>
-    () => retryFile(() => cache.add(file)));
+  // Use exactly the URL already fetched by the page. A stale HTTP hit
+  // cannot contaminate this release or complete an invalid install.
+  const pending = existing ? [] : files.filter(file => file !== root).map(file => async () => {
+    const bundle = bundles.get(file.url);
+    if (!bundle) return retryFile(() => cache.add(file));
+    const response = await retryFile(retry => fetchVerified(bundle, retry));
+    await cache.put(file.url, response);
+  });
 
   let failure;
   async function download() {
@@ -81,7 +87,7 @@ function mediaRequests(media) {
     const store = await caches.open(media.name).catch(() => null);
     const previous = await store?.match(file.key).catch(() => null);
     if (previous) return { response: previous, saved: true };
-    const response = await retryFile(retry => fetchMedia(file, retry));
+    const response = await retryFile(retry => fetchVerified(file, retry));
     if (store) {
       try {
         await store.put(file.key, response.clone());
@@ -104,7 +110,7 @@ function mediaRequests(media) {
     update(count);
     let error;
     async function next() {
-      while (!error && missing.length) {
+      while (!error && !job.paused && missing.length) {
         try {
           const { saved } = await get(missing.shift());
           if (!saved) throw new Error('Storage unavailable');
@@ -115,39 +121,50 @@ function mediaRequests(media) {
     await Promise.all(Array.from({ length: Math.min(4, missing.length) }, next));
     if (error) throw error;
   }
+  function progress(count) {
+    job.progress = { state: 'progress', count, total: media.files.size, paused: job.paused };
+    for (const notify of job.ports) notify(job.progress);
+  }
+  // Let the four workers finish files already shared with a running match.
+  // A delayed message on an old port must not pause a later transfer.
+  function pause(task) {
+    if (job !== task || task.action !== 'download' || task.paused) return;
+    task.paused = true;
+    if (task.progress) progress(task.progress.count);
+  }
   async function manage(action, send) {
     if (job) {
+      if (action !== 'status' && action !== job.action) {
+        pause(job);
+        await job.finished;
+        return manage(action, send);
+      }
       job.ports.add(send);
       if (job.progress) send(job.progress);
       return job.finished;
     }
     const total = media.files.size;
     const ports = new Set([send]);
-    const report = message => {
-      for (const notify of ports) notify({ total, bytes: media.bytes, ...message });
+    const report = (state, missing) => {
+      const bytes = missing ? missing.reduce((sum, file) => sum + file.bytes, 0) : 0;
+      const count = missing ? total - missing.length : 0;
+      for (const notify of ports) notify({ state, count, total, bytes });
     };
-    if (action === 'status') {
-      const missing = await status();
-      report({ state: 'ready', count: total - missing.length });
-      return;
-    }
-    job = { ports };
+    if (action === 'status') return report('ready', await status());
+    job = { ports, action, paused: false };
     job.finished = (async () => {
       try {
         if (action === 'clear') {
           await Promise.allSettled([...pending.values()]);
           await caches.delete(media.name);
         } else {
-          await complete(await status(), count => {
-            job.progress = { state: 'progress', count, total, bytes: media.bytes };
-            report(job.progress);
-          });
+          await complete(await status(), progress);
         }
-        const count = total - (await status()).length;
-        report({ state: action === 'download' && count < total ? 'failed' : 'ready', count });
+        const missing = await status();
+        const incomplete = action === 'download' && !job.paused && missing.length;
+        report(incomplete ? 'failed' : 'ready', missing);
       } catch {
-        const missing = await status().catch(() => null);
-        report({ state: 'failed', count: missing ? total - missing.length : 0 });
+        report('failed', await status().catch(() => null));
       } finally { job = null; }
     })();
     return job.finished;
@@ -157,30 +174,42 @@ function mediaRequests(media) {
     const port = event.ports?.[0];
     if (type !== 'offline-media' || !port || !['status', 'download', 'clear'].includes(action)) return;
     if (event.source?.url && !event.source.url.startsWith(self.registration.scope)) return;
-    event.waitUntil(manage(action, result => port.postMessage(result))
-      .catch(() => port.postMessage({ state: 'unavailable' })));
+    event.waitUntil(manage(action, result => {
+      if (result.state === 'progress' && !port.onmessage) {
+        const task = job;
+        port.onmessage = ({ data }) => { if (data === 'pause') pause(task); };
+      }
+      port.postMessage(result);
+    }).catch(() => port.postMessage({ state: 'unavailable' }))
+      .finally(() => { port.onmessage = null; }));
   });
   return async file => (await get(file)).response.clone();
 }
 
-function registerAppShell(cachePrefix, cacheName, appShell, hashes = {}, bytes = 0) {
+function registerAppShell(cachePrefix, cacheName, appShell, assets = {}, build = {}) {
   if (typeof self === 'undefined' || !self.registration) return;
   const scope = self.registration.scope;
   const absolute = path => new URL(path, scope).href;
   const shellUrls = new Set(appShell.map(absolute));
+  const bundles = new Map();
+  for (const [path, hash] of Object.entries(build)) {
+    const request = absolute(path);
+    const url = request.split('?')[0];
+    bundles.set(url, { url, request, hash });
+  }
   const media = {
     name: cachePrefix + 'media',
     ownsVersion: name => name.startsWith(cachePrefix) && /^v\d+$/.test(name.slice(cachePrefix.length)),
-    files: new Map(), bytes,
+    files: new Map(),
   };
-  for (const [path, hash] of Object.entries(hashes)) {
+  for (const [path, [hash, bytes]] of Object.entries(assets)) {
     const url = absolute(path);
-    media.files.set(url, { url, hash, key: url + '?sha256=' + hash, request: url + '?v=' + hash.slice(0, 16) });
+    media.files.set(url, { url, hash, bytes, key: url + '?sha256=' + hash, request: url + '?v=' + hash.slice(0, 16) });
   }
 
   const getMedia = mediaRequests(media);
   self.addEventListener('install', event => {
-    event.waitUntil(installShell(cacheName, shellUrls, scope));
+    event.waitUntil(installShell(cacheName, shellUrls, scope, bundles));
   });
 
   // No skipWaiting. A match in a second tab still needs its exact assets.
@@ -208,7 +237,8 @@ function registerAppShell(cachePrefix, cacheName, appShell, hashes = {}, bytes =
       const key = url.href;
       const cached = await store.match(key);
       if (cached) return cached;
-      const fresh = await fetch(event.request);
+      const bundle = bundles.get(key);
+      const fresh = bundle ? await retryFile(retry => fetchVerified(bundle, retry)) : await fetch(event.request);
       if (fresh.ok) await store.put(key, fresh.clone()).catch(() => {});
       return fresh;
     })());

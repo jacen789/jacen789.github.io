@@ -193,7 +193,7 @@
     "source": "本作 Web Audio 混音、原有合成器、音效调度和声部管理。",
     "review": "核对项目源码与发布授权。旧设备音色与战术集合、进攻和撤退的短音均由本作合成器生成。",
     "files": {
-      "games/battle-of-kunlun/js/audio/sound-engine.js": "d35a4b885f9c818d62d50eb99c10f85cf4c7ccc720f659b1ce550a9c61197951",
+      "games/battle-of-kunlun/js/audio/sound-engine.js": "ea5c3376d98f9a4d0d62b097f93d492e3f8ceaedb5b9ff65e9e93f4513c35ecb",
       "shared/synth.js": "01e472b14feed02ef97c9b36413e749beb1dd704d29e7a9d50b4b1cf1a8d3d24",
       "games/battle-of-kunlun/js/audio/valley-recordings.js": "1705c65e755781bb783ffe55fd08486a233b9b6d5bb12bde7568bac80eae3099"
     }

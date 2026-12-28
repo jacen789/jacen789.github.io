@@ -262,6 +262,26 @@ test('field textures reproduce without consuming match randomness or clipping a 
   }
 });
 
+test('a lobby gesture unlocks audio without fetching battle recordings until an audible match', () => {
+  const { ctx } = createStrictAudioContext();
+  const engine = new SoundEngine();
+  engine.ctx = ctx;
+  ctx.decodeAudioData = () => {};
+  engine._ensureGraph();
+  const requests = [];
+  engine.recordings.acquire = key => requests.push(key);
+  engine.unlock();
+  engine.listenToValley(null);
+  engine.setEnabled(false);
+  const world = { state: 'playing', getLocalMech: () => null };
+  engine.listenToValley(world);
+  assert.deepEqual(requests, []);
+  engine.setEnabled(true);
+  engine.listenToValley(world);
+  assert.equal(requests[0], 'cuts');
+  assert.ok(!engine.fieldFailed);
+});
+
 function shore() {
   const { ctx, sources, nodes } = createStrictAudioContext();
   ctx.createStereoPanner = () => ({ pan: {}, connect() {}, disconnect() {} });
