@@ -625,7 +625,11 @@ def check_free_combo(page, touch):
     press(page, 'button.hero-card[data-hero-idx="10"]', touch)
     press(page, '#learn-combo', touch)
     press(page, '#lesson-routes [data-subject="combo"]', touch)
-    page.wait_for_function(lesson + '?.mode === "watch"')
+    # The native dialog queues 'close'. Until its listener runs there
+    # is no practice session to read, even after a successful click.
+    page.wait_for_function(APP + '.practice?.lesson?.mode === "watch"')
+    assert page.evaluate(APP + '.practice.settings.heroIdx') == 10
+    assert page.locator('#combo-keys kbd').all_text_contents() == list('QEJ')
     press(page, '#practice-scene', touch)
     page.wait_for_function(attempt + '?.index === 0')
     before = page.locator('#combo-show').bounding_box()
@@ -646,6 +650,9 @@ def check_free_combo(page, touch):
     press(page, '#combo-show', touch)
     page.wait_for_function(lesson + '?.round.lesson?.subject === "counter"')
     assert page.evaluate(lesson + '.mode === "watch"')
+    page.wait_for_function(lesson + '.phase === "finished"', timeout=30000)
+    assert '留 E 归山' in page.locator('#practice-help').inner_text()
+    assert page.evaluate(lesson + '.pilot.skillCooldowns[1] <= 0')
     press(page, '#practice-close', touch)
 
 

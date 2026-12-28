@@ -12,6 +12,7 @@ import { lessonResult } from '../js/ui/lesson-result.js';
 function play(hero, subject, skyIndex = 0, options = {}) {
   const { team = hero.idx % 2, coreMod = hero.idx % 3, mode = 'realtime' } = options;
   const world = createPracticeWorld({ scene: 'combo', heroIdx: hero.idx, subject, skyIndex, team, coreMod, teaching: true });
+  options.arrange?.(world, world.practice.exchange.rival);
   const demo = new ComboLesson(world, mode);
   const { round, pilot } = demo;
   const id = [hero.name, subject, skyIndex, team, coreMod].join('/');
@@ -68,6 +69,25 @@ test('each basic and skill has one named button and a real target or change of s
   }
 });
 
+test('the result answers the specific question for a single cast or a full opening', () => {
+  const result = (skill, key) => play(HERO_ROSTER.find(h => h.skill === skill), key).result;
+  assert.match(result('stone', 'E'), /未得盾/);
+  assert.match(result('stone', 'Q'), /成滩 1 处/);
+  assert.match(result('stone', 'F'), /成滩 3 处/);
+  assert.match(result('frost', 'Q'), /水道 .* 步/);
+  assert.match(result('venom', 'E'), /拉近.*伤害/);
+  assert.match(result('sniper', 'F'), /拉近/);
+  for (const skill of ['flood', 'hunt']) assert.match(result(skill, 'Q'), /回血.*伤害/);
+  for (const [skill, outcome] of [['stone', /落地得盾/], ['pulse', /合鼓命中/], ['frenzy', /截箭/], ['ghost', /中 5 刃/]]) {
+    const heroIdx = HERO_ROSTER.find(h => h.skill === skill).idx;
+    const world = createPracticeWorld({ heroIdx, scene: 'combo', teaching: true, team: TEAM_BLUE, coreMod: 0 });
+    const demo = new ComboLesson(world, 'watch');
+    for (let i = 0; i < 900 && !demo.round.done; i++) demo.advance(.04);
+    assert.equal(demo.phase, 'finished', skill);
+    assert.match(lessonResult(demo), outcome);
+  }
+});
+
 test('switching the condition changes the thing the lesson promises, including a saved ally or missed pull', () => {
   for (const hero of HERO_ROSTER) {
     const a = play(hero, 'trait');
@@ -110,6 +130,33 @@ test('each alternative has a different opening or finish, and follow-along repro
       sequences.add(demo.pads.join(''));
     }
     assert.equal(sequences.size, 3, hero.name);
+  }
+});
+
+test('a lesson distinguishes a blocked shot from an equally long rain push using the exchange itself', () => {
+  const dragon = HERO_ROSTER.find(h => h.skill === 'frost');
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const first = play(dragon, 'counter', 0, { team });
+    const second = play(dragon, 'special', 0, { team });
+    assert.match(first.result, /截箭.*推远/);
+    assert.match(second.result, /借雨.*推远/);
+    const noShot = play(dragon, 'counter', 0, { team, arrange: w => { w.barrageArrows.length = 0; } });
+    assert.doesNotMatch(noShot.result, /截箭/);
+    const river = play(dragon, 'special', 0, { team, arrange: (w, rival) => {
+      const pilot = w.getLocalMech();
+      const delta = team === TEAM_BLUE ? -275 : 275;
+      pilot.x += delta;
+      rival.x += delta;
+      assert.ok(isOnWater(w, rival));
+    } });
+    assert.doesNotMatch(river.result, /借雨/);
+    const route = (skill, subject) => play(HERO_ROSTER.find(h => h.skill === skill), subject, 0, { team }).result;
+    assert.match(route('stone', 'counter'), /推开.*E 归山/);
+    assert.match(route('pulse', 'counter'), /推开.*治疗/);
+    assert.match(route('pulse', 'special'), /截箭/);
+    assert.match(route('shield', 'special'), /推远.*护友/);
+    assert.match(route('dance', 'counter'), /退.*治疗/);
+    assert.match(route('dance', 'special'), /原地.*治疗/);
   }
 });
 

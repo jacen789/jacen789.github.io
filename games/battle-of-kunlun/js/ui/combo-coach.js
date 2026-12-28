@@ -189,18 +189,22 @@ export class ComboCoach {
       title.textContent = success ? (watching ? '示范结束' : '跟练完成') : '未连上';
       if (watching) document.getElementById('practice-reset').textContent = '再看';
       this.hint.textContent = success ? (watching ? '点跟练，换你试试' : '点自由练，自己连') : '再试一次';
-      if (success && live) {
+      if (!success) {
+        help.textContent = next ? '没接上 ' + next.key + ' · ' + buttonName(pilot.heroIdx, next.slot) : '自己先倒下了';
+        return;
+      }
+      if (live) {
         const span = (lesson.lastCastAt - lesson.firstCastAt).toFixed(2);
         this.hint.textContent = steps.length + ' 键用时 ' + span + ' 秒';
       }
-      if (success && round.rear) {
+      if (round.rear) {
         const { rear } = round;
         const reached = world.practice.echoHits > 0;
         this.hint.textContent = reached ? '余雷传到后排' : '岸边断水，没传到';
         help.textContent = rear.name + ' ' + Math.ceil(rear.maxHp) + ' → ' + Math.ceil(rear.hp);
         return;
       }
-      if (success && round.lesson) {
+      if (round.lesson) {
         const result = lessonResult(lesson);
         const condition = round.lesson.condition;
         if (condition) {
@@ -215,12 +219,11 @@ export class ComboCoach {
         help.textContent = result;
         return;
       }
-      if (success && lesson.fan) {
+      if (lesson.fan) {
         const hits = lesson.fan.get(round.rival.id) || 0;
         this.hint.textContent = sky + ' · Q 射中 ' + hits + ' 箭';
       }
-      help.textContent = pilot.allyHealing > 0 ? '为同伴恢复 ' + Math.round(pilot.allyHealing) + ' 血'
-        : round.hits + ' 击 · ' + (round.rival.dead ? '击倒对手' : '剩 ' + Math.ceil(round.rival.hp) + ' 血');
+      help.textContent = lessonResult(lesson);
       return;
     }
     const action = watching ? (sky ? '示范 ' : 'AI 示范 ') : '跟练 ';

@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "283",
+  "release": "284",
   "inputs": {
     "../../scripts/build-game.mjs": "8d0ae6751fae808959765f7cfc37e2c131ee364a31d1b44b1ca038865a3e1f9f",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -36,7 +36,7 @@
     "js/core/beast-motion.js": "850870ed14204371465c28ba86591bab820b2307ffe241c1358eb60bbf2b834a",
     "js/core/beast-poses.js": "307eb44521b7a18735766d3a51c7ef9063db644e7324c83a1f70c046e789d791",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "c375963943ac4437d75a3b71a2ef44539c4f90796ace69a08483dba4ac70bf52",
+    "js/core/config.js": "0acbc0c2bd396c0f03be7f7a09812bedd02ccc9cf630011f05eb1e513fedc754",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -72,7 +72,7 @@
     "js/engine/beast-tactics.js": "3dd448f528609920332e909a789e340837c16a49666c04599b9c5a8dfff811b5",
     "js/engine/cast-history.js": "936c4325f96722f327c18b808888abf3acbce19a976a7216c173b6e36d7ebd22",
     "js/engine/combat.js": "afffa5e03e60a069eb49524ac21a50e4b804644dbdfcc370cfc8f7a6c2ea2f6c",
-    "js/engine/combo-lesson.js": "e31f7402e154b2926bce137acd150b35d9aa3c8b4914e43540d777d2f0544b3b",
+    "js/engine/combo-lesson.js": "5b2f751f742b6a7a400233c09af5d07cb2e70a94c7dd06e19a3789262d3ee124",
     "js/engine/combo-routes.js": "9a670dd3b54088fa4280cbfcad16344cc01f330e82a45fdbae558f7bb80c6440",
     "js/engine/combo-variants.js": "f9d60c66aba11f6514fdde1478fbe6aecd13edcdd6399d8d36162a1b734b5c75",
     "js/engine/counterplay.js": "dde85fd8bbc5f600f05a9a42a70651f1340fc0b6aa86c33b88c466d788c75bdc",
@@ -189,7 +189,7 @@
     "js/ui/battle-tips.js": "814f151c20752cc3752bd8d6ccdabd9b36e32f1438206068e49437f9fab56e32",
     "js/ui/career-modal.js": "fac680a9f388ea978c954857a2851ec372d30576703a464515814c552c2356ba",
     "js/ui/cast-list.js": "4733531f8c38063b0e9b835ed63064a6f0d883740c6d296c0767ea12fdb55bf0",
-    "js/ui/combo-coach.js": "ac13732d0c065bd18cc5bf5dc2993698d56b7c7ff95d5fd35a5949b398e02966",
+    "js/ui/combo-coach.js": "dacba504b7907c01b7025bf38a5db2924949950407c8049a830ba0a82f5187a8",
     "js/ui/emblems.js": "7daa0a3a2bb73ca030496e7e20b26566eb3a086d712e7c48dac75ed9ae19a967",
     "js/ui/field-drills.js": "53361feb78c4fecf156a9c74a5fff6017d2e055f6c1a9cd5bbbb130d65f5f42a",
     "js/ui/field-notes.js": "32d62d384216a0ce829c0b1a9736afef6a758dcaf1b221777a1ef8991a530144",
@@ -201,7 +201,7 @@
     "js/ui/input-touch.js": "48cbe3665e8857720031eb3f6a6d82b5953875768a4d93e00f575750e529b506",
     "js/ui/input.js": "de194413f928412ee50739c4b2d3bf58cbb7f2f672a1b5d55b43a4cb251871c5",
     "js/ui/lesson-library.js": "0373f1a8d61347c9d7edc96244c8379ea1c530456d36576aac9509804149c717",
-    "js/ui/lesson-result.js": "842dfda4fe10104fa8664b37b0743fc96d999047fe3ae767e60b9449ab499948",
+    "js/ui/lesson-result.js": "206e2950768fc579a4bbff13119efa7f9f8c4daab580410c04df26cb28a28669",
     "js/ui/lobby.js": "c9a540247346bd1bc9cb9ee653e9a339a760da4daf9556ec8ec812ebc42160f0",
     "js/ui/move-order.js": "e11ea1dee19e38a5782870c4d1de5d240b05a15afd05a57a201cc58cd7977219",
     "js/ui/overview.js": "02acdf733d88e75458576c7e35d2d91cc1db66d359ed3ae2aa678f866cd706dc",
@@ -216,9 +216,9 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "d8c2aa18aa4bc901fa6875437bc524e730d917f2898acd6c43dc9f1a2b92e030",
+    "dist/js/app.js": "fd5397f6095ec7364d6376726ba975c26c8a481bc7328aa161ff8ed4540e07d0",
     "dist/app.css": "d9170e7ccb0f386ab586a8e4cf647dbe58132621abd5aedea3457173b729f1bd",
-    "index.html": "796fd8d5da597cb6afe31d7de25953bdcce9d9b5e1f3b385f61c34cb7216e2cb",
-    "sw.js": "bbb24edb31e922929f2018e2096f37e36ff10925c146d598fcd44aa000843379"
+    "index.html": "18b0cdf59d0abaeac85ad92f25f6f6ad7a257e623787aff3414603d765421607",
+    "sw.js": "46f0ca336e6499fb26354f0ebe0b5ba3673b16cecc1e2afcb976c9a67bcfb85c"
   }
 }

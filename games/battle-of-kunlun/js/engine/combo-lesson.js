@@ -1,3 +1,4 @@
+import { isOnWater } from '../core/valley.js';
 import { practiceVariants } from './combo-variants.js';
 import { castPracticeSkill } from './practice.js';
 import { stepExample, tap } from './lesson-scenes.js';
@@ -210,12 +211,22 @@ export class ComboLesson {
   get angle() { return this.next?.back ? (this.pilot.team ? 0 : Math.PI) : null; }
 
   cast() {
-    if (!castPracticeSkill(this.world, this.next.slot, this.angle, this.next.distance)) {
+    const { world, pilot, next, round: { rival } } = this;
+    // A projectile may hit or expire while waiting. Only credit the
+    // exact opposing shot removed synchronously by this cast.
+    const wave = pilot.ownSkill === 'frost' && next.key === 'E';
+    const canClear = wave || (pilot.ownSkill === 'pulse' && next.key === 'Q');
+    const arrow = canClear && world.barrageArrows.find(a => a.owner === rival.id);
+    if (pilot.ownSkill === 'frost' && next.key === 'F') this.dryBeforeRain = !isOnWater(world, rival);
+    const borrowedRain = wave && this.dryBeforeRain && isOnWater(world, rival);
+    if (!castPracticeSkill(world, next.slot, this.angle, next.distance)) {
       this.phase = 'missed';
       this.round.done = true;
       return false;
     }
-    if (this.pilot.ownSkill === 'barrage' && this.next.slot === 0) {
+    if (arrow && !world.barrageArrows.includes(arrow)) this.intercepted = true;
+    if (borrowedRain) this.rainPush = true;
+    if (pilot.ownSkill === 'barrage' && next.slot === 0) {
       // This map belongs only to the fan that just left the wing.
       this.fan = this.world.barrageArrows.at(-1)?.volley;
     }
