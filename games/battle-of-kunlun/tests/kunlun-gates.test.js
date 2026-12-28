@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ARENA_BASES, ARENA_TURRETS, LANES } from '../js/core/constants.js';
 import { protectsJade } from '../js/core/battle-guide.js';
-import { beaconHeight, beaconX, drawGuardLights } from '../js/render/kunlun-gates.js';
+import { GROUND_SCALE, RISE_SCALE } from '../js/core/valley.js';
+import { drawTowerReach } from '../js/render/structures.js';
+import { beaconHeight, beaconX, drawGate, drawGuardLights, idleGateOpacity } from '../js/render/kunlun-gates.js';
 
 test('each side has nine gatehouses. Losing three on separate roads keeps the grain guarded', () => {
   for (const team of [0, 1]) {
@@ -47,4 +49,95 @@ test('clasp, fire and grain cues respect protection, visibility, motion preferen
   crop.hitFlashTimer = .14;
   assert.ok(draw(crop, false) > draw(crop, false, true));
   assert.equal(draw({ ...crop, hp: 0 }), 0);
+});
+
+test('allied gate tips are local, within reach and never through rock, with hostile range intact', () => {
+  for (const team of [0, 1]) {
+    const gate = { x: 100, y: 100, attackRange: 265, kind: 'turret', team, waveActive: true };
+    const view = { team, world: { obstacles: [] }, local: { x: 365, y: 100, id: 'pilot' } };
+    function edges() {
+      const spans = [];
+      const ctx = new Proxy({ globalAlpha: 1, arc(x, y, r, a, b) {
+        assert.equal(r, gate.attackRange);
+        spans.push(b - a);
+      } }, { get: (o, k) => o[k] ?? (() => {}) });
+      drawTowerReach(ctx, gate, view);
+      return spans;
+    }
+    const tips = edges();
+    assert.equal(tips.length, 2);
+    assert.ok(tips.every(n => n > 0 && n < .3));
+    view.world.obstacles = [{ x: 240, y: 100, r: 62 }];
+    assert.deepEqual(edges(), []);
+    view.world.obstacles = [];
+    view.local.x = 200;
+    assert.deepEqual(edges(), []);
+    view.local.x = 365;
+    gate.waveActive = false;
+    assert.deepEqual(edges(), []);
+    gate.team = 1 - team;
+    assert.deepEqual(edges(), [Math.PI * 2]);
+    gate.lockedTargetId = view.local.id;
+    assert.deepEqual(edges(), [Math.PI * 2]);
+  }
+});
+
+test('roof cutouts follow projected bodies, reset between gates and never touch the scene canvas', t => {
+  const saved = globalThis.document;
+  t.after(() => { if (saved === undefined) delete globalThis.document; else globalThis.document = saved; });
+  let cleared = 0, composited = 0;
+  const masks = [];
+  const context = fields => new Proxy({ globalAlpha: 1, ...fields }, { get: (o, k) => o[k] ?? (() => {}) });
+  globalThis.document = { createElement() {
+    const canvas = {};
+    canvas.getContext = () => context({ canvas, isContextLost: () => false,
+      createRadialGradient: () => ({ addColorStop() {} }),
+      clearRect() { cleared++; },
+      drawImage(img, x, y, width, height) {
+        assert.equal(this.globalCompositeOperation, 'destination-out');
+        masks.push([x + width / 2, y + height / 2]);
+      } });
+    return canvas;
+  } };
+  const scene = context({ globalCompositeOperation: 'source-over', drawImage() { composited++; } });
+  const gate = { x: 600, y: 700, hp: 1200, kind: 'base' };
+  const runner = { kind: 'minion', x: 565, y: 630 };
+  const leap = { target: { x: 624, y: 620 }, size: 1, height: 20 };
+  const view = { world: { minions: [runner] }, behindGate: [] };
+  const draw = () => drawGate(scene, gate, view, false, false, false, '#009def');
+  draw();
+  assert.equal(composited, 0);
+  view.behindGate = [runner, leap, { ...runner, x: 1000 }];
+  draw();
+  assert.equal(cleared, 1);
+  assert.equal(composited, 1);
+  assert.equal(masks.length, 2);
+  assert.equal(masks[0][0], -35);
+  assert.ok(Math.abs(masks[0][1] + 70 * GROUND_SCALE + 17) < 1e-5);
+  assert.ok(Math.abs(masks[1][1] + 80 * GROUND_SCALE + 20 * RISE_SCALE + 29) < 1e-5);
+  view.behindGate = [leap];
+  draw();
+  assert.equal(cleared, 2);
+  gate.destroyed = true;
+  draw();
+  assert.equal(composited, 2);
+  assert.equal(scene.globalCompositeOperation, 'source-over');
+});
+
+test('a quiet gate strip fades across the face without moving its reserved slot', () => {
+  const strip = Object.freeze({ x: 750, y: 610, halfWidth: 50 });
+  const box = { body: {}, x: 750, y: 613, halfWidth: 32, above: 25, below: 24 };
+  const view = { bars: [strip, box], textScale: 1 };
+  assert.equal(idleGateOpacity(view, strip), 0);
+  box.y += 21;
+  const edge = idleGateOpacity(view, strip);
+  assert.ok(edge > 0 && edge < 1);
+  box.y += 15;
+  assert.equal(idleGateOpacity(view, strip), 1);
+  box.y = 613;
+  box.x -= 95;
+  assert.equal(idleGateOpacity(view, strip), 1);
+  box.x = 750;
+  box.body.parentId = 'keeper';
+  assert.equal(idleGateOpacity(view, strip), 1);
 });

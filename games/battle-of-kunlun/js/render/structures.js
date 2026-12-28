@@ -1,14 +1,15 @@
+import { lineBlockedByWalls } from '../core/math.js';
 import { inTowerRing, towerRoadArcs } from '../core/lanes.js';
 import { hasSiegeWave, isTankingTower } from '../core/siege.js';
 import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { feedingSite, habitText, resting } from '../core/wild-habits.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE } from '../core/valley.js';
-import { beaconHeight, beaconX, drawGuardLights } from './kunlun-gates.js';
+import { beaconHeight, beaconX, drawGate, idleGateOpacity } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
-import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, wildFrame } from './sprites.js';
+import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, extendPlate, followPlate, fitLabelX, labelFits, lastPlate, placePlate, rememberPlate, roomForLabel, roundRectPath } from './nameplate.js';
-import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, polygon, stand } from './space.js';
+import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand } from './space.js';
 
 // Leave room for the awns of the grain and the fan of faces.
 function roofTagY(s) {
@@ -22,17 +23,33 @@ export function drawTowerReach(ctx, s, view) {
   const r = s.attackRange;
   const danger = s.team !== team;
   const targeted = danger && s.lockedTargetId != null && s.lockedTargetId === local?.id;
-  const nearby = local && Math.hypot(local.x - s.x, local.y - s.y) < r + 175;
+  const gap = local ? Math.hypot(local.x - s.x, local.y - s.y) - r : Infinity;
+  const nearby = gap < 175;
   const tower = s.kind === 'turret';
   const open = tower && hasSiegeWave(view.world, s);
-  if (danger ? !nearby && s.lockedTargetId == null : !open || !nearby) return;
-  const guide = danger && tower && nearby && !targeted && !local.dead &&
+  if (!danger) {
+    if (!open || Math.abs(gap) >= 96 || local.dead) return;
+    const walls = view.world.obstacles;
+    if (walls && lineBlockedByWalls(s.x, s.y, local.x, local.y, walls)) return;
+    const heading = Math.atan2(local.y - s.y, local.x - s.x);
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (96 - Math.abs(gap)) / 42);
+    for (const side of [-1, 1]) {
+      const angle = heading + side * .25;
+      if (walls && lineBlockedByWalls(s.x, s.y, s.x + r * Math.cos(angle), s.y + r * Math.sin(angle), walls)) continue;
+      markEdge(ctx, s.x, s.y, r, angle - .21, angle + .21, ALLY);
+    }
+    ctx.restore();
+    return;
+  }
+  if (!nearby && s.lockedTargetId == null) return;
+  const guide = tower && nearby && !targeted && !local.dead &&
     (open || isTankingTower(view.world, s));
   const width = Math.min(7, Math.max(3, 1.95 / (view.cssScale || 1)));
   ctx.save();
   if (!targeted) ctx.setLineDash([12, 9]);
   disk(ctx, s.x, s.y, r, targeted ? '#ef342627' : open ? '#ffd4510b' : '#6228140b',
-    targeted ? '#ff624a' : danger ? '#ff9a79d6' : '#ffdc75e0', width * (targeted ? 1.05 : .68));
+    targeted ? '#ff624a' : '#ff9a79d6', width * (targeted ? 1.05 : .68));
   if (guide) {
     // The full ring can hit you. Only a road crossing is a way in
     // for a normal shot. A broken line leaves the armour in place.
@@ -164,14 +181,12 @@ function showHealth(view, target, range = 520) {
 }
 
 export function drawStructure(ctx, s, view) {
-  const { visible, team, tags } = view;
+  const { team, tags } = view;
   const base = s.kind === 'base';
   const radius = base ? 120 : 82;
   const red = s.team !== team;
   const color = red ? '#ff6960' : '#48dfff';
   const ruined = s.destroyed || s.hp <= 0;
-  const obscuresUnit = !ruined && visible.some(m => Math.abs(m.x - s.x) < radius + 24 &&
-    m.y < s.y && s.y - m.y < (s.role === 'outer' ? 222 : 276));
   ctx.save();
   halo(ctx, s.x, s.y, radius * 1.22, radius * 1.14, '#041324', ruined ? .32 : .65);
   const night = view.world.weather?.night || 0;
@@ -181,18 +196,7 @@ export function drawStructure(ctx, s, view) {
   const exposed = !base && !ruined && hasSiegeWave(view.world, s);
   const shielded = base && view.towers[s.team];
   stand(ctx, s.x, s.y);
-  if (obscuresUnit) ctx.globalAlpha = .42;
-  if (drawSanctuary(ctx, red ? 1 : 0, s, ruined)) {
-    drawGuardLights(ctx, s, red, view, exposed, shielded, color);
-  } else {
-    // Loading or degraded mode still distinguishes the crop from a gate.
-    if (base) {
-      polygon(ctx, [0, 14, -39, -42, -10, -30, 0, -80, 10, -30, 39, -42], ruined ? '#545e6f' : color);
-    } else {
-      polygon(ctx, [-46, 18, -46, -52, 0, -70, 46, -52, 46, 18, 20, 18, 20, -32, -20, -32, -20, 18],
-        ruined ? '#545e6f' : color);
-    }
-  }
+  drawGate(ctx, s, view, red, exposed, shielded, color);
   if (!ruined) {
     const locked = red && s.lockedTargetId != null && s.lockedTargetId === view.local?.id;
     const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
@@ -207,6 +211,7 @@ export function drawStructure(ctx, s, view) {
     if (!s.obscured && (engaged || (!quietAlly && showHealth(view, s)))) {
       tags.push({
         target: s, title, color, y: roofTagY(s), large: base || exposed, exposed,
+        idleGate: !engaged && !red && !view.world._camPeek?.active && s.hp >= s.maxHp,
         compactTitle: !showLock && armour ? armour : title,
         value: shielded && !locked && s.hp >= s.maxHp ? null : Math.ceil(s.hp),
       });
@@ -421,6 +426,8 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
   const strip = { objective: s, x, y, halfWidth: width / 2 + 2, above: fang ? top : 4, below: lower };
   bars.push(strip);
   const paint = () => {
+    const opacity = tag.idleGate ? idleGateOpacity(view, strip) : 1;
+    if (!opacity) return;
     let shown = '';
     if (!fang && !young && width !== SHORT_TOWER_BAR) {
       if (extendPlate(view, strip, Math.max(strip.halfWidth, captionHalf), top, s)) shown = text;
@@ -429,6 +436,7 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
       }
     }
     ctx.save();
+    ctx.globalAlpha *= opacity;
     stand(ctx, x, y / GROUND_SCALE);
     if (!fang && Math.abs(x - s.x) > width * scale * .4) {
       ctx.beginPath();

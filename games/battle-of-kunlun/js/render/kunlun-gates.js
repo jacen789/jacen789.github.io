@@ -1,4 +1,5 @@
-import { RISE_SCALE } from '../core/valley.js';
+import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { drawSanctuary, GATE_TILE, gatePixels } from './sprites.js';
 import { halo, polygon } from './space.js';
 
 // Projected anchors on the 300-unit Blender tiles, from the centre of the
@@ -91,4 +92,83 @@ export function drawGuardLights(ctx, s, enemy, view, exposed, shielded, color) {
   if (s.destroyed || s.hp <= 0) return;
   if (s.kind === 'base') treeGrain(ctx, s, enemy, view, shielded, color);
   else guardian(ctx, s, enemy, view, exposed, color);
+}
+
+// Positions have already been reserved. Change the ink alone, so
+// crossing behind a quiet friendly roof cannot displace a health bar.
+export function idleGateOpacity(view, strip) {
+  let opacity = 1;
+  for (const box of view.bars) {
+    if (!box.body || box.body.parentId) continue;
+    const dx = Math.max(0, Math.abs(strip.x - box.x) / view.textScale - strip.halfWidth);
+    const dy = Math.abs((strip.y - box.y) / view.textScale + 3);
+    const gap = Math.max(dx / box.halfWidth, dy / Math.max(box.above, box.below));
+    opacity = Math.min(opacity, Math.max(0, (gap - .42) / .78));
+  }
+  return opacity;
+}
+
+function paintGate(ctx, s, view, red, exposed, shielded, color) {
+  const base = s.kind === 'base';
+  const ruined = s.destroyed || s.hp <= 0;
+  if (drawSanctuary(ctx, red ? 1 : 0, s, ruined)) {
+    drawGuardLights(ctx, s, red, view, exposed, shielded, color);
+  } else {
+    // Loading or degraded mode still distinguishes the crop from a gate.
+    if (base) {
+      polygon(ctx, [0, 14, -39, -42, -10, -30, 0, -80, 10, -30, 39, -42], ruined ? '#545e6f' : color);
+    } else {
+      polygon(ctx, [-46, 18, -46, -52, 0, -70, 46, -52, 46, 18, 20, 18, 20, -32, -20, -32, -20, 18],
+        ruined ? '#545e6f' : color);
+    }
+  }
+}
+
+// Reuse one tile in the projection of the building. A soft cutout
+// reveals a soldier under the eaves without dimming the entire gate.
+let roof;
+function clearRoof() {
+  const pixels = gatePixels() || GATE_TILE.size;
+  if (!roof) {
+    const sheet = document.createElement('canvas');
+    sheet.width = sheet.height = pixels;
+    roof = sheet.getContext('2d');
+  }
+  if (!roof || roof.isContextLost?.()) return null;
+  if (roof.canvas.width !== pixels) roof.canvas.width = roof.canvas.height = pixels;
+  roof.clearRect(0, 0, pixels, pixels);
+  roof.save();
+  const ratio = pixels / GATE_TILE.size;
+  roof.scale(ratio, ratio);
+  roof.translate(-GATE_TILE.left, -GATE_TILE.top);
+  return roof;
+}
+
+export function drawGate(ctx, s, view, red, exposed, shielded, color) {
+  let layer;
+  if (!s.destroyed && s.hp > 0) for (const actor of view.behindGate || []) {
+    const soldier = actor.kind === 'minion';
+    const unit = soldier ? actor : actor.target;
+    const scale = soldier ? 1 : actor.size;
+    const x = unit.x - s.x;
+    const y = (unit.y - s.y) * GROUND_SCALE - (soldier ? 0 : actor.height * RISE_SCALE);
+    if (Math.abs(x) > (soldier ? 117 : 160) || y < (s.role === 'outer' ? -160 : -214)) continue;
+    if (!layer) {
+      layer = clearRoof();
+      if (!layer) break;
+      paintGate(layer, s, view, red, exposed, shielded, color);
+      layer.globalCompositeOperation = 'destination-out';
+    }
+    const lift = soldier ? (unit.ranged ? 24 : 17) : 29 * scale;
+    const width = soldier ? 53 : 95 * scale;
+    const height = soldier ? 63 : 94 * scale;
+    halo(layer, x, y - lift, width, height, '#000000', .94);
+  }
+  if (layer) {
+    layer.restore();
+    const { left, top, size } = GATE_TILE;
+    ctx.drawImage(layer.canvas, left, top, size, size);
+  } else {
+    paintGate(ctx, s, view, red, exposed, shielded, color);
+  }
 }

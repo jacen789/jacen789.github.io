@@ -6,6 +6,7 @@ import { updateMatchWeather } from '../js/core/river-weather.js';
 import { createThreatScratch } from '../js/engine/ai-perception.js';
 import { deployFormation } from '../js/engine/minions.js';
 import { updateStructureCue } from '../js/engine/objectives.js';
+import { activateHeroSkill } from '../js/engine/skills.js';
 import { openShortcut } from '../js/engine/pass-tactics.js';
 import { ARENA_FOUNTAINS, ARENA_OBSTACLES, HEAD_R, HERO_ROSTER } from '../js/core/constants.js';
 import { lineBlockedByWalls, raycastWallHit } from '../js/core/math.js';
@@ -334,5 +335,37 @@ test('a retreating bird closes behind a visible pursuer but leaves a way back fo
     assert.equal(order.skill1, !ally);
     later(w, 30);
     assert.equal(w.openPasses, ally ? pass.bit : 0);
+  }
+});
+
+test('a teammate already rotating to mid re-routes after a player breaks the actual wall', () => {
+  for (const pass of MOUNTAIN_PASSES.slice(4)) for (const open of [false, true]) {
+    const team = pass.slot % 2;
+    const w = new SimulationWorld({ random: createMulberry32(73) });
+    w.startSolo({ rosterSeed: 16, team, heroIdx: beast('flood') });
+    const pilot = w.getLocalMech();
+    const ally = w.mechs.find(b => b.kind === 'bot' && b.team === team && b.role === 'mage');
+    const mid = w.structures.filter(b => b.team === team && b.lane === 'mid');
+    const gate = mid.find(b => b.role === 'inner');
+    const side = -Math.sign(passSide(pass, gate));
+    const angle = Math.atan2(-side * pass.dx, side * pass.dy);
+    const ready = { angle, targetAngle: angle, abilityCooldown: 0, spawnProtectTimer: 0 };
+    Object.assign(pilot, ready, acrossPass(pass, side * 206, pass.slot < 6 ? 105 : -105), { skillCooldowns: [0, 0, 0] });
+    Object.assign(ally, ready, acrossPass(pass, side * 185), { skillCooldowns: [0, 0, 0] });
+    Object.assign(mid.find(b => b.role === 'outer'), { hp: 0, destroyed: true, combatDelay: 1 });
+    Object.assign(w, { simTime: 41, nextWave: 51, wave: 3 });
+    updateMatchWeather(w.weather, w.simTime);
+    updateStructureCue(gate, true);
+    deployFormation(w, 1 - team, laneProjection(gate, 'mid', 1 - team).along - 68, 'mid');
+    assert.equal(w.ai.decideForMech(w, ally).target.kind, 'defend_tower');
+    if (open) assert.ok(activateHeroSkill(w, pilot, 2, Math.atan2(pass.y - pilot.y, pass.x - pilot.x)));
+    let nearest = Infinity;
+    for (let frame = 0; frame < 112; frame++) {
+      later(w, 1);
+      nearest = Math.min(nearest, Math.hypot(ally.x - pass.x, ally.y - pass.y));
+    }
+    assert.equal(w.openPasses, open ? pass.bit : 0);
+    assert.equal(nearest < 49, open);
+    assert.equal(Math.hypot(ally.x - gate.x, ally.y - gate.y) < 175, open);
   }
 });

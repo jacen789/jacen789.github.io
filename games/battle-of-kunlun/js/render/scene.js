@@ -110,7 +110,13 @@ export function drawBattlefield(ctx, w, view) {
       if (gap < 50) body.opacity = .43 + .57 * gap / 50;
     }
   }
-  for (const b of bodies) b.draw(ctx, b.body, view);
+  // Only bodies already painted can be behind the next gate. Depth
+  // includes a leap's altitude, and this list has passed team sight.
+  view.behindGate = [];
+  for (const { draw, body } of bodies) {
+    draw(ctx, body, view);
+    if (draw === drawMinion || draw === drawHero) view.behindGate.push(body);
+  }
   for (const unit of w.minions || []) {
     if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawShellImpact(ctx, unit, view);
   }

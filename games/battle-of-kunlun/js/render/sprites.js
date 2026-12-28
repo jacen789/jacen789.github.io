@@ -252,11 +252,18 @@ export function drawSmallShadow(ctx, x, y, frame, height = 0, scale = 1) {
   ctx.globalAlpha = a;
 }
 
+export const GATE_TILE = Object.freeze({ left: -150, top: -202, size: 300 });
+
+export function gatePixels() {
+  return ready(temples) ? temples.width / 3 : 0;
+}
+
 export function drawSanctuary(ctx, team, building, ruined) {
-  if (!ready(temples)) return false;
-  const s = temples.width / 3;
+  const s = gatePixels();
+  if (!s) return false;
   const row = floor(building);
-  stamp(ctx, temples, (ruined ? 2 : team) * s, row * s, s, -150, -202, 300, 300);
+  const { left, top, size } = GATE_TILE;
+  stamp(ctx, temples, (ruined ? 2 : team) * s, row * s, s, left, top, size, size);
   return true;
 }
 
