@@ -1,3 +1,4 @@
+import { MOUNTAIN_PASSES, acrossPass } from '../core/mountain-passes.js';
 import { stubbleAt } from '../core/reeds.js';
 import { exposedPieces } from '../core/stone-ford.js';
 import { GULLY, POOL } from '../core/river-weather.js';
@@ -46,6 +47,23 @@ function drawCover(ctx, world, sx, sy, detail) {
       ctx.beginPath();
       ctx.moveTo(x1, y1 - r * .2);
       ctx.lineTo(x2, y2 - r * .2);
+      ctx.stroke();
+    }
+  }
+  if (detail) for (const pass of MOUNTAIN_PASSES) {
+    if (world.openPasses & pass.bit) {
+      ctx.fillStyle = '#ffc46f';
+      for (const s of [-1, 1]) {
+        const lip = acrossPass(pass, 0, s * 77);
+        ctx.fillRect(lip.x * sx - 1.5, lip.y * sy - 1.5, 3, 3);
+      }
+    } else {
+      const a = acrossPass(pass, -31), b = acrossPass(pass, 31);
+      ctx.strokeStyle = '#ffd792';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(a.x * sx, a.y * sy);
+      ctx.lineTo(b.x * sx, b.y * sy);
       ctx.stroke();
     }
   }
@@ -367,7 +385,7 @@ function drawContacts(ctx, world, myTeam, size, frame, peek, detail) {
 // even when two enemy soldiers trade cover and the count stays the same.
 // The guest receives serials, not the host's local minion ids.
 function mapVisibility(world, team) {
-  let key = String(team);
+  let key = team + ':' + (world.openPasses || 0);
   for (const u of world.minions || []) {
     if (u.alive && u.team !== team) key += '/' + (u.serial ?? u.id);
   }

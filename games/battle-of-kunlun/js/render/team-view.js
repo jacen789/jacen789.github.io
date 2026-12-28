@@ -1,4 +1,5 @@
 import { TEAM_RED, WORLD_W, WORLD_H } from '../core/constants.js';
+import { mirrorPasses, passObstacles } from '../core/mountain-passes.js';
 import { teamAngle } from '../core/valley.js';
 
 // The simulation, network, replays and skill prediction all share one map.
@@ -74,10 +75,12 @@ const locations = [
 
 export function sceneForTeam(world, team) {
   if (team !== TEAM_RED) return world;
-  // The ridge footprints already come in symmetric pairs. Reproject each
-  // moving entity, including asymmetric camps and both endpoints of beams.
+  // Paired ridges rotate into each other. An opening is asymmetric.
+  const openPasses = mirrorPasses(world.openPasses);
   const field = {
     ...world,
+    openPasses,
+    obstacles: openPasses ? passObstacles(openPasses) : world.obstacles,
     mechs: world.mechs.map(hero),
     structures: world.structures.map(building),
     neutrals: world.neutrals.map(camp),

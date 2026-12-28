@@ -375,6 +375,7 @@ export class SimulationWorld {
     this.pendingSpawns = [];
     this.portals = [];
     this.bushes = ARENA_BUSHES;
+    this.openPasses = 0;
     this.obstacles = ARENA_OBSTACLES;
     this.bases = ARENA_BASES;
     this.fountains = ARENA_FOUNTAINS;

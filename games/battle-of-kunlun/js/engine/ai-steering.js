@@ -240,7 +240,8 @@ export function pickBestAngle(
   anglesScratch,
   penScratch,
   candidateCount = 18,
-  dangerWeight = 1.0
+  dangerWeight = 1.0,
+  obstacles = ARENA_OBSTACLES
 ) {
   let bestAngle = curAngle;
   let bestScore = -Infinity;
@@ -251,7 +252,7 @@ export function pickBestAngle(
   // fan, then keep the original wall order for every candidate.
   const walls = penScratch.walls ??= [];
   walls.length = 0;
-  if (!ignoreHazards) for (const w of ARENA_OBSTACLES) {
+  if (!ignoreHazards) for (const w of obstacles) {
     const reach = LOOKAHEAD + (w.r || 28) + WALL_BUFFER + SOFT_EDGE;
     if (pointToSegmentDistSq(hx, hy, w.x1, w.y1, w.x2, w.y2) <= reach * reach) walls.push(w);
   }

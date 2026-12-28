@@ -1,9 +1,11 @@
+import { isRaining } from './river-weather.js';
+import { MOUNTAIN_PASSES, seamAt } from './mountain-passes.js';
 import { gapAt, pierTarget, spanRiver } from './riverbed.js';
 import { hiddenFrom } from './team-sight.js';
 import { canTargetStructure } from './siege.js';
 import { normalizeAngle, pointToSegmentDistSq } from './math.js';
 import { directionPenalty, getSkillAimSpec, isMechIntangible, shotEnd } from './skill-targeting.js';
-import { chosenReach, dashEnd, predictKnockback, traceDisplacement } from './valley.js';
+import { isOnWater, zoneContains, chosenReach, dashEnd, predictKnockback, traceDisplacement } from './valley.js';
 
 // Delay the choice of distance until release. Given the same angle and
 // world, a held preview and a host cast produce exactly the same geometry.
@@ -68,15 +70,41 @@ function nearestStone(world, me, range, manual) {
 
 // A solid wall can truncate the path or one of its prongs. Do not pack
 // extra hits or rows into the shortened path against the wall.
+// Only the face the water actually meets counts. No part of the
+// incoming three-stage surge can be its own source of moisture.
+export function wetSeam(world, contact, incoming = null) {
+  let ground = world;
+  if (incoming) {
+    ground = Object.create(world);
+    ground.zones = world.zones.filter(z => z.seen !== incoming);
+  }
+  if (isRaining(world.weather)) {
+    return !ground.zones?.some(z => (z.kind === 'dry' || z.kind === 'bank') && zoneContains(z, contact));
+  }
+  return isOnWater(ground, contact);
+}
+
 function pathCenters(world, me, sk, angle) {
   const points = [];
   let previous;
   for (let i = 0; i < 3; i++) {
     const end = shotEnd(world, me, angle, sk.range * (i + 1) / 3, 32, false);
-    if (previous && distance(end, previous) < sk.radius * .58) break;
+    const crowded = previous && distance(end, previous) < sk.radius * .58;
+    if (sk.id === 'flood' && end.hit) {
+      const pass = seamAt(world, end, false);
+      if (pass && end.obstacle === pass.wall && Math.abs(Math.cos(angle) * pass.dy - Math.sin(angle) * pass.dx) >= .8) {
+        // When two waves would overlap, let the final one carry the
+        // impact without applying a new damage zone on top of it.
+        const contact = { pass, x: end.x, y: end.y };
+        if (crowded) points.at(-1).contact = contact;
+        else end.contact = contact;
+      }
+    }
+    if (crowded) break;
     previous = end;
     const delay = sk.windup + sk.step * i;
     points.push({ x: end.x, y: end.y, delay, center: true });
+    if (end.contact) points.at(-1).contact = end.contact;
     if (sk.id === 'venom') {
       for (const side of [-1, 1]) {
         const wing = shotEnd(world, end, angle + side * Math.PI / 2, 148, 32, false);
@@ -127,6 +155,15 @@ function aimFork(world, me, plan) {
   }
 }
 
+function roamTarget(world, me, sk) {
+  if (sk.id === 'stone_q' || sk.id === 'flood' || sk.id === 'flood_e') {
+    const open = sk.id === 'stone_q';
+    const pass = MOUNTAIN_PASSES.find(p => !!(world.openPasses & p.bit) === open && distance(me, p) <= Math.min(sk.range, 320));
+    if (pass) return pass;
+  }
+  return pierTarget(world, me, sk);
+}
+
 export function planArt(world, me, slot, input = null, preview = false, aimDistance = null) {
   const { art: sk, range, directional } = getSkillAimSpec(me, slot, world);
   const manual = Number.isFinite(input) ? normalizeAngle(input) : null;
@@ -138,7 +175,7 @@ export function planArt(world, me, slot, input = null, preview = false, aimDista
   else if (sk.aim === 'rescue') {
     if (manual == null) target = injuredAlly(world, me, range, false);
   } else if (!placed && directional && (manual == null || sk.aim === 'spot')) {
-    const landing = manual == null && world.practice?.roam ? pierTarget(world, me, sk) : null;
+    const landing = manual == null && world.practice?.roam ? roamTarget(world, me, sk) : null;
     target = landing || prey(world, me, range, manual, sk.aim === 'prey');
   }
   const locked = target && target !== me && (sk.id === 'stone_e' || sk.aim === 'ally');
@@ -158,7 +195,7 @@ export function planArt(world, me, slot, input = null, preview = false, aimDista
     const inset = target && sk.pullOffset ? Math.min(reach / 2, sk.pullOffset) : 0;
     const end = shotEnd(world, me, angle, reach - inset, 22, sk.id === 'stone_q');
     plan.points.push({ x: end.x, y: end.y, delay: sk.windup });
-    if (sk.id === 'stone_q') plan.repair = gapAt(world, end, me.team);
+    if (sk.id === 'stone_q') plan.repair = seamAt(world, end, true) || gapAt(world, end, me.team);
   } else if (sk.aim === 'path') {
     plan.points = pathCenters(world, me, sk, angle);
     if (sk.id === 'stone') plan.crossing = spanRiver(world, me, plan.points.at(-1));

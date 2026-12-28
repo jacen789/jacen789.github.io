@@ -95,15 +95,22 @@ const CELL = 320;
 const MARGIN = 360;
 const COLUMNS = Math.ceil(WORLD_W / CELL);
 const ROWS = Math.ceil(WORLD_H / CELL);
-const localRidges = Array.from({ length: COLUMNS * ROWS }, (_, index) => {
-  const x = (index % COLUMNS) * CELL, y = Math.floor(index / COLUMNS) * CELL;
-  return ARENA_OBSTACLES.filter(o =>
-    Math.min(o.x1, o.x2) <= x + CELL + MARGIN + o.r && Math.max(o.x1, o.x2) >= x - MARGIN - o.r &&
-    Math.min(o.y1, o.y2) <= y + CELL + MARGIN + o.r && Math.max(o.y1, o.y2) >= y - MARGIN - o.r);
-});
+const ridgeIndices = new WeakMap();
+export function indexRidges(walls) {
+  const index = Array.from({ length: COLUMNS * ROWS }, (_, i) => {
+    const x = (i % COLUMNS) * CELL, y = Math.floor(i / COLUMNS) * CELL;
+    return walls.filter(o =>
+      Math.min(o.x1, o.x2) <= x + CELL + MARGIN + o.r && Math.max(o.x1, o.x2) >= x - MARGIN - o.r &&
+      Math.min(o.y1, o.y2) <= y + CELL + MARGIN + o.r && Math.max(o.y1, o.y2) >= y - MARGIN - o.r);
+  });
+  ridgeIndices.set(walls, index);
+  return walls;
+}
+indexRidges(ARENA_OBSTACLES);
 
 export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0) {
-  if (obstacles === ARENA_OBSTACLES) {
+  const localRidges = ridgeIndices.get(obstacles);
+  if (localRidges) {
     if (Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * .5 + Math.abs(pad) <= MARGIN) {
       const col = Math.floor((ax + bx) / (2 * CELL));
       const row = Math.floor((ay + by) / (2 * CELL));

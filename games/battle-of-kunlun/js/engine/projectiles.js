@@ -221,9 +221,10 @@ export function stepBarrageArrows(world, dt) {
     const arDmgBase = ar.dmg || defaultDmg;
     const prevX = ar.x;
     const prevY = ar.y;
-    // The terrain is static. Clip once, then sweep the last partial step
-    // before retiring this arrow. A slow frame must not erase a hit.
-    if (ar.stopDist == null) {
+    // A pass can open or close in flight. Reclip only the remaining
+    // segment, never replay the part already swept.
+    if (ar.stopDist == null || ar.passMask !== world.openPasses) {
+      ar.passMask = world.openPasses;
       const angle = ar.angle ?? Math.atan2(ar.dirY, ar.dirX);
       // Passing through bodies and clearing a ridge are separate abilities.
       const end = shotEnd(world, ar, angle, ar.maxRange - ar.dist, rad, ar.wallPierce);

@@ -265,7 +265,7 @@ export function encodeStateBin(m, opts = {}) {
     writeBodyPts(b, deltaI8);
   };
 
-  const hasMoba = (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
+  const hasMoba = !!w.openPasses || (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
   const areas = w.areas || [];
   const nuP = Array.isArray(w.nuP) && w.nuP.length >= 2 ? w.nuP : null;
   const flags = (nuP ? 128 : 0) | (areas.length ? 64 : 0) | (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
@@ -416,6 +416,7 @@ export function encodeStateBin(m, opts = {}) {
 
   if (hasMoba) {
     const stH = Array.isArray(w.stH) ? w.stH.slice(0, BUILDINGS) : [];
+    u8(w.openPasses ?? 0);
     u8(stH.length);
     for (let i = 0; i < stH.length; i++) u16(clamp(stH[i] || 0, 0, 65535));
     const nu = Array.isArray(w.nu) ? w.nu : [];

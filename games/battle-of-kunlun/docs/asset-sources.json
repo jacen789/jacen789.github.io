@@ -239,5 +239,15 @@
     "files": {
       "games/battle-of-kunlun/art/reed-roots.webp": "e53cc3d33b64dbf768e5a11d0c725df88a6d7f5b7f9c8d47341e38f4157cfb15"
     }
+  },
+  "kunlun-passes": {
+    "source": "沿用本作昆仑场景的原始几何和材质，用 Blender 为八处山脊分别建造含矿石的断面与通行后的两端。",
+    "review": "保留模型源码、输入、全图与轮廓提取脚本。贴图用同一正交相机渲染，半径与通行逻辑另作验证。",
+    "reference": {
+      "kunlun-passes.zip": "bf600b063b630ca948a4f360fd5a1ef07481af8eb976af3cf133301beae65b9e"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/passes.webp": "7456f7959b9396f662413bec67b0815e80002c04c5217f515aa8dc8c816ad220"
+    }
   }
 }

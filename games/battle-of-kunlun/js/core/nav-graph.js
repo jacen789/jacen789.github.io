@@ -44,7 +44,7 @@ export function approachAngle(world, unit, target, rejoining = false) {
 }
 
 // Only cross-lane travel treats enemy fire as an obstruction. Cache
-// each side's graph until another building falls. Geometry never depends
+// each side's graph until another building falls or a pass changes. Geometry never depends
 // on a moving soldier or on the identity of the next locked target.
 const siegeRoutes = new WeakMap();
 function staticRings(world, team, attackingJade) {
@@ -56,15 +56,16 @@ function staticRings(world, team, attackingJade) {
   // A siege path must be allowed to end on the exposed jade. Keep
   // every surviving gun on other lanes in the graph, even far away.
   const slot = attackingJade ? team + 2 : team;
-  if (cache[slot]?.count === count) return cache[slot].walls;
-  const walls = [...(world.obstacles || ARENA_OBSTACLES)];
+  const terrain = world.obstacles || ARENA_OBSTACLES;
+  if (cache[slot]?.count === count && cache[slot].terrain === terrain) return cache[slot].walls;
+  const walls = [...terrain];
   for (const t of structures) {
     // The graph adds the body radius again when sweeping each edge.
     if (attackingJade && t.kind === 'base') continue;
     if (t.team !== team && !t.destroyed) walls.push({ x: t.x, y: t.y, r: t.attackRange - HEAD_R + 3 });
   }
   walls.push(ARENA_FOUNTAINS[1 - team]);
-  cache[slot] = { walls, count };
+  cache[slot] = { walls, count, terrain };
   return walls;
 }
 

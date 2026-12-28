@@ -473,6 +473,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     po: portals,
     st: stTable,
     minions: shared ? shared.minions : encodeMinions(world),
+    openPasses: world.openPasses ?? 0,
     stH: shared ? shared.stH : (world.structures || []).map(displayedHp),
     stM: shared ? shared.stM : encodeStructMeta(world),
     od: world.overdrivePhaseActive ? 1 : 0,

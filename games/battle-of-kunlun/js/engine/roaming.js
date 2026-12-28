@@ -1,4 +1,5 @@
 import { HERO_ROSTER, MATCH_DAY_SECONDS, TEAM_BLUE } from '../core/constants.js';
+import { acrossPass, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { LANDMARKS } from '../core/landmarks.js';
 import { teamPoint } from '../core/valley.js';
 import { updateMatchWeather } from '../core/river-weather.js';
@@ -22,6 +23,10 @@ function entrance(key, heroIdx) {
   // The outer left ember lands on the reeds, the other two on water.
   if (key === 'ford' && skill === 'blaze') return { ...LANDMARKS.ford, bearing: -Math.PI / 2 };
   if (key === 'mulberry' && skill === 'pulse') return { x: 306, y: 260, bearing: Math.atan2(118, 143) };
+  if (key === 'crag' && ['pulse', 'flood', 'stone'].includes(skill)) {
+    const pass = MOUNTAIN_PASSES[4];
+    return { ...acrossPass(pass, skill === 'pulse' ? -126 : -206), bearing: Math.atan2(pass.dx, -pass.dy) };
+  }
   return LANDMARKS[key];
 }
 

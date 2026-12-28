@@ -1,5 +1,5 @@
 import { hiddenFrom } from '../core/team-sight.js';
-import { artContacts, artLine, artPushes } from '../core/art-targets.js';
+import { artContacts, wetSeam, artLine, artPushes } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
 import { ALLY, INK, SELF, beam, disk, gem } from './space.js';
@@ -82,6 +82,12 @@ export function drawArtGuide(ctx, world, pilot, plan) {
       } else gem(ctx, center.x, center.y, 7, 11, sk.color, INK);
     }
     if (sk.id === 'coil') outline(ctx, center, sk.radius / 2, '#d6a5ff', true);
+  }
+  const contact = points.at(-1)?.contact;
+  if (contact) {
+    const color = wetSeam(world, contact) ? '#ffe690' : '#9cc5ca';
+    const { pass: { x, y, dx, dy } } = contact;
+    for (const s of [-1, 1]) gem(ctx, x + dx * s * 14, y + dy * s * 14, 9, 14, color, INK);
   }
   if (plan.crossing) {
     const [a, b, c] = plan.crossing.stones;

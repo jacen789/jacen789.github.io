@@ -78,6 +78,7 @@ export class GameRenderer {
     this._skillAim = null;
     this._facing = new WeakMap();
     this._march = new Map();
+    this._passMotion = { times: [] };
     this._surfaces = new WeakMap();
     this._surfaceFrame = 0;
     this._objectiveTags = new WeakMap();
@@ -165,6 +166,7 @@ export class GameRenderer {
   }
 
   reset(angleOrDir) {
+    this._passMotion = { times: [] };
     this._minimapState.minimapLastMs = -1;
     if (typeof angleOrDir === 'number') {
       this.headAngle = angleOrDir;
@@ -301,7 +303,7 @@ export class GameRenderer {
       objectiveTags: this._objectiveTags,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
-      march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
+      passMotion: this._passMotion, march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.min(1.45, .94 / cssScale),

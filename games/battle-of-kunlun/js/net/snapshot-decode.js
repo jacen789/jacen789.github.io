@@ -443,10 +443,12 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       st = prev.st || [];
     }
 
+    let openPasses = 0;
     let stH = [];
     let nu = [];
     const hunts = [];
-    if (hasMoba && off < len) {
+    if (hasMoba) {
+      openPasses = u8();
       const stHCount = u8();
       if (stHCount > BUILDINGS) return null;
       stH = new Array(stHCount);
@@ -630,7 +632,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           ? slowSeq
           : (prevSlowWorld && prevSlowWorld._slowSeq !== undefined ? prevSlowWorld._slowSeq : slowSeq),
         _hasSlow: hasSlow,
-        h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, nu, hunts, od, stM,
+        h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, openPasses, nu, hunts, od, stM,
         minions, streams, groundMarks, heights, areas,
         ...(nuP ? { nuP } : {}),
       },
@@ -857,6 +859,7 @@ export function validWorld(w) {
       (w.heights.length === w.ar?.length / 4 && w.heights.every((h) => Number.isInteger(h) && h >= 0 && h <= 255))))) &&
     (w.sn === undefined || nums(w.sn, 64)) &&
     (w.st === undefined || nums(w.st, 80)) &&
+    (w.openPasses === undefined || (Number.isInteger(w.openPasses) && w.openPasses >= 0 && w.openPasses <= 255)) &&
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
     (w.nu === undefined || (nums(w.nu, 4 * ARENA_WILDLIFE.length) && w.nu.length % 4 === 0 &&
       w.nu.every((v, i) => i % 4 !== 3 || (validCampStatus(v, (i - 3) / 4) && (v !== ENRAGED_BOSS || !!w.od))))) &&

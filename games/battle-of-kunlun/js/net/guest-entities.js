@@ -1,3 +1,4 @@
+import { setOpenPasses } from '../core/mountain-passes.js';
 import { campAlive, ENRAGED_BOSS } from './snapshot-decode.js';
 import { setWildVitality } from '../engine/neutrals.js';
 import { WILD_ACTIONS } from '../core/wild-habits.js';
@@ -486,6 +487,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     }
   }
 
+  setOpenPasses(world, w.openPasses ?? 0);
   if (Array.isArray(w.stH) && w.stH.length > 0) {
     if (!Array.isArray(world.structures) || world.structures.length === 0) {
       initArenaStructures(world);

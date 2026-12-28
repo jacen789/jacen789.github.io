@@ -8,7 +8,8 @@ import { hashCoords } from '../../../../shared/rng.js';
 import { lanePoint, laneProjection } from '../core/lanes.js';
 import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, hasWaterPath, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
-import { drawProp, drawRootStage, terrainSheet } from './sprites.js';
+import { drawPasses } from './mountain-passes.js';
+import { drawProp, drawRootStage, terrainSheet, passSheet } from './sprites.js';
 import { drawLairReliefs } from './lair-marks.js';
 import { drawGroundLabel } from './nameplate.js';
 import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, polygon } from './space.js';
@@ -205,7 +206,8 @@ export function drawCampSigns(ctx, w, view) {
 export function drawArenaDeck(ctx, w, view) {
   const { inView, time } = view;
   const margin = VALLEY_MARGIN;
-  const sheet = terrainSheet(w.state === 'menu' ? 1 : view.terrainPixelScale);
+  const atlas = passSheet();
+  const sheet = !atlas && w.openPasses ? null : terrainSheet(w.state === 'menu' ? 1 : view.terrainPixelScale);
   ctx.save();
   if (sheet) {
     ctx.drawImage(sheet, -margin, -margin, WORLD_W + margin * 2, WORLD_H + margin * 2);
@@ -214,6 +216,8 @@ export function drawArenaDeck(ctx, w, view) {
   } else {
     drawSurvey(ctx, w);
   }
+  view.survey = !sheet;
+  drawPasses(ctx, w, view, sheet && atlas);
   drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
   if (w.weather) drawRiverWeather(ctx, w, view);
   if (w.weather && sheet) drawValleyLife(ctx, w, view);

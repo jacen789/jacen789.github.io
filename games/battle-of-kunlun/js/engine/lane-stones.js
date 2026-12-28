@@ -74,9 +74,10 @@ function flyLaneStone(world, stone, step) {
 // contact and a later interception. Each throw can damage one target.
 export function advanceLaneStone(world, stone, dt) {
   for (;;) {
-    if (stone.stopDist == null) {
-      const end = shotEnd(world, stone, stone.angle, stone.maxRange, stone.radius, false);
-      stone.stopDist = end.dist;
+    if (stone.stopDist == null || stone.passMask !== world.openPasses) {
+      stone.passMask = world.openPasses;
+      const end = shotEnd(world, stone, stone.angle, stone.maxRange - stone.dist, stone.radius, false);
+      stone.stopDist = stone.dist + end.dist;
       stone.hitsWall = end.hit;
     }
     const left = Math.max(0, stone.stopDist - stone.dist);

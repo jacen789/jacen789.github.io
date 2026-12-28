@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v243`;
+const CACHE_NAME = `${CACHE_PREFIX}v244`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -70,6 +70,7 @@ const APP_SHELL = [
   './art/turns/tiger-horse.webp',
   './art/turns/twin-serpent.webp',
   './art/valley.webp',
+  './art/passes.webp',
   './art/winged-tiger.webp',
   './art/portraits.webp',
   './art/spirits.webp',
@@ -105,6 +106,7 @@ const APP_SHELL = [
   './js/core/heroes.js',
   './js/core/match-score.js',
   './js/core/math.js',
+  './js/core/mountain-passes.js',
   './js/core/nav-graph.js',
   './js/core/roster.js',
   './js/core/skill-targeting.js',
@@ -128,10 +130,12 @@ const APP_SHELL = [
   './js/engine/art-impact.js',
   './js/engine/beast-skills.js',
   './js/engine/sediment.js',
+  './js/engine/mountain-work.js',
   './js/engine/beast-tactics.js',
   './js/engine/ai-perception.js',
   './js/engine/ai-skills.js',
   './js/engine/ai-steering.js',
+  './js/engine/pass-tactics.js',
   './js/engine/ai-targeting.js',
   './js/engine/team-play.js',
   './js/engine/ai.js',
@@ -198,6 +202,7 @@ const APP_SHELL = [
   './js/render/art-guides.js',
   './js/render/spell-fields.js',
   './js/render/riverbed.js',
+  './js/render/mountain-passes.js',
   './js/render/strikes.js',
   './js/render/spell-bursts.js',
   './js/render/valley-floor.js',

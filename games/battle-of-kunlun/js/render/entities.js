@@ -9,7 +9,8 @@ import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } fr
 import { feather, leaves } from './impacts.js';
 import { drawNameplate, extendPlate, followPlate, placePlate, rememberPlate } from './nameplate.js';
 import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
-import { RIDGE_PATHS } from './ridges.js';
+import { MOUNTAIN_PASSES } from '../core/mountain-passes.js';
+import { OPEN_RIDGE_PATHS, RIDGE_PATHS } from './ridges.js';
 import { ALLY, ENEMY, INK, SELF, TAU, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const sizes = [
@@ -203,8 +204,9 @@ export function drawWarnings(ctx, m, view) {
 // The masks are projected once from the model, so a leap uncovers itself
 // naturally as its feet rise. These masks never drive collision or vision.
 const silhouettes = [];
-function ridgeCover(x, y) {
-  if (!terrainSheet() || typeof Path2D === 'undefined') return null;
+const seams = new Map(MOUNTAIN_PASSES.map(p => [p.wall.id, p]));
+function ridgeCover(x, y, view) {
+  if (view.survey || !terrainSheet() || typeof Path2D === 'undefined') return null;
   for (const wall of ARENA_OBSTACLES) {
     if (x < Math.min(wall.x1, wall.x2) - 106 || x > Math.max(wall.x1, wall.x2) + 106 ||
         y < Math.min(wall.y1, wall.y2) - 200 || y > Math.max(wall.y1, wall.y2)) continue;
@@ -212,13 +214,16 @@ function ridgeCover(x, y) {
     const t = dx ? Math.min(1, Math.max(0, (x - wall.x1) / dx)) : wall.y2 > wall.y1 ? 1 : 0;
     const front = wall.y1 + t * (wall.y2 - wall.y1);
     if (y > front || (dx && front - y > 200)) continue;
-    if (!silhouettes[wall.id]) {
-      const behind = new Path2D(RIDGE_PATHS[wall.id]);
+    const pass = seams.get(wall.id);
+    const open = pass && (view.world.openPasses & pass.bit);
+    const key = open ? ARENA_OBSTACLES.length + pass.slot : wall.id;
+    if (!silhouettes[key]) {
+      const behind = new Path2D(open ? OPEN_RIDGE_PATHS[pass.slot] : RIDGE_PATHS[wall.id]);
       const clear = new Path2D(behind);
       clear.rect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
-      silhouettes[wall.id] = { behind, clear };
+      silhouettes[key] = { behind, clear };
     }
-    return silhouettes[wall.id];
+    return silhouettes[key];
   }
   return null;
 }
@@ -325,7 +330,7 @@ export function heroActor(target, view) {
   }
   const released = target.dashTimer > 0 || visibleCastTime(target) > .067 || target.attackAnimTimer > .055;
   const spriteAngle = spriteBearing(motion, facing, released);
-  return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion, spriteAngle };
+  return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y, view), ...motion, spriteAngle };
 }
 
 function shield(ctx, m, col) {

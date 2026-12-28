@@ -1,4 +1,5 @@
 import { dryReeds } from '../core/reeds.js';
+import { seamAt } from '../core/mountain-passes.js';
 import { jointAt } from '../core/riverbed.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { planArt } from '../core/art-targets.js';
@@ -284,8 +285,9 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
     }
     // The split stone shows where a charged landing could cut a waterway.
     if (sk.id === 'pulse_e' || (sk.id === 'pulse_q' && pilot.landing?.skill.id === 'pulse_e')) {
-      const tile = jointAt(world, points[0]);
-      if (tile && world.hasSight?.(pilot.team, tile) !== false) {
+      const seam = seamAt(world, points[0], false);
+      const tile = seam || jointAt(world, points[0]);
+      if (seam || (tile && world.hasSight?.(pilot.team, tile) !== false)) {
         const { x, y } = tile;
         polygon(ctx, [x - 6, y - 21, x + 9, y - 21, x - 2, y - 2, x + 11, y - 2,
           x - 6, y + 23, x - 2, y + 5, x - 14, y + 5], '#fff2a3', INK, 3);

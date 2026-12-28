@@ -396,7 +396,7 @@ export function tryPortal(world, mech, expectedId) {
   const ang = mech.angle;
   mech.x = clamp(exit.x + Math.cos(ang) * 58, 120, WORLD_W - 120);
   mech.y = clamp(exit.y + Math.sin(ang) * 58, 120, WORLD_H - 120);
-  resolveObstacleCollision(mech, ARENA_OBSTACLES, { force: true });
+  resolveObstacleCollision(mech, world.obstacles || ARENA_OBSTACLES, { force: true });
   if (world.structures) resolveStructureCollision(mech, world.structures, { force: true });
   settleFooting(world, mech);
   world.addShockwave(entry.x, entry.y, 108, entry.color, 'warp', { radius: 18, alpha: .9 });

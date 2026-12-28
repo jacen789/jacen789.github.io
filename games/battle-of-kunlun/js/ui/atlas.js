@@ -1,3 +1,4 @@
+import { blocksRepair, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { regrowthRate, STUBBLE } from '../core/reeds.js';
 import { isRaining } from '../core/river-weather.js';
 import { beastPassage } from './field-notes.js';
@@ -55,6 +56,28 @@ function reedHint(world, pilot) {
   if (isRaining(world.weather)) return '雨中草湿，烧不着';
   if (world.blazeZones.some(z => z.owner === pilot.id)) return '看草丛和水上的火';
   return null;
+}
+
+function passHint(world, pilot) {
+  const skill = pilot.ownSkill;
+  const pass = MOUNTAIN_PASSES.find(p => Math.hypot(p.x - pilot.x, p.y - pilot.y) <= 320);
+  if (!pass) return null;
+  if (world.openPasses & pass.bit) {
+    if (blocksRepair(pass, pilot)) return '先走出山口';
+    if (skill !== 'stone') return '山口已通 · 换精卫补';
+    if (world.zones.some(z => z.artId === 'stone_q' && z.delay > 0)) return '等石头落下';
+    return pilot.skillCooldowns[0] > 0 ? '等路空了再补' : '点 Q 补山口';
+  }
+  const last = world.practice.roam.pass;
+  if (last?.slot === pass.slot && !last.opening && world.simTime - last.at < 3) return '山壁已合拢';
+  if (skill === 'pulse') {
+    if (pilot.landing) return pilot.landing.charged ? '等重鼓落下' : '现在按 Q';
+    if (pilot.skillCooldowns[1] > 0 || pilot.skillCooldowns[0] > 0) return '归位再试 · E 接 Q';
+    return '朝金纹跳 E · 空中 Q';
+  }
+  if (skill === 'flood') return isRaining(world.weather) || isOnWater(world, pass)
+    ? '正对石脉点 F' : '点 E 浸湿 · 再 F';
+  return skill === 'stone' ? '金纹 · 换夔开山' : null;
 }
 
 function crossingHint(world, pilot) {
@@ -242,6 +265,6 @@ export class ValleyAtlas {
     const localCue = site === key ? cue : null;
     const hint = bed?.artId === 'causeway' ? '石堤 · 夫诸能冲开'
       : info ? info.name + ' · ' + info.change : localCue || spot?.hint || '打开山海图看风物';
-    write(help, reedHint(world, pilot) || crossingHint(world, pilot) || hint);
+    write(help, passHint(world, pilot) || reedHint(world, pilot) || crossingHint(world, pilot) || hint);
   }
 }

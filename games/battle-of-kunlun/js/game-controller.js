@@ -1,3 +1,4 @@
+import { LANDMARKS } from './core/landmarks.js';
 import { chosenReach, usesAimDistance } from './core/valley.js';
 import { observationKind } from './engine/observation.js';
 import { canStartRecall } from './engine/recall.js';
@@ -747,7 +748,10 @@ export class BattleOfKunlunApp {
       const hero = HERO_ROSTER.find(h => h.name === name);
       if (!hero && name !== '1') return;
       if (hero) this.selectHero(hero.idx, false);
-      return openAppPractice(this, 'roam');
+      openAppPractice(this, 'roam');
+      const sites = params.getAll('site');
+      if (sites.length === 1 && Object.hasOwn(LANDMARKS, sites[0])) this.practice?.atlas?.returnToSite(sites[0]);
+      return;
     }
     const campKind = observationKind(params.get('observe'));
     if (campKind) return openAppPractice(this, 'observe', campKind);

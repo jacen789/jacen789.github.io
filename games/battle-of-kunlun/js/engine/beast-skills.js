@@ -1,3 +1,4 @@
+import { erodeRidge, mendRidge } from './mountain-work.js';
 import { eroded, mendRiverbed, settleRiverbed, touchRiverbed, washAway } from './sediment.js';
 import { STUBBLE, regrowthRate } from '../core/reeds.js';
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
@@ -109,7 +110,8 @@ function impact(world, zone) {
   const { caster, sk, seen } = zone;
   // Water must already be present when a wave pushes. Evaporation reads
   // the previous surface and dries it only after that damage is computed.
-  const repaired = sk.id === 'stone_q' && mendRiverbed(world, zone);
+  if (sk.id === 'flood') erodeRidge(world, zone);
+  const repaired = sk.id === 'stone_q' && (mendRidge(world, zone) || mendRiverbed(world, zone));
   if (!repaired && sk.id === 'stone_q' && naturalWater(world.weather, zone.x, zone.y, world.zones)) {
     const prior = caster.lastRiverStone;
     const visible = rivalWitnessed(world, caster, zone);
@@ -294,6 +296,7 @@ export function castBeastSkill(world, me, skill, input, aimDistance = null) {
       const zone = place(world, me, sk, point, seen);
       if (sk.id === 'stone_q') sendArc(world, me, point, sk.color, 'pebble', sk.windup);
       zone.origin = origin;
+      if (point.contact) zone.contact = point.contact;
       if (plan.crossing && point === points.at(-1)) zone.crossing = plan.crossing;
       if (sk.id === 'venom') zone.center = point.center;
       if (sk.id === 'warden_e') {

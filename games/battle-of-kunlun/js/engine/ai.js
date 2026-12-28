@@ -1,3 +1,4 @@
+import { openShortcut, closeBehind } from './pass-tactics.js';
 import { drumReach, escapeGlide } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall } from './recall.js';
@@ -142,7 +143,7 @@ export class ArenaAI {
     return { score: this._penScratch.score, dangerHits: this._penScratch.danger };
   }
 
-  _pickBestAngle(hx, hy, curAngle, desiredAngle, worldW, worldH, ignoreHazards, threats, candidateCount = 18, dangerWeight = 1.0) {
+  _pickBestAngle(hx, hy, curAngle, desiredAngle, worldW, worldH, ignoreHazards, threats, candidateCount = 18, dangerWeight = 1.0, obstacles) {
     return pickBestAngle(
       hx,
       hy,
@@ -155,7 +156,8 @@ export class ArenaAI {
       this._anglesScratch,
       this._penScratch,
       candidateCount,
-      dangerWeight
+      dangerWeight,
+      obstacles
     );
   }
 
@@ -181,6 +183,11 @@ export class ArenaAI {
     const role = mech.role || hero?.role || 'mage';
     const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange);
     const botState = this._getMechState(mech.id);
+    if (botState.obstacles !== obstacles) {
+      botState.obstacles = obstacles;
+      botState.cachedPlan = null;
+      recomputeSteer = true;
+    }
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
     const retreat = strat.target?.kind === 'fountain';
     threats.home = retreat && strat.target.dist < 490 ? strat.target : null;
@@ -189,6 +196,8 @@ export class ArenaAI {
       if (rest) return rest;
     }
     const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
+    const shortcut = !crossing && openShortcut(world, mech, strat, threats);
+    if (shortcut) return shortcut;
     const ignoreHazards = isMechIntangible(mech);
     const goal = strat.target;
     threats.avoidNests = Boolean(threats.nests?.length && goal && !goal.campObj &&
@@ -222,7 +231,8 @@ export class ArenaAI {
         ignoreHazards,
         threats,
         isHuman ? 20 : 16,
-        dangerWeight
+        dangerWeight,
+        obstacles
       );
       botState.cachedPlan = steerInfo;
     } else {
@@ -355,7 +365,8 @@ export class ArenaAI {
       return { angle, throttle: 1, boost: false, target: strat.target,
         attack, attackAim: attack ? this._computePredictiveAim(mech, rear, aaCfg.melee ? 0 : aaCfg.speed, aaPierceWalls, obstacles) : null,
         phase: skills.wantsUlt && ['ghost', 'shield', 'decoy'].includes(mech.ownSkill),
-        skill1: dash, skillAim1: angle, skill2: guard, reason: strat.reason };
+        skill1: dash, skillAim1: angle, skill2: guard, reason: strat.reason,
+        ...closeBehind(world, mech, strat.nearestOpp) };
     }
     return {
       angle: wait?.angle ?? steerInfo.angle,
