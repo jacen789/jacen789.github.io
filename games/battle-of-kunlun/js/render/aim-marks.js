@@ -1,5 +1,5 @@
 import { GROUND_SCALE, viewSign } from '../core/valley.js';
-import { ENEMY, INK, SELF, TAU, beam, disk, exposedArcs, gem, polygon } from './space.js';
+import { ENEMY, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, warnGround } from './space.js';
 
 export function arrow(ctx, start, end, color, width = 7, dryReach = null) {
   const dx = end.x - start.x, dy = end.y - start.y;
@@ -23,39 +23,23 @@ export function arrow(ctx, start, end, color, width = 7, dryReach = null) {
 }
 
 export function outline(ctx, center, radius, color, supporting) {
-  if (supporting) ctx.setLineDash([10, 11]);
-  disk(ctx, center.x, center.y, radius, supporting ? null : '#ffdc5712', '#102c37a6', supporting ? 3.8 : 5.4);
-  disk(ctx, center.x, center.y, radius, null, color, supporting ? 2.2 : 3.4);
-  ctx.setLineDash([]);
+  if (!supporting) warnGround(ctx, center.x, center.y, radius, false, 0);
+  markEdge(ctx, center.x, center.y, radius, 0, TAU, color, false, supporting);
 }
 
 export function outlineEchoes(ctx, points, radius, color = '#eed7ff') {
-  ctx.beginPath();
-  for (const p of points) {
-    ctx.moveTo(p.x + radius, p.y);
-    ctx.arc(p.x, p.y, radius, 0, TAU);
-  }
-  ctx.fillStyle = color + '20';
-  ctx.fill();
-  ctx.beginPath();
   points.forEach((point, i) => {
+    warnGround(ctx, point.x, point.y, radius, false, 0);
     for (const [start, end] of exposedArcs(points, i, radius)) {
-      ctx.moveTo(point.x + radius * Math.cos(start), point.y + radius * Math.sin(start));
-      ctx.arc(point.x, point.y, radius, start, end);
+      markEdge(ctx, point.x, point.y, radius, start, end, color);
     }
   });
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = INK + 'bf';
-  ctx.stroke();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = color;
-  ctx.stroke();
   for (const point of points) gem(ctx, point.x, point.y, 7, 11, color, INK);
 }
 
 export function landingMarker(ctx, end, team, danger) {
   if (!danger) {
-    disk(ctx, end.x, end.y, 24, '#08203268', SELF, 2.5);
+    markEdge(ctx, end.x, end.y, 24, 0, TAU, SELF);
     gem(ctx, end.x, end.y, 8, 14, SELF, INK);
     return;
   }
@@ -84,7 +68,7 @@ export function markPushes(ctx, pushes, amount, pilot) {
     const extra = dest.wet && Math.hypot(dest.x - target.x, dest.y - target.y) > strength + 2;
     const crush = dest.wall && pilot?.role === 'warrior';
     const color = crush ? '#ffbc69' : extra ? '#5efff8' : SELF;
-    disk(ctx, target.x, target.y, 28, null, color, 3);
+    markEdge(ctx, target.x, target.y, 28, 0, TAU, color);
     arrow(ctx, target, dest, color, 8, extra ? strength : null);
     if (crush) {
       ctx.save();

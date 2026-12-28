@@ -116,51 +116,109 @@ export function caption(ctx, text, x, y, fill = '#fff9dc', size = 14) {
 }
 
 // Teethed red edges are hazards. Plain blue edges are allied casts.
-// The moving inner stroke reaches the outer one at the moment of impact.
+// Tapered edge marks stay on the measured outer boundary. A warm,
+// inward tooth distinguishes danger from a guide even without colour.
+export function markEdge(ctx, x, y, r, a, b, color, hostile = false, fine = false) {
+  const span = b - a;
+  if (span < .035 || r <= 1) return;
+  const n = Math.max(1, Math.ceil(span * Math.min(1.72, Math.max(.78, r / (hostile ? 100 : 142)))));
+  const step = span / n;
+  const width = Math.min(step * (hostile ? .165 : fine ? .14 : .21), .24, (hostile ? 22 : 32) / r);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = fine ? 1.4 : 2.2;
+  ctx.strokeStyle = INK + 'b8';
+  ctx.fillStyle = color;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const at = a + (i + .5) * step;
+    const u = Math.cos(at), v = Math.sin(at);
+    const len = r * (1 - Math.cos(width)) + (fine ? 3.6 : hostile ? 8.2 : 5.2);
+    ctx.moveTo(r * Math.cos(at - width), r * Math.sin(at - width));
+    if (hostile) {
+      ctx.lineTo(u * r, v * r);
+      ctx.lineTo(r * Math.cos(at + width), r * Math.sin(at + width));
+    } else {
+      ctx.arc(0, 0, r, at - width, at + width);
+    }
+    ctx.quadraticCurveTo((r - len * 1.55) * u, (r - len * 1.55) * v,
+      r * Math.cos(at - width), r * Math.sin(at - width));
+    ctx.closePath();
+  }
+  ctx.stroke();
+  ctx.fill();
+  if (hostile) {
+    for (let i = 0; i < n; i++) {
+      const at = a + (i + .5) * step;
+      const x = Math.cos(at), y = Math.sin(at);
+      const tip = Math.max(0, r - 18), base = r - 3;
+      polygon(ctx, [x * base - y * 6, y * base + x * 6, x * tip, y * tip, x * base + y * 6, y * base - x * 6], '#ffe5ae', '#913627', 1.5);
+    }
+  }
+  ctx.restore();
+}
+
+// A transparent centre keeps the fight legible. The feathered band
+// tapers to zero at the actual limit without covering it in a hard line.
+export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b') {
+  const g = ctx.createRadialGradient(x, y, r * .12, x, y, r);
+  const ink = hostile ? '#fb492c' : color;
+  g.addColorStop(0, ink + '02');
+  g.addColorStop(.68, ink + (hostile ? '22' : '0e'));
+  g.addColorStop(.9, ink + (hostile ? (progress > .77 ? '52' : '38') : '1e'));
+  g.addColorStop(1, ink + '00');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+// The advancing tips reach the boundary at the moment of impact.
 export function telegraph(ctx, x, y, r, hostile, progress, primary = false, charged = false) {
   const color = hostile ? ENEMY : primary ? SELF : ALLY;
   ctx.save();
   ctx.translate(x, y);
   const t = Math.max(0, Math.min(1, progress));
   if (hostile) {
-    // Show the exact edge until impact. Short advances mark time and
-    // point out of danger without adding a second apparent blast radius.
-    disk(ctx, 0, 0, r, '#d02d2035', '#13242daf', 6);
-    ctx.strokeStyle = t >= .85 ? '#ffe8aa' : color;
-    ctx.lineWidth = 3.8;
-    ctx.stroke();
+    warnGround(ctx, 0, 0, r, true, t);
+    markEdge(ctx, 0, 0, r, 0, TAU, t >= .85 ? '#ffc577' : color, true);
   }
-  const steps = hostile ? 8 : 5;
   const lead = r * (.28 + .72 * t);
-  for (let i = 0; i < steps; i++) {
-    ctx.rotate(TAU / steps);
-    if (!hostile) {
-      ctx.beginPath();
-      ctx.arc(0, 0, r, -.19, .19);
-      ctx.lineWidth = primary ? 3.6 : 2.5;
-      ctx.strokeStyle = color;
-      ctx.stroke();
+  if (!charged) {
+    const steps = hostile ? 6 : 4;
+    for (let i = 0; i < steps; i++) {
+      ctx.rotate(TAU / steps);
+      const tail = Math.max(0, lead - Math.min(19, r * .35));
+      if (!hostile) {
+        polygon(ctx, [r, 0, r - 6, 13, r - 5, 0, r - 9, -11],
+          primary ? SELF : color, INK + 'c9', 1.6);
+      }
+      polygon(ctx, [tail, -7, lead, 0, tail, 7, tail + 4, 0],
+        hostile ? '#ffe8b8' : '#d6fffdbd');
     }
-    const tail = Math.max(0, lead - Math.min(19, r * .35));
-    polygon(ctx, [tail, -7, lead, 0, tail, 7, tail + 4, 0], hostile ? '#ffe8b8' : '#d6fffdbd');
-  }
-  if (charged) {
-    // Three violet forks identify a loaded drum in motion.
+    gem(ctx, 0, 0, 6, 9, color);
+  } else {
+    // The hit lands along the same three axes as the thunder impact.
+    // Branch lengths vary while the extent of the cast stays fixed.
+    ctx.save();
+    ctx.rotate(.48);
     ctx.lineJoin = 'round';
     for (let i = 0; i < 3; i++) {
+      const b = (i === 1 ? -1 : 1) * (12 + i * 2);
+      const k = Math.min(.85, .48 + .095 * i);
+      const u = lead * k;
+      polygon(ctx, [10, -4, u + 3, b * .35, u - 6, -b, lead, 0,
+        u + 1, -b * .42, u + 11, b * .72, 10, 3], '#ffe98f', '#684098', 2.5);
+      polygon(ctx, [u + 6, -b * .38, u + 13, -b * 1.65, u + 21, -b * 1.29,
+        u + 32, -b * 2.1, u + 22, -b, u + 15, -b * 1.18], '#dfc8ff', '#7849ae', 1.4);
+      if (!hostile) polygon(ctx, [r, 0, r - 17, -6, r - 9, 0, r - 16, 8],
+        '#ffe98f', '#613f93', 1.9);
       ctx.rotate(TAU / 3);
-      ctx.beginPath();
-      ctx.arc(0, 0, r - 9, -.28, .28);
-      ctx.strokeStyle = '#a366ff';
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      polygon(ctx, [r - 1, -11, r - 32, -15, r - 25, -4, r - 60, -3, r - 15, 10, r - 20, 0, r - 1, 7],
-        '#ffed83', '#613f93', 2.3);
     }
+    ctx.restore();
     halo(ctx, 0, 0, 58, 55, '#8f64f0', 1);
     polygon(ctx, [-1, -31, -16, 4, 0, 1, -6, 31, 20, -9, 4, -7, 14, -31],
       '#fff299', '#63368d', 3.4);
-  } else gem(ctx, 0, 0, 6, 9, color);
+  }
   ctx.restore();
 }
 
@@ -180,8 +238,7 @@ export function beam(ctx, x1, y1, x2, y2, color, thickness, opacity) {
   ctx.restore();
 }
 
-// Only stroke arcs that are outside every other disk. Fill the circles
-// together with nonzero winding, so overlaps don't paint over the targets.
+// Return only the parts of a boundary outside all neighbouring fields.
 export function exposedArcs(points, index, radius) {
   const p = points[index];
   const r = radius ?? p.r ?? p.radius;

@@ -18,7 +18,7 @@ function fragments(ctx, { radius: r }, t, quiet) {
     const d = r * (.7 + (i % 3) * .1);
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
     const z = Math.sin(Math.PI * t) * (22 + i * 7);
-    trail(ctx, r, a - .16, a + .36, '#fff0bd', 3.2);
+    // The spray follows each chip, leaving the ground unobscured.
     ctx.save();
     halo(ctx, x, y, 15, 8, '#5c412a', .8);
     stand(ctx, x, y, z);
@@ -31,11 +31,15 @@ function fragments(ctx, { radius: r }, t, quiet) {
 function heatWave(ctx, { radius: r }, t, quiet) {
   const count = quiet ? 3 : 5;
   for (let i = 0; i < count; i++) {
-    const a = i * TAU / count;
-    const x = Math.cos(a) * r * .8, y = Math.sin(a) * r * .8;
+    const a = i * 2.4 + .3;
+    const d = r * (.56 + .11 * (i % 4));
+    const x = Math.cos(a) * d, y = Math.sin(a) * d;
     const z = (i % 3 + 2) * 23 * t;
-    trail(ctx, r, a - .2, a + .32, '#fb6926', 9);
-    trail(ctx, r - 1, a - .22, a + .29, '#ffefaa', 3);
+    ctx.save();
+    ctx.rotate(a);
+    polygon(ctx, [d - 36, -5, d - 4, -10, d - 9, -1, d + 24, 6, d - 16, 7, d - 15, 0],
+      '#ffdf92', '#d24f21', 2.2);
+    ctx.restore();
     if (quiet) continue;
     ctx.save();
     stand(ctx, x, y, z);

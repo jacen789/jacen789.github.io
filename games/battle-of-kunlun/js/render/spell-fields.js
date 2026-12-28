@@ -5,7 +5,7 @@ import { paintCrossing, paintRiverbed } from './riverbed.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { artLine } from '../core/art-targets.js';
-import { ALLY, ENEMY, INK, SELF, TAU, disk, exposedArcs, gem, halo, polygon, stand } from './space.js';
+import { ALLY, ENEMY, INK, SELF, TAU, disk, exposedArcs, gem, halo, markEdge, polygon, stand, warnGround } from './space.js';
 
 const surfaces = ['flood', 'marsh', 'rubble', 'bank', 'dry'];
 const colors = {
@@ -272,14 +272,14 @@ function fangs(ctx, z, hostile, quiet, jaws) {
   const t = Math.max(0, Math.min(1, 1 - z.delay / HERO_KITS.venom[2].windup));
   const open = z.delay > 0;
   ctx.globalAlpha *= open ? .61 + t * .39 : Math.min(1, z.life * 6);
-  if (open) {
-    disk(ctx, 0, 0, r, hostile ? '#b436322a' : '#15584221');
+  if (open && hostile) {
+    warnGround(ctx, 0, 0, r, true, t);
     for (const [a, b] of exposedArcs(jaws, jaws.indexOf(z), r)) {
-      rim(ctx, r, a, b, INK + '9f', 6);
-      rim(ctx, r, a, b, hostile ? ENEMY : '#bdff9d', t > .35 ? 4 : 2.8);
+      markEdge(ctx, 0, 0, r, a, b, ENEMY, true);
     }
   }
-  const width = r * (open ? .63 - .33 * t : .12);
+  ctx.rotate(.28 * Math.sin(z.x * .037 + z.y * .012));
+  const width = r * (open ? .59 - .39 * t : .11);
   for (const sign of [-1, 1]) {
     ctx.save();
     ctx.scale(1, sign);
@@ -290,12 +290,12 @@ function fangs(ctx, z, hostile, quiet, jaws) {
     ctx.quadraticCurveTo(0, -.21 * r, -.52 * r, 8);
     ctx.fillStyle = open ? '#263f3e' : '#9cdc52';
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = hostile && open ? ENEMY : '#c7ff9f';
     ctx.stroke();
     if (!quiet || t > .25) for (const dir of [-1, 1]) {
       const x = dir * .28 * r;
-      polygon(ctx, [x - 6, -7, x + 6, -7, x - dir * 4, 17], '#fff5c3', '#455738', 1.6);
+      polygon(ctx, [x - 6, -7, x + 6, -7, x - dir * 8, 23], '#fff5c3', '#455738', 1.6);
     }
     ctx.restore();
   }
@@ -390,7 +390,107 @@ function orbit(ctx, z, color, hostile, view, faint) {
   }
 }
 
-function warning(ctx, z, color, hostile, compact, group) {
+// Warnings use only observed ground points and lifetimes. The guest
+// can draw the correct stage without looking up an unseen attacker.
+function fallingStone(ctx, z, t, compact) {
+  const n = compact ? 2 : 4;
+  for (let i = 0; i < n; i++) {
+    const a = z.x * .04 + i * 2.4;
+    const d = z.radius * (.39 + .38 * (i % 2));
+    const x = Math.cos(a) * d, y = Math.sin(a) * d;
+    halo(ctx, x, y, 17, 9, '#34251d', .68);
+    const h = (1 - t * t) * (59 + 7 * i);
+    ctx.save();
+    ctx.translate(x - h * .19, y - h);
+    ctx.rotate(.3 + .4 * t);
+    ctx.scale(1.25, 1.25);
+    polygon(ctx, [-12, 1, -4, -7, 6, -6, 12, 3, 4, 10, -8, 7], '#a27442', '#492f22', 2);
+    polygon(ctx, [-12, 1, -4, -8, 6, -7, 12, 2, -2, 5], '#ffdf9f');
+    ctx.restore();
+  }
+}
+
+function dryCracks(ctx, r, t, compact) {
+  const length = r * (.29 + .68 * t);
+  for (let k = 0; k < (compact ? 3 : 5); k++) {
+    ctx.rotate(2.48);
+    const s = k % 2 ? 1 : -1;
+    const tip = length * (k === 2 ? .65 : 1);
+    const elbow = tip * .55;
+    polygon(ctx, [11, 0, elbow, -s * 12, elbow - 3, s * 5, tip, -s * 12,
+      elbow - 14, s * 14, elbow - 7, -s * 4, 12, 8], '#ffcf78', '#983d22', 2);
+    polygon(ctx, [elbow, -s * 5, elbow + 16, -s * 32, elbow + 26, -s * 36, elbow + 5, 0], '#ffab50');
+  }
+}
+
+function surge(ctx, z, heading, t) {
+  const r = z.radius;
+  const inward = z.artId === 'flood_e';
+  if (!inward && heading == null) {
+    // A single observed crest does not disclose the caster's bearing.
+    for (const sign of [-1, 1]) {
+      const w = sign * r * (.12 + .43 * t);
+      polygon(ctx, [w - 22, 18, w - 7, -10, w + 13, -27, w + 9, -11, w + 23, -16,
+        w + 15, 1, w + 18, 11, w + 3, 5], '#92eff7', '#298893', 2);
+    }
+    return;
+  }
+  if (!inward) ctx.rotate(heading);
+  const lead = (inward ? .74 - .65 * t : .72 * t - .08) * r;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    if (inward) ctx.scale(side, 1);
+    else ctx.scale(1, side);
+    ctx.translate(lead, 0);
+    const h = r * .65;
+    ctx.beginPath();
+    if (inward) {
+      ctx.moveTo(26, -h);
+      ctx.quadraticCurveTo(-54, h * .04, 18, h);
+      ctx.quadraticCurveTo(-6, h * .3, 9, 4);
+      ctx.quadraticCurveTo(-11, -12, 26, -h);
+    } else {
+      ctx.moveTo(-28, h);
+      ctx.quadraticCurveTo(14, h * .8, 8, 0);
+      ctx.lineTo(-15, 10);
+      ctx.quadraticCurveTo(4, h * .41, -28, h);
+    }
+    ctx.fillStyle = '#70e7ed';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#d9ffff';
+    ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const x = inward ? -26 - 5 * i : 11 + 7 * i;
+      const y = h * (.27 + i * .19) * (inward && side < 0 ? -1 : 1);
+      disk(ctx, x, y, 4.6 - i, '#cafafa');
+    }
+    ctx.restore();
+  }
+}
+
+function windingTail(ctx, r, t) {
+  ctx.rotate(-1.2 + t * 1.8);
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.scale(s, s);
+    const d = r * (.84 - t * .66);
+    ctx.beginPath();
+    ctx.moveTo(11, -d * .6);
+    ctx.quadraticCurveTo(d * .86, -d * 1.04, d, 9);
+    ctx.quadraticCurveTo(d * .73, -d * .74, 21, -d * .51);
+    ctx.fillStyle = '#8c63b9';
+    ctx.fill();
+    ctx.strokeStyle = '#f9d5ff';
+    ctx.lineWidth = 3.1;
+    ctx.stroke();
+    polygon(ctx, [d - 8, -10, d + 8, 5, d - 4, 29, d - 4, 11, d - 13, 15],
+      '#ffebfe', '#633780', 2);
+    ctx.restore();
+  }
+}
+
+function warning(ctx, z, color, hostile, compact, group, heading) {
   const r = z.radius;
   const sk = FIELD_ARTS[z.artId];
   const recurring = z.artId === 'drought' && z.delay <= 0;
@@ -398,41 +498,40 @@ function warning(ctx, z, color, hostile, compact, group) {
   if (recurring && elapsed >= sk.step * 2) return;
   if (!recurring && z.delay <= 0) return;
   const t = recurring ? elapsed % sk.step / sk.step : Math.max(0, 1 - z.delay / sk.windup);
-  const snare = z.kind === 'snare';
-  // Adjacent crests share a boundary. The leading edge lights up first.
-  // Never draw a false safe seam where two impacts cover the same ground.
   const arcs = group?.length > 1 ? exposedArcs(group, group.indexOf(z)) : [[0, TAU]];
-  disk(ctx, 0, 0, r, hostile ? '#e847301e' : '#35e1ff12');
-  for (const [a, b] of arcs) {
-    if (hostile || !compact) rim(ctx, r, a, b, INK + '96', 7);
-    rim(ctx, r, a, b, color, hostile ? 4.5 : 2.8);
-    if (!snare && compact) {
-      if (t > .12) rim(ctx, r - 6, a, a + (b - a) * t, hostile ? '#ffe4b2' : '#a1fff5', 3);
-      if (hostile) {
-        ctx.save();
-        ctx.rotate((a + b) / 2);
-        polygon(ctx, [r, -10, r, 10, r - 17, 0], '#ffe0a2');
-        ctx.restore();
-      }
-    }
+  if (hostile) {
+    warnGround(ctx, 0, 0, r, true, t);
+    for (const [a, b] of arcs) markEdge(ctx, 0, 0, r, a, b, t > .83 ? '#ffac70' : color, true);
   }
-  if (compact && !snare) return;
-  const inner = r * (snare ? 1 - t * .86 : t);
-  for (let i = 0; i < (snare ? 3 : 6); i++) {
-    ctx.rotate(TAU / (snare ? 3 : 6));
-    if (snare) {
-      polygon(ctx, [inner - 21, 6, inner + 7, -19, inner + 15, -3, inner + 7, 16, inner, 0],
-        '#f5cbff', '#663886', 3);
-    } else if (inner > 12) {
-      polygon(ctx, [inner - 11, -6, inner, 0, inner - 11, 6], '#fff3d4db');
-    }
+  switch (z.kind) {
+    case 'dry': dryCracks(ctx, r, t, compact); break;
+    case 'bank': fallingStone(ctx, z, t, compact); break;
+    case 'snare': windingTail(ctx, r, t); break;
+    case 'flood': surge(ctx, z, heading, t); break;
+    case 'marsh':
+      for (let i = 0; i < (compact ? 3 : 5); i++) {
+        const a = i * 2.4;
+        const d = r * (.22 + t * .59) * (i % 2 ? .67 : 1);
+        const x = Math.cos(a) * d, y = Math.sin(a) * d;
+        polygon(ctx, [x - 10, y, x - 14, y - 24, x, y - 9, x + 14, y - 17, x + 5, y + 8],
+          '#baf98a', '#275239', 2.5);
+      }
+      break;
   }
 }
 
 export function drawFieldWarnings(ctx, zones, view) {
   const allies = [], enemies = [], pending = new Map();
+  // Earlier segments outlive the advancing crest. Include them even
+  // after impact, so the last segment keeps the direction of travel.
+  const fronts = new Map();
   for (const z of zones) {
     if (z.artId === 'notch' || z.artId === 'stubble') continue;
+    if (z.artId === 'flood') {
+      const flow = fronts.get(z.team);
+      if (flow) flow.heading = Math.atan2(z.y - flow.start.y, z.x - flow.start.x);
+      else fronts.set(z.team, { start: z });
+    }
     if (!view.inView(z.x, z.y, z.radius + 68)) continue;
     if (z.delay <= 0 && surfaces.includes(z.kind) && z.artId !== 'drought') continue;
     (z.team === view.team ? allies : enemies).push(z);
@@ -461,7 +560,7 @@ export function drawFieldWarnings(ctx, zones, view) {
       case 'jaw': fangs(ctx, z, hostile, view.crowded, group); break;
       case 'gate': case 'ward': threshold(ctx, z, color, view); break;
       case 'dance': case 'intercept': orbit(ctx, z, color, hostile, view, faint); break;
-      default: warning(ctx, z, color, hostile, view.crowded || group?.length > 1, group);
+      default: warning(ctx, z, color, hostile, view.crowded || group?.length > 1, group, fronts.get(z.team)?.heading);
     }
     ctx.restore();
   }

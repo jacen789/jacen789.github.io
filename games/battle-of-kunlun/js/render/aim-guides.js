@@ -16,7 +16,7 @@ import {
   launchEchoes, planCast, shotEnd, steerEcho, volleyPath,
 } from '../core/skill-targeting.js';
 import { dashEnd, hasLandingImpact, isOnWater, predictKnockback, pulseStrength } from '../core/valley.js';
-import { ALLY, ENEMY, INK, SELF, beam, disk, exposedArcs, gem, polygon, stand } from './space.js';
+import { ALLY, ENEMY, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, stand } from './space.js';
 
 // A protected tower can lie between the archer and a valid target.
 // Mark the building, leaving the real trajectory intact.
@@ -71,8 +71,7 @@ function volley(ctx, world, pilot, spec, sk, angle) {
   if (focusVisible) {
     const x = pilot.x + Math.cos(angle) * sk.focus;
     const y = pilot.y + Math.sin(angle) * sk.focus;
-    disk(ctx, x, y, sk.radius + HEAD_R, '#ffcf5e32', INK, 6);
-    disk(ctx, x, y, sk.radius + HEAD_R, null, SELF, 3);
+    outline(ctx, { x, y }, sk.radius + HEAD_R, SELF, false);
     gem(ctx, x, y, 7, 12, '#ffe792', INK);
   }
 }
@@ -126,13 +125,13 @@ function markCompanions(ctx, world, pilot, spec, guard) {
   const reach = spec.teamRadius;
   if (!(reach > 0)) return;
   if (spec.id === 'shield') {
-    if (guard) disk(ctx, guard.x, guard.y, 37, '#ffdc742c', SELF, 4);
+    if (guard) markEdge(ctx, guard.x, guard.y, 37, 0, TAU, SELF);
     return;
   }
   for (const ally of world.mechs) {
     if (ally === pilot || ally.team !== pilot.team || ally.dead) continue;
     if (Math.hypot(ally.x - pilot.x, ally.y - pilot.y) <= reach) {
-      disk(ctx, ally.x, ally.y, 32, '#6efaf62a', ALLY, 3);
+      markEdge(ctx, ally.x, ally.y, 32, 0, TAU, ALLY);
     }
   }
 }
@@ -254,7 +253,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
         const { via, ally } = relay;
         arrow(ctx, pilot, via, ALLY);
         arrow(ctx, via, ally, SELF);
-        disk(ctx, ally.x, ally.y, 35, '#fff5a824', SELF, 3);
+        markEdge(ctx, ally.x, ally.y, 35, 0, TAU, SELF);
       }
     }
     if (sk.kind === 'mine_cluster') {

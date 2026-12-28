@@ -1,7 +1,7 @@
 import { SKILL_CONFIG } from '../core/constants.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { GROUND_SCALE, RISE_SCALE, submergedEmber } from '../core/valley.js';
-import { ALLY, ENEMY, INK, TAU, disk, exposedArcs, halo, polygon, stand, telegraph } from './space.js';
+import { ALLY, ENEMY, INK, disk, exposedArcs, markEdge, warnGround, halo, polygon, stand, telegraph } from './space.js';
 import { flame } from './projectiles.js';
 
 function breaker(ctx, stream, dx, dy, view) {
@@ -73,9 +73,6 @@ export function drawStreams(ctx, streams, view) {
     body.addColorStop(1, '#52d5ca95');
     ctx.fillStyle = body;
     ctx.fill();
-    ctx.strokeStyle = '#b8fff5b0';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
     ctx.clip();
     // Two flowing banks with broken foam, clipped to the measured edge.
     // The advancing lip is the only high, bright part of the water.
@@ -227,33 +224,10 @@ function fireSparks(ctx, spots, time) {
 }
 
 function fireLine(ctx, spots) {
-  ctx.beginPath();
-  for (const z of spots) {
-    ctx.moveTo(z.x + z.r, z.y);
-    ctx.arc(z.x, z.y, z.r, 0, TAU);
-  }
-  ctx.fillStyle = '#de3f2647';
-  ctx.fill();
-  const teeth = [];
-  ctx.beginPath();
   spots.forEach(({ x, y, r }, i) => {
-    for (const [a, b] of exposedArcs(spots, i)) {
-      ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-      ctx.arc(x, y, r, a, b);
-      for (let t = a + .22; t < b - .1; t += .68) {
-        const u = Math.cos(t), v = Math.sin(t);
-        teeth.push([x + u * r + v * 7, y + v * r - u * 7, x + u * r - v * 7, y + v * r + u * 7,
-          x + u * (r - 14), y + v * (r - 14)]);
-      }
-    }
+    warnGround(ctx, x, y, r, true, 1);
+    for (const [a, b] of exposedArcs(spots, i)) markEdge(ctx, x, y, r, a, b, ENEMY, true);
   });
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = INK + '9a';
-  ctx.stroke();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = ENEMY;
-  ctx.stroke();
-  for (const tri of teeth) polygon(ctx, tri, '#ffebb5');
 }
 
 // A smouldering seed is still a target for its owner. No hot perimeter

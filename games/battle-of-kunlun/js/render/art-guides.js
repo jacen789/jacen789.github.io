@@ -2,7 +2,7 @@ import { hiddenFrom } from '../core/team-sight.js';
 import { artContacts, wetSeam, artLine, artPushes } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
-import { ALLY, INK, SELF, beam, disk, gem } from './space.js';
+import { ALLY, INK, SELF, TAU, beam, gem, markEdge } from './space.js';
 
 function markLineHits(ctx, world, pilot, plan) {
   const { lines, sk, angle } = plan;
@@ -28,7 +28,7 @@ function markLineHits(ctx, world, pilot, plan) {
   if (fork) {
     const focus = { x: pilot.x + Math.cos(angle) * sk.focus, y: pilot.y + Math.sin(angle) * sk.focus };
     if (artContacts(focus, 1, pilot, lines) === 2) {
-      disk(ctx, focus.x, focus.y, sk.radius, '#ffe26d35', SELF, 3.2);
+      outline(ctx, focus, sk.radius, SELF, false);
       gem(ctx, focus.x, focus.y, 7, 11, SELF, INK);
     }
   } else if (sk.id === 'quill') {
@@ -46,7 +46,7 @@ function markLineHits(ctx, world, pilot, plan) {
     for (const unit of world.mechs) {
       if (unit.team === pilot.team || isMechIntangible(unit) || hiddenFrom(world, unit, pilot.team)) continue;
       const count = artContacts(unit, sk.radius, pilot, lines);
-      if (count) disk(ctx, unit.x, unit.y, 32, null, fork && count > 1 ? SELF : ALLY, 3.4);
+      if (count) markEdge(ctx, unit.x, unit.y, 32, 0, TAU, fork && count > 1 ? SELF : ALLY);
     }
   }
 }
@@ -59,7 +59,7 @@ function markRelief(ctx, world, pilot, sk, center, target) {
     if (ally.team !== pilot.team || ally.dead || (one && target !== ally)) continue;
     if (Math.hypot(center.x - ally.x, center.y - ally.y) > sk.teamRadius) continue;
     if (!one && ally === pilot) continue;
-    disk(ctx, ally.x, ally.y, 40, '#82ffcb27', one ? SELF : ALLY, 3);
+    markEdge(ctx, ally.x, ally.y, 40, 0, TAU, one ? SELF : ALLY);
     if (one || ally.graceTimer > 0) gem(ctx, ally.x, ally.y - 44, 7, 11, SELF, INK);
   }
 }
@@ -98,7 +98,7 @@ export function drawArtGuide(ctx, world, pilot, plan) {
   if (end) {
     arrow(ctx, pilot, end, sk.aim === 'rescue' ? ALLY : SELF, 9);
     landingMarker(ctx, end, pilot.team, landingDanger(world, pilot, end));
-    if (target && sk.aim === 'prey') disk(ctx, target.x, target.y, 36, null, SELF, 3);
+    if (target && sk.aim === 'prey') markEdge(ctx, target.x, target.y, 36, 0, TAU, SELF);
   }
   if (sk.teamRadius && (!sk.dmg || sk.teamRadius !== sk.radius)) {
     markRelief(ctx, world, pilot, sk, center, target);
