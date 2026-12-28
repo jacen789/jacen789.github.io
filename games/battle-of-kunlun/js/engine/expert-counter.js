@@ -4,11 +4,31 @@ import { pointToSegmentDistSq } from '../core/math.js';
 import { planArt } from '../core/art-targets.js';
 import { dashEnd, dashRange } from '../core/valley.js';
 
+// A healthy hunter can trade one hit to stay in reach. A second
+// visible attacker, an invulnerable target or a stun changes that bet.
+function keepPressure(unit, enemy, warning, threats) {
+  if (warning.stuns || unit.hp < unit.maxHp * .68 || enemy.intangible || enemy.shield ||
+      threats.enemies.some(other => other !== enemy && !other.intangible && other.dist < 440)) return false;
+  if (warning.rain) return true;
+  if (unit.role !== 'assassin') return false;
+  const kit = HERO_ROSTER[unit.heroIdx].skills;
+  const cooldowns = unit.skillCooldowns;
+  for (let slot = 0; slot < 2; slot++) {
+    const art = kit[slot];
+    if (cooldowns[slot] > 0 || !art.dashDist || enemy.dist > art.dashDist) continue;
+    if (art.impact && art.dmg > 0) return true;
+    // A shade may cross the caster instead of jumping out of reach.
+    if (art.kind === 'stealth_dash' && art.ghostDur > warning.time && cooldowns[1] > 0) return true;
+  }
+  return false;
+}
+
 function incoming(unit, threats) {
   let first;
   for (const enemy of threats.enemies) {
     const z = enemy.blast;
-    if (z && enemy.dist < z.radius + HEAD_R && (!first || z.time < first.time)) {
+    if (z && enemy.dist < z.radius + HEAD_R && (!first || z.time < first.time) &&
+        !keepPressure(unit, enemy, z, threats)) {
       first = { ...z, id: enemy.id, angle: Math.atan2(unit.y - z.y, unit.x - z.x) };
     }
   }
@@ -37,10 +57,10 @@ export function readCounter(world, unit, threats, state, warned) {
   tell.last = now;
   tell.left = hit.time;
   if (now - tell.since < .14 || unit.dashTimer > 0 || unit.voltStunTimer > 0 ||
-      unit.ghostTimer >= hit.time || unit.shieldTimer >= hit.time || unit.spawnProtectTimer >= hit.time) return;
+      unit.ghostTimer >= hit.time || (!hit.rain && unit.shieldTimer >= hit.time) || unit.spawnProtectTimer >= hit.time) return;
   const kit = HERO_ROSTER[unit.heroIdx].skills;
   const cd = unit.skillCooldowns;
-  if (kit[1].shieldDur && !kit[1].dashDist && cd[1] <= 0) {
+  if (!hit.rain && kit[1].shieldDur && !kit[1].dashDist && cd[1] <= 0) {
     return hit.time > .22 ? { reserve: 1 } : { skill2: true, angle: unit.angle, throttle: 0, reason: '听势护身' };
   }
   const slot = kit.findIndex((sk, i) => i < 2 && sk.dashDist && cd[i] <= 0);

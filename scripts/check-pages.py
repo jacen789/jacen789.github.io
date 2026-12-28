@@ -1540,6 +1540,30 @@ def check_match(page, touch, training=None):
     if touch:
         check_moving_stick(page)
         check_ai_controls(page)
+    else:
+        # A heading or ultimate pad may still own keyboard focus. Mouse
+        # orders return to the field before the next Space key arrives.
+        rect = page.locator('#game-canvas').bounding_box()
+        x, y = rect['x'] + .66 * rect['width'], rect['y'] + .32 * rect['height']
+        pilot = APP + '.world.getLocalMech()'
+        before = page.evaluate(pilot + '.skillCooldowns[2]')
+        for control in ['#arena-settings summary', '#btn-phase']:
+            page.locator(control).focus()
+            assert page.evaluate('s => document.activeElement.matches(s)', control)
+            page.mouse.click(x, y, button='right')
+            assert page.evaluate(APP + '.input.destination !== null')
+            assert page.evaluate('document.activeElement.id === "game-canvas"')
+            page.keyboard.press('Space')
+            assert page.evaluate(APP + '.input.destination === null')
+            assert not page.evaluate('document.querySelector("#arena-settings").open')
+        page.locator('#btn-phase').focus()
+        page.keyboard.down('a')
+        assert page.evaluate('document.activeElement.id === "game-canvas"')
+        page.keyboard.up('a')
+        page.keyboard.press('Space')
+        t = page.evaluate(APP + '.world.simTime')
+        page.wait_for_function('t => ' + APP + '.world.simTime > t + .1', arg=t)
+        assert page.evaluate(pilot + '.skillCooldowns[2]') <= before
 
 
 def check_invite_layout(page, url):

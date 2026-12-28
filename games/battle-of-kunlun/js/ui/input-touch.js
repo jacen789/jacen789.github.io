@@ -355,7 +355,12 @@ export function bindCanvasControls(ctrl) {
 
   ctrl._listen(ctrl.canvas, 'pointerdown', (e) => {
     if (ctrl.getState() !== 'playing') return;
-    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+    if (e.pointerType === 'mouse') {
+      if (e.button !== 0 && e.button !== 2) return;
+      // Pointer handlers prevent native aiming and scrolling. Restore
+      // the focus transfer that would otherwise follow a mouse press.
+      ctrl.canvas.focus?.({ preventScroll: true });
+    }
     if ((e.pointerType !== 'mouse' || (e.button === 0 && !e.altKey)) &&
         beginPeek(e, e, ctrl.canvas.getBoundingClientRect(), true)) return;
     if (e.pointerType === 'mouse') {

@@ -310,7 +310,9 @@ export function blastWarning(unit) {
   const time = unit.abilityWindup > 0 ? unit.abilityWindup
     : unit.pulseCd > 0 && unit.pulseTimer >= unit.pulseCd ? unit.pulseCd : 0;
   if (!(time > 0 && time <= ENEMY_ABILITY_TIMING.windup)) return;
-  return { x: unit.x, y: unit.y, radius: getSkillAimSpec(unit, 2).blastRadius, time };
+  const rain = unit.ownSkill === 'frost';
+  return { x: unit.x, y: unit.y, radius: getSkillAimSpec(unit, 2).blastRadius, time,
+    rain, stuns: rain && getMechTier(unit).evoStage >= 3 };
 }
 
 // Both the preview and the cast use this bearing. Targeted skills

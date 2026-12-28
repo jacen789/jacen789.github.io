@@ -7,6 +7,8 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { convertRemoteHumanToBot, queueBotRespawn, stepPendingSpawns } from '../js/engine/world-spawner.js';
 import { acrossPass, MOUNTAIN_PASSES } from '../js/core/mountain-passes.js';
 import { openShortcut } from '../js/engine/pass-tactics.js';
+import { readCounter } from '../js/engine/expert-counter.js';
+import { blastWarning } from '../js/core/skill-targeting.js';
 
 const idx = key => HERO_ROSTER.findIndex(h => h.skill === key);
 
@@ -101,6 +103,50 @@ test('expert cannot read windup in cover or instantly react to a newly visible t
   }
   w.hasSight = () => true;
   assert.notEqual(choose().reason, '听势护身');
+});
+
+function readThreat(skill, { caster = 'pulse', ally = false, health = 1, experience = 5, guarded = false, spent = false } = {}) {
+  const { w, bot, foe } = encounter(skill);
+  Object.assign(foe, { ownSkill: caster, heroIdx: idx(caster), powerLen: experience });
+  bot.hp = health * bot.maxHp;
+  if (spent) bot.skillCooldowns[1] = 5;
+  const enemy = { id: foe.id, dist: 160, shield: guarded };
+  const enemies = [enemy];
+  if (ally) enemies.push({ id: 'guard', x: foe.x - 100, y: foe.y, dist: 260 });
+  const state = {};
+  let reserve = null;
+  for (let frame = 0; frame < 25; frame++) {
+    foe.abilityWindup = .9 - frame / 30;
+    w.simTime += 1 / 30;
+    enemy.blast = blastWarning(foe);
+    const order = readCounter(w, bot, { enemies, sniperRays: [] }, state, () => false);
+    if (order?.reason) return order.reason;
+    if (order?.reserve != null) reserve = order.reserve;
+  }
+  return reserve;
+}
+
+test('a single unguarded opponent is worth trading a hit, a second attacker or low health is not', () => {
+  for (const skill of ['hunt', 'coil']) {
+    assert.equal(readThreat(skill), null);
+    for (const danger of [{ ally: true }, { health: .5 }, { guarded: true }]) {
+      assert.equal(readThreat(skill, danger), '避开蓄势');
+    }
+  }
+});
+
+test('an isolated shade can pursue under its own phasing after the ranged strike, but never into a pair', () => {
+  assert.equal(readThreat('ghost', { spent: true }), null);
+  assert.equal(readThreat('ghost', { spent: true, ally: true }), '避开蓄势');
+  assert.equal(readThreat('ghost', { spent: true, health: .4 }), '避开蓄势');
+});
+
+test('light rain cannot spend the counter shield, a visible high-level stun can still call for a dash', () => {
+  assert.equal(readThreat('shield', { caster: 'frost', health: .55 }), '避开蓄势');
+  assert.equal(readThreat('blaze', { caster: 'frost', health: .55 }), null);
+  assert.equal(readThreat('shield', { caster: 'pulse', health: .55 }), '听势护身');
+  assert.equal(readThreat('hunt', { caster: 'frost' }), null);
+  assert.equal(readThreat('hunt', { caster: 'frost', experience: 120 }), '避开蓄势');
 });
 
 test('only a healthy expert with an ally at the lair diverts from the lane for a distant visible boss', () => {

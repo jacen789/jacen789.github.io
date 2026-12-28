@@ -382,7 +382,10 @@ export function bindDesktopInput(ctrl) {
     else if (key === 'arrowdown' || key === 's' || code === 'ArrowDown' || code === 'KeyS') { ctrl._keysHeld.down = true; isMoveKey = true; }
     else if (key === 'arrowleft' || key === 'a' || code === 'ArrowLeft' || code === 'KeyA') { ctrl._keysHeld.left = true; isMoveKey = true; }
     else if (key === 'arrowright' || key === 'd' || code === 'ArrowRight' || code === 'KeyD') { ctrl._keysHeld.right = true; isMoveKey = true; }
-    if (isMoveKey) ctrl.applyHeldKeys(true);
+    if (isMoveKey) {
+      if (!e.repeat) ctrl.canvas?.focus?.({ preventScroll: true });
+      ctrl.applyHeldKeys(true);
+    }
   });
 
   ctrl._listen(window, 'keyup', (e) => {
