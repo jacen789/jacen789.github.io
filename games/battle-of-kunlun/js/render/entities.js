@@ -439,6 +439,9 @@ export function drawAfterimages(ctx, w, view) {
     if (echo.life > echo.maxLife * .76 || !view.inView(echo.x, echo.y)) continue;
     if (echo.team !== view.team && !view.visible.some(m => m.id === echo.owner)) continue;
     ctx.save();
+    const feet = 68 - (echo.height || 0) * RISE_SCALE / GROUND_SCALE;
+    const cover = ridgeCover(echo.x, echo.y, view, 76, feet);
+    if (cover) ctx.clip(cover.clear, 'evenodd');
     stand(ctx, echo.x, echo.y, echo.height);
     ctx.globalAlpha = .13 * echo.life / echo.maxLife;
     drawFigure(ctx, echo.heroIdx, echo.angle, echo.pose ?? 7, .99);

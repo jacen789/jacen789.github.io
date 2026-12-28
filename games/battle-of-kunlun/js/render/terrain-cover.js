@@ -67,11 +67,11 @@ function contour(section, surface, plane) {
 // Count only surfaces in front of this foot position and inside the
 // projected stamp. Long upright ridges and their turns have a large
 // empty bounding box. Never allocate a clip for a body in that space.
-function overlaps(section, depth, x, y, width, forward) {
+function overlaps(section, depth, x, y, width, forward, back) {
   const stride = section.width;
   const left = Math.max(1, Math.floor((x - section.x - width) / STEP));
   const right = Math.min(stride - 2, Math.ceil((x - section.x + width) / STEP));
-  const top = Math.max(1, Math.floor((y - section.y - 126) / STEP));
+  const top = Math.max(1, Math.floor((y - section.y - back) / STEP));
   const bottom = Math.min(section.closed.length - 2, Math.ceil((y - section.y + forward) / STEP));
   for (let row = bottom; row >= top; row--) {
     const end = row * stride + right;
@@ -131,15 +131,15 @@ export function clipGround(ctx, view) {
 
 // A jump rises above the rock naturally. Only visible bodies reach
 // this step, never targets hidden by team sight.
-export function ridgeCover(x, y, view, width = 88, forward = 68) {
+export function ridgeCover(x, y, view, width = 88, forward = 68, back = 126) {
   if (view.survey || typeof Path2D === 'undefined' || !Path2D.prototype.addPath) return null;
   let cover = null;
   for (const region of ridgeRegions) {
     const { section } = region;
     if (x < section.x - width || x > region.right + width ||
-        y < section.y - forward || y > region.bottom + 126) continue;
+        y < section.y - forward || y > region.bottom + back) continue;
     const surface = rock(region, view);
-    if (!overlaps(section, surface.depth, x, y, width, forward)) continue;
+    if (!overlaps(section, surface.depth, x, y, width, forward, back)) continue;
     const layer = slice(section, surface, y);
     if (!layer) continue;
     if (!cover) cover = layer;
@@ -153,8 +153,8 @@ export function ridgeCover(x, y, view, width = 88, forward = 68) {
   if (cover && !cover.clear) {
     const { behind, left, top, right, bottom } = cover;
     const clear = new Path2D(behind);
-    // This path now contains upright figures only, including their leaps.
-    clear.rect(left - 240, top - 400, right - left + 480, bottom - top + 600);
+    // Include the longest tail swing even if just its tip touches a corner.
+    clear.rect(left - 410, top - 470, right - left + 820, bottom - top + 880);
     cover.clear = clear;
   }
   return cover;

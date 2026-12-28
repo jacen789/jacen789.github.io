@@ -88,7 +88,7 @@ export function sceneForTeam(world, team) {
     decoys: world.decoys.map(echo => ({ ...facing(echo), worldActor: echo })),
     castFlares: world.castFlares?.map(facing),
     afterimages: world.afterimages?.map(facing),
-    slashArcs: world.slashArcs?.map(facing),
+    slashArcs: world.slashArcs?.map(arc => ({ ...facing(arc), worldActor: arc })),
     shockwaves: world.shockwaves?.map(sw => sw.hoof
       ? { ...turn(sw), hoof: { ...sw.hoof, angle: teamAngle(sw.hoof.angle, team) } } : turn(sw)),
     barrageArrows: world.barrageArrows?.map(arrow),

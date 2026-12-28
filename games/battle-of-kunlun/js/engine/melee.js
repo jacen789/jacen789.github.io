@@ -10,7 +10,10 @@ function showSwing(world, x, y, plan) {
   const { hero, cfg, angle, range, empowered, hasSpellblade: spellblade } = plan;
   const color = attackColor(hero, empowered, spellblade);
   const arc = world.addSlashArc?.(x, y, angle, range, cfg.arcRad, color, empowered || spellblade, empowered ? .25 : .18);
-  if (arc) arc.style = hero.skill;
+  if (arc) {
+    arc.style = hero.skill;
+    arc.wallPierce = plan.wallPierce ?? hero.basicWallPierce ?? Boolean(cfg.wallPierce);
+  }
   return color;
 }
 

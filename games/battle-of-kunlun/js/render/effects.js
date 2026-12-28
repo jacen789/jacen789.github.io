@@ -1,4 +1,5 @@
 import { paintStrike } from './strikes.js';
+import { SWING_LIFT, clipSwing } from './swing-cover.js';
 // Airborne effects use upright silhouettes. Only the position of a strike,
 // its sweep and the path of a knockback are measured on the ground plane.
 import { GROUND_SCALE } from '../core/valley.js';
@@ -159,7 +160,8 @@ export function drawSlashArcs(ctx, cuts, view) {
     const r = cut.radius * (.84 + .16 * (1 - u));
     const a = .5 * cut.spread;
     ctx.save();
-    ctx.translate(cut.x, cut.y - 21 / GROUND_SCALE);
+    clipSwing(ctx, cut, view);
+    ctx.translate(cut.x, cut.y - SWING_LIFT);
     ctx.rotate(cut.angle);
     ctx.globalAlpha = Math.min(1, u * 1.45);
     if (cut.style === 'ghost' || cut.style === 'coil' || cut.style === 'hunt' || cut.style === 'flood') {

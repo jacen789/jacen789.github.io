@@ -4,12 +4,17 @@ import assert from 'node:assert/strict';
 
 import { SimulationWorld } from '../js/engine/world.js';
 import { deployFormation } from '../js/engine/minions.js';
-import { MOUNTAIN_PASSES } from '../js/core/mountain-passes.js';
+import { MOUNTAIN_PASSES, setOpenPasses } from '../js/core/mountain-passes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawBattlefield } from '../js/render/scene.js';
 import { stageShots } from '../js/render/projectiles.js';
 import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { ridgeCover } from '../js/render/terrain-cover.js';
+import { drawAfterimages } from '../js/render/entities.js';
+import { drawSlashArcs } from '../js/render/effects.js';
+import { SWING_LIFT } from '../js/render/swing-cover.js';
+import { replaySwing } from '../js/engine/melee.js';
+import { HERO_ROSTER, encodeSwing } from '../js/core/constants.js';
 import { prepareRidges } from '../js/render/ridges.js';
 
 const noop = () => {};
@@ -301,3 +306,67 @@ test('river fish and glints run below both arms of the bend, independently of a 
     saved = { open, floor };
   }
 });
+
+for (const team of [0, 1]) {
+  test(`seat ${team} sees a sweep stop at stone, pass through a breach and stop on repair; thunder passes through`, () => {
+    const { world } = prepare(team);
+    const pass = MOUNTAIN_PASSES[0];
+    const paint = (survey = false) => {
+      const view = fieldView(world, team), ctx = context(), clips = [];
+      view.survey = survey;
+      ctx.clip = (path, rule) => { if (!rule) clips.push(path); };
+      drawSlashArcs(ctx, view.world.slashArcs, view);
+      assert.equal(ctx.states.length, 0);
+      return clips;
+    };
+    function swing(index) {
+      const hero = HERO_ROSTER[index], cfg = hero.attack;
+      world.slashArcs.length = 0;
+      replaySwing(world, pass.x - 82, pass.y, encodeSwing({ hero, cfg, angle: 0, range: cfg.range }));
+    }
+    swing(3);
+    const [loading] = paint(true);
+    assert.ok(loading);
+    assert.equal(paint()[0], loading);
+    const wall = MOUNTAIN_PASSES[team];
+    const sign = team ? -1 : 1;
+    let previous;
+    for (const open of [false, false, true, false]) {
+      setOpenPasses(world, open ? pass.bit : 0);
+      const [limit] = paint();
+      assert.ok(limit.contains(wall.x - sign * 60, wall.y - SWING_LIFT));
+      assert.equal(limit.contains(wall.x + sign * 56, wall.y - SWING_LIFT), open);
+      // The opening frees the centre of the stroke, never its blocked flank.
+      assert.ok(!limit.contains(wall.x + sign * 16, wall.y - sign * 116 - SWING_LIFT));
+      if (previous?.open === open) assert.equal(previous.limit, limit);
+      previous = { open, limit };
+    }
+    swing(6);
+    assert.equal(paint().length, 0);
+  });
+
+  test(`seat ${team} clips a dash echo at its old feet without revealing a hidden runner`, async () => {
+    const { world, hero } = prepare(team);
+    const wall = MOUNTAIN_PASSES[team ? 2 : 3];
+    const pass = MOUNTAIN_PASSES[3];
+    const echo = { x: pass.x, y: pass.y + (team ? 56 : -56), height: 0, team, heroIdx: 3,
+      pose: 7, angle: 0, owner: hero.id, life: .14, maxLife: .24 };
+    world.afterimages.push(echo);
+    const render = () => {
+      const ctx = context(), view = fieldView(world, team);
+      view.visible = [];
+      drawAfterimages(ctx, view.world, view);
+      assert.equal(ctx.mask, null);
+      assert.equal(ctx.states.length, 0);
+      return ctx.images;
+    };
+    for (const open of [false, true, false]) {
+      setOpenPasses(world, open ? pass.bit : 0);
+      const stamps = await warmed(render);
+      assert.ok(stamps.length && stamps.every(a => a.image === 'five-tails.webp'));
+      assert.equal(stamps.every(a => !a.mask || a.mask.contains(wall.x, wall.y - 22)), open);
+    }
+    echo.team = 1 - team;
+    assert.deepEqual(render(), []);
+  });
+}
