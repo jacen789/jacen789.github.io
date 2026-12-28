@@ -6,7 +6,44 @@ import { canTradeOutside } from '../js/core/siege.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
 import { assistPilot } from '../js/engine/solo-assist.js';
-import { leaveLastHit } from '../js/engine/team-play.js';
+import { contestLane, leaveLastHit } from '../js/engine/team-play.js';
+
+test('a ranged defender clears the wave through a fleeting sight line until a real shot or rescue opens', () => {
+  const self = { team: 0, role: 'mage', x: 1000, y: 1000 };
+  const world = { obstacles: [], structures: [] };
+  const threats = { enemies: [], allies: [] };
+  const stone = { x1: 1120, x2: 1120, y1: 1025, y2: 1200, r: 22 };
+  const plan = { pierce: false, health: 1, bias: 0, pressure: false, clearing: true };
+  function pursue(dist, hpPct = 1) {
+    threats.enemies = [{ x: self.x + dist, y: self.y, dist, hpPct, role: 'warrior' }];
+    let target;
+    contestLane(world, self, threats, { range: 320 }, t => { target = t; }, plan);
+    return target?.kind;
+  }
+  assert.equal(pursue(490), 'intercept');
+  world.obstacles.push(stone);
+  assert.equal(pursue(490), undefined);
+  assert.equal(pursue(490, .2), 'intercept');
+  assert.equal(pursue(300), 'intercept');
+  plan.clearing = false;
+  assert.equal(pursue(490), 'intercept');
+  plan.clearing = true;
+  threats.allies.push({ x: 1420, y: 1040, dist: 422, role: 'marksman' });
+  assert.equal(pursue(490), 'intercept');
+  self.role = 'support';
+  assert.equal(pursue(490), 'intercept');
+  threats.allies.length = 0;
+  stone.y1 = 980;
+  assert.equal(pursue(300), undefined);
+  plan.pierce = true;
+  assert.equal(pursue(300), 'intercept');
+  assert.equal(pursue(490), undefined);
+  // The opening is now wide enough for the whole beast.
+  stone.y1 = 1060;
+  assert.equal(pursue(490), 'intercept');
+  world.structures.push({ kind: 'turret', x: 1620, y: 1000, team: 1, attackRange: 400 });
+  assert.equal(pursue(490, .2), undefined);
+});
 
 test('all ten human seats see their own lane on the mirrored map, with no forced movement', () => {
   const players = [2, 1, 0, 4, 3, 6, 8, 9, 5, 7].map((heroIdx, id) => ({ heroIdx, id, team: Number(id >= 5) }));

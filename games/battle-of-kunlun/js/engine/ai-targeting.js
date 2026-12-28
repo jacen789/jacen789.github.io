@@ -25,7 +25,7 @@ import {
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { activeLane, blocksOpenLane, clearLane, contestLane, readWave, meetWave, supportShooter } from './team-play.js';
+import { activeLane, blocksOpenLane, clearLane, contestLane, heroFiringRange, readWave, meetWave, supportShooter } from './team-play.js';
 import { openingHunt, breachedLane, escortSoldier, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
 import { structureSight } from '../core/team-sight.js';
 import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/lanes.js';
@@ -472,7 +472,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
 
   const chaseBias = stance === 'aggressive' ? 160 : stance === 'defensive' ? -160 : 0;
   if (healthy || ghostPhasing) {
-    contestLane(snapshot, self, threats, aaCfg, aaWallPierce, selfHpPct, pressure, chaseBias, consider);
+    contestLane(snapshot, self, threats, aaCfg, consider, {
+      pierce: aaWallPierce, health: selfHpPct, pressure, bias: chaseBias, clearing: best?.kind === 'clear_wave',
+    });
   }
 
   if (signal && !assigned.includes(self) && !self.returningToSpring) respondToSignal(snapshot, self, signal, consider);
@@ -516,7 +518,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     if (ghostPhasing && oppDist < 540) {
       roleDesiredAngle = phaseThroughAngle(self, nearestOpp);
       roleLabel = '幽影穿墙强袭';
-    } else if (isRanged && (role === 'marksman' || role === 'mage') && oppDist <= aaCfg.range * .98 &&
+    } else if (isRanged && (role === 'marksman' || role === 'mage') && oppDist <= heroFiringRange(self, aaCfg) &&
         hasOppLoS && (ultActive || best?.kind === 'intercept')) {
       // A pursuer has to close a real gap before another retreat. Keep
       // creating room through the turn, then settle into the firing lane.

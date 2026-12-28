@@ -44,6 +44,32 @@ test('a tight turn near a gate follows the open shoulder even when the desired s
   }
 });
 
+test('an escort deflects outwards past a volley before taking the opposite tangent', () => {
+  for (const sign of [1, -1]) {
+    const { plan, step, unit, gun } = approach();
+    plan.kiting = false;
+    plan.target = { kind: 'escort' };
+    plan.desiredAngle = sign === 1 ? Math.PI : 0;
+    const volley = p => sign * (unit.x - p.x) > 0 && p.y > unit.y - 15;
+    const cmd = step(-sign * .2, volley, false);
+    const to = { x: unit.x + Math.cos(cmd.angle) * 54, y: unit.y + Math.sin(cmd.angle) * 54 };
+    assert.ok(cmd.throttle && sign * (unit.x - to.x) > 15 && to.y < unit.y);
+    assert.equal(volley(to), false);
+    assert.ok(Math.hypot(to.x - gun.x, to.y - gun.y) > gun.attackRange + HEAD_R);
+  }
+});
+
+test('a second tower on the outside of the bend rules out an otherwise open escape', () => {
+  const { world, gun, step, unit, plan } = approach();
+  plan.target = { kind: 'escort' };
+  plan.desiredAngle = Math.PI;
+  world.structures.push({ ...gun, id: 'next', x: unit.x - 163, y: unit.y - 260, attackRange: 249 });
+  const cmd = step(.15, p => p.x < unit.x && p.y >= unit.y - 10, false);
+  assert.ok(cmd.throttle && Math.cos(cmd.angle) > .5);
+  const end = { x: unit.x + Math.cos(cmd.angle) * 54, y: unit.y + Math.sin(cmd.angle) * 54 };
+  assert.ok(world.structures.every(s => Math.hypot(end.x - s.x, end.y - s.y) > s.attackRange + HEAD_R));
+});
+
 test('a closed aisle lets the archer shoot in place but a live warning underfoot still forces an exit', () => {
   const { unit, step } = approach([934, 1066].map(x => ({ x1: x, y1: 510, x2: x, y2: 818, r: 24 })));
   for (let i = 0; i < 52; i++) {

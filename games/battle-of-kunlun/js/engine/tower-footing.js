@@ -2,7 +2,7 @@ import { BEAST_SPACING, HEAD_R, currentBasicAttack } from '../core/constants.js'
 import { findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
-import { canTargetStructure, provokesTower, retreatBearing, towerCover, waitForCover } from '../core/siege.js';
+import { canTradeOutside, canTargetStructure, provokesTower, retreatBearing, towerCover, waitForCover } from '../core/siege.js';
 
 // A retreat can begin behind the enemy gate. The gun drops its lock on
 // the first step out, but the direct line home still crosses the ring.
@@ -133,12 +133,19 @@ function skirtGun(world, unit, state, threats, gun, inward, bend, across, danger
   const now = world.simTime || 0;
   const sameTurn = state.skirting === gun.id && state.turnUntil > now;
   const side = sameTurn && Math.abs(across) < .8 ? state.turnSide : across < 0 ? -1 : 1;
-  for (const sign of [side, -side]) {
-    const angle = inward + sign * bend;
+  // Deflect outwards before giving up this side of the gate. The
+  // opposite tangent would lead straight back into the next arrow.
+  const spread = (Math.PI - bend) / 3;
+  // With no firm lateral course either shoulder is fine. Prefer the
+  // free tangent over a step straight back from the gate.
+  const exits = dangerAt && Math.abs(across) > .65 ? [bend, bend + spread, bend + 2 * spread, Math.PI] : [bend];
+  for (const sign of [side, -side]) for (const offset of exits) {
+    if (offset === Math.PI && sign !== side) continue;
+    const angle = inward + sign * offset;
     const x = unit.x + Math.cos(angle) * 54, y = unit.y + Math.sin(angle) * 54;
     if (lineBlockedByWalls(unit.x, unit.y, x, y, world.obstacles || [], HEAD_R - .01) ||
         threats.blockers.some(b => (b.x - x) ** 2 + (b.y - y) ** 2 < BEAST_SPACING ** 2) ||
-        dangerAt?.({ x, y })) continue;
+        dangerAt?.({ x, y }) || (dangerAt && !canTradeOutside(world, unit, { x, y }, 0))) continue;
     state.skirting = gun.id;
     state.turnSide = sign;
     state.turnUntil = now + .22;
@@ -206,7 +213,9 @@ export function towerFooting(world, unit, state, strat, steering, threats, attac
         return { angle: attackAim, throttle: 0 };
       }
       if (!wait || warning || strat.kiting) {
-        const step = skirtGun(world, unit, state, threats, gun, inward, Math.acos(limit), Math.sin(delta), dangerAt);
+        // Follow the escort route, not the momentary bearing of a dodge.
+        const course = goal.kind === 'escort' && Number.isFinite(strat.desiredAngle) ? strat.desiredAngle - inward : delta;
+        const step = skirtGun(world, unit, state, threats, gun, inward, Math.acos(limit), Math.sin(course), dangerAt);
         if (step) return step;
         // In a blocked alley take the shot from safety. An ongoing
         // warning still needs an exit farther out than our current feet.

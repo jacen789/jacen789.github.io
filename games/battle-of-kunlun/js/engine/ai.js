@@ -5,6 +5,7 @@ import { canStartRecall } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
 import { routePastGate, towerFooting } from './tower-footing.js';
+import { heroFiringRange } from './team-play.js';
 import { nearestMinion } from './minions.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import {
@@ -14,8 +15,6 @@ import {
   HEAD_R,
   HERO_ROSTER,
   currentBasicAttack,
-  meleeReach,
-  nextBasicRange,
   SKILL_CONFIG,
   SKILL_TYPES,
   TEAM_BLUE,
@@ -312,7 +311,7 @@ export class ArenaAI {
 
     const aaCfg = currentBasicAttack(mech);
     const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
-    const heroReach = aaCfg.melee ? meleeReach(nextBasicRange(mech, aaCfg)) : aaCfg.range * .98;
+    const heroReach = heroFiringRange(mech, aaCfg);
     const canReach = en => en && !en.intangible && en.dist <= heroReach &&
       (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, en.x, en.y, obstacles));
     let focus = strat.target?.foe || strat.nearestOpp;

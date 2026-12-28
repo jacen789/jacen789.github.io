@@ -1,4 +1,4 @@
-import { currentBasicAttack, meleeReach, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, nextBasicRange } from '../core/constants.js';
+import { currentBasicAttack, HEAD_R, meleeReach, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, nextBasicRange } from '../core/constants.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { canTradeOutside, towerCover } from '../core/siege.js';
@@ -145,10 +145,17 @@ export function supportShooter(world, self, allies, consider) {
     ally.hpPct < .6 ? 1370 : 1150);
 }
 
+// Aim, spacing and a decision to leave a wave must agree about whether
+// the next basic attack can reach a moving opponent.
+export function heroFiringRange(self, attack) {
+  return attack.melee ? meleeReach(nextBasicRange(self, attack)) : attack.range * .98;
+}
+
 // Pursuit must leave room to stop outside an uncovered tower. A wounded
 // defender is enticing, but never a reason to dive alone. Pick from
 // observations already filtered by the team's scouts.
-export function contestLane(world, self, threats, attack, pierce, health, pressure, bias, consider) {
+export function contestLane(world, self, threats, attack, consider, plan) {
+  const { pierce, health, pressure, bias, clearing } = plan;
   const role = self.role;
   const melee = attack.melee || self.ghostTimer > 0;
   const reach = attack.range * (melee ? .69 : .79);
@@ -172,6 +179,12 @@ export function contestLane(world, self, threats, attack, pierce, health, pressu
     const x = self.x + (foe.x - self.x) * step;
     const y = self.y + (foe.y - self.y) * step;
     const finish = foe.hpPct < .3;
+    // A glimpse past a stone does not open a route wide enough to
+    // walk into range. Keep clearing the file until a real shot opens.
+    if (clearing && !melee && !aid && !protect && !finish) {
+      if (!clear || (foe.dist > heroFiringRange(self, attack) &&
+          lineBlockedByWalls(self.x, self.y, x, y, world.obstacles || [], HEAD_R + 6))) continue;
+    }
     const score = 1370 + bias * .45 + (protect ? 190 : back ? 135 : aid ? 70 : 0)
       + (finish ? 180 : (1 - foe.hpPct) * 90) + (foe.frosted ? 60 : 0)
       - Math.max(0, foe.dist - reach) * .24 - (clear ? 0 : 80) - (health < .45 ? 130 : 0);
