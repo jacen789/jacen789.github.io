@@ -50,13 +50,26 @@
     font-size: clamp(11px, 1.5vw, 13px);
     line-height: 1.35;
   }
+  #lesson-title { color: #ffe3a3; font-weight: 700 }
   #combo-keys {
-    display: flex;
-    justify-content: center;
-    gap: clamp(5px, 1.1vw, 10px);
+    display: grid;
+    gap: 2px;
+    & > span {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 5px;
+      padding-inline: 4px;
+      background: #e0f5f808;
+      font-weight: 600;
+      color: #d2e4e9;
+    }
+    & > span:has([aria-current]) { background: #ffc45c29; color: #ffe6af }
+    & > span:has(.complete) { color: #9dd4c9 }
+    & small { margin-left: auto; font-size: .88em; font-weight: 500; color: #bbced6 }
   }
-  #combo-hint { text-wrap: balance }
-  .combo-options { display: flex; gap: 4px }
+  #combo-hint { text-wrap: balance; color: #dcf6ef; font-weight: 600 }
+  .combo-options { display: flex; gap: 3px }
   .combo-options button {
     flex: 1;
     min-height: 44px;
@@ -577,9 +590,12 @@
 }
 
 @layer responsive {
-  .app-shell[data-combo] { --ledger-width: clamp(130px, 20vw, 176px) }
+  .app-shell[data-combo] { --ledger-width: clamp(146px, 20vw, 182px) }
   @media (max-height: 345px) {
-    #combo-coach:not([hidden]) { gap: 2px; padding-block: 4px 3px }
+    #combo-coach:not([hidden]) { gap: 2px; padding-block: 2px; font-size: 11px; line-height: 1.2 }
+    #combo-keys { gap: 1px }
+    .combo-options { gap: 2px }
+    .combo-options button { font-size: 11px }
   }
   @container score (width < 138px) {
     #practice small { display: none }
@@ -650,21 +666,13 @@
   display: grid;
   place-items: center;
   width: clamp(18px, 2.55vw, 24px);
-  height: clamp(20px, 3vw, 26px);
+  height: clamp(15px, 5.6vh, 25px);
   border-radius: 5px;
   padding: 0;
   min-width: 0;
-  font: bold clamp(13px, 1.8vw, 16px)/1 system-ui, sans-serif;
+  font: bold clamp(11px, 3.5vh, 15px)/1 system-ui, sans-serif;
   border: 1px solid #88baba80;
   color: #e0f5f8;
-}
-#combo-keys kbd + kbd::before {
-  content: '';
-  position: absolute;
-  height: 1px;
-  right: calc(100% + 1px);
-  width: clamp(5px, 1.1vw, 10px);
-  background: #88baba80;
 }
 #combo-keys .complete { color: #94e6d6; background: #11433e; border-color: #599289 }
 #combo-keys [aria-current] { color: #102738; background: #ffdb8b; border-color: #fff1cd; box-shadow: 0 0 8px #ffdb8b4d }

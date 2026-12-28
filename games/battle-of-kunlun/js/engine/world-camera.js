@@ -88,8 +88,8 @@ function frameAxis(value, extent, size, roaming) {
 // opponent approaching from the upper bank, in either team view.
 const HEADROOM = 30 / GROUND_SCALE;
 
-// Frame the whole opening exercise once. Never track practice targets
-// as they move, and never let them change the spacing or the aim range.
+// Free practice frames the opening once. The player is free to leave
+// it or aim elsewhere. A coached take also keeps each landing in view.
 export function setPracticeFrame(world, tower) {
   const bounds = world._aimWindow;
   const local = world.getLocalMech();
@@ -191,6 +191,32 @@ export function setPracticeFrame(world, tower) {
   };
 }
 
+// Read committed travel, never the coach's next key. Keep the ground
+// already traversed in frame, so a return dash does not reverse the
+// camera or enlarge the same opponents twice. Only lessons are staged
+// along one horizontal axis, in either team's own view.
+function frameLesson(world, dt, width, height, sign) {
+  const { opening, frame } = world.practice;
+  const { left, right } = world._aimWindow;
+  for (const actor of world.mechs) {
+    const pos = (actor.x - opening.x) * sign;
+    const travel = actor.dashTimer > 0 ? actor.dashVx * actor.dashTimer :
+      actor.pulsePushTime > 0 ? actor.pulsePushX : 0;
+    const end = pos + travel * sign;
+    opening.left = Math.min(opening.left, pos, end);
+    opening.right = Math.max(opening.right, pos, end);
+  }
+  const zoom = Math.min(frame.zoom, width * (right - left) / Math.max(1, opening.right - opening.left));
+  const extent = width / zoom;
+  const offset = clamp(0, opening.right - (right - .5) * extent, opening.left + (.5 - left) * extent);
+  const blend = 1 - Math.exp(-dt * 14);
+  world.camZoom += (zoom - world.camZoom) * blend;
+  const aimX = opening.x + sign * offset;
+  const aimY = opening.y + frame.y - sign * HEADROOM;
+  frameCamera(world, world.camX + (aimX - world.camX) * blend, world.camY + (aimY - world.camY) * blend,
+    width / world.camZoom, height / (world.camZoom * GROUND_SCALE));
+}
+
 export function snapCameraToLocal(world) {
   const local = world.getLocalMech();
   if (!local) return;
@@ -221,6 +247,9 @@ export function updateWorldCamera(world, dt) {
   const aimActive = Boolean(aim && !aim.cancelled && Number.isFinite(aim.angle) && aim.directional !== false);
   const cw = world._viewLogicalW || CANVAS_W;
   const ch = world._viewLogicalH || CANVAS_H;
+  if (world.practice?.coached && world.practice.frame && world._aimWindow) {
+    return frameLesson(world, dt, cw, ch, sign);
+  }
   // Fit the projected segment, not a circle. A horizontal shot usually
   // fits even at close range. A long vertical cast needs both endpoints.
   const dx = aimActive ? Math.cos(aim.angle) * aim.range : 0;

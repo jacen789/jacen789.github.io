@@ -1,4 +1,6 @@
 import { updateMatchWeather } from '../core/river-weather.js';
+import { lessonSubject, stageRoute } from './combo-routes.js';
+import { stageExample } from './lesson-scenes.js';
 import { beginRoam } from './roaming.js';
 import { lessonWeather, openClearing } from './observation.js';
 import { openBend } from './weather-trial.js';
@@ -33,7 +35,7 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, subject, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene, liveCooldowns: ['combo', 'weather', 'roam', 'sight'].includes(scene) };
   world.state = 'playing';
@@ -174,11 +176,19 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     }
     world.neutrals = [];
     const skill = HERO_ROSTER[heroIdx].skill;
-    const comparison = teaching ? lessonWeather(world, skill, skyIndex) : null;
+    subject = lessonSubject(skill, subject);
+    const trait = teaching && subject === 'trait';
+    const drum = trait && skill === 'pulse';
+    let comparison = teaching && !subject ? lessonWeather(world, skill, skyIndex) : null;
+    if (drum) comparison = lessonWeather(world, skill, skyIndex ? 2 : 1);
     const offset = HERO_ROSTER[heroIdx].role === 'marksman' ? 166 : 105;
     const index = frontline ? other('shield', 'warden') : other('sniper', 'barrage');
-    let rival, rear;
-    if (comparison?.sky && skill === 'pulse') {
+    let rival, rear, lesson;
+    const separate = teaching && subject && !drum;
+    if (separate) {
+      const stage = subject === 'counter' || subject === 'special' ? stageRoute : stageExample;
+      ({ rival, comparison, lesson } = stage(world, atFord, HERO_ROSTER[heroIdx], subject, trait && Boolean(skyIndex)));
+    } else if (comparison?.sky && skill === 'pulse') {
       // The ward keeps Lu Wu on the dry lip of the river. The first
       // impact breaks his shield, but only a wet landing reaches the
       // river. The archer is beyond both the ward and the direct beat.
@@ -186,17 +196,23 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
       rival = atFord(other('warden'), true, -184, 0, 0);
       rear = atFord(other('sniper'), true, 41, 0, 0);
       activateHeroSkill(world, rival, 1);
+      if (drum) {
+        lesson = { subject, title: '余雷传到后排', condition: skyIndex ? '晴天' : '雨天' };
+        comparison.action = skyIndex ? '雨天' : '晴天';
+        comparison.title = '同一落点，换成' + comparison.action;
+        comparison.next = skyIndex ? 0 : 1;
+      }
     } else {
       addUnit(heroIdx, false, WORLD_W / 2 - offset, WORLD_H / 2, 0);
       rival = addUnit(index, true, WORLD_W / 2 + offset, WORLD_H / 2, 0);
     }
     world.soloAssist = false;
     // A support needs someone to protect. Keep the timed free duel one on one.
-    if (teaching && HERO_ROSTER[heroIdx].role === 'support') {
+    if (!separate && teaching && HERO_ROSTER[heroIdx].role === 'support') {
       const patient = atFord(other('shield'), false, 22, 79);
       patient.hp = Math.ceil(patient.maxHp * .3);
     }
-    const escorted = skill === 'hunt' && (cover === 'river' || cover === 'bank');
+    const escorted = !separate && skill === 'hunt' && (cover === 'river' || cover === 'bank');
     if (escorted) {
       world.wave = 1;
       deployFormation(world, rival.team, laneProjection(rival, 'mid', rival.team).along);
@@ -208,7 +224,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
       if (cover === 'bank') world.zones.push(wildFootprint('earth_boar', 'practice', guard));
     }
     world.practice.exchange = {
-      rival, rear, comparison, cover: escorted ? cover : 'open',
+      rival, rear, comparison, lesson, cover: escorted ? cover : 'open',
       hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false,
     };
     return world;

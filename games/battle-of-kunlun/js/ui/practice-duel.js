@@ -10,7 +10,7 @@ export function prepareDuel(ground, scene, manual) {
     document.getElementById('practice-scene').textContent = '练单挑';
     const sky = exchange.comparison?.sky?.title;
     ground.title.textContent = sky ? sky + '·自由练' : '自由练';
-    ground.hint = pilot.role === 'support' ? '试着救助同伴' : exchange.rear ? '留意蛊雕的血条' : scene.hint;
+    ground.hint = exchange.lesson?.steps?.[0]?.hint || (pilot.role === 'support' ? '试着救助同伴' : exchange.rear ? '留意蛊雕的血条' : scene.hint);
     ground.help.textContent = ground.hint;
   } else if (ground.lesson) {
     document.getElementById('practice-scene').textContent = '自由练';

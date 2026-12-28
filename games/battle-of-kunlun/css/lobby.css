@@ -89,23 +89,43 @@
     border-color: #7cdac058;
     background: #15575654;
   }
-  #learn-combo {
-    display: inline-flex;
+  .lesson-launch {
+    display: flex;
     align-items: center;
-    color: #ffe09d;
-    background: #28271f;
-    border-color: #e8c3726e;
+    gap: 4px;
+    color: #ffdc93;
+    & strong { padding-inline: 3px 6px; white-space: nowrap; font-size: 13px }
+    & strong::before {
+      content: '';
+      display: inline-block;
+      margin-right: 6px;
+      border: 5px solid transparent;
+      border-left: 7px solid currentColor;
+      border-right: 0;
+    }
+    & button { min-height: 44px; min-width: 44px; color: #ffe3a8; background: #f1bb5916; border-color: #e8c37257 }
+    & button:hover { background: #f1bb5933; border-color: #ffd589 }
+    & #lesson-count { margin-left: 4px; font-size: 11px; color: #f1cf91 }
+    & #lesson-letter { font: 700 12px system-ui; color: #fff1d7 }
   }
   #lesson-keys {
     margin-left: 10px;
     font: 700 12px/1.2 system-ui, sans-serif;
     color: #fff0ce;
   }
-  @container arena (width < 760px) {
+  @container arena (width < 935px) {
     #lesson-keys { display: none }
   }
-  @container arena (width < 470px) {
-    #learn-combo span, #training-menu span { display: none }
+  @container arena (width < 670px) {
+    .lesson-launch { gap: 2px }
+    .lesson-launch strong span, #training-menu span { display: none }
+  }
+  @container arena (width < 452px) {
+    .lesson-launch strong, #lesson-count { display: none }
+  }
+  @container arena (width < 522px) {
+    .lesson-launch strong { padding-inline: 0 2px }
+    .lesson-launch strong::before, #lesson-letter { display: none }
   }
   .start-actions { margin-left: auto }
   .start-actions button { padding: 12px 20px; font-size: 15px }
@@ -540,5 +560,62 @@
     & #gameover-reason, & #btn-go-log { align-self: center }
     & #go-note { order: 1 }
     & #go-pilot-summary, & #go-stats, & #go-awards, & #btn-go-log, & #go-new-best { order: 2 }
+  }
+}
+
+#lesson-library {
+  width: min(640px, 96vw);
+  padding: clamp(6px, 2.5vh, 20px) clamp(10px, 2.5vw, 22px);
+  & header { margin: 0 0 6px }
+  & h2, & h3 { margin: 0 }
+  & h3 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px }
+  & button {
+    background: #112c38;
+    color: #e3f1f5;
+    border: 1px solid #93d6cf42;
+    border-radius: 9px;
+    padding: 7px 10px;
+    font: 600 clamp(12px, 2.1vw, 15px)/1.3 var(--fx-font-sans);
+    cursor: pointer;
+    touch-action: manipulation;
+    text-align: left;
+  }
+  & button:hover { border-color: #ffe5a3 }
+  & button[aria-current] { border-color: #80e5d4; background: #174841 }
+  & #lesson-dismiss { width: auto; font-size: 14px }
+  & kbd { color: #94ead6; font: 700 .96em system-ui, sans-serif }
+  & small { color: #bdd3d9 }
+}
+.lesson-groups, #lesson-routes, #lesson-singles {
+  display: grid;
+  gap: 6px;
+}
+.lesson-groups {
+  grid-template-columns: 1.12fr 1fr;
+  gap: 16px;
+}
+#lesson-routes button {
+  display: grid;
+  align-content: center;
+  grid-template-columns: 1fr auto;
+  min-height: 64px;
+  & small { grid-column: 1 / -1 }
+}
+#lesson-singles {
+  grid-template-columns: 1fr 1fr;
+  & button { min-height: 58px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px }
+  & small { margin: 0; font-size: 11px }
+}
+#lesson-feature button { width: 100%; margin-top: 6px; min-height: 70px }
+@media (max-height: 366px), (max-width: 575px) {
+  .lesson-groups { gap: 8px }
+  #lesson-library {
+    & h2 { font-size: 17px }
+    & h3 { margin-bottom: 4px }
+    & header { margin: -4px 0 0 }
+    & button { padding: 3px 5px; font-size: 12px }
+    & small { font-size: 11px; margin-top: 0 }
+    & #lesson-routes button, & #lesson-feature button { min-height: 48px }
+    & #lesson-singles button { min-height: 45px }
   }
 }

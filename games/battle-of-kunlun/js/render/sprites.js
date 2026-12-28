@@ -154,6 +154,17 @@ export function prepareFigures(mechs, local) {
 
 const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=233', import.meta.url), { shared: true, deferred: true });
 const passes = new SpriteSheet(new URL('../../art/passes.webp?v=244', import.meta.url), { shared: true, deferred: true });
+// Do not spend the first half of a short demonstration drawing
+// silhouettes. A missing atlas still leaves the fallback playable.
+export function prepareLessonArt(mechs) {
+  const pending = [scenery.prepare()];
+  for (const actor of mechs) {
+    const sheet = loadFigure(actor.heroIdx);
+    if (sheet) pending.push(sheet.base.prepare(), sheet.turns.prepare());
+  }
+  return Promise.allSettled(pending);
+}
+
 export function passSheet() {
   return ready(passes) ? passes.source : null;
 }

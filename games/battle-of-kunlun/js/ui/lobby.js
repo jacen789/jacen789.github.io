@@ -1,5 +1,6 @@
 import { createHeroGrid } from './hero-grid.js';
 import { BEAST_TALES, setupGuide } from './guide.js';
+import { FEATURES, LESSON_KEYS } from '../engine/lesson-scenes.js';
 import { comboKeys } from '../engine/combo-lesson.js';
 import { drawEmblem } from './emblems.js';
 import { portraitPosition } from '../core/heroes.js';
@@ -76,6 +77,12 @@ export class LobbyView {
     const basic = this.activeSkillSlot === 'aa';
     const skill = this.skills?.[basic ? 0 : this.activeSkillSlot + 1];
     if (!skill) return;
+    const letter = basic ? 'J' : LESSON_KEYS[this.activeSkillSlot + 1];
+    const badge = this._el('lesson-letter');
+    if (badge) badge.textContent = letter;
+    const single = 'AI 演示单招 · ' + letter + ' ' + skill.name + (basic ? '（普攻）' : '');
+    this._el('learn-skill')?.setAttribute?.('aria-label', single);
+    this._el('learn-skill')?.setAttribute?.('title', single);
     const seal = CORE_MODULES[this.selectedCoreMod];
     const hp = getHeroMaxHp(this.selectedHeroIdx, 5, this.selectedCoreMod);
     const bonus = hp - getHeroMaxHp(this.selectedHeroIdx);
@@ -254,7 +261,10 @@ export class LobbyView {
     const keys = comboKeys(hero.skill);
     setTxt('lesson-keys', keys);
     const learn = this._el('learn-combo');
-    const action = '学连招 · ' + hero.name + ' · ' + keys + ' · AI 示范和跟练';
+    const label = 'AI 演示特性 · ' + hero.name + ' · ' + FEATURES[hero.skill][0];
+    this._el('learn-trait')?.setAttribute?.('title', label);
+    this._el('learn-trait')?.setAttribute?.('aria-label', label);
+    const action = '学连招 · 三套打法 · ' + hero.name + ' · ' + keys + ' · AI 示范和跟练';
     learn?.setAttribute?.('title', action);
     learn?.setAttribute?.('aria-label', action);
     setTxt('try-cue', OPENING_HINTS[hero.skill]);

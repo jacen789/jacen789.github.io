@@ -1,3 +1,4 @@
+import { LESSON_KEYS } from './engine/lesson-scenes.js';
 import { SOLO_LEVELS } from './core/battle-guide.js';
 import { bindPreparation } from './ui/preparation.js';
 import { bindSignals } from './ui/signals.js';
@@ -83,11 +84,11 @@ export function saveAppPreferences(app) {
 }
 
 // Opening a shared lesson is not a sound-unlocking user gesture.
-export function openAppPractice(app, scene, campKind, lessonMode, reviewHero) {
+export function openAppPractice(app, scene, campKind, lessonMode, reviewHero, subject) {
   const review = app.world.state === 'gameover' && Number.isInteger(reviewHero);
   if (app._screenBlocked || app.practice || (!review && app.world.state !== 'menu') || app.multiplayer.active) return;
   app.practice = new TrainingGround(app);
-  app.practice.open(review ? reviewHero : app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode);
+  app.practice.open(review ? reviewHero : app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode, subject);
 }
 
 export function bindToolbarAndOverlayButtons(app) {
@@ -114,12 +115,18 @@ export function bindToolbarAndOverlayButtons(app) {
     }, { passive: false });
   };
 
-  const startPractice = (scene, campKind, lessonMode) => {
+  const startPractice = (scene, campKind, lessonMode, subject) => {
     app.sound.unlock();
-    openAppPractice(app, scene, campKind, lessonMode);
+    openAppPractice(app, scene, campKind, lessonMode, undefined, subject);
   };
   bindBtn('try-skill', startPractice);
   bindPreparation(app, bindBtn, startPractice);
+  bindBtn('learn-skill', () => {
+    const slot = app.lobby.activeSkillSlot;
+    startPractice('combo', undefined, 'watch', slot === 'aa' ? 'J' : LESSON_KEYS[slot + 1]);
+  });
+  bindBtn('learn-trait', () => startPractice('combo', undefined, 'watch', 'trait'));
+  bindPracticeButton('lesson-change', () => app.practice?.chooseLesson());
   bindBtn('learn-combo', () => startPractice('combo', undefined, 'watch'));
   bindPracticeButton('combo-show', () => app.practice?.showDemo());
   bindPracticeButton('combo-follow', () => app.practice?.startLesson('follow'));

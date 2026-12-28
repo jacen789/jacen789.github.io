@@ -475,6 +475,7 @@ def check_guide(page, touch):
     assert page.evaluate(APP + '.world.minions.length') == 0
     press(page, '#practice-close', touch)
     check_lesson(page, touch)
+    check_lesson_library(page, touch)
     check_weather_lesson(page, touch)
     page.locator('#practice').wait_for(state='hidden')
     press(page, 'button.hero-card[data-hero-idx="19"]', touch)
@@ -543,6 +544,38 @@ def check_lesson(page, touch):
     assert page.locator('#combo-show').inner_text() == '看慢放'
     press(page, '#combo-show', touch)
     assert page.evaluate(lesson + '.mode === "watch"')
+    press(page, '#practice-close', touch)
+
+
+def check_lesson_library(page, touch):
+    lesson = APP + '.practice.lesson'
+    press(page, '#hero-orb-e', touch)
+    assert '御兵' in page.locator('#learn-skill').get_attribute('aria-label')
+    press(page, '#learn-skill', touch)
+    assert page.locator('#combo-keys kbd').all_text_contents() == ['E']
+    assert '御兵' in page.locator('#combo-keys').inner_text()
+    page.wait_for_function(lesson + '.phase === "finished"')
+    assert '截住来箭' in page.locator('#practice-help').inner_text()
+    press(page, '#lesson-change', touch)
+    assert page.locator('#lesson-routes button').count() == 3
+    assert page.locator('#lesson-singles kbd').all_text_contents() == list('JQEF')
+    assert page.locator('#lesson-library [aria-current]').get_attribute('data-subject') == 'E'
+    check_hit(page, '#lesson-feature button')
+    press(page, '#lesson-routes [data-subject="counter"]', touch)
+    page.wait_for_function(lesson + '.round.lesson?.subject === "counter"')
+    assert page.locator('#combo-keys kbd').all_text_contents() == list('EQJ')
+    assert page.locator('#combo-keys > span > span').all_text_contents() == ['御兵', '虎搏', '虎齿']
+    press(page, '#combo-follow', touch)
+    follow_keys(page, touch, 'EQJ')
+    assert page.evaluate(lesson + '.pilot.featHits > 0')
+    press(page, '#practice-close', touch)
+    press(page, '#learn-trait', touch)
+    page.wait_for_function(lesson + '.phase === "finished"')
+    assert '虎搏可以再用' in page.locator('#practice-help').inner_text()
+    press(page, '#practice-tide', touch)
+    page.wait_for_function(lesson + '.phase === "finished"')
+    assert '虎搏仍在冷却' in page.locator('#practice-help').inner_text()
+    assert '虎搏可以再用' in page.locator('#combo-hint').inner_text()
     press(page, '#practice-close', touch)
 
 
@@ -1477,6 +1510,12 @@ def check_study_links(page, url, touch):
     assert page.locator('#combo-keys kbd').all_text_contents() == ['E', 'Q']
     press(page, '#practice-close', touch)
     assert page.evaluate(APP + '.soloHeroIdx === 6')
+    for subject, keys in [('J', 'J'), ('trait', 'EQF'), ('counter', 'FEQ'), ('special', 'QE')]:
+        response = page.goto(url + '?lesson=夔&show=' + subject)
+        assert response.ok and response.from_service_worker
+        page.wait_for_function(APP + '?.practice?.lesson?.mode === "watch"')
+        assert page.locator('#combo-keys kbd').all_text_contents() == list(keys)
+        press(page, '#practice-close', touch)
     page.goto(url + '?observe=1')
     page.wait_for_function(APP + '?.practice?.camp?.kind === "blue_buff"')
     assert page.evaluate(APP + '.soloHeroIdx === 7')
@@ -1615,7 +1654,7 @@ def check(browser, base, touch):
     page.wait_for_function(APP + '?.lobby')
     for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
-        for selector in ['#btn-start', '#try-skill', '#learn-combo', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE]:
+        for selector in ['#btn-start', '#try-skill', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE]:
             check_hit(page, selector)
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();

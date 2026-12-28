@@ -1,3 +1,4 @@
+import { lessonSubject } from './engine/combo-routes.js';
 import { LANDMARKS } from './core/landmarks.js';
 import { chosenReach, usesAimDistance } from './core/valley.js';
 import { observationKind } from './engine/observation.js';
@@ -762,9 +763,12 @@ export class BattleOfKunlunApp {
     const name = params.get('lesson');
     const hero = HERO_ROSTER.find(h => h.name === name);
     if (!hero) return;
+    const subjects = params.getAll('show');
+    const subject = lessonSubject(hero.skill, subjects[0]);
+    if (subjects.length && (subjects.length !== 1 || (!subject && subjects[0] !== 'combo'))) return;
     // Leave the card selected on return, without replacing the saved hero.
     this.selectHero(hero.idx, false);
-    openAppPractice(this, 'combo', undefined, 'watch');
+    openAppPractice(this, 'combo', undefined, 'watch', undefined, subject);
   }
 
   _startLoop() {

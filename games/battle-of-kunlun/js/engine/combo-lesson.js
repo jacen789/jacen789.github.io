@@ -1,10 +1,5 @@
 import { castPracticeSkill } from './practice.js';
-
-// These are taps, including the automatic choice of bearing and target.
-// Delays are in battle seconds since the previous release, not animation time.
-function tap(key, hint, after = 0, ready = null) {
-  return { key, slot: 'QEF'.indexOf(key), hint, after, ready };
-}
+import { stepExample, tap } from './lesson-scenes.js';
 
 const hasLanded = pilot => !(pilot.dashTimer > 0);
 const inFlight = pilot => pilot.landing?.skill.id === 'pulse_e';
@@ -82,7 +77,7 @@ const riverDrum = [
 ];
 
 export function comboSteps(skill, round) {
-  return round?.rear ? riverDrum : recipes[skill];
+  return round?.lesson?.steps ?? (round?.rear ? riverDrum : recipes[skill]);
 }
 
 export function comboKeys(skill, round) {
@@ -111,7 +106,7 @@ export class ComboAttempt {
       this.firstAt = world.simTime;
       this.echoes = world.practice.echoHits || 0;
     }
-    if (pilot.ownSkill === 'pulse' && slot === 1) {
+    if (pilot.ownSkill === 'pulse' && slot === 1 && this.steps[this.index + 1]?.key === 'Q') {
       this.jump = pilot.landing;
       this.beforeJump = pilot.featHits || 0;
     }
@@ -150,6 +145,7 @@ const tick = 1 / 60;
 export class ComboLesson {
   constructor(world, mode) {
     this.world = world;
+    world.practice.coached = true;
     this.pilot = world.getLocalMech();
     this.round = world.practice.exchange;
     this.steps = comboSteps(this.pilot.ownSkill, this.round);
@@ -171,7 +167,8 @@ export class ComboLesson {
   prepare() {
     const { pilot, round, world, next } = this;
     const since = world.simTime - this.lastCastAt;
-    const settled = !next && since >= 1.6 && (since >= 6 || !hasFollowThrough(world, pilot));
+    const end = round.lesson?.stopAfter;
+    const settled = !next && (end ? since >= end : since >= 1.6 && (since >= 6 || !hasFollowThrough(world, pilot)));
     if (pilot.dead || round.rival.dead || settled) {
       this.phase = 'finished';
       round.done = true;
@@ -186,12 +183,12 @@ export class ComboLesson {
       return;
     }
     const cd = next.slot < 0 ? pilot.attackCd : pilot.skillCooldowns[next.slot];
-    const delay = this.pilot.ownSkill === 'hunt' && this.index === 1 && round.cover !== 'open'
+    const delay = !round.lesson && this.pilot.ownSkill === 'hunt' && this.index === 1 && round.cover !== 'open'
       ? (round.cover === 'bank' ? .47 : .36) : next.after;
     if (since + 1e-8 < delay || cd > 0 || (next.ready && !next.ready(pilot, world))) return;
     this.phase = 'cue';
     if (this.mode !== 'realtime') this.remainder = 0;
-    this.hold = this.index ? .78 : 1.1;
+    this.hold = this.index ? 1.08 : 1.55;
     this.wrong = false;
   }
 
@@ -201,8 +198,10 @@ export class ComboLesson {
     return !this.wrong && this.cast();
   }
 
+  get angle() { return this.next?.back ? (this.pilot.team ? 0 : Math.PI) : null; }
+
   cast() {
-    if (!castPracticeSkill(this.world, this.next.slot)) {
+    if (!castPracticeSkill(this.world, this.next.slot, this.angle, this.next.distance)) {
       this.phase = 'missed';
       this.round.done = true;
       return false;
@@ -242,6 +241,7 @@ export class ComboLesson {
       }
       if (this.remainder + 1e-8 < tick) break;
       this.remainder -= tick;
+      if (this.index) stepExample(this.world, this.pilot, this.round, this.world.simTime - this.lastCastAt);
       this.world.advanceFrame(tick);
       this.prepare();
     }

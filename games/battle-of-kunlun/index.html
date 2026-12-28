@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="275" />
+  <meta name="application-version" content="276" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,11 +13,11 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=275" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=276" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=275" />
+  <link rel="manifest" href="manifest.webmanifest?v=276" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=275" />
+  <link rel="stylesheet" href="./dist/app.css?v=276" />
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
 </head>
 <body>
@@ -37,15 +37,31 @@
     </div>
   </dialog>
   <div class="app-shell" data-state="menu" data-screen-stage>
+    <dialog id="lesson-library" class="prep-dialog" closedby="any" aria-labelledby="lesson-heading">
+      <header><h2 id="lesson-heading"></h2><button type="button" id="lesson-dismiss">返回</button></header>
+      <div class="lesson-groups">
+        <section>
+          <h3>连招 <small>按局势选</small></h3>
+          <div id="lesson-routes"></div>
+        </section>
+        <section>
+          <h3>单招 <small>看清一次出手</small></h3>
+          <div id="lesson-singles"></div>
+          <div id="lesson-feature"></div>
+        </section>
+      </div>
+    </dialog>
     <header class="top-bar">
       <div id="minimap-space">
         <span id="signal-caption" role="status" hidden></span>
-        <section id="combo-coach" aria-label="连招教学" hidden>
+        <section id="combo-coach" aria-label="神兽教学" hidden>
+          <strong id="lesson-title"></strong>
           <div id="combo-keys" role="group"></div>
           <span id="combo-hint" role="status"></span>
           <div class="combo-options">
             <button type="button" id="combo-show">AI 示范</button>
             <button type="button" id="combo-follow">跟练</button>
+            <button type="button" id="lesson-change" aria-haspopup="dialog" aria-controls="lesson-library">换课</button>
           </div>
         </section>
       </div>
@@ -240,7 +256,12 @@
                   </div>
                 </div>
                 <footer class="moba-footer">
-                  <button id="learn-combo" aria-controls="combo-coach"><span>学</span>连招<small id="lesson-keys"></small></button>
+                  <div class="lesson-launch" role="group" aria-label="AI 演示">
+                    <strong aria-hidden="true">AI <span>演示</span></strong>
+                    <button id="learn-skill" aria-controls="combo-coach">单招 <small id="lesson-letter">Q</small></button>
+                    <button id="learn-combo" aria-controls="combo-coach">连招<small id="lesson-count">3 套</small><small id="lesson-keys"></small></button>
+                    <button id="learn-trait" aria-controls="combo-coach">特性</button>
+                  </div>
                   <button id="training-menu" aria-controls="training-dialog" aria-haspopup="dialog">演武<span>·游历</span></button>
                   <div class="start-actions">
                     <button id="btn-multiplayer">好友联机</button>
@@ -847,6 +868,6 @@
     </main>
   </div>
 
-  <script type="module" src="./dist/js/app.js?v=275"></script>
+  <script type="module" src="./dist/js/app.js?v=276"></script>
 </body>
 </html>

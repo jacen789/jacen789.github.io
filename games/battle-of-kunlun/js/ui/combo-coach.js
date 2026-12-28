@@ -1,4 +1,7 @@
-import { getHeroKit } from '../core/constants.js';
+import { HERO_ROSTER } from '../core/constants.js';
+import { buttonName } from '../engine/lesson-scenes.js';
+import { ROUTES } from '../engine/combo-routes.js';
+import { lessonResult } from './lesson-result.js';
 import { glideSource, hasWaterPath } from '../core/valley.js';
 import { basicAttackPlan } from '../engine/basic-attack.js';
 import { comboKeys, comboSteps } from '../engine/combo-lesson.js';
@@ -14,6 +17,10 @@ export function attemptHint(world, pilot) {
   const { attempt, exchange: round, echoHits } = world.practice;
   const { index, steps, fan, jump } = attempt;
   if (!index && attempt.started) return '试从 ' + steps[0].key + ' 起手';
+  if (round.lesson?.subject?.length === 1) {
+    const { slot, key, hint } = steps[0];
+    return index ? hint : key + ' · ' + buttonName(pilot.heroIdx, slot);
+  }
   if (jump) {
     if (pilot.landing === jump) return jump.charged ? '已合鼓 · 等落地' : '落地前按 Q';
     if (!jump.charged) return index > 1 ? 'Q 晚了 · 起跳就按' : '错过合鼓 · 起跳按 Q';
@@ -60,6 +67,7 @@ export class ComboCoach {
   constructor(ground) {
     this.ground = ground;
     this.card = document.getElementById('combo-coach');
+    this.caption = document.getElementById('lesson-title');
     this.row = document.getElementById('combo-keys');
     this.hint = document.getElementById('combo-hint');
     this.show = document.getElementById('combo-show');
@@ -85,13 +93,29 @@ export class ComboCoach {
     this.follow.textContent = '跟练';
     this.hint.textContent = 'J 普攻 · 按顺序出招';
     const round = this.ground.world.practice.exchange;
-    this.row.setAttribute('aria-label', comboKeys(pilot.ownSkill, round));
-    this.keys = comboSteps(pilot.ownSkill, round).map(step => {
+    const subject = round.lesson?.subject;
+    const { name, skill } = HERO_ROSTER[pilot.heroIdx];
+    const main = ROUTES[skill].combo;
+    this.caption.textContent = subject === 'trait' ? round.lesson.title :
+      name + ' · ' + (subject?.length === 1 ? '单招' : round.rear ? '借水传雷' : round.lesson?.title || main.title);
+    const steps = comboSteps(skill, round);
+    this.row.setAttribute('aria-label', comboKeys(skill, round));
+    this.keys = [];
+    this.row.replaceChildren(...steps.map(step => {
+      const line = document.createElement('span');
       const k = document.createElement('kbd');
       k.textContent = step.key;
-      return k;
-    });
-    this.row.replaceChildren(...this.keys);
+      this.keys.push(k);
+      const label = document.createElement('span');
+      label.textContent = buttonName(pilot.heroIdx, step.slot);
+      line.append(k, label);
+      if (step.slot < 0 || step.back) {
+        const detail = document.createElement('small');
+        detail.textContent = step.back ? '向后' : '普攻';
+        line.append(detail);
+      }
+      return line;
+    }));
     if (lesson) this.sync();
     else if (this.ground.world.practice.attempt) this.review(pilot);
   }
@@ -136,7 +160,7 @@ export class ComboCoach {
       this.lit = slot < 0 ? app.input.attackButton : app.input.skillButtons[slot];
       this.lit.classList.add('lesson-cue');
     }
-    const sky = round.comparison?.sky?.title;
+    const sky = round.lesson?.condition || round.comparison?.sky?.title;
     if (done) {
       const success = phase === 'finished' && !pilot.dead && !next;
       title.textContent = success ? (watching ? '示范结束' : '跟练完成') : '未连上';
@@ -153,6 +177,21 @@ export class ComboCoach {
         help.textContent = rear.name + ' ' + Math.ceil(rear.maxHp) + ' → ' + Math.ceil(rear.hp);
         return;
       }
+      if (success && round.lesson) {
+        const result = lessonResult(lesson);
+        const condition = round.lesson.condition;
+        if (condition) {
+          title.textContent = condition;
+          const previous = this.readings?.get(round.comparison.action);
+          this.hint.textContent = previous ? round.comparison.action + ' · ' + previous : '点「换' + round.comparison.action + '」对照';
+          this.readings ??= new Map();
+          this.readings.set(condition, result);
+        } else if (round.lesson.steps.length === 1) {
+          this.hint.textContent = watching ? '点跟练，自己试' : '点换课，看另一招';
+        }
+        help.textContent = result;
+        return;
+      }
       if (success && lesson.fan) {
         const hits = lesson.fan.get(round.rival.id) || 0;
         this.hint.textContent = sky + ' · Q 射中 ' + hits + ' 箭';
@@ -164,6 +203,7 @@ export class ComboCoach {
     const action = watching ? (sky ? '示范 ' : 'AI 示范 ') : '跟练 ';
     title.textContent = live ? (sky ? sky + '·' : 'AI ') + '原速示范' :
       (sky ? sky + '·' : '') + action + Math.min(steps.length, index + 1) + '/' + steps.length;
+    if (round.lesson?.condition) title.textContent = round.lesson.condition;
     if (suspended) {
       this.hint.textContent = '已暂停';
       help.textContent = '点继续，接着上一招';
@@ -171,26 +211,32 @@ export class ComboCoach {
     }
     if (live) {
       this.hint.textContent = '看右侧按键节奏';
-      help.textContent = index ? 'AI 按 ' + steps[index - 1].key + ' · ' + index + '/' + steps.length : '准备出招';
+      const last = steps[index - 1];
+      help.textContent = last ? 'AI 按 ' + last.key + ' · ' + buttonName(pilot.heroIdx, last.slot) : '准备出招';
       return;
     }
     if (!cue) {
-      this.hint.textContent = next ? '等 ' + next.key + ' 亮起' : '按键已完成';
-      help.textContent = next?.hint || (round.rear ? '看蛊雕的血条' : finishTips[pilot.ownSkill] || '看招式生效');
+      const last = steps[index - 1];
+      this.hint.textContent = next ? '等 ' + next.key + ' 亮起' :
+        (watching ? 'AI 已按 ' : '已按 ') + last.key + ' · ' + buttonName(pilot.heroIdx, last.slot);
+      help.textContent = next?.hint || (round.rear ? '看蛊雕的血条' : round.lesson ? last.hint : finishTips[pilot.ownSkill] || '看招式生效');
       return;
     }
     const { slot, key } = next;
-    renderer.setSkillAim(slot < 0 ? { slot, basic: basicAttackPlan(world, pilot, null) } : { slot });
-    const name = slot < 0 ? '普攻' : getHeroKit(pilot.heroIdx)[slot].name;
+    renderer.setSkillAim(slot < 0 ? { slot, basic: basicAttackPlan(world, pilot, null) } :
+      { slot, angle: lesson.angle, distance: next.distance, manual: next.back });
+    const name = buttonName(pilot.heroIdx, slot);
     this.hint.textContent = (watching ? 'AI 按 ' : wrong ? '请按 ' : '按 ') + key + ' · ' + name;
     let tip = next.hint;
     if (round.rear && slot === 2) {
       tip = hasWaterPath(world, round.rival, round.rear) ? '积水已连到河里' : '陆吾脚下是干地';
-    } else if (pilot.ownSkill === 'barrage' && slot === 1) {
-      tip = glideSource(world, pilot) === 'night' ? '借夜色飞得更远' : '白天从岸边短跃';
+    } else if (pilot.ownSkill === 'barrage' && slot === 1 && !next.back) {
+      const source = glideSource(world, pilot);
+      tip = source === 'night' ? '借夜色飞得更远' : source === 'water' ? '借弱水飞得更远' : '白天从岸边短跃';
     } else if (pilot.ownSkill === 'frenzy' && slot === 1 && round.rival.role === 'warrior') {
       tip = '展羽治疗伤员';
     }
+    if (!watching && next.back) tip = '跟练代瞄 · 自由练向后拖';
     help.textContent = wrong ? '点右侧亮起的键' : tip;
   }
 }

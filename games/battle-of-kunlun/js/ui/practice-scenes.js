@@ -133,12 +133,12 @@ export function prepareScene(ground, manual) {
   ground.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
     jungle ? openingHunt(ground.camp, pilot) : scene.hint;
   const { exchange, weather, ford } = ground.world.practice;
-  const hunt = exchange && pilot.ownSkill === 'hunt';
+  const hunt = exchange && !exchange.lesson && pilot.ownSkill === 'hunt';
   const comparison = exchange?.comparison;
   ground.tide.hidden = !ground.atlas && !weather && !hunt && !ford && !comparison;
   ground.title.textContent = jungle ? ground.camp.name + '试招' : scene.title;
   if (comparison) {
-    ground.tide.textContent = comparison.action;
+    ground.tide.textContent = (exchange.lesson ? '换' : '') + comparison.action;
     ground.tide.title = comparison.title;
   } else if (hunt) {
     const { cover } = exchange;

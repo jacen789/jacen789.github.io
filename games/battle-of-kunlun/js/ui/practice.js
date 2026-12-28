@@ -1,10 +1,11 @@
+import { chooseLesson, closeLessons } from './lesson-library.js';
 import { castPracticeSkill, createPracticeWorld } from '../engine/practice.js';
 import { ValleyAtlas } from './atlas.js';
 import { ComboAttempt, ComboLesson } from '../engine/combo-lesson.js';
 import { ComboCoach } from './combo-coach.js';
 import { setPracticeFrame } from '../engine/world-camera.js';
 import { clearQueuedActions } from '../engine/unit.js';
-import { artRevision } from '../render/sprites.js';
+import { artRevision, prepareLessonArt } from '../render/sprites.js';
 import { bindPlacement, endPlacement } from './practice-placement.js';
 import { changeTide, prepareScene, sceneFeedback, switchScene } from './practice-scenes.js';
 import { exchangeFeedback, prepareDuel, RESULT_FADE } from './practice-duel.js';
@@ -26,8 +27,9 @@ export class TrainingGround {
     bindPlacement(this);
   }
 
-  open(heroIdx, team, coreMod, slot, scene = 'river', campKind, lessonMode) {
-    this.fromLesson = Boolean(lessonMode);
+  open(heroIdx, team, coreMod, slot, scene = 'river', campKind, lessonMode, subject) {
+    this.opener = !lessonMode ? 'try-skill' : subject === 'trait' ? 'learn-trait' :
+      subject?.length === 1 ? 'learn-skill' : 'learn-combo';
     // Bring the existing speaker into the drill. Its pressed state and
     // keyboard shortcut belong to the same sound engine on both screens.
     this.speaker = document.getElementById('btn-lobby-sound');
@@ -35,7 +37,7 @@ export class TrainingGround {
     document.getElementById('practice-camera').before(this.speaker);
     this.lessonMode = lessonMode;
     this.lastWins = new Map();
-    this.settings = { heroIdx, team, coreMod, scene, campKind };
+    this.settings = { heroIdx, team, coreMod, scene, campKind, subject };
     if (scene === 'roam') {
       this.atlas = new ValleyAtlas(this);
       this.music = document.getElementById('btn-lobby-bgm');
@@ -51,10 +53,14 @@ export class TrainingGround {
     btn?.focus({ preventScroll: true });
   }
 
+  chooseLesson() {
+    chooseLesson(this);
+  }
+
   startLesson(mode) {
     if (!this.world.practice.exchange) return;
     if (mode === this.lessonMode && this.suspended && !this.finished) return this.resume();
-    if (!mode) this.settings.skyIndex = undefined;
+    if (!mode) this.settings.subject = this.settings.skyIndex = undefined;
     this.lessonMode = mode;
     this.reset();
   }
@@ -95,6 +101,11 @@ export class TrainingGround {
     const manual = this.lessonMode === 'manual';
     this.lesson = this.lessonMode && !manual ? new ComboLesson(this.world, this.lessonMode) : null;
     if (manual) this.world.practice.attempt = new ComboAttempt(this.world);
+    const demo = this.lesson;
+    if (demo?.watching) {
+      demo.waitForArt = 2.5;
+      prepareLessonArt(this.world.mechs).then(() => { demo.waitForArt = 0; });
+    }
     this.world.setCameraMode(this.menu.cameraMode);
     this.suspended = false;
     this.defeatedFor = this.cameraTime = 0;
@@ -193,7 +204,7 @@ export class TrainingGround {
     const world = this.world;
     const pilot = world.getLocalMech();
     const step = Math.min(.06, dt);
-    if (pilot.moveThrottle || pilot.input.attackHeld) this.resume(.8);
+    if (!this.lesson && (pilot.moveThrottle || pilot.input.attackHeld)) this.resume(.8);
     if (world._camPeek || world._camAttackAim || this.renderer._skillAim) this.cameraTime = 1.4;
     const active = !this.drag && !this.suspended;
     if (active && this.finished && this.fade > 0) {
@@ -205,7 +216,8 @@ export class TrainingGround {
       world.stepVFX(step);
       world.updateCamera(step);
     } else if (this.lesson && active && !this.finished) {
-      this.lesson.advance(step);
+      if (this.lesson.waitForArt > 0) this.lesson.waitForArt -= step;
+      else this.lesson.advance(step);
       this.coach.sync();
       this.app._drainWorldAudioAndHaptics();
       if (this.finished) this.fade = RESULT_FADE;
@@ -246,6 +258,7 @@ export class TrainingGround {
 
   destroy() {
     this.abort.abort();
+    closeLessons();
     this.atlas?.close();
     if (this.music) {
       this.musicHome.insertBefore(this.music, this.musicAfter);
@@ -274,6 +287,6 @@ export class TrainingGround {
       return;
     }
     this.app.returnToMenu();
-    document.getElementById(this.atlas ? 'training-menu' : this.fromLesson ? 'learn-combo' : 'try-skill').focus({ preventScroll: true });
+    document.getElementById(this.atlas ? 'training-menu' : this.opener).focus({ preventScroll: true });
   }
 }

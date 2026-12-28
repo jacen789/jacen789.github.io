@@ -256,7 +256,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
     exchange.blockedAt = null;
     // Attribute only the HP actually lost, never the excess of a finisher.
     exchange[opts.dmgSource === 'basic' ? 'basic' : 'skill'] += before - target.hp;
-    if (target.hp > 0) target.input.attackHeld = true;
+    if (target.hp > 0 && !exchange.lesson) target.input.attackHeld = true;
   }
   if (!target.dmgRec || (dmgSimNow - (target.dmgRec.lastAt || 0)) > 6.5) {
     target.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: dmgSimNow };
