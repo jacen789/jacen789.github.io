@@ -4,7 +4,7 @@ import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
-import { towerFooting } from './tower-footing.js';
+import { routePastGate, towerFooting } from './tower-footing.js';
 import { nearestMinion } from './minions.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import {
@@ -369,7 +369,11 @@ export class ArenaAI {
     if (Number.isFinite(strat.target?.guardAngle) && uncontested && !warning && !steerInfo.danger) {
       wait = { angle: strat.target.guardAngle, throttle: 0 };
     }
-    if (!crossing && !retreat) {
+    if (!wait && !crossing && !ignoreHazards && (retreat || goal?.kind === 'escort') &&
+        !warning && (!retreat || !warned(mech, threats))) {
+      wait = routePastGate(world, mech, goal, botState, threats);
+    }
+    if (!wait && !crossing && !retreat) {
       const footing = towerFooting(world, mech, botState, strat, steerInfo, threats, attackAim,
         oppVisible || Boolean(soldier), warning);
       if (footing) {
@@ -421,7 +425,7 @@ export class ArenaAI {
       const hunter = mech.ownSkill === 'hunt' && !hidingLowHp;
       const guard = hunter && skills.wantsS2 && threats.arrows.some(a => a.blockable);
       const dash = hunter && !guard && retreatPounce(world, mech, strat, threats, angle);
-      return { angle, throttle: 1, boost: false, target: strat.target,
+      return { angle, throttle: wait?.throttle ?? 1, boost: false, target: strat.target,
         attack, attackAim: attack ? this._computePredictiveAim(mech, rear, aaCfg.melee ? 0 : aaCfg.speed, aaPierceWalls, obstacles) : null,
         phase: skills.wantsUlt && ['ghost', 'shield', 'decoy'].includes(mech.ownSkill),
         skill1: dash, skillAim1: angle, skill2: guard, reason: strat.reason,

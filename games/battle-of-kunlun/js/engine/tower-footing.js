@@ -1,7 +1,55 @@
 import { BEAST_SPACING, HEAD_R, currentBasicAttack } from '../core/constants.js';
+import { findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { canTargetStructure, provokesTower, retreatBearing, towerCover, waitForCover } from '../core/siege.js';
+
+// A retreat can begin behind the enemy gate. The gun drops its lock on
+// the first step out, but the direct line home still crosses the ring.
+// Use the same corner graph as a cross-lane approach until clear of it.
+export function routePastGate(world, unit, goal, state, threats) {
+  const retreat = goal.kind === 'fountain' || goal.kind === 'withdraw';
+  if (goal.dist < 160 || !world.structures) return;
+  let gate = null, nearest = 220;
+  for (const s of world.structures) {
+    if (s.kind !== 'turret' || s.team === unit.team || s.destroyed) continue;
+    const r = s.attackRange, dx = s.x - unit.x, dy = s.y - unit.y;
+    if (dx * dx + dy * dy > (r + nearest) ** 2 ||
+        dx * (goal.x - unit.x) + dy * (goal.y - unit.y) <= 0 ||
+        (goal.x - s.x) ** 2 + (goal.y - s.y) ** 2 < (r + HEAD_R) ** 2 ||
+        pointToSegmentDistSq(s.x, s.y, unit.x, unit.y, goal.x, goal.y) > (r + 65) ** 2) continue;
+    if (!retreat && towerCover(world, s) && !provokesTower(world, s, unit)) continue;
+    gate = s;
+    nearest = Math.hypot(dx, dy) - r;
+  }
+  if (!gate) return;
+  if (nearest < HEAD_R + 5 || (state.exiting === gate && nearest < 42)) {
+    state.exiting = gate;
+    const away = Math.atan2(unit.y - gate.y, unit.x - gate.x);
+    return { angle: retreatBearing(world, gate, unit, away), throttle: 1 };
+  }
+  state.exiting = null;
+  const walls = siegeObstacles(world, unit, goal);
+  const corner = state.aroundGate;
+  const now = world.simTime || 0;
+  let point = corner?.point;
+  if (!point || corner.walls !== walls || corner.until <= now ||
+      Math.hypot(point.x - unit.x, point.y - unit.y) < 21 ||
+      Math.hypot(corner.x - goal.x, corner.y - goal.y) > 82 ||
+      lineBlockedByWalls(unit.x, unit.y, point.x, point.y, walls, HEAD_R - .01)) {
+    point = findNavNextWaypoint(unit.x, unit.y, goal.x, goal.y, walls);
+    if (point.blockedByWall && (!point.viaGraph ||
+        lineBlockedByWalls(unit.x, unit.y, point.x, point.y, walls, HEAD_R - .01))) return;
+    state.aroundGate = { point, x: goal.x, y: goal.y, walls, until: now + .72 };
+  }
+  const angle = Math.atan2(point.y - unit.y, point.x - unit.x);
+  const x = unit.x + Math.cos(angle) * 32, y = unit.y + Math.sin(angle) * 32;
+  if (threats.blockers.some(b => (b.x - x) ** 2 + (b.y - y) ** 2 < BEAST_SPACING ** 2)) return;
+  // Bots walk along their current heading while it turns. Brake at a
+  // sharp corner before that step would carry them back into the ring.
+  const turning = unit.kind === 'bot' && Math.cos(angle - unit.angle) < .18;
+  return { angle, throttle: turning ? 0 : 1 };
+}
 
 // A stationary ally can fill the first rank. Skirt that ally towards
 // an open firing position on the stone, keeping the side once chosen.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BEAST_SPACING, WORLD_W } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, BEAST_SPACING, HERO_ROSTER, WORLD_W } from '../js/core/constants.js';
 import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { hasSiegeWave, provokesTower } from '../js/core/siege.js';
 import { deployFormation } from '../js/engine/minions.js';
@@ -144,4 +144,59 @@ test('two ranks can fire on the curb without a single rapid reversal or overlapp
     assert.equal(flips, 0, [team, kind].join('/'));
     assert.ok(me.siegeDamage > 0);
   }
+});
+
+test('a pilot behind the outer gate takes the bend home or to a distant file without crossing the lock again', () => {
+  // Both starts came from a pursuit between the outer and inner mid gates.
+  // The straight ray to the spring goes directly through the outer gun.
+  for (const team of [0, 1]) for (const kind of ['local', 'bot']) for (const mode of ['meet', 'retreat', 'screen']) {
+    const { w, me, gun, friends } = laneBattle(team, 3, 'mid');
+    const home = mode !== 'meet';
+    const rotate = n => team ? n : WORLD_W - n;
+    const angle = (home ? .58 : -1.12) + (team ? 0 : Math.PI);
+    w.wave = 4;
+    Object.assign(me, {
+      x: rotate(home ? 1502 : 1521), y: rotate(home ? 2310 : 2369), angle, targetAngle: angle, kind,
+      skillCooldowns: [99, 99, 99], hp: me.maxHp * (home ? .38 : .5), returningToSpring: home,
+      lastSpeed: 179, combatDelay: 6,
+    });
+    if (home) Object.assign(me, { lastHeroDmgTime: w.simTime - .85, lastHeroDmgVictimTeam: gun.team,
+      lastHeroDmgX: gun.x, lastHeroDmgY: gun.y });
+    if (mode === 'screen') friends(-155);
+    friends(1690);
+    const spring = ARENA_FOUNTAINS[team];
+    const distance = () => Math.hypot(me.x - spring.x, me.y - spring.y);
+    const before = distance();
+    let prior, last = -60;
+    const label = [team, kind, mode].join('/');
+    for (let n = 0; n < 226; n++) {
+      if (home) me.combatDelay = 7; // must escape on foot
+      w.simulate(1 / 60);
+      assert.notEqual(gun.lockedTargetId, me.id, label);
+      if (prior != null && Math.cos(prior - me.targetAngle) < -.5) {
+        assert.ok(n - last >= 20, label);
+        last = n;
+      }
+      prior = me.targetAngle;
+    }
+    assert.ok(!me.dead && before - distance() > 245, label);
+  }
+});
+
+test('dodging the next drought pulse behind a gate keeps the gun dangerous after the first step out', () => {
+  const { w, me, gun, friends, rival } = laneBattle(1, 3, 'mid');
+  const sk = HERO_ROSTER.find(hero => hero.skills[2].id === 'drought').skills[2];
+  Object.assign(me, { kind: 'local', x: 1500, y: 2309, angle: .67, targetAngle: .67,
+    skillCooldowns: [99, 99, 99], hp: me.maxHp * .38, returningToSpring: true, lastSpeed: 179, combatDelay: 6,
+    lastHeroDmgTime: w.simTime - .85, lastHeroDmgVictimTeam: gun.team, lastHeroDmgX: gun.x, lastHeroDmgY: gun.y });
+  const dry = { kind: sk.field, artId: sk.id, sk, caster: rival, team: gun.team,
+    x: 1442, y: 2322, radius: sk.radius, delay: 0, elapsed: 1.5, life: 3, maxLife: sk.duration, beats: 1 };
+  w.zones.push(dry);
+  friends(-155);
+  for (let i = 0; i < 45; i++) {
+    w.simulate(1 / 60);
+    assert.notEqual(gun.lockedTargetId, me.id);
+  }
+  assert.equal(dry.beats, 2);
+  assert.ok(!me.dead && Math.hypot(me.x - gun.x, me.y - gun.y) > gun.attackRange + 80);
 });

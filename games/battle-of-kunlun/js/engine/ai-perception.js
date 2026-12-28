@@ -187,7 +187,10 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
         allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
       const lockedSelf = st.lockedTargetId === self.id;
       const heatDanger = lockedSelf && (lockHeat(st) >= 1 || hpRatio < 0.58);
-      laserDanger = heatDanger || (!allyTanking && hpRatio < 0.48);
+      // During an escape a ground warning can force another sidestep.
+      // Treat the tower as live on both sides of the lock boundary.
+      laserDanger = heatDanger || (!allyTanking && hpRatio < 0.48) ||
+        (self.returningToSpring && st.kind === 'turret');
     }
     structureHazards.push({
       x: st.x,
