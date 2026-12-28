@@ -383,10 +383,16 @@ export class ArenaAI {
     }
 
     const canPlant = !strat.kiting && !warning;
-    const holdDuel = aaCfg.melee || role === 'support' || role === 'assassin';
-    if (!wait && goal?.kind === 'intercept' && holdDuel && !ignoreHazards && canPlant &&
-        opponent && (goal.inPosition || opponent.dist < heroReach - 18) && Number.isFinite(attackAim)) {
+    // At the far limit, follow a fleeing defender for a few steps
+    // before stopping. A narrow change of range can't toggle our feet.
+    const shooter = !aaCfg.melee && (role === 'marksman' || role === 'mage');
+    const holding = shooter && botState.firingAt != null && botState.firingAt === opponent?.id;
+    const settled = shooter ? primaryTarget === opponent && opponent?.dist <= heroReach - (holding ? 4 : 46)
+      : goal?.inPosition || opponent?.dist < heroReach - 18;
+    botState.firingAt = null;
+    if (!wait && goal?.kind === 'intercept' && !ignoreHazards && canPlant && opponent && settled && Number.isFinite(attackAim)) {
       wait = { angle: attackAim, throttle: 0 };
+      if (shooter) botState.firingAt = opponent.id;
     }
     // Once the feet are in place, don't step back and forth across a
     // computed firing point. A defender, warning or loss of cover breaks

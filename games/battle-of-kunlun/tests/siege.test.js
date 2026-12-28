@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ARENA_BASES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, HEAD_R,
+  ARENA_BASES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, COMBAT_DEPTH_CONFIG, HEAD_R,
   HERO_ROSTER, MECH_BASE_SPEED, WORLD_W, WORLD_H, laneHalfWidth,
 } from '../js/core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection, onTowerRoad } from '../js/core/lanes.js';
@@ -11,7 +11,7 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { damageMinion, deployFormation } from '../js/engine/minions.js';
 import { battleGoal } from '../js/core/battle-guide.js';
 import { isTankingTower, towerCover, siegeHint } from '../js/core/siege.js';
-import { damageStructure, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
+import { damageStructure, getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { performBasicAttack, getBasicAttackConfig, selectBasicAim } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows, stepSwoops, queueSwoop } from '../js/engine/projectiles.js';
 import { dropBlazeMine, detonateBlazeMine } from '../js/engine/hazards.js';
@@ -928,5 +928,62 @@ test('the route to an open jade goes around surviving guns without stopping to a
       assert.ok(jade.hp < jade.maxHp, label);
       assert.ok(live.every(t => t.hp === t.maxHp), label);
     }
+  }
+});
+
+test('second sunrise rewards live escort at impact, not a tank, a scout behind a wall or an off-road shot', () => {
+  for (const team of [0, 1]) {
+    const { w, me, tower, wild, stone, sign } = setup(8, team, false);
+    Object.assign(me, stone, { coreMod: 1 });
+    const escort = { ...stone, team, alive: true };
+    w.minions = [escort];
+    const hero = () => damageStructure(w, tower, 100, me.id).dmg;
+    const soldier = () => damageStructure(w, tower, 100, null, { ownerTeam: team }).dmg;
+    const { overdrivePhaseSec, siegeRampSec } = COMBAT_DEPTH_CONFIG;
+    w.simTime = overdrivePhaseSec;
+    w.overdrivePhaseActive = true;
+    assert.deepEqual([hero(), soldier()], [100, 100]);
+    w.simTime += siegeRampSec / 2;
+    assert.deepEqual([hero(), soldier()], [145, 200]);
+    w.simTime += 600;
+    assert.deepEqual([hero(), soldier()], [190, 300]);
+    assert.equal(damageStructure(w, tower, 100, me.id, { origin: wild }).dmg, 0);
+    escort.alive = false;
+    assert.equal(hero(), 0);
+    tower.tankId = me.id;
+    assert.equal(hero(), 35);
+    escort.alive = true;
+    w.obstacles = [{ x1: tower.x - 115, y1: tower.y + sign * 90, x2: tower.x + 115, y2: tower.y + sign * 90, r: 24 }];
+    assert.equal(hero(), 0);
+  }
+});
+
+test('clearing the last escort at an open tree immediately removes the bonus, and no wave can bypass the shield', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const hero = w.startSolo({ team, coreMod: 1 });
+    const base = getTeamBase(w, 1 - team);
+    const soldier = { x: base.x, y: base.y + (team ? -90 : 90), alive: true, team };
+    w.minions = [soldier];
+    w.overdrivePhaseActive = true;
+    w.simTime = 480;
+    const hit = () => damageStructure(w, base, 100, hero.id).dmg;
+    assert.equal(hit(), 16);
+    const hp = base.hp;
+    assert.equal(damageStructure(w, base, 99999, hero.id).dmg, hp - 1);
+    assert.ok(!base.destroyed);
+    base.hp = hp;
+    for (const gate of w.structures) {
+      if (gate.team === base.team && gate.lane === 'mid' && gate.kind === 'turret') gate.destroyed = true;
+    }
+    assert.equal(hit(), 190);
+    soldier.alive = false;
+    assert.equal(hit(), 100);
+    soldier.alive = true;
+    soldier.team = base.team;
+    assert.equal(hit(), 100);
+    soldier.team = team;
+    soldier.x = base.x + base.attackRange + 1;
+    assert.equal(hit(), 100);
   }
 });

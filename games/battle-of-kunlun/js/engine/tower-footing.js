@@ -117,7 +117,7 @@ function exposedGun(world, unit, state, assault) {
     nearest = gun;
     if (locked) break;
   }
-  const leaving = nearest && (gap < HEAD_R + 5 || nearest.lockedTargetId === unit.id ||
+  const leaving = nearest && (gap < 36 || nearest.lockedTargetId === unit.id ||
     (state.leavingGun === nearest.id && gap < 42));
   state.leavingGun = leaving ? nearest.id : null;
   return nearest && { gun: nearest, leaving, gap };
@@ -135,6 +135,21 @@ export function towerFooting(world, unit, state, strat, steering, threats, attac
     const inward = Math.atan2(gun.y - unit.y, gun.x - unit.x);
     if (leaving) {
       return { angle: retreatBearing(world, gun, unit, inward + Math.PI), throttle: 1, reason: '退出射程' };
+    }
+    // Once a defender is in range at an exposed rim, shoot from here.
+    // A step behind a rock costs the shot, not the footing. Only the
+    // expiry and gate survive; no hidden target or bearing is retained.
+    if (!goal.rejoining && !warning && !strat.kiting &&
+        (goal.kind === 'intercept' || target)) {
+      const now = world.simTime || 0;
+      if (inReach && Number.isFinite(attackAim)) {
+        state.heldGate = gun.id;
+        state.holdUntil = now + .22;
+        return { angle: attackAim, throttle: 0 };
+      }
+      if (state.heldGate === gun.id && now < state.holdUntil) {
+        return { angle: unit.angle, throttle: 0 };
+      }
     }
     // A signal, a moving defender or a lateral dodge may still point
     // inward. A valid shot does not require following a unit under cover.

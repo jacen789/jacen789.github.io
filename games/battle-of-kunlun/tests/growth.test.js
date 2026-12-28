@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getHeroMaxHp, HERO_ROSTER, HP_PER_LEVEL, LENGTH_TIERS, levelProgress, MAX_MECH_LENGTH,
-  SKILL_CONFIG, TEAM_BLUE, TEAM_RED,
+  COMBAT_DEPTH_CONFIG, RESPAWN_CONFIG, SKILL_CONFIG, TEAM_BLUE, TEAM_RED,
 } from '../js/core/constants.js';
 import { getLengthTier, getMechTier } from '../js/core/roster.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getBasicAttackConfig } from '../js/engine/basic-attack.js';
-import { damageMech, growMech, markMechDeadForRespawn, respawnHumanMech, stripTail } from '../js/engine/combat.js';
+import { damageMech, getRespawnDelay, growMech, healMech, markMechDeadForRespawn, respawnHumanMech, stripTail } from '../js/engine/combat.js';
 import { damageMinion, deployWave } from '../js/engine/minions.js';
 import { damageFieldTarget, damageStructure, damageNeutral, getTeamTurret } from '../js/engine/objectives.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
@@ -308,4 +308,160 @@ test('both network seats agree on current and maximum level across full and fast
   const finalTier = getMechTier(guest.getLocalMech());
   assert.equal(finalTier.level, 25);
   assert.equal(guest.popups.filter(p => p.text === '25级 · 满级').length, 1);
+});
+
+test('the cost of dying only increases after the second sunrise and is fixed when the beast falls', () => {
+  const { overdrivePhaseSec: t } = COMBAT_DEPTH_CONFIG;
+  const { finalRampSec: ramp } = RESPAWN_CONFIG;
+  assert.deepEqual([0, 45, 225, t, t + ramp / 2, t + ramp, t + 600].map(getRespawnDelay),
+    [4.5, 6, 12, 12, 15, 18, 18]);
+  const world = new SimulationWorld();
+  const pilot = world.startSolo({ team: 0 });
+  world.simTime = t + ramp / 2;
+  markMechDeadForRespawn(world, pilot);
+  world.simTime = t + ramp;
+  assert.equal(pilot.respawnMaxTimer, 15);
+  assert.equal(pilot.respawnTimer, 15);
+  const next = world.mechs.find(m => m.team === 1);
+  markMechDeadForRespawn(world, next);
+  assert.equal(next.respawnMaxTimer, 18);
+});
+
+test('farming an under-level opponent pays less without changing equal-level kills or the comeback ceiling', () => {
+  for (const [a, b, expected] of [[0, 0, 4], [78, 0, 1], [0, 78, 10]]) {
+    const world = new SimulationWorld();
+    const pilot = world.startSolo({ team: TEAM_BLUE, heroIdx: 0 });
+    const foe = world.mechs.find(m => m.team === TEAM_RED);
+    growMech(world, pilot, a);
+    growMech(world, foe, b);
+    const start = pilot.powerLen;
+    Object.assign(foe, { spawnProtectTimer: 0, hp: 1 });
+    assert.ok(damageMech(world, foe, 8, pilot.id).killed);
+    assert.equal(pilot.powerLen - start, expected);
+  }
+});
+
+test('a fallen initiator and a distant healer each share one assist, including a rescue of another contributor', () => {
+  for (const team of [0, 1]) for (const healKiller of [false, true]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, heroIdx: 0 });
+    const [first, healer, nearby, idle] = w.mechs.filter(m => m.team === team && m !== pilot);
+    const foe = w.mechs.find(m => m.team !== team);
+    growMech(w, foe, 72);
+    for (const m of w.mechs) Object.assign(m, { x: 1400, y: 1400, spawnProtectTimer: 0 });
+    w.simTime = 20;
+    damageMech(w, foe, 10, first.id);
+    damageMech(w, foe, 10, healer.id);
+    first.hp -= 10;
+    assert.equal(healMech(w, first, 20, null, healer), 10);
+    if (healKiller) {
+      pilot.hp -= 5;
+      assert.equal(healMech(w, pilot, 5, null, healer), 5);
+    }
+    first.x = healer.x = 600;
+    markMechDeadForRespawn(w, first);
+    markMechDeadForRespawn(w, idle);
+    first.skillCooldowns = [5, 6, 7];
+    w.simTime += SKILL_CONFIG.assistWindowSec;
+    foe.hp = 1;
+    assert.ok(damageMech(w, foe, 8, pilot.id).killed);
+    assert.deepEqual([first, healer, nearby, idle, pilot].map(m => m.assists || 0), [1, 1, 1, 0, 0]);
+    assert.deepEqual([first, healer, nearby, idle].map(m => m.powerLen - 5), [9, 10, 2, 0]);
+    assert.equal(first.hp, 0);
+    assert.deepEqual(first.skillCooldowns, [5, 6, 7]);
+    respawnHumanMech(w, first);
+    assert.equal(first.powerLen, 14);
+    assert.equal(first.recentHealers.size, 0);
+  }
+});
+
+test('healing alone earns a single assist only on a recent participant, with no phantom credit after revival', () => {
+  for (const event of ['recent', 'elapsed', 'bystander', 'revived', 'full']) {
+    const w = new SimulationWorld();
+    const healer = w.startSolo({ team: 1, heroIdx: 9 });
+    const [killer, other] = w.mechs.filter(m => m.team === 1 && m !== healer);
+    const foe = w.mechs.find(m => m.team === 0);
+    for (const m of [foe, killer, other]) Object.assign(m, { x: 1600, y: 1500, spawnProtectTimer: 0 });
+    w.simTime = 10;
+    const target = event === 'bystander' ? other : killer;
+    if (event !== 'full') target.hp -= 10;
+    healMech(w, target, 30, null, healer);
+    if (event === 'revived') {
+      markMechDeadForRespawn(w, killer);
+      respawnHumanMech(w, killer);
+    }
+    w.simTime += event === 'elapsed' ? 6.01 : 4;
+    foe.hp = 1;
+    assert.ok(damageMech(w, foe, 8, killer.id).killed);
+    assert.equal(healer.assists || 0, event === 'recent' ? 1 : 0, event);
+  }
+});
+
+test('catch-up rewards use effective healing of recent hero wounds on a higher-level ally only', () => {
+  const w = new SimulationWorld();
+  const healer = w.startSolo({ team: TEAM_BLUE, heroIdx: 9 });
+  const friend = w.mechs.find(m => m.team === healer.team && m !== healer);
+  const foe = w.mechs.find(m => m.team !== healer.team);
+  friend.spawnProtectTimer = 0;
+  w.simTime = 30;
+  const mend = (hp, unit = friend) => {
+    unit.hp -= hp;
+    return healMech(w, unit, 999, null, healer);
+  };
+  mend(40);
+  growMech(w, friend, 50);
+  mend(40);
+  mend(40, healer);
+  assert.equal(healer.aidCreditHp || 0, 0);
+  damageMech(w, friend, 5, foe.id);
+  friend.hp = friend.maxHp;
+  assert.equal(mend(0), 0);
+  assert.equal(mend(13), 13);
+  assert.equal(healer.aidCreditHp, 13);
+  assert.equal(healer.powerLen, 5);
+  mend(23);
+  assert.equal(healer.powerLen, 6);
+  assert.equal(healer.aidCreditHp, 0);
+  w.simTime += 6.01;
+  mend(50);
+  assert.equal(healer.powerLen, 6);
+  assert.equal(healer.aidCreditHp, 0);
+});
+
+test('a guest sees the same rescue, experience and 18-second timer without receiving private contribution maps', () => {
+  const players = [{ id: 0, heroIdx: 3, team: 0 }, { id: 1, heroIdx: 1, team: 1 },
+    { id: 2, heroIdx: 9, team: 0 }];
+  const make = localPlayerId => {
+    const world = new SimulationWorld();
+    world.startMultiplayer({ players, localPlayerId });
+    return world;
+  };
+  const host = make(0);
+  const killer = host.getHumanMech(0), foe = host.getHumanMech(1), healer = host.getHumanMech(2);
+  host.simTime = 450;
+  host.overdrivePhaseActive = true;
+  Object.assign(foe, { hp: 1, spawnProtectTimer: 0, x: 1600, y: 1700 });
+  killer.hp -= 15;
+  healMech(host, killer, 25, null, healer);
+  markMechDeadForRespawn(host, healer);
+  assert.ok(damageMech(host, foe, 10, killer.id).killed);
+  assert.equal(healer.assists, 1);
+  for (const id of [1, 2]) {
+    const guest = make(id);
+    const sync = new GuestSyncState();
+    for (const includeSlow of [true, false]) {
+      const world = encodeWorldSnapshot(host, { includeSlow }, id);
+      assert.doesNotMatch(JSON.stringify(world), /recentHealers|aidCreditHp|_recentDamagers/);
+      const packet = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: includeSlow ? 1 : 2 }, world }, { includeSlow }));
+      assert.ok(validWorld(packet.world));
+      sync.applyWorldToSimulation(guest, packet.world, { localId: id });
+      const fallen = guest.getHumanMech(2);
+      assert.equal(fallen.assists, 1);
+      assert.equal(experience(fallen), experience(healer));
+      assert.equal(fallen.hp, 0);
+      assert.equal(fallen.respawnTimer, 18);
+      assert.equal(guest.getLocalMech().respawnTimer, 18);
+      assert.ok(guest.overdrivePhaseActive);
+    }
+  }
 });

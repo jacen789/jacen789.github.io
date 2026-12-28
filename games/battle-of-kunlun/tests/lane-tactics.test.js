@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_FOUNTAINS, BEAST_SPACING, HERO_ROSTER, WORLD_W } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, BEAST_SPACING, currentBasicAttack, HERO_ROSTER, WORLD_W } from '../js/core/constants.js';
 import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { hasSiegeWave, provokesTower } from '../js/core/siege.js';
 import { deployFormation } from '../js/engine/minions.js';
@@ -199,4 +199,70 @@ test('dodging the next drought pulse behind a gate keeps the gun dangerous after
   }
   assert.equal(dry.beats, 2);
   assert.ok(!me.dead && Math.hypot(me.x - gun.x, me.y - gun.y) > gun.attackRange + 80);
+});
+
+test('a mage gives ground earlier than a marksman but both keep firing as the defender approaches', () => {
+  for (const team of [0, 1]) for (const { idx, role, name } of HERO_ROSTER) {
+    if (!['mage', 'marksman'].includes(role)) continue;
+    const { w, me, rival, plan } = laneBattle(team, idx, 'mid');
+    w.mechs.push(rival);
+    w.obstacles = w.structures = [];
+    const direction = team ? -1 : 1;
+    Object.assign(me, { x: 1800, y: 1800, angle: team * Math.PI, skillCooldowns: [99, 99, 99] });
+    const range = currentBasicAttack(me).range;
+    Object.assign(rival, { x: me.x + direction * range * .65, y: me.y, spawnProtectTimer: 0 });
+    const first = plan();
+    assert.ok(first.attack, name);
+    assert.equal(first.throttle > 0, role === 'mage', name);
+    if (first.throttle) assert.ok(Math.cos(first.angle) * direction < -.7);
+    rival.x = me.x + direction * range * .42;
+    const close = plan();
+    assert.ok(close.attack && close.throttle > 0 && Math.cos(close.angle) * direction < -.7, name);
+  }
+});
+
+test('a moving defender cannot make a ranged attacker stop and start repeatedly near two overlapping gate approaches', () => {
+  for (const team of [0, 1]) for (const heroIdx of [1, 4]) {
+    const { w, me, rival, gun, place, friends } = laneBattle(team, heroIdx, 'mid');
+    w.simTime = 84;
+    place(me, -62);
+    friends(-135);
+    const angle = team * Math.PI - Math.PI * .25 - .36;
+    const range = currentBasicAttack(me).range;
+    Object.assign(me, { angle, targetAngle: angle, skillCooldowns: [99, 99, 99], abilityCooldown: 99 });
+    Object.assign(rival, { kind: 'remote', lane: 'mid', spawnProtectTimer: 0, moveThrottle: 0 });
+    w.mechs.push(rival);
+    const x = me.x + Math.cos(angle) * range * .69;
+    const y = me.y + Math.sin(angle) * range * .69;
+    let lastChange = -100, shortSteps = 0, shots = 0, wasMoving = null;
+    const decide = w.ai.decideForMech.bind(w.ai);
+    let moving;
+    w.ai.decideForMech = (world, hero, opts) => {
+      const command = decide(world, hero, opts);
+      if (hero === me) {
+        moving = command.throttle > 0;
+        if (command.attack) shots++;
+      }
+      return command;
+    };
+    for (let frame = 0; frame < 360; frame++) {
+      const offset = 76 * Math.sin(frame / 46);
+      const speed = 76 * Math.cos(frame / 46) * 60 / 46;
+      const axis = angle - 1.57;
+      const direction = speed < 0 ? axis + Math.PI : axis;
+      Object.assign(rival, {
+        x: x + Math.cos(axis) * offset, y: y + Math.sin(axis) * offset, hp: rival.maxHp,
+        angle: direction, targetAngle: direction, lastSpeed: Math.abs(speed),
+        dirX: Math.cos(direction), dirY: Math.sin(direction),
+      });
+      w.simulate(1 / 60);
+      if (moving !== wasMoving && wasMoving != null) {
+        if (frame - lastChange < 12) shortSteps++;
+        lastChange = frame;
+      }
+      wasMoving = moving;
+    }
+    assert.ok(shortSteps <= 2, [team, heroIdx, shortSteps].join('/'));
+    assert.ok(shots > 180 && (me.damageDealt > 0 || gun.hp < gun.maxHp));
+  }
 });

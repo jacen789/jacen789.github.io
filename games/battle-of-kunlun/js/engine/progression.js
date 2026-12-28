@@ -33,6 +33,21 @@ export function syncMechMaxHp(mech, resetFull = false) {
   return newMax;
 }
 
+function creditAid(world, healer, ally, gained) {
+  healer.allyHealing = (healer.allyHealing || 0) + gained;
+  if (healer.id == null || ally.id == null) return;
+  const now = world.simTime || 0;
+  (ally.recentHealers ??= new Map()).set(healer.id, now);
+  // Catch-up credit needs real wounds in a fight, not a trip to camp.
+  if (healer.dead || !(ally.lastAttackerHeroIdx >= 0) ||
+      !(now - ally.lastAttackerTime <= SKILL_CONFIG.assistWindowSec) ||
+      getMechTier(healer).level >= getMechTier(ally).level) return;
+  const saved = (healer.aidCreditHp || 0) + gained;
+  const cost = SKILL_CONFIG.aidHpPerPoint;
+  healer.aidCreditHp = saved % cost;
+  if (saved >= cost) growMech(world, healer, Math.floor(saved / cost), 3);
+}
+
 export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster = null) {
   // A hit can synchronously cause a lethal shield reflection. Ignore
   // lifesteal after death before it reaches health or the match ledger.
@@ -46,7 +61,7 @@ export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster
   if (gained > 0 && world) {
     const healer = caster || mech;
     if (healer !== mech && healer.team === mech.team) {
-      healer.allyHealing = (healer.allyHealing || 0) + gained;
+      creditAid(world, healer, mech, gained);
     }
     healer.healingDone = (healer.healingDone || 0) + gained;
     if (Number.isInteger(healer.heroIdx)) {
@@ -98,7 +113,7 @@ export function checkLocalTierPopup(world, mech) {
   const current = getMechTier(mech);
   const previous = LENGTH_TIERS[mech.growthTier || 0];
   mech.growthTier = current.tier;
-  if (!world || mech.id !== world.localMechId || current.tier <= previous.tier) return;
+  if (!world || mech.dead || mech.id !== world.localMechId || current.tier <= previous.tier) return;
   const maxed = current.level === LENGTH_TIERS.length;
   if (!maxed && current.evoStage === previous.evoStage) return;
   const caption = current.level + (maxed ? '级 · 满级' : '级 · 招式强化');

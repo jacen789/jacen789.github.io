@@ -499,20 +499,27 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       (self.shieldTimer || 0) > 0 || (self.pulseTimer || 0) > 0 || (self.ghostTimer || 0) > 0 ||
       (self.decoyTimer || 0) > 0 || (self.frostTimer || 0) > 0 || (self.blazeTimer || 0) > 0 || (self.greedTimer || 0) > 0;
     const hasOppLoS = aaWallPierce || !lineBlockedByWalls(hx, hy, nearestOpp.x, nearestOpp.y, obstacles);
-    const kiteDist = Math.max(HEAD_R * 2 + 65, aaCfg.range * 0.56);
+    const kiteDist = Math.max(HEAD_R * 2 + 65, aaCfg.range * (role === 'mage' ? .72 : .56));
     const allyInCrisis = role === 'support' && selfHpPct > 0.55 && threats.allies.length > 0 &&
       threats.allies[0].hpPct < 0.42 && Math.hypot(nearestOpp.x - threats.allies[0].x, nearestOpp.y - threats.allies[0].y) < 240;
 
     if (ghostPhasing && oppDist < 540) {
       roleDesiredAngle = phaseThroughAngle(self, nearestOpp);
       roleLabel = '幽影穿墙强袭';
+    } else if (isRanged && (role === 'marksman' || role === 'mage') && oppDist <= aaCfg.range * .98 &&
+        hasOppLoS && (ultActive || best?.kind === 'intercept')) {
+      // A pursuer has to close a real gap before another retreat. Keep
+      // creating room through the turn, then settle into the firing lane.
+      const pressed = nearestOpp.id != null && botState?.spacingId === nearestOpp.id;
+      kiting = oppDist < kiteDist + (pressed ? 28 : -8);
+      const offset = kiting ? kiteDist + 46 - oppDist : kiteDist - oppDist;
+      const turn = Math.PI / 2 + clamp(offset / 48, -.52, Math.PI / 2);
+      roleDesiredAngle = normalizeAngle(toOppAngle + strafeDir * turn);
+      roleLabel = role === 'marksman' ? (kiting ? '保持射程' : '边走边射') : (kiting ? '拉开距离' : '游走施法');
     } else if (isRanged && !allyInCrisis && oppDist < kiteDist && (hasOppLoS || oppDist < 145)) {
       roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI);
       roleLabel = role === 'marksman' ? '保持射程' : role === 'support' ? '后撤自保' : '拉开距离';
       kiting = true;
-    } else if ((role === 'marksman' || role === 'mage') && oppDist <= aaCfg.range * 0.96 && hasOppLoS && (ultActive || best?.kind === 'intercept')) {
-      roleDesiredAngle = normalizeAngle(toOppAngle + strafeDir * 1.15);
-      roleLabel = role === 'marksman' ? '边走边射' : '游走施法';
     } else if ((role === 'support' || role === 'warrior') && threats.allies.length > 0 && (!best || bestScore < 720)) {
       const ally = threats.allies[0];
       const enemyDivingAlly = ally.hpPct < 0.55 && Math.hypot(nearestOpp.x - ally.x, nearestOpp.y - ally.y) < 300;
@@ -526,6 +533,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
+  if (botState) botState.spacingId = kiting ? nearestOpp?.id : null;
   if (!best) {
     const target = getTeamBase(snapshot, enemyTeam) || ARENA_BASES[enemyTeam];
     best = { x: target.x, y: target.y, dist: Math.hypot(target.x - hx, target.y - hy),

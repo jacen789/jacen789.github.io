@@ -9,8 +9,8 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '262';
-export const ROOM_PROTOCOL = 'kunlun-150';
+export const APP_VERSION = '263';
+export const ROOM_PROTOCOL = 'kunlun-151';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -29,6 +29,8 @@ export const RESPAWN_CONFIG = Object.freeze({
   stepSec: 1.5,
   stepIntervalSec: 45,
   maxSec: 12.0,
+  finalMaxSec: 18,
+  finalRampSec: 144,
 });
 
 export const TURRET_HEAT_CONFIG = Object.freeze({
@@ -52,6 +54,9 @@ export const COMBAT_DEPTH_CONFIG = Object.freeze({
   shutdownCdRefund: 1.5,
   shutdownHeal: 22,
   overdrivePhaseSec: MATCH_DAY_SECONDS * 2,
+  siegeRampSec: 100,
+  heroSiegeBonus: .9,
+  minionSiegeBonus: 2,
   spellbladeRoleBonus: Object.freeze({
     warriorHeal: 10,
     warriorStrip: 1,
@@ -174,6 +179,8 @@ export const SKILL_CONFIG = Object.freeze({
   killGrowthMax: 10,
   assistRadius: 520,
   assistGrowth: 2,
+  assistWindowSec: 6,
+  aidHpPerPoint: 36,
   assistCdRefund: 0.8,
   stripGrowth: 1,
   grazeGrowth: 1,

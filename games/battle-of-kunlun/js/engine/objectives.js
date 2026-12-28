@@ -1,7 +1,7 @@
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
-import { defenseDamage, towerCover, isTankingTower, provokesTower } from '../core/siege.js';
+import { defenseDamage, hasSiegeWave, siegeBonus, towerCover, isTankingTower, provokesTower } from '../core/siege.js';
 import { canSiegeFrom } from '../core/lanes.js';
 import { teamPalette } from '../core/roster.js';
 import { frontTower, protectsJade } from '../core/battle-guide.js';
@@ -191,6 +191,12 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     scaled *= MOBA_BUFF_CONFIG.baseShieldDr;
   }
 
+  // Check again at impact, even on the unsealed tree. Clearing the
+  // last soldier takes away this bonus but not an existing hero tank.
+  if (world.overdrivePhaseActive && !shielded &&
+      (cover === 'wave' || (struct.kind === 'base' && hasSiegeWave(world, struct)))) {
+    scaled *= 1 + siegeBonus(world, attackerId != null);
+  }
   const floor = struct.kind === 'base' && shielded ? 1 : 0;
   // The fang and a braced stone share one multiplier. Heroes never use it.
   const multiplier = opts.empoweredSiege && !attacker ? 2 : 1;
@@ -263,7 +269,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
 // Both sides need the same cue. Guests observe the host's phase flag,
 // never a local countdown or a second hit point calculation.
 export function announceClosingPhase(world) {
-  world.showBanner?.('决胜 · 首领强化，木禾不再回血，蛫护投石翻倍', '#f59e0b', 3);
+  world.showBanner?.('决胜 · 带兵破门更快，木禾不再回血', '#f59e0b', 3);
   world.pushSound?.('bossSpawn');
   for (const camp of world.neutrals || []) {
     if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {

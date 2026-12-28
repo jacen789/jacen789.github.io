@@ -24,35 +24,43 @@ import {
 } from './unit.js';
 import { growMech, healMech, refundCasterCd, syncMechMaxHp } from './progression.js';
 
-export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, victim = null) {
-  const r = SKILL_CONFIG.assistRadius || 520;
-  const r2 = r * r;
-  const aGrowth = SKILL_CONFIG.assistGrowth || 2;
-  const aRefund = SKILL_CONFIG.assistCdRefund || 0.8;
-  const nowSim = world.simTime || 0;
-  const recentDamagers = victim?._recentDamagers;
+// A hero may have injured the victim and healed multiple participants.
+// Resolve all sources before scoring, so the same assist only pays once.
+function contributors(world, team, killer, victim) {
+  const cutoff = (world.simTime || 0) - SKILL_CONFIG.assistWindowSec;
+  const attackers = victim?._recentDamagers;
+  const helpers = new Set();
   for (const ally of world.mechs) {
-    if (!ally || ally.dead || ally === killer || (ally.team ?? TEAM_RED) !== killerTeam) continue;
-    const dx = ally.x - victimX;
-    const dy = ally.y - victimY;
-    const near = dx * dx + dy * dy <= r2;
-    const dmgAt = recentDamagers ? recentDamagers.get(ally.id) : undefined;
-    const participated = dmgAt !== undefined && nowSim - dmgAt <= 6.0;
-    if (near || participated) {
-      ally.assists = (ally.assists || 0) + 1;
-      if (Number.isInteger(ally.heroIdx)) {
-        const ast = world.getHeroStat?.(ally.team, ally.heroIdx) || world.heroStats?.[ally.heroIdx];
-        if (ast) ast.assists = (ast.assists || 0) + 1;
-      }
-      if (ally.playerId >= 0 && world.duelStats?.[ally.playerId]) {
-        world.duelStats[ally.playerId].assists = (world.duelStats[ally.playerId].assists || 0) + 1;
-      }
-      growMech(world, ally, aGrowth, 2);
-      refundCasterCd(ally, aRefund);
-      if (ally.id === world.localMechId) {
-        world.addPopup(ally.x, ally.y, '助攻', '#7dd3fc', 1.0, 1.0);
-      }
+    if (ally?.team !== team || !ally.recentHealers) continue;
+    if (ally !== killer && !(attackers?.get(ally.id) >= cutoff)) continue;
+    for (const [id, time] of ally.recentHealers) if (time >= cutoff) helpers.add(id);
+  }
+  return { helpers, attackers, cutoff };
+}
+
+export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, victim = null) {
+  const { assistRadius, assistGrowth, assistCdRefund } = SKILL_CONFIG;
+  const { helpers, attackers, cutoff } = contributors(world, killerTeam, killer, victim);
+  const lead = Math.max(victim ? getMechTier(victim).level : 0, killer ? getMechTier(killer).level : 0);
+  for (const ally of world.mechs) {
+    if (!ally || ally === killer || ally.team !== killerTeam) continue;
+    const savedAlly = helpers.has(ally.id);
+    const active = savedAlly || attackers?.get(ally.id) >= cutoff;
+    const near = (ally.x - victimX) ** 2 + (ally.y - victimY) ** 2 <= assistRadius ** 2;
+    if (!active && (!near || ally.dead)) continue;
+
+    ally.assists = (ally.assists || 0) + 1;
+    if (Number.isInteger(ally.heroIdx)) {
+      const stat = world.getHeroStat?.(ally.team, ally.heroIdx) || world.heroStats?.[ally.heroIdx];
+      if (stat) stat.assists = (stat.assists || 0) + 1;
     }
+    const seat = ally.playerId >= 0 && world.duelStats?.[ally.playerId];
+    if (seat) seat.assists = (seat.assists || 0) + 1;
+    const catchUp = active ? clamp(lead - getMechTier(ally).level, 0, 5) : 0;
+    growMech(world, ally, assistGrowth + catchUp + (active ? 2 : 0) + (savedAlly ? 1 : 0), 2);
+    if (ally.dead) continue;
+    refundCasterCd(ally, assistCdRefund);
+    if (ally.id === world.localMechId) world.addPopup(ally.x, ally.y, '助攻', '#7dd3fc', 1, 1);
   }
 }
 
@@ -151,8 +159,8 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   });
 
   const kTier = getMechTier(killer);
-  const deficit = victim ? Math.max(0, getMechTier(victim).level - kTier.level) : 0;
-  let killGain = Math.min(SKILL_CONFIG.killGrowthMax, SKILL_CONFIG.killGrowthBase + deficit);
+  const gap = victim ? getMechTier(victim).level - kTier.level : 0;
+  let killGain = clamp(SKILL_CONFIG.killGrowthBase + gap, 1, SKILL_CONFIG.killGrowthMax);
   if ((killer.greedTimer || 0) > 0) {
     killGain += (SKILL_CONFIG.greedKillBonusGrowth || 3);
     refundCasterCd(killer, SKILL_CONFIG.greedKillCdRefund || 2.5);
@@ -202,12 +210,11 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
 }
 
 export function getRespawnDelay(simTime = 0) {
-  const base = RESPAWN_CONFIG?.baseSec ?? 4.5;
-  const step = RESPAWN_CONFIG?.stepSec ?? 1.5;
-  const interval = RESPAWN_CONFIG?.stepIntervalSec ?? 45;
-  const maxSec = RESPAWN_CONFIG?.maxSec ?? 12.0;
-  const steps = Math.floor(Math.max(0, simTime) / Math.max(1, interval));
-  return Number(clamp(base + steps * step, base, maxSec).toFixed(2));
+  const { baseSec, stepSec, stepIntervalSec, maxSec, finalMaxSec, finalRampSec } = RESPAWN_CONFIG;
+  const steps = Math.floor(Math.max(0, simTime) / stepIntervalSec);
+  const normal = Math.min(baseSec + steps * stepSec, maxSec);
+  const late = clamp((simTime - COMBAT_DEPTH_CONFIG.overdrivePhaseSec) / finalRampSec, 0, 1);
+  return Number((normal + (finalMaxSec - maxSec) * late).toFixed(2));
 }
 
 export function respawnHumanMech(world, mech) {
@@ -280,7 +287,8 @@ export function restoreAt(world, mech, pt) {
   mech.lastAttackerTeam = -1;
   mech.lastAttackerHeroIdx = -1;
   mech.lastAttackerTime = -999;
-  if (mech._recentDamagers?.clear) mech._recentDamagers.clear();
+  mech._recentDamagers?.clear();
+  mech.recentHealers?.clear();
   if (mech.grazeCooldowns?.clear) mech.grazeCooldowns.clear();
   mech.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
   settleFooting(world, mech);

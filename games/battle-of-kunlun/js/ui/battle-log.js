@@ -1,6 +1,7 @@
 import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
 import { CONDITIONS, waterEchoReach } from '../core/river-weather.js';
 import { pilotSight, waterSight } from '../core/team-sight.js';
+import { siegeBonus } from '../core/siege.js';
 import { isFieldNote, renderFieldNotes, selectFieldNotes, practiceForNote } from './field-notes.js';
 import { timeLeft, visibleStatuses } from '../core/combat-status.js';
 import { lairInscription, lairShape } from '../../../../shared/kunlun-diagram.js';
@@ -102,6 +103,11 @@ function updateEffects(list, count, world) {
     side: 'weather', hero: '弱水 · ' + sky.phase, time: timeLeft(sky.remaining),
     effect: { name: '至' + sky.next, color: '#8ce3dc' }, detail: '陆地 ' + Math.round(pilotSight(sky)) + ' · ' + riverForecast[sky.phase],
   });
+  if (world.overdrivePhaseActive) rows.unshift({
+    side: 'weather', hero: '带兵攻门', effect: { name: '神兽', color: '#ffd890' },
+    value: '×' + (1 + siegeBonus(world, true)).toFixed(2),
+    detail: '小兵 ×' + (1 + siegeBonus(world, false)).toFixed(2) + ' · 清兵打断',
+  });
   const doc = list.ownerDocument;
   const total = rows.length + ' 项';
   if (count.textContent !== total) count.textContent = total;
@@ -136,7 +142,8 @@ function updateEffects(list, count, world) {
       title.textContent = row.effect.name;
       title.style.color = row.effect.color;
     }
-    if (timer.textContent !== row.time + 's') timer.textContent = row.time + 's';
+    const value = row.value ?? row.time + 's';
+    if (timer.textContent !== value) timer.textContent = value;
     if (detail.textContent !== row.detail) detail.textContent = row.detail;
   }
 }

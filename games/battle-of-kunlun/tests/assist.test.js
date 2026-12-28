@@ -243,7 +243,7 @@ test('solos with assistance keep the same jade regeneration and siege pace as ro
   assert.equal(p.siegeDamage || 0, 0);
 });
 
-test('both jades can recover until the second sunrise online, then cumulative siege damage sticks without a damage bonus', () => {
+test('both jades stop healing at second sunrise online and the escorted wave hits harder later', () => {
   const w = new SimulationWorld();
   w.startMultiplayer({ players: [{ id: 0, team: 0, heroIdx: 13 }, { id: 1, team: 1, heroIdx: 15 }] });
   deployWave(w);
@@ -268,7 +268,7 @@ test('both jades can recover until the second sunrise online, then cumulative si
   w.simTime = 705;
   stepStructuresAndNeutrals(w, .05);
   assert.deepEqual(bases.map(b => b.hp), closed);
-  assert.equal(damageStructure(w, other, 100).dmg, 100);
+  assert.equal(damageStructure(w, other, 100).dmg, 300);
 });
 
 test('the result counts effective ally healing and non-kill contributions', () => {

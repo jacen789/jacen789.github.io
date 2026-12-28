@@ -1,11 +1,20 @@
 import { canSiegeFrom, inTowerRing, lanePoint, laneProjection, onTowerRoad } from './lanes.js';
-import { ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, TURRET_HEAT_CONFIG, WORLD_H, WORLD_W } from './constants.js';
+import { ARENA_OBSTACLES, BEAST_SPACING, COMBAT_DEPTH_CONFIG, HEAD_R, TURRET_HEAT_CONFIG, WORLD_H, WORLD_W } from './constants.js';
 import { holdsGround } from './valley.js';
-import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
+import { clamp, lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 import { basicShotRadius, isMechIntangible, shotEnd, shotOrigin } from './skill-targeting.js';
 
 function inTowerFire(tower, point, walls = ARENA_OBSTACLES) {
   return inTowerRing(tower, point) && !lineBlockedByWalls(tower.x, tower.y, point.x, point.y, walls);
+}
+
+// The battle log and impacts use the same clock. A paused match
+// cannot accumulate siege strength while a stone is in the air.
+export function siegeBonus(world, isHero) {
+  if (!world.overdrivePhaseActive) return 0;
+  const { overdrivePhaseSec, siegeRampSec, heroSiegeBonus, minionSiegeBonus } = COMBAT_DEPTH_CONFIG;
+  const progress = clamp(((world.simTime || 0) - overdrivePhaseSec) / siegeRampSec, 0, 1);
+  return progress * (isHero ? heroSiegeBonus : minionSiegeBonus);
 }
 
 // A surviving front sentinel can brace the rear stone at the last
