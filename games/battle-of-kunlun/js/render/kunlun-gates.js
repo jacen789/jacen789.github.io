@@ -94,18 +94,19 @@ export function drawGuardLights(ctx, s, enemy, view, exposed, shielded, color) {
   else guardian(ctx, s, enemy, view, exposed, color);
 }
 
-// Positions have already been reserved. Change the ink alone, so
-// crossing behind a quiet friendly roof cannot displace a health bar.
-export function idleGateOpacity(view, strip) {
+// Dim the whole strip so a crossing cannot look like lost health.
+// Only quiet friendly gates yield to other passers-by. Engaged targets
+// keep enough contrast to judge their remaining health over the pilot.
+export function objectiveOpacity(view, strip, quiet) {
   let opacity = 1;
   for (const box of view.bars) {
-    if (!box.body || box.body.parentId) continue;
+    if (!box.body || box.body.parentId || (!quiet && box.body !== view.local)) continue;
     const dx = Math.max(0, Math.abs(strip.x - box.x) / view.textScale - strip.halfWidth);
     const dy = Math.abs((strip.y - box.y) / view.textScale + 3);
     const gap = Math.max(dx / box.halfWidth, dy / Math.max(box.above, box.below));
     opacity = Math.min(opacity, Math.max(0, (gap - .42) / .78));
   }
-  return opacity;
+  return quiet ? opacity : .32 + .68 * opacity;
 }
 
 function paintGate(ctx, s, view, red, exposed, shielded, color) {

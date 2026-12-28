@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STONE_SOURCE, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
-import { drawSwoops, drawBarrageArrows } from '../js/render/projectiles.js';
+import { drawSwoops, drawShot } from '../js/render/projectiles.js';
 import { drawStructureBeam } from '../js/render/structures.js';
 import { drawShellImpact, drawMinion } from '../js/render/minions.js';
 import { paintStrike } from '../js/render/strikes.js';
@@ -100,9 +100,7 @@ test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills,
 
   // Hooked feather
   const javCtx = createMockCanvasCtx();
-  drawBarrageArrows(javCtx, [
-    { x: 750, y: 820, dirX: 1, dirY: 0, angle: 0, dist: 140, maxRange: 560, style: 'javelin', ownerTeam: TEAM_BLUE, color: '#3b82f6' },
-  ], view);
+  drawShot(javCtx, { x: 750, y: 820, dirX: 1, dirY: 0, angle: 0, dist: 140, maxRange: 560, style: 'javelin', ownerTeam: TEAM_BLUE, color: '#3b82f6' }, view);
   assert.ok(javCtx.ops.some(([op]) => op === 'closePath'));
 
   // 2. Sanctuary pagoda / jade flying talisman lance
@@ -128,9 +126,7 @@ test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills,
     team: TEAM_RED, hp: 80, maxHp: 80, serial: 2, lastSpeed: 0,
   }, view);
   const beforeFlight = throwerCtx.ops.length;
-  drawBarrageArrows(throwerCtx, [
-    { x: 873, y: 816, angle: .22, dist: 74, maxRange: 184, style: 'stone', ownerIdx: STONE_SOURCE, ownerTeam: TEAM_RED },
-  ], view);
+  drawShot(throwerCtx, { x: 873, y: 816, angle: .22, dist: 74, maxRange: 184, style: 'stone', ownerIdx: STONE_SOURCE, ownerTeam: TEAM_RED }, view);
   const flight = throwerCtx.ops.slice(beforeFlight);
   assert.ok(flight.filter(([op]) => op === 'closePath').length >= 4, 'outline and lit stone facets follow the live projectile');
 

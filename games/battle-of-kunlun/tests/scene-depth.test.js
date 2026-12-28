@@ -6,7 +6,7 @@ import { deployFormation } from '../js/engine/minions.js';
 import { MOUNTAIN_PASSES } from '../js/core/mountain-passes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawBattlefield } from '../js/render/scene.js';
-import { drawArrowShadows, drawBarrageArrows } from '../js/render/projectiles.js';
+import { stageShots } from '../js/render/projectiles.js';
 import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { ridgeCover } from '../js/render/terrain-cover.js';
 import { OPEN_RIDGE_PATHS, RIDGE_PATHS } from '../js/render/ridges.js';
@@ -166,19 +166,67 @@ test('a low shot respects the ridge, a piercing shot stays readable, and no mask
   const { world } = prepare();
   const pass = MOUNTAIN_PASSES[3];
   const view = fieldView(world);
-  const low = { x: pass.x, y: pass.y - 56, style: 'arrow', height: 18, angle: 0 };
+  const low = { x: pass.x, y: pass.y - 56, style: 'arrow', height: 18, angle: 0, ownerTeam: 0 };
   const high = { ...low, wallPierce: true };
   const ctx = context(), masks = [];
   ctx.fill = () => masks.push(ctx.mask?.path);
-  drawArrowShadows(ctx, [low, high], view);
-  drawBarrageArrows(ctx, [low], view);
-  assert.ok(masks.length && masks.every(path => path === RIDGE_PATHS[pass.wall.id]));
-  masks.length = 0;
-  drawBarrageArrows(ctx, [high], view);
+  const paint = arrows => {
+    world.barrageArrows = arrows;
+    world.bushes = [];
+    const next = fieldView(world);
+    next.inView = (x, y) => x === low.x && y === low.y;
+    masks.length = 0;
+    drawBattlefield(ctx, world, next);
+    assert.equal(ctx.states.length, 0);
+  };
+  const queue = [];
+  stageShots(ctx, [low, high], view, queue);
+  assert.equal(queue[0].cover.clear.path, RIDGE_PATHS[pass.wall.id]);
+  assert.equal(queue[1].cover, null);
+  paint([low]);
+  const clipped = masks.filter(Boolean);
+  assert.ok(clipped.length && clipped.every(path => path === RIDGE_PATHS[pass.wall.id]));
+  paint([high]);
   assert.ok(masks.length && masks.every(path => !path));
   low.y = pass.y + 120;
-  drawArrowShadows(ctx, [low], view);
-  drawBarrageArrows(ctx, [low], view);
-  assert.ok(masks.every(path => !path));
-  assert.equal(ctx.states.length, 0);
+  paint([low]);
+  assert.ok(masks.length && masks.every(path => !path));
 });
+
+for (const team of [0, 1]) {
+  test(`seat ${team} sees a friendly missile pass behind the pilot and incoming danger ahead, once each`, async () => {
+    const { world, hero } = prepare(team);
+    const sign = team ? -1 : 1;
+    const x = hero.x + 13 * sign, y = hero.y - 86 * sign;
+    const shot = { x, y, style: 'aa_bolt', ownerTeam: team, height: 12, angle: sign * Math.PI / 2 };
+    world.bushes = [];
+    world.barrageArrows = [shot];
+    const paint = () => {
+      const view = fieldView(world, team), ctx = context();
+      const missile = view.world.barrageArrows[0];
+      ctx.translate = (x, y) => {
+        if (x === missile.x && y < missile.y) ctx.images.push({ image: 'bolt' });
+      };
+      drawBattlefield(ctx, view.world, view);
+      assert.equal(ctx.states.length, 0);
+      return ctx.images.filter(a => a.image === 'bolt' || (a.image === 'five-tails.webp' && a.alpha > .75))
+        .map(a => a.image);
+    };
+    const behind = ['bolt', 'five-tails.webp'];
+    const front = [...behind].reverse();
+    assert.deepEqual(await warmed(paint), behind);
+    shot.height = 95;
+    assert.deepEqual(paint(), front);
+    shot.height = 12;
+    shot.ownerTeam = 1 - team;
+    assert.deepEqual(paint(), front);
+    shot.angle = Math.PI;
+    assert.deepEqual(paint(), behind);
+    shot.angle = sign * Math.PI / 2;
+    hero.dead = true;
+    const view = fieldView(world, team), queue = [];
+    stageShots(context(), view.world.barrageArrows, view, queue);
+    assert.ok(Number.isFinite(queue[0].depth));
+    assert.equal(shot.height, 12);
+  });
+}

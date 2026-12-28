@@ -453,6 +453,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
         y: w.ar[i + 1],
         angle: w.ar[i + 2],
         height: w.heights?.[i / 4],
+        wallPierce: Boolean(meta & 32768),
         ownerIdx: oi,
         ownerTeam: arTeam,
         style,

@@ -5,7 +5,7 @@ import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { feedingSite, habitText, resting } from '../core/wild-habits.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE } from '../core/valley.js';
-import { beaconHeight, beaconX, drawGate, idleGateOpacity } from './kunlun-gates.js';
+import { beaconHeight, beaconX, drawGate, objectiveOpacity } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, extendPlate, plateAt, roundRectPath } from './nameplate.js';
@@ -386,7 +386,7 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
   const strip = { ...plate, objective: s };
   bars.push(strip);
   const paint = () => {
-    const opacity = plate.opacity * (tag.idleGate ? idleGateOpacity(view, strip) : 1);
+    const opacity = plate.opacity * (fang ? 1 : objectiveOpacity(view, strip, tag.idleGate));
     if (!opacity) return;
     let shown = '';
     if (!fang && !young) {

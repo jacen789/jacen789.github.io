@@ -132,9 +132,9 @@ function validHunt(hunt, i, nu) {
 const validZone = (z) => z && (z.team === 0 || z.team === 1) && num(z.radius) && z.radius > 0 && z.radius <= 255 &&
   num(z.life) && z.life > 0;
 function validArrowMeta(n) {
-  if (!Number.isInteger(n) || n < 0 || n >= 32768) return false;
+  if (!Number.isInteger(n) || n < 0 || n >= 65536) return false;
   // A thrown stone carries a team and the fang bonus, never a hero's
-  // identity, spellblade or skill style.
+  // identity, spellblade, skill style or wall clearance.
   if ((n & 15) === STONE_SOURCE) return (n & ~(16 | 8192)) === STONE_SOURCE;
   return ((n >> 8) & 31) <= HERO_ROSTER.length;
 }

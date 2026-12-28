@@ -13,7 +13,7 @@ import {
 import {
   drawAfterimages, drawDomains, drawFootprint, drawFoxShadow, drawFoxSpirit, drawHero, drawHeroTags, drawWarnings, heroActor,
 } from './entities.js';
-import { drawArrowShadows } from './projectiles.js';
+import { stageShots } from './projectiles.js';
 import { drawBuildingShadow } from './sprites.js';
 import { drawWildWarning, drawWildRelease } from './wild-strike.js';
 import { drawShellImpact, drawMinion, drawMinionShadow } from './minions.js';
@@ -100,7 +100,7 @@ export function drawBattlefield(ctx, w, view) {
     const rise = hero.nameHeight ?? hero.height;
     bodies.push({ depth: m.y + rise * GROUND_SCALE / RISE_SCALE, draw: drawHero, body: hero });
   }
-  if (w.barrageArrows?.length) drawArrowShadows(ctx, w.barrageArrows, view);
+  if (w.barrageArrows?.length) stageShots(ctx, w.barrageArrows, view, bodies);
   // Spent attacks first. Keep impending damage and its real ground
   // boundary legible even when two large abilities cover the same area.
   if (w.shockwaves?.length) drawShockwaves(ctx, w.shockwaves, view, false);

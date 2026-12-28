@@ -1266,3 +1266,55 @@ test('only the two road entrances light up for an attacker, with armour, lock an
     }
   }
 });
+
+test('the gold pointer stays on the same notch as a caption, concealment and the combo change', () => {
+  const pilot = { id: 'pilot', heroIdx: 4, x: 0, y: 0, hp: 87, maxHp: 112, team: TEAM_BLUE };
+  const view = { team: TEAM_BLUE, world: {}, local: pilot, cssScale: .72, textScale: 1.25, width: 900, height: 540,
+    camera: { camX: 0, camY: 0, camZoom: .72 } };
+  const actor = { target: pilot, self: true, size: 1, height: 0, tier: { level: 2 } };
+  const marks = [];
+  for (const state of ['name', 'hidden', 'crowded', 'visible']) {
+    view.localInBrush = state !== 'name';
+    actor.concealed = state === 'hidden';
+    pilot.attackCombo = state === 'crowded' ? 0 : 2;
+    view.hudBounds = state === 'crowded' ? [{ x: 400, y: 163, w: 88, h: 35 }] : [];
+    const { ctx, lineToCalls, fillTextCalls } = createFakeCtx();
+    drawHeroTags(ctx, [actor], view);
+    const plate = view.bars[0];
+    assert.equal(plate.unit, pilot);
+    assert.equal(fillTextCalls.some(a => ['应龙', '隐蔽', '显形'].includes(a.txt)), state !== 'crowded');
+    const notch = lineToCalls.slice(-3);
+    assert.equal(notch[0].x, 0);
+    assert.ok(notch[0].y < 0);
+    marks.push([plate.x, plate.y, plate.below, notch]);
+  }
+  for (const mark of marks) assert.deepEqual(mark, marks[0]);
+});
+
+test('a gate or creek beast dims its whole health strip over the pilot without moving or losing fill', () => {
+  for (const [kind, offset] of [['turret', -145], ['overlord', -95], ['fledgling', -47]]) {
+    const pilot = { id: 'pilot', heroIdx: 4, x: 0, y: 0, hp: 87, maxHp: 112, team: TEAM_BLUE };
+    const target = { id: kind, kind, x: 0, y: (-28 - offset) / GROUND_SCALE, hp: 66, maxHp: 100 };
+    const tag = { target, y: offset, title: '目标', value: 66, young: kind === 'fledgling' };
+    const view = { team: TEAM_BLUE, world: { neutrals: [] }, local: pilot, tags: [tag], cssScale: 1, textScale: 1,
+      heroes: [{ target: pilot, self: true, size: 1, height: 0, tier: { level: 2 } }] };
+    const measure = x => {
+      pilot.x = x;
+      const { ctx } = createFakeCtx();
+      const fills = [];
+      ctx.fillRect = (left, top, width, height) => {
+        if (width > 5) fills.push({ width, height, opacity: ctx.globalAlpha });
+      };
+      drawTags(ctx, view);
+      const mark = view.bars.find(b => b.objective === target);
+      assert.ok(mark && mark.x === target.x && Math.abs(mark.y + 28) < .001);
+      assert.equal(fills.length, 2);
+      assert.equal(fills[0].opacity, fills[1].opacity);
+      return { width: fills[1].width, opacity: fills[1].opacity };
+    };
+    const centre = measure(0), away = measure(140);
+    assert.ok(centre.opacity >= .3 && centre.opacity < .45);
+    assert.equal(away.opacity, 1);
+    assert.equal(centre.width, away.width);
+  }
+});

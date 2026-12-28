@@ -477,7 +477,8 @@ export function drawHeroTags(ctx, actors, view, queue) {
   const scale = view.textScale;
   const nameBoost = Math.max(1, Math.min(2.4, .9 / ((view.cssScale || 1) * scale)));
   const boost = Math.min(nameBoost, 1.95);
-  const pilotTop = Math.max(42, Math.ceil((view.localInBrush ? 16 : 13) * nameBoost) + 16);
+  const pointer = Math.round(11 * Math.min(1.4, boost));
+  const pilotTop = Math.ceil((view.localInBrush ? 16 : 13) * nameBoost) + 4 + pointer;
   const extra = Math.ceil(7.2 * (boost - 1));
   actors.sort((a, b) => Number(b.self) - Number(a.self) || Number(b.enemy) - Number(a.enemy));
   for (const actor of actors) {
@@ -499,6 +500,12 @@ export function drawHeroTags(ctx, actors, view, queue) {
       (self ? 8 : 7) + 2.6 * (boost - 1));
     if (!plate) continue;
     const strip = { ...plate, unit: m, self };
+    // Reserve the pilot's fixed notch and three combo pips even when
+    // the name is covered or the chain has just reset.
+    if (self) {
+      strip.above = pointer;
+      strip.below += 5;
+    }
     const { x, y } = strip;
     placed.push(strip);
 
@@ -506,7 +513,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
       const above = self ? pilotTop : 4 + Math.ceil(15 * nameBoost);
       const full = name && extendPlate(view, strip, halfWidth, above, m);
       const status = mark && extendPlate(view, strip, Math.max(strip.halfWidth, 29 + 14 * boost), Math.max(strip.above, 8 * boost), m);
-      const point = !status && (self || enemy) && extendPlate(view, strip, Math.max(strip.halfWidth, self ? 43 : 39), Math.max(strip.above, 4), m);
+      const point = !status && enemy && extendPlate(view, strip, Math.max(strip.halfWidth, 39), Math.max(strip.above, 4), m);
       ctx.save();
       stand(ctx, x, y / GROUND_SCALE);
       ctx.globalAlpha *= strip.opacity;
@@ -514,18 +521,13 @@ export function drawHeroTags(ctx, actors, view, queue) {
       drawNameplate(ctx, 0, 38, {
         boost, nameBoost, slim: !strip.badge,
         relation: self ? 'self' : enemy ? 'enemy' : 'ally',
-        name: full ? name : '',
+        name: full ? name : '', nameLift: self ? pointer : 0,
         brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
         level: tier.level, hp: m.hp, maxHp: m.maxHp,
         attackCombo: self ? m.attackCombo : 0, unit: m.worldActor ?? m,
       });
-      if (self && full) {
-        ctx.save();
-        ctx.translate(0, 42 - pilotTop);
-        polygon(ctx, [-10, -41, 0, -29, 10, -41, 0, -38], SELF, '#432e18', 2);
-        ctx.restore();
-      } else if (self && point) {
-        polygon(ctx, [33, -3, 42, -3, 37.5, 5], SELF, '#432e18', 1.5);
+      if (self) {
+        polygon(ctx, [1 - pointer, 1 - pointer, 0, -1, pointer - 1, 1 - pointer, 0, 4 - pointer], SELF, '#432e18', 2);
       } else if (status) {
         drawEffectTab(ctx, m, mark, boost, enemy);
       } else if (enemy && point) {

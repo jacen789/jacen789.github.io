@@ -375,3 +375,31 @@ test('directed casts carry a separate bearing for host, guest and extra seats, i
   assert.equal(validWorld(raw), false);
   assert.equal(decodeStateBin(bin.slice(0, -1)), null);
 });
+
+test('a feather keeps its water crossing after leaving the river in full and fast snapshots on both sides', () => {
+  const shots = [true, false].map((wallPierce, i) => ({
+    x: 1191 + 18 * i, y: 1381, style: 'javelin', angle: -.28, ownerTeam: TEAM_BLUE, ownerIdx: 0,
+    maxRange: 598, dist: 217, wallPierce,
+  }));
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const opts = { heroIdx: 4, team, coreMod: 0 };
+    const host = createPracticeWorld(opts), guest = createPracticeWorld(opts);
+    host.duelMode = guest.duelMode = true;
+    host.barrageArrows = shots;
+    const sync = new GuestSyncState();
+    for (const includeSlow of [true, false]) {
+      const world = encodeWorldSnapshot(host, { includeSlow }, 1);
+      assert.ok(validWorld(world));
+      const invalid = [...world.ar];
+      invalid[3] = 65536;
+      assert.equal(validWorld({ ...world, ar: invalid }), false);
+      const bin = encodeStateBin({ meta: { round: 1, tick: 12, simTime: 400 }, world }, { includeSlow });
+      const received = decodeStateBin(bin)?.world;
+      assert.ok(validWorld(received));
+      sync.applyWorldToSimulation(guest, received);
+      const arrows = sceneForTeam(guest, team).barrageArrows;
+      assert.deepEqual(arrows.map(a => a.wallPierce), [true, false]);
+      assert.deepEqual(arrows.map(a => a.height), shots.map(a => Math.round(projectileHeight(a))));
+    }
+  }
+});

@@ -13,7 +13,6 @@ import { drawBattlefield, drawTags } from './scene.js';
 import {
   drawAimGuides,
   planAim,
-  drawBarrageArrows,
   drawShotContacts,
   drawParticles,
   drawPopups,
@@ -344,7 +343,6 @@ export class GameRenderer {
     if (!aim && (!world.practice || world.practice.scene === 'fang')) {
       drawObjectiveCue(ctx, world, local, elapsed);
     }
-    if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
     if (field.castFlares?.length) drawShotContacts(ctx, field.castFlares, view);
     if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);
     if (field.swoops?.length) drawSwoops(ctx, field.swoops, view);

@@ -113,6 +113,7 @@ export function drawNameplate(ctx, x, y, opts) {
     boost = 1,
     nameBoost = boost,
     name = '',
+    nameLift = 0,
     level = 1,
     slim = false,
     hp = null,
@@ -132,7 +133,7 @@ export function drawNameplate(ctx, x, y, opts) {
   if (name) {
     const nameFont = relation === 'self' ? '700 13px system-ui, sans-serif' : '600 12px system-ui, sans-serif';
     ctx.save();
-    ctx.translate(x, barY - 3);
+    ctx.translate(x, barY - 3 - nameLift);
     ctx.scale(nameBoost, nameBoost);
     ctx.font = nameFont;
     ctx.textAlign = 'center';

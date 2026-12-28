@@ -1,7 +1,7 @@
 // Delayed attacks mark a footprint on the ground. Fired shots carry their
 // own shadow, so their flight reads independently of the terrain texture.
 import { STONE_SOURCE, SKILL_CONFIG } from '../core/constants.js';
-import { GROUND_SCALE, projectileHeight } from '../core/valley.js';
+import { GROUND_SCALE, RISE_SCALE, projectileHeight } from '../core/valley.js';
 import { swoopProgress } from '../core/skill-targeting.js';
 import { ridgeCover } from './terrain-cover.js';
 import { INK, disk, halo, polygon, stand } from './space.js';
@@ -23,10 +23,22 @@ export function flame(ctx, x, y, height, phase, color) {
   ctx.restore();
 }
 
-// Shadows belong to the ground pass. A volley must never paint a row of
-// dark spots across the pilot, even when it is coming down from behind.
-export function drawArrowShadows(ctx, arrows, view) {
-  view.shotMasks = null;
+// A low, incoming shot must be readable through a roof or reeds before
+// contact. It still stops at a solid ridge. Work in team coordinates so a
+// mirrored guest needs only the position and angle broadcast by the host.
+function incoming(a, view) {
+  const pilot = view.local;
+  if (a.ownerTeam == null || a.ownerTeam === view.team || !pilot || pilot.dead) return false;
+  const x = pilot.x - a.x, y = pilot.y - a.y;
+  const angle = a.angle ?? Math.atan2(a.dirY, a.dirX);
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const ahead = x * dx + y * dy;
+  return ahead >= -24 && ahead < 360 && Math.abs(x * dy - y * dx) < 70 + .25 * ahead;
+}
+
+// The ground takes the shadow. The same sample goes into the depth
+// queue once, using the height sent by the host when spectating.
+export function stageShots(ctx, arrows, view, bodies) {
   for (const a of arrows) {
     if (!view.inView(a.x, a.y, 120)) continue;
     const z = projectileHeight(a), fire = a.style === 'fireball';
@@ -34,12 +46,12 @@ export function drawArrowShadows(ctx, arrows, view) {
     if (cover) {
       ctx.save();
       ctx.clip(cover.clear, 'evenodd');
-      // A ridge-piercing shot stays readable even as its shadow disappears.
-      if (!a.wallPierce) (view.shotMasks ??= new Map()).set(a, cover.clear);
     }
     if (!view.crowded || fire) halo(ctx, a.x, a.y, 14, 11, INK, .39);
     halo(ctx, a.x + .46 * z, a.y + .43 * z, fire ? 22 : 15, fire ? 15 : 8, INK, .51);
     if (cover) ctx.restore();
+    const depth = a.wallPierce || incoming(a, view) ? Infinity : a.y + z * GROUND_SCALE / RISE_SCALE;
+    bodies.push({ depth, body: a, draw: drawShot, motion: z, cover: a.wallPierce ? null : cover });
   }
 }
 
@@ -141,72 +153,66 @@ export function drawShotContacts(ctx, flares, view) {
   }
 }
 
-export function drawBarrageArrows(ctx, arrows, view) {
-  for (const a of arrows) {
-    if (!view.inView(a.x, a.y, 120)) continue;
-    const hostile = a.ownerTeam !== view.team;
-    const outline = hostile ? '#ff4c38' : '#76edff';
-    const style = a.style;
-    const main = a.color || outline;
-    const heavy = a.empowered || style === 'aa_heavy';
-    const fire = style === 'fireball';
-    const scute = style === 'scute', claw = style === 'claw';
-    const tilt = a.angle ?? Math.atan2(a.dirY, a.dirX);
-    const height = projectileHeight(a);
-    ctx.save();
-    const mask = view.shotMasks?.get(a);
-    if (mask) ctx.clip(mask, 'evenodd');
-    stand(ctx, a.x, a.y, height);
-    ctx.rotate(Math.atan2(Math.sin(tilt) * GROUND_SCALE, Math.cos(tilt)));
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    if (a.ownerIdx === STONE_SOURCE || style === 'arrow') {
-      if (a.ownerIdx === STONE_SOURCE) drawStone(ctx, a.empowered ? '#ffe484' : outline, height, view.crowded || view.reduced);
-      else flyingScale(ctx, hostile, outline, view.crowded || view.reduced);
-      ctx.restore();
-      continue;
-    }
-    if (view.crowded && !heavy && !fire && !scute) ctx.scale(.88, .88);
-    const trail = fire ? 68 : claw ? 60 : scute ? 48 : heavy ? 41 : 29;
-    polygon(ctx, [-trail, 0, -4, -5, 6, 0, -4, 5], outline);
-    if (hostile) polygon(ctx, [-12, -5, -23, -10, -16, 0, -23, 10, -12, 5], '#ff8b61', '#83242a', 1);
-    if (fire || scute || heavy) halo(ctx, -3, 0, 32, 19, outline, .9);
-    if (fire) {
-      ctx.rotate(-Math.PI / 2);
-      for (let i = -1; i <= 1; i++) {
-        flame(ctx, i * 6, -3, 51 - 18 * Math.abs(i), view.time + i, i ? '#ff6829' : '#ffab21');
-      }
-      disk(ctx, 0, 0, 10, '#fff292', '#ff9037', 2);
-    } else if (scute) {
-      polygon(ctx, [-35, -2, -12, -7, -5, -14, 12, -8, 17, 0, 9, 10, -6, 13, -12, 6], '#d88727', '#fff8bb', 2);
-      polygon(ctx, [-9, 0, -3, -9, 10, -5, 12, 1, 4, 7, -5, 6], '#ffcf60', '#fff7cd');
-      polygon(ctx, [-6, -2, 4, -7, 8, -3], '#fff');
-    } else if (claw) {
-      // One broad cutting edge, with a taper back towards the tail.
-      ctx.beginPath();
-      ctx.moveTo(-40, -7);
-      ctx.quadraticCurveTo(-2, -15, 20, 2);
-      ctx.quadraticCurveTo(4, 2, -18, 8);
-      ctx.quadraticCurveTo(-9, 0, -40, -7);
-      ctx.fillStyle = '#eb5036';
-      ctx.fill();
-      ctx.strokeStyle = '#ffedc2';
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      polygon(ctx, [-25, -6, -8, -7, 10, -1, -3, -3], '#fffdf5');
-    } else if (a.aaHero) {
-      drawBasic(ctx, a.aaHero, main, heavy);
-    } else if (style === 'aa_orb' || style === 'aa_bolt') {
-      disk(ctx, 2, 0, heavy ? 8 : 5.7, main, '#fff8d5', 1.8);
-      disk(ctx, 4, -1, 2.5, '#fff');
-    } else if (style === 'javelin') {
-      hookedFeather(ctx, outline, true);
-    } else {
-      polygon(ctx, [-22, -2, -4, -2, -8, -7, 10, 0, -8, 7, -4, 2, -22, 2],
-        main, '#fff8dd', 1.6);
-    }
+export function drawShot(ctx, a, view, height = projectileHeight(a)) {
+  const hostile = a.ownerTeam !== view.team;
+  const outline = hostile ? '#ff4c38' : '#76edff';
+  const style = a.style;
+  const main = a.color || outline;
+  const heavy = a.empowered || style === 'aa_heavy';
+  const fire = style === 'fireball';
+  const scute = style === 'scute', claw = style === 'claw';
+  const tilt = a.angle ?? Math.atan2(a.dirY, a.dirX);
+  ctx.save();
+  stand(ctx, a.x, a.y, height);
+  ctx.rotate(Math.atan2(Math.sin(tilt) * GROUND_SCALE, Math.cos(tilt)));
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (a.ownerIdx === STONE_SOURCE || style === 'arrow') {
+    if (a.ownerIdx === STONE_SOURCE) drawStone(ctx, a.empowered ? '#ffe484' : outline, height, view.crowded || view.reduced);
+    else flyingScale(ctx, hostile, outline, view.crowded || view.reduced);
     ctx.restore();
+    return;
   }
+  if (view.crowded && !heavy && !fire && !scute) ctx.scale(.88, .88);
+  const trail = fire ? 68 : claw ? 60 : scute ? 48 : heavy ? 41 : 29;
+  polygon(ctx, [-trail, 0, -4, -5, 6, 0, -4, 5], outline);
+  if (hostile) polygon(ctx, [-12, -5, -23, -10, -16, 0, -23, 10, -12, 5], '#ff8b61', '#83242a', 1);
+  if (fire || scute || heavy) halo(ctx, -3, 0, 32, 19, outline, .9);
+  if (fire) {
+    ctx.rotate(-Math.PI / 2);
+    for (let i = -1; i <= 1; i++) {
+      flame(ctx, i * 6, -3, 51 - 18 * Math.abs(i), view.time + i, i ? '#ff6829' : '#ffab21');
+    }
+    disk(ctx, 0, 0, 10, '#fff292', '#ff9037', 2);
+  } else if (scute) {
+    polygon(ctx, [-35, -2, -12, -7, -5, -14, 12, -8, 17, 0, 9, 10, -6, 13, -12, 6], '#d88727', '#fff8bb', 2);
+    polygon(ctx, [-9, 0, -3, -9, 10, -5, 12, 1, 4, 7, -5, 6], '#ffcf60', '#fff7cd');
+    polygon(ctx, [-6, -2, 4, -7, 8, -3], '#fff');
+  } else if (claw) {
+    // One broad cutting edge, with a taper back towards the tail.
+    ctx.beginPath();
+    ctx.moveTo(-40, -7);
+    ctx.quadraticCurveTo(-2, -15, 20, 2);
+    ctx.quadraticCurveTo(4, 2, -18, 8);
+    ctx.quadraticCurveTo(-9, 0, -40, -7);
+    ctx.fillStyle = '#eb5036';
+    ctx.fill();
+    ctx.strokeStyle = '#ffedc2';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    polygon(ctx, [-25, -6, -8, -7, 10, -1, -3, -3], '#fffdf5');
+  } else if (a.aaHero) {
+    drawBasic(ctx, a.aaHero, main, heavy);
+  } else if (style === 'aa_orb' || style === 'aa_bolt') {
+    disk(ctx, 2, 0, heavy ? 8 : 5.7, main, '#fff8d5', 1.8);
+    disk(ctx, 4, -1, 2.5, '#fff');
+  } else if (style === 'javelin') {
+    hookedFeather(ctx, outline, true);
+  } else {
+    polygon(ctx, [-22, -2, -4, -2, -8, -7, 10, 0, -8, 7, -4, 2, -22, 2],
+      main, '#fff8dd', 1.6);
+  }
+  ctx.restore();
 }
 
 // Pairs of short gouges outline the *actual* wing width without painting

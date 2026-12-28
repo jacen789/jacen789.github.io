@@ -7,7 +7,7 @@ import { feather, leaves } from './impacts.js';
 import { roomForLabel } from './nameplate.js';
 export { drawShockwaves } from './impacts.js';
 
-export { drawBarrageArrows, drawShotContacts, drawSwoops } from './projectiles.js';
+export { drawShotContacts, drawSwoops } from './projectiles.js';
 export { drawAimGuides, planAim } from './aim-guides.js';
 
 function doubleStroke(ctx, color, width, line = '#fff7d2') {

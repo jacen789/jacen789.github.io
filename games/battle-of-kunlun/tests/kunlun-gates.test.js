@@ -4,7 +4,7 @@ import { ARENA_BASES, ARENA_TURRETS, LANES } from '../js/core/constants.js';
 import { protectsJade } from '../js/core/battle-guide.js';
 import { GROUND_SCALE, RISE_SCALE } from '../js/core/valley.js';
 import { drawTowerReach } from '../js/render/structures.js';
-import { beaconHeight, beaconX, drawGate, drawGuardLights, idleGateOpacity } from '../js/render/kunlun-gates.js';
+import { beaconHeight, beaconX, drawGate, drawGuardLights, objectiveOpacity } from '../js/render/kunlun-gates.js';
 
 test('each side has nine gatehouses. Losing three on separate roads keeps the grain guarded', () => {
   for (const team of [0, 1]) {
@@ -130,16 +130,16 @@ test('a quiet gate strip fades across the face without moving its reserved slot'
   const strip = Object.freeze({ x: 750, y: 610, halfWidth: 50 });
   const box = { body: {}, x: 750, y: 613, halfWidth: 32, above: 25, below: 24 };
   const view = { bars: [strip, box], textScale: 1 };
-  assert.equal(idleGateOpacity(view, strip), 0);
+  assert.equal(objectiveOpacity(view, strip, true), 0);
   box.y += 21;
-  const edge = idleGateOpacity(view, strip);
+  const edge = objectiveOpacity(view, strip, true);
   assert.ok(edge > 0 && edge < 1);
   box.y += 15;
-  assert.equal(idleGateOpacity(view, strip), 1);
+  assert.equal(objectiveOpacity(view, strip, true), 1);
   box.y = 613;
   box.x -= 95;
-  assert.equal(idleGateOpacity(view, strip), 1);
+  assert.equal(objectiveOpacity(view, strip, true), 1);
   box.x = 750;
   box.body.parentId = 'keeper';
-  assert.equal(idleGateOpacity(view, strip), 1);
+  assert.equal(objectiveOpacity(view, strip, true), 1);
 });

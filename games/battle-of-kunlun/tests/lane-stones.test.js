@@ -368,7 +368,7 @@ test('both seats see the same airborne stone on fast and full snapshots after th
     assert.equal(guest.barrageArrows.length, 0);
     assert.ok(pilot.hp < pilot.maxHp);
     assert.equal(state.ar.length, 4);
-    for (const bit of [32, 256, 16384]) {
+    for (const bit of [32, 256, 16384, 32768]) {
       const ar = [...state.ar];
       ar[3] |= bit;
       assert.equal(validWorld({ ...state, ar }), false);

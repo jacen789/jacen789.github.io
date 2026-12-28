@@ -78,7 +78,7 @@ export function arrowMeta(a) {
   const team = (a.ownerTeam ?? 1) & 1;
   const beast = a.isBasicAttack && HERO_ROSTER[a.aaHeroIdx] ? a.aaHeroIdx + 1 : 0;
   return seat | (team << 4) | (styleToCode(a.style) << 5) | (beast << 8) |
-    (a.empowered ? 8192 : 0) | (a.spellblade ? 16384 : 0);
+    (a.empowered ? 8192 : 0) | (a.spellblade ? 16384 : 0) | (a.wallPierce ? 32768 : 0);
 }
 
 export function codeToStyle(code) {
