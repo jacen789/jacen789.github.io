@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v256`;
+const CACHE_NAME = `${CACHE_PREFIX}v257`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -191,6 +191,7 @@ const APP_SHELL = [
   './js/net/multiplayer-match.js',
   './js/net/multiplayer.js',
   './js/net/input-queue.js',
+  './js/net/room-recovery.js',
   './js/net/room-session.js',
   './js/net/room-view.js',
   './js/net/snapshot-decode.js',

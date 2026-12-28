@@ -1,4 +1,5 @@
 import { copyText, shareContent } from '../../../../shared/app-kit.js';
+import { RoomRecovery } from './room-recovery.js';
 import { APP_VERSION } from '../core/config.js';
 import {
   CORE_MODULES,
@@ -159,6 +160,7 @@ export class MultiplayerController {
     this._lbRefreshAcc = 0;
     this._hudCache = {};
 
+    this.recovery = new RoomRecovery(this);
     this.transport = new PeerTransport({
       protocol: opts.protocol || DUEL_PROTOCOL,
       PeerCtor: opts.PeerCtor || null,
@@ -173,19 +175,17 @@ export class MultiplayerController {
       onSlowSnapshot: (w) => { this.sync._lastBinSlowWorld = w; },
       onPacketBytes: (bytes) => { this._lastPacketBytes = bytes; },
       onStatus: (msg, err) => this.status(msg, err),
-      onFail: (msg) => this.fail(msg),
+      onFail: (msg) => this.recovery.lost(msg),
       onRoleSwitch: (isHost) => this._setRole(isHost),
       onHostOpen: (roomCodeStr, mode) => this._handleHostOpen(roomCodeStr, mode),
       onMessage: (m) => this.receive(m),
-      canAcceptClient: () => {
-        const inMatch = Boolean(this.match && this.match.phase !== 'over');
-        if (inMatch) return { ok: false, msg: '该房间对局正在进行中，请等待本局结束或换房间号。' };
-        if (this.players.length >= 10) {
-          return { ok: false, msg: '该房间已满（10/10），请换一个房间号。' };
-        }
-        return { ok: true, msg: '' };
+      canAcceptClient: (conn, hello) => this.recovery.admit(conn, hello),
+      getRejoin: () => this.recovery.request(),
+      onRejoined: (client, cursor) => this.recovery.restore(client, cursor),
+      onIncomingClient: (id, profile) => {
+        handleIncomingClientSlot(this, id, profile);
+        return this.recovery.issue(id);
       },
-      onIncomingClient: (id, profile) => handleIncomingClientSlot(this, id, profile),
       onClientDropped: (slotId, reasonMsg) => this._handleClientDropped(slotId, reasonMsg),
     });
 
@@ -491,6 +491,7 @@ export class MultiplayerController {
   }
 
   cleanup() {
+    this.recovery.clear();
     clearInterval(this.watchdog);
     this.watchdog = null;
     clearTimeout(this._emoteTimer);

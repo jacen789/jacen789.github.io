@@ -354,14 +354,12 @@ export function handleIncomingClientSlot(ctrl, slotId, profile) {
 }
 
 export function handleClientDroppedSlot(ctrl, slotId, reasonMsg) {
+  if (ctrl.recovery.hold(slotId)) return;
   const leftPlayer = ctrl.players.find((p) => p.id === slotId);
   ctrl.players = ctrl.players.filter((p) => p.id !== slotId);
   if (ctrl.transport.clients.size === 0) {
-    ctrl.fail(reasonMsg);
-    return;
-  }
-  if (ctrl.match && ctrl.match.phase !== 'over') {
-    ctrl.world?.convertRemoteHumanToBot?.(slotId);
+    ctrl.overAcked = true;
+    if (!ctrl.match) ctrl.connected = false;
   }
   ctrl._hostBroadcastLobby();
   ctrl.showReady();

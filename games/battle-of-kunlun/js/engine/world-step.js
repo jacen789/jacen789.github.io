@@ -252,7 +252,8 @@ export function simulateWorldStep(world, dt, orders = null) {
     const cdRate = mech.frenzyTimer > 0 ? Math.min(maxCdRate, pace * SKILL_CONFIG.frenzyCdRate) : ultRate;
 
     let botPlan = null;
-    if (mech.kind === 'bot') {
+    const computer = mech.kind === 'bot' || mech.linkPilot;
+    if (computer) {
       mech.skillCooldowns[0] = Math.max(0, (mech.skillCooldowns[0] || 0) - dt * cdRate);
       mech.skillCooldowns[1] = Math.max(0, (mech.skillCooldowns[1] || 0) - dt * cdRate);
       mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt);
@@ -318,7 +319,7 @@ export function simulateWorldStep(world, dt, orders = null) {
 
     // Both pilots may queue the next leap while a landing is in flight.
     // Never replace a committed impact or lose a guest's chosen endpoint.
-    if (mech.kind === 'remote' || (mech.kind === 'local' && !world.aiEnabled)) {
+    if (!computer && (mech.kind === 'remote' || (mech.kind === 'local' && !world.aiEnabled))) {
       for (let slot = 0; slot < 3; slot++) {
         if (mech.skillBuffers[slot] > 0 && mech.skillCooldowns[slot] <= 0) {
           const bufAim = mech.skillBufferAims?.[slot] ?? null;
@@ -352,7 +353,7 @@ export function simulateWorldStep(world, dt, orders = null) {
       if (!plan.holdRecovery && (mech.recoverCd || 0) <= 0 && shouldRecover) {
         activateRecover(world, mech);
       }
-    } else if (mech.kind === 'bot') {
+    } else if (computer) {
       moveThrottle = botPlan?.throttle ?? 1;
       if (botPlan) {
         if (botPlan.recall) world.requestRecall(mech, true);

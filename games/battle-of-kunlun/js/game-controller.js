@@ -548,6 +548,7 @@ export class BattleOfKunlunApp {
   }
 
   togglePause() {
+    if (this.multiplayer?.recovery?.pending) return;
     if (this.practice) return this.practice.suspended ? this.practice.resume() : this.practice.suspend();
     if (this._screenBlocked && this.world.state !== 'playing') return;
     if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {
@@ -815,7 +816,7 @@ export class BattleOfKunlunApp {
       return;
     }
 
-    if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {
+    if (this.multiplayer.active && this.multiplayer.match) {
       this.multiplayer.update(dt, this.fps);
       const ev = this._drainWorldAudioAndHaptics();
       if (this.multiplayer.host && ev.netEvents.length > 0) {

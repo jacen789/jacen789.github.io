@@ -298,6 +298,7 @@
     border-radius: 18px;
   }
   #pause-heading { font-size: 20px; color: white; white-space: normal }
+  #rejoin-tip { color: #c2d6ea; font-size: 14px; margin: 0 }
   #pause-tip { color: #c2d6ea; font-size: 15px; line-height: 1.6; text-wrap: balance }
   #overlay-pause button { font-size: 15px; min-height: 44px; padding-inline: 13px }
   @container (max-height: 520px) {

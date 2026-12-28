@@ -77,7 +77,7 @@ export function triggerControllerRecover(ctrl) {
 }
 
 export function sendControllerInput(ctrl, urgent = false, recall) {
-  if (!ctrl.match) return;
+  if (!ctrl.match || ctrl.recovery?.pending) return;
   const local = ctrl.world?.getLocalMech?.();
   const angle = local?.targetAngle ?? 0;
   const move = clamp(Number.isFinite(local?.moveThrottle) ? local.moveThrottle : 0, 0, 1);
@@ -141,6 +141,7 @@ export function stepGuestAutoAI(ctrl, world, match) {
 
 export function broadcastControllerSnapshot(ctrl, urgent = false, precomputedTier = null) {
   if (!ctrl.match || !ctrl.world) return;
+  if (ctrl.host && !ctrl.transport.clients.size && !ctrl.conn) return;
   const { eventSeq: _drop, ...meta } = ctrl.match;
   const baseTier = precomputedTier || computeNetTier(ctrl.world, {
     ping: ctrl.ping ?? 35,

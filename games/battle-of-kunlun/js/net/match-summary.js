@@ -89,6 +89,7 @@ export function evaluateMatchWin(ctrl) {
   ctrl.history.push({ round: m.round, winner: m.winner, k0: tk[0], k1: tk[1], reason: m.reason });
   if (ctrl.history.length > 6) ctrl.history.shift();
   ctrl.overAcked = false;
+  ctrl.recovery?.releaseAbsent();
   for (const c of ctrl.transport.clients.values()) c.overAcked = false;
   ctrl.overRetries = 12;
   ctrl.overRetryClock = 0;

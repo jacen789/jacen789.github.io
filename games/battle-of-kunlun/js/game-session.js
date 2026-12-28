@@ -153,6 +153,12 @@ export function bindToolbarAndOverlayButtons(app) {
     }
     app.returnToMenu(false);
   });
+  bindBtn('stop-rejoin', () => {
+    if (!app.multiplayer.recovery?.pending) return;
+    app._armConfirm('stop-rejoin', document.getElementById('stop-rejoin'), '确认离开？', () => {
+      if (app.multiplayer.recovery.pending) app.multiplayer.leave();
+    });
+  });
   bindBtn('btn-resume', () => app.togglePause());
   bindBtn('btn-play-again', () => app.startGame(app.world.aiEnabled));
   bindBtn('btn-back-menu', () => app.returnToMenu(false));

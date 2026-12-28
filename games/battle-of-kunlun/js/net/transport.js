@@ -97,6 +97,8 @@ export class PeerTransport {
     this.onMessage = handlers.onMessage || (() => {});
     this.onHostOpen = handlers.onHostOpen || (() => {});
     this.onIncomingClient = handlers.onIncomingClient || (() => null);
+    this.onRejoined = handlers.onRejoined || (() => {});
+    this.getRejoin = handlers.getRejoin;
     this.onClientDropped = handlers.onClientDropped || (() => {});
     this.onStatus = handlers.onStatus || (() => {});
     this.onFail = handlers.onFail || (() => {});
@@ -152,7 +154,8 @@ export class PeerTransport {
   openPeer(attemptRole, code, generation, mode, retriesLeft = 1) {
     if (!this.isActive() || this.generation !== generation) return;
     const isHost = attemptRole === 'host';
-    this.onRoleSwitch(isHost);
+    const resume = mode === 'resume' && !isHost;
+    if (!resume) this.onRoleSwitch(isHost);
     clearTimeout(this.deadline);
     this.deadline = setTimeout(
       () => this.onFail('等待房间服务超时。请检查网络，稍后重试。'),
@@ -169,14 +172,14 @@ export class PeerTransport {
       if (this.peer !== peer) return;
       if (isHost) {
         clearTimeout(this.deadline);
-        this.onHostOpen(code, mode);
+        if (!this.isConnected()) this.onHostOpen(code, mode);
       } else {
         const conn = peer.connect(peerIdFor(code), {
           reliable: true,
           serialization: 'json',
-          metadata: { protocol: this.protocol },
+          metadata: { protocol: this.protocol, resume },
         });
-        this.bindConnection(conn);
+        this.bindConnection(conn, resume);
       }
     });
 
@@ -216,7 +219,7 @@ export class PeerTransport {
 
     peer.on('error', (error) => {
       if (this.peer !== peer) return;
-      if (this.isConnected() && ['network', 'server-error', 'socket-error', 'socket-closed', 'peer-unavailable'].includes(error.type)) {
+      if (this.isConnected() && ['network', 'server-error', 'socket-error', 'socket-closed', 'peer-unavailable', 'webrtc'].includes(error.type)) {
         return;
       }
       if (isHost && mode === 'auto' && error.type === 'unavailable-id') {
@@ -250,8 +253,16 @@ export class PeerTransport {
     });
 
     peer.on('disconnected', () => {
-      if (this.peer === peer && !this.isConnected()) {
+      if (this.peer !== peer) return;
+      if (!this.isConnected()) {
         this.onFail('房间服务连接已断开，请重新进入房间。');
+      } else if (isHost && !this.retryTimer) {
+        this.retryTimer = setTimeout(() => {
+          this.retryTimer = null;
+          if (this.peer === peer && peer.disconnected && !peer.destroyed) {
+            try { peer.reconnect(); } catch {}
+          }
+        }, 1200);
       }
     });
   }
@@ -299,14 +310,16 @@ export class PeerTransport {
       if (!client) {
         if (message.type !== 'hello' || !releasePending()) return;
         // A countdown may have started since the invitation was opened.
-        const check = this.canAcceptClient(conn);
+        const check = this.canAcceptClient(conn, message);
         if (message.protocol !== this.protocol || !this.isHost() || !this.isActive() || !check.ok) {
           rejectClient(conn, check.msg || '房间已变化，请刷新后重新加入。');
           return;
         }
-        let id = 1;
-        while (this.clients.has(id)) id++;
-        if (id >= MAX_ARENA_MECHS) {
+        let id = check.slotId ?? 1;
+        if (check.slotId == null) while (this.clients.has(id)) id++;
+        const old = this.clients.get(id);
+        const resume = Boolean(conn.metadata?.resume && check.slotId && message.resume);
+        if (!Number.isInteger(id) || id < 1 || id >= MAX_ARENA_MECHS || (old && !resume)) {
           rejectClient(conn, '房间已满，请换一个房间号。');
           return;
         }
@@ -316,9 +329,23 @@ export class PeerTransport {
           remotePhase: 0, remoteS1: 0, remoteS2: 0, remoteRec: 0, overAcked: false, _drop: onDrop,
         };
         this.clients.set(id, client);
-        if (this.clients.size === 1) this.conn = conn;
-        this.onIncomingClient(id, message.profile);
-        this.sendOnChannel(client, { type: 'hello', protocol: this.protocol, assignedId: id }, true);
+        if (this.clients.size === 1 || old?.conn === this.conn) this.conn = conn;
+        const hello = { type: 'hello', protocol: this.protocol, assignedId: id };
+        if (resume) {
+          // Bind the new owner first. A late close or buffered input from the
+          // superseded connection can no longer reach this seat.
+          if (old) {
+            if (this.fastConn === old.fastConn) this.fastConn = null;
+            try { old.fastConn?.close(); } catch {}
+            try { old.conn?.close(); } catch {}
+          }
+          this.lastHeard = client.lastHeard;
+          this.sendOnChannel(client, { ...hello, resumed: true, round: message.resume.round }, true);
+          if (isCurrent()) this.onRejoined(client, message.resume.cursor);
+          return;
+        }
+        hello.key = this.onIncomingClient(id, message.profile);
+        this.sendOnChannel(client, hello, true);
       } else if (message.type === 'hello') return;
 
       if (!isCurrent()) return;
@@ -326,7 +353,7 @@ export class PeerTransport {
       message._fromId = client.id;
       this.onMessage(message);
     });
-    conn.on('close', () => onDrop('好友已离开或连接中断。本局已结束，可重新创建或加入房间。'));
+    conn.on('close', () => onDrop('好友已离开或连接中断。'));
     conn.on('error', () => onDrop('对战连接发生错误，请重新连接。'));
     watchIce(conn, () => {
       onDrop(DIRECT_ERROR);
@@ -353,7 +380,7 @@ export class PeerTransport {
     return true;
   }
 
-  bindConnection(conn) {
+  bindConnection(conn, resume = false) {
     clearTimeout(this.deadline);
     this.conn = conn;
     const current = () => this.conn === conn && !this.isHost() && this.isActive();
@@ -364,7 +391,9 @@ export class PeerTransport {
     }, JOIN_TIMEOUT);
 
     conn.on('open', () => {
-      if (current()) this.send({ type: 'hello', protocol: this.protocol, profile: this.getJoinProfile() }, true);
+      if (!current()) return;
+      const detail = resume ? { resume: this.getRejoin() } : { profile: this.getJoinProfile() };
+      this.send({ type: 'hello', protocol: this.protocol, ...detail }, true);
     });
     conn.on('data', (message) => {
       if (!current() || !message || typeof message !== 'object') return;
@@ -379,7 +408,7 @@ export class PeerTransport {
       clearTimeout(this.deadline);
       this.onFail(conn.peerConnection?.iceConnectionState === 'failed' ? DIRECT_ERROR : msg);
     };
-    conn.on('close', () => handleCloseOrErr('房主已离开或连接中断。本局已结束，可重新创建或加入房间。'));
+    conn.on('close', () => handleCloseOrErr('房主离开或连接中断，请重新进入房间。'));
     conn.on('error', () => handleCloseOrErr('对战连接发生错误，请重新连接。'));
     watchIce(conn, () => handleCloseOrErr(DIRECT_ERROR));
   }
@@ -482,7 +511,8 @@ export class PeerTransport {
     try {
       ch.send(payload);
     } catch {
-      if (!target && ch === this.conn) this.onFail('连接已中断，请重新创建或加入房间。');
+      if (target && ch === target.conn) this.forceDropClient(target.id);
+      else if (!target && ch === this.conn) this.onFail('连接已中断，请重新创建或加入房间。');
       else if (target && ch === target.fastConn) target.fastConn = null;
       else if (!target && ch === this.fastConn) this.fastConn = null;
     }

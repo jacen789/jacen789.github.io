@@ -25,7 +25,7 @@ export function canSignal(world, sender) {
 function responders(world, sender, signal) {
   const retreat = signal.kind === 'retreat';
   const allies = world.mechs.filter(m => m !== sender && m.team === sender.team && !m.dead &&
-    (m.kind === 'bot' || m.aiAuto) && !m.returningToSpring && !m.recallTimer &&
+    (m.kind === 'bot' || m.aiAuto || m.linkPilot) && !m.returningToSpring && !m.recallTimer &&
     (retreat || m.hp >= .48 * m.maxHp) && gap(m, signal) <= (retreat ? 620 : 1180));
   // Reserve the other lanes. The same seats respond until expiry, so
   // running across the edge of the radius never pulls in a third ally.

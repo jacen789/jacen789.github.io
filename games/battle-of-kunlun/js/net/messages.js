@@ -30,11 +30,12 @@ function cleanCoreMod(raw) {
 
 export function handleNetMessage(ctrl, m) {
   if (!m || typeof m !== 'object') return;
-  if (m.type === 'reject') {
+  // A guest cannot reject the host, or use a secondary channel to change seats.
+  if (m.type === 'reject' && !ctrl.host) {
     ctrl.fail(typeof m.message === 'string' && m.message ? m.message : '该房间已满或版本不一致，请换一个房间号。');
     return;
   }
-  if (m.type === 'notice' && typeof m.message === 'string') {
+  if (m.type === 'notice' && !ctrl.host && typeof m.message === 'string') {
     ctrl.status(m.message, Boolean(m.error));
     return;
   }
@@ -43,6 +44,7 @@ export function handleNetMessage(ctrl, m) {
       ctrl.fail('游戏版本不一致，请双方刷新网页后重新连接。');
       return;
     }
+    if (!ctrl.host && ctrl.recovery?.hello(m)) return;
     const senderId = Number.isInteger(m._fromId) ? m._fromId : 1;
     if (!ctrl.host && Number.isInteger(m.assignedId) && m.assignedId >= 1 && m.assignedId < MAX_ARENA_MECHS) {
       ctrl.localId = m.assignedId;
@@ -87,6 +89,7 @@ export function handleNetMessage(ctrl, m) {
   }
 
   if (!ctrl.connected) return;
+  if (ctrl.recovery?.pending && (!ctrl.recovery.confirmed || m.type !== 'state' || m.meta?.round !== ctrl.round)) return;
   const fromId = Number.isInteger(m._fromId) ? m._fromId : 1;
 
   if (m.type === 'profile' && ctrl.host && typeof m.name === 'string' &&
@@ -414,8 +417,10 @@ export function handleNetMessage(ctrl, m) {
 
     const now = performance.now();
     ctrl.sync.recordStateFrame(meta, m.world, now);
+    const returning = ctrl.recovery?.confirmed;
+    if (returning || meta.phase === 'over') ctrl._applySnapshotToWorld(m.world);
+    if (returning) ctrl.recovery.finish();
     if (meta.phase === 'over') {
-      ctrl._applySnapshotToWorld(m.world);
       ctrl.overAcked = true;
       ctrl.transport.send({ type: 'over_ack', round: meta.round }, true);
     }

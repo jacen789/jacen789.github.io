@@ -14,33 +14,31 @@ import { computeNetTier } from './sync.js';
 const INPUT_INTERVAL = 1 / 30;
 
 export function runMultiplayerHeartbeat(ctrl) {
+  if (ctrl.recovery?.pending) return ctrl.recovery.refreshPrompt();
   if (!ctrl.connected) return;
   const now = performance.now();
-  if (ctrl.host && ctrl.transport.clients.size > 0) {
-    let anySilent = false;
+  const playing = ctrl.match && ctrl.match.phase !== 'over';
+  const limit = playing ? 5000 : 12000;
+  if (ctrl.host) {
+    ctrl.recovery?.expire(now);
     for (const c of [...ctrl.transport.clients.values()]) {
-      const silence = now - (c.lastHeard || now);
-      if (silence > 12000) {
-        ctrl.transport.forceDropClient(c.id, '好友超过 12 秒无响应，已自动移出并由 AI 接管。');
+      const silence = now - (c.lastHeard ?? now);
+      if (silence > limit) {
+        ctrl.transport.forceDropClient(c.id);
         continue;
       }
-      if (silence > 3500) anySilent = true;
       c.pingToken = now;
       ctrl.transport.sendOnChannel(c, { type: 'ping', time: now });
-    }
-    if (anySilent && ctrl.match && ctrl.match.phase !== 'over' && ctrl.transport.clients.size === 1) {
-      ctrl.setPaused(true);
     }
     return;
   }
   const silence = now - ctrl.lastHeard;
-  if (silence > 12000) {
-    ctrl.fail('超过 12 秒未收到响应，连接已结束。请重新连接。');
+  if (silence > limit) {
+    ctrl.recovery.lost('未收到房主响应，连接已中断。');
     return;
   }
-  if (silence > 3500 && ctrl.match && ctrl.match.phase !== 'over') {
-    if (ctrl.host) ctrl.setPaused(true);
-    else if (ctrl.world) {
+  if (silence > 3500 && playing) {
+    if (ctrl.world) {
       ctrl._stallPaused = true;
       ctrl.world.state = 'paused';
       ctrl.onResetInputs();
@@ -183,7 +181,7 @@ export function syncMultiplayerViewportPause(ctrl) {
 }
 
 export function toggleMultiplayerPause(ctrl) {
-  if (ctrl.match?.waitingForScreen) return;
+  if (ctrl.match?.waitingForScreen || ctrl.recovery?.pending) return;
   if (!ctrl.match || ctrl.match.phase === 'over') return;
   if (!ctrl.host && ctrl._stallPaused && !ctrl.match.paused) {
     if (performance.now() - ctrl.lastHeard <= 3500) {
@@ -199,7 +197,7 @@ export function toggleMultiplayerPause(ctrl) {
 }
 
 export function setMultiplayerPaused(ctrl, paused) {
-  if (!ctrl.match || ctrl.match.phase === 'over' || (!paused && ((typeof document !== 'undefined' && document.hidden) || performance.now() - ctrl.lastHeard > 3500))) {
+  if (!ctrl.match || ctrl.match.phase === 'over' || (!paused && ((typeof document !== 'undefined' && document.hidden) || (!ctrl.host && performance.now() - ctrl.lastHeard > 3500)))) {
     return;
   }
   if (ctrl.match.paused === paused) return;
@@ -347,7 +345,7 @@ export function maxFastBufferedAmount(ctrl) {
 export function updateMultiplayerFrame(ctrl, dt, fps = 60) {
   const m = ctrl.match;
   const w = ctrl.world;
-  if (!m || !ctrl.connected || !w) return;
+  if (!m || !ctrl.connected || !w || ctrl.recovery?.pending) return;
 
   const local = w.getLocalMech();
 

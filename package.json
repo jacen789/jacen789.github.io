@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test:pages": "python3 scripts/check-pages.py",
+    "test:rooms": "python3 scripts/check-rooms.py",
     "test": "node --test \"**/tests/*.test.js\""
   }
 }

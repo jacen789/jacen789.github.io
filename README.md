@@ -34,6 +34,8 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 Node.js 24 运行 `npm test`，覆盖战斗、网络协议、存储与静态资源约束。运行 `npm run test:pages` 另需 Python 3、Playwright 和 Chromium。可设置环境变量 `CHROMIUM` 指定浏览器路径。浏览器检查只监听本机，模拟触屏和窄窗口，不要求外部信令服务。
 
+运行 `npm run test:rooms` 检查两人和三人联机、灵印同步与断线接管。另需为 Python Playwright 安装 Firefox（`python3 -m playwright install firefox`）。信令由本机转发，多个独立页面通过 WebRTC 回环连接，不接入公网房间。
+
 实战检查及未测项见[质量检查表](docs/quality-checklist.md)。开发前阅读[仓库约定](AGENTS.md)和[规格模板](docs/work-spec-template.md)。
 
 ## 素材与许可

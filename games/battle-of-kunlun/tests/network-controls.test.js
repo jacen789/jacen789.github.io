@@ -178,9 +178,9 @@ function waitingRoom(t) {
   host.showReady = host.status = () => {};
   host.fail = reason => assert.fail('The room closed unexpectedly: ' + reason);
   t.after(() => host.cleanup());
-  function join(peer) {
+  function join(peer, resume = false) {
     const conn = Object.assign(new EventEmitter(), {
-      peer, open: true, sent: [],
+      peer, metadata: { resume }, open: true, sent: [],
       close() { this.open = false; this.emit('close'); },
       send(message) { this.sent.push(message); },
       hello(profile) { this.emit('data', { type: 'hello', protocol: host.transport.protocol, profile }); },
@@ -1263,4 +1263,110 @@ test('the room seal follows the live profile even without storage, and is locked
   assert.equal(packets.length, 2);
   host.receive({ ...packets[0], coreMod: 1, _fromId: 1 });
   assert.equal(host.players[1].coreMod, 2);
+});
+
+function disconnectedPilot(t) {
+  const { host, join } = waitingRoom(t);
+  const first = join('first');
+  first.hello({ color: 8, coreMod: 1 });
+  const { key } = first.sent[0];
+  assert.match(key, /^[a-f0-9]{32}$/);
+  assert.ok(!JSON.stringify(first.sent.slice(1)).includes(key));
+  assert.ok(!JSON.stringify(host.players).includes(key));
+  host.world.startMultiplayer({
+    players: host.players.map(p => ({ ...p, heroIdx: p.color })), localPlayerId: 0,
+  });
+  host.match = { ...host.newMeta(2), phase: 'playing', tick: 11 };
+  host.round = 2;
+  host.world.state = 'playing';
+  host.broadcast = urgent => assert.ok(urgent);
+  const unit = host.world.getHumanMech(1);
+  unit.hp -= 47;
+  unit.skillCooldowns[0] = 6;
+  Object.assign(unit.input, { s1Queued: true, attackHeld: true, moveThrottle: 1 });
+  first.close();
+  function back(changes = {}) {
+    const conn = join('return', true);
+    conn.emit('data', { type: 'hello', protocol: host.transport.protocol,
+      profile: { color: 3, coreMod: 2 }, resume: { id: 1, key, round: 2, ...changes } });
+    return conn;
+  }
+  return { host, unit, first, back };
+}
+
+test('the last pilot can resume the same living body after a stretch of real computer play', t => {
+  const { host, unit, back } = disconnectedPilot(t);
+  assert.equal(host.connected, true);
+  assert.equal(host.clients.size, 0);
+  const x = unit.x, y = unit.y;
+  assert.equal(unit.linkPilot, true);
+  assert.ok(!unit.input.s1Queued && !unit.input.attackHeld && !unit.input.moveThrottle);
+  host.heartbeat();
+  for (let i = 0; i < 60; i++) host.world.advanceFrame(1 / 30);
+  assert.ok(Math.hypot(unit.x - x, unit.y - y) > 40);
+  assert.ok(unit.skillCooldowns[0] > 0 && unit.skillCooldowns[0] < 6);
+  const before = [unit.x, unit.y, unit.hp, ...unit.skillCooldowns];
+  const live = back();
+  assert.equal(live.sent[0].resumed, true);
+  assert.equal(host.clients.get(1).conn, live);
+  assert.equal(host.world.getHumanMech(1), unit);
+  assert.equal(unit.linkPilot, false);
+  assert.deepEqual([unit.x, unit.y, unit.hp, ...unit.skillCooldowns], before);
+  assert.deepEqual([unit.team, unit.heroIdx, unit.coreMod], [TEAM_BLUE, 8, 1]);
+  const next = back();
+  live.close();
+  assert.equal(host.clients.get(1).conn, next);
+  assert.equal(unit.linkPilot, false);
+  next.emit('data', { type: 'reject', message: 'leave' });
+  assert.equal(host.connected, true);
+});
+
+test('a different ticket, round, slot or an expired claim cannot displace the computer or pause a duo', t => {
+  const { host, unit, back } = disconnectedPilot(t);
+  for (const bad of [{ key: '' }, { key: '0'.repeat(32) }, { id: 0 }, { round: 1 }]) {
+    assert.equal(back(bad).sent[0].type, 'reject');
+  }
+  assert.equal(host.recovery.seats.size, 1);
+  const { until } = host.recovery.seats.get(1);
+  host.recovery.expire(until - 1);
+  assert.equal(host.recovery.seats.size, 1);
+  host.recovery.expire(until);
+  assert.equal(back().sent[0].type, 'reject');
+  host.heartbeat();
+  assert.equal(unit.linkPilot, true);
+  assert.equal(host.match.paused, false);
+  assert.equal(host.connected, true);
+  host.syncState = host.sendOver = () => {};
+  host.world.structures.find(s => s.kind === 'base' && s.team === TEAM_RED).hp = 0;
+  host.checkWin();
+  assert.equal(host.match.summary.players.length, 2);
+  assert.deepEqual(host.players.map(p => p.id), [0]);
+  assert.equal(host.overAcked, true);
+});
+
+test('a lost heartbeat leaves a duo running and a late rejoin cannot rewind a frozen result', t => {
+  const { host, join } = waitingRoom(t);
+  const original = join('guest');
+  original.hello({ color: 8 });
+  const { key } = original.sent[0];
+  host.world.startMultiplayer({ players: host.players.map(p => ({ ...p, heroIdx: p.color })), localPlayerId: 0 });
+  host.match = { ...host.newMeta(1), phase: 'playing', tick: 23 };
+  host.round = 1;
+  host.world.state = 'playing';
+  host.clients.get(1).lastHeard = performance.now() - 5500;
+  host.heartbeat();
+  assert.equal(host.clients.size, 0);
+  assert.equal(host.world.getHumanMech(1).linkPilot, true);
+  assert.equal(host.match.paused, false);
+  host.syncState = () => {};
+  host.world.structures.find(s => s.kind === 'base' && s.team === TEAM_RED).hp = 0;
+  host.checkWin();
+  const summary = host.match.summary;
+  const fresh = join('return', true);
+  fresh.emit('data', { type: 'hello', protocol: host.transport.protocol, resume: { id: 1, key, round: 1 } });
+  assert.equal(host.clients.size, 1);
+  assert.equal(host.match.phase, 'over');
+  assert.equal(host.match.summary, summary);
+  assert.equal(fresh.sent.find(m => m.type === 'over').summary, summary);
+  assert.ok(!JSON.stringify(fresh.sent).includes(key));
 });
