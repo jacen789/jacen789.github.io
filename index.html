@@ -16,12 +16,12 @@
   <link rel="icon" href="./portal/icons/icon.svg" type="image/svg+xml">
   <link rel="preload" as="font" href="./portal/fonts/kunlun.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./shared/fx.css?v=6">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=55">
-  <script type="module" src="./portal/js/portal.js?v=61"></script>
+  <link rel="stylesheet" href="./portal/css/portal.css?v=56">
+  <script type="module" src="./portal/js/portal.js?v=62"></script>
 </head>
 <body>
   <main>
-    <article class="card" id="battle-of-kunlun" data-release="293" aria-labelledby="title">
+    <article class="card" id="battle-of-kunlun" data-release="294" aria-labelledby="title">
       <img class="key-art" alt="" src="./shared/battle-of-kunlun.webp?v=3"
         srcset="./portal/images/battle-of-kunlun-768.webp?v=3 768w, ./shared/battle-of-kunlun.webp?v=3 1440w"
         sizes="(orientation: portrait) max(100vw, 123vh), max(100vw, 210vh)" fetchpriority="high">
@@ -80,15 +80,28 @@
 
   <dialog id="game-backup" closedby="any" aria-labelledby="backup-title">
     <form method="dialog"><h2 id="backup-title">本机战绩</h2><button aria-label="关闭战绩">×</button></form>
-    <div id="stat-battle-of-kunlun"></div>
-    <p>备份包含生涯和单局最高击败数。恢复时只补充空缺，保留已有记录。</p>
-    <div class="actions">
-      <button type="button" id="backup-save" class="primary">导出备份</button>
-      <button type="button" id="backup-load">从文件恢复</button>
+    <div id="backup-main">
+      <div id="stat-battle-of-kunlun"></div>
+      <p>备份包含生涯和单局最高击败数。默认只补空缺，有差异时可对比后再选择。</p>
+      <div class="actions">
+        <button type="button" id="backup-save" class="primary">导出备份</button>
+        <button type="button" id="backup-load">从文件恢复</button>
+      </div>
+      <input type="file" accept="application/json,.json" hidden>
+      <p role="status"></p>
+      <label class="wake-option"><input id="wake-play" type="checkbox" checked>对局时保持屏幕常亮<small role="status"></small></label>
     </div>
-    <input type="file" accept="application/json,.json" hidden>
-    <p role="status"></p>
-    <label class="wake-option"><input id="wake-play" type="checkbox" checked>对局时保持屏幕常亮<small role="status"></small></label>
+    <div id="backup-review" hidden>
+      <table aria-label="本机与备份的战绩对比">
+        <thead><tr><th>项目</th><th>本机</th><th>备份</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="backup-difference">使用备份会覆盖对应记录，场次不累加。</p>
+      <div class="actions">
+        <button type="button" id="backup-keep" class="primary" aria-describedby="backup-difference">保留本机</button>
+        <button type="button" id="backup-replace">使用备份</button>
+      </div>
+    </div>
   </dialog>
 </body>
 </html>

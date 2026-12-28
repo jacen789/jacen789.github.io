@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "293",
+  "release": "294",
   "inputs": {
     "../../scripts/build-game.mjs": "b30120bc7f3494fc9439f19b5a8ad32575ec00dc4f95603b8d88024d2020151a",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -19,7 +19,7 @@
     "css/guide.css": "f4c03362d36363545f29220040034a12f7f709a046449246f5a51c336ce16635",
     "css/hud.css": "28ea41e190912debeca12bfa9740f34982a9552e30d5c73b99d39590f37ef491",
     "css/layout.css": "9f3c8d081eae9b590b80269f0eb6e41903d694cd3c92dafab752db9939c97bbc",
-    "css/lobby.css": "54e61cf1e94b5b536bf218b371734570e2fc342d37b6e52f715021544e191f06",
+    "css/lobby.css": "3ae9c02c6daa372bd6d78f07a9ff95ccf3d039864d064aad8bdeb3a580bd0e6e",
     "css/multiplayer.css": "c1fdb4805393d98e066b5bd73d093bf5e11545d5f0393ddf7ac5e7c58c474c1b",
     "css/scoreboard.css": "275e8628f61ac4bb1a6d5f362599605659290a1088842635e81def5edbcd8a15",
     "css/selection.css": "9d2079aa917351e934047f3afaaab7dd7f631fa47c058ffc19cd402803fd1020",
@@ -37,7 +37,7 @@
     "js/core/beast-motion.js": "850870ed14204371465c28ba86591bab820b2307ffe241c1358eb60bbf2b834a",
     "js/core/beast-poses.js": "307eb44521b7a18735766d3a51c7ef9063db644e7324c83a1f70c046e789d791",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "b66b877af3b83d07d5be7d3ddbb4232556b4e24a50b09ef2b268a1e5492c9603",
+    "js/core/config.js": "58736d8e7b87cc32238ba0e07efc1141368e82ebddd81fe11a32afc61eb4f389",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -208,7 +208,7 @@
     "js/ui/input.js": "827d88aa0f3c9028f2b37858aa67cd3221fb79a5a6daedc80913bc6ad475909c",
     "js/ui/lesson-library.js": "0373f1a8d61347c9d7edc96244c8379ea1c530456d36576aac9509804149c717",
     "js/ui/lesson-result.js": "206e2950768fc579a4bbff13119efa7f9f8c4daab580410c04df26cb28a28669",
-    "js/ui/lobby.js": "c9a540247346bd1bc9cb9ee653e9a339a760da4daf9556ec8ec812ebc42160f0",
+    "js/ui/lobby.js": "1af7cefa1357cdaed14428dbc5391120b85c522a8bebd7679d1fc9373aabe19d",
     "js/ui/move-order.js": "0292e50efd3ecf9544218f5fb5916fa1f87ae93faa0b37b30bbdfe7c44e0c32d",
     "js/ui/overview.js": "02acdf733d88e75458576c7e35d2d91cc1db66d359ed3ae2aa678f866cd706dc",
     "js/ui/practice-cast.js": "3bd6061fe7545b8417260a6e37bc34ea1a79f7a473abe1e1df2dd89aaf4af7c3",
@@ -222,11 +222,11 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "fd3901cfea9a764afbe38c2a38ac13cebc9aa9088e06400d2e4e8c72ad3b6261",
-    "dist/js/activities-lcoob5s3.js": "1c7049263ace510c2bc6b751bfe4f5d644091e4d46acd873a08ae64e0cf951a1",
-    "dist/js/chunk-eccwwjtk.js": "f43965901360a9dce62d8a1d4f2319aef9219d85217a02a5c8215f185df77976",
-    "dist/app.css": "775c4b309d972d88921869ddbedef298c381d1047a7566ac1d3c87dbdb358c84",
-    "index.html": "6272ccad09715b7b998826ccbc24d75af6ce8858ba5ed746b4a2d11c5d12ad2a",
-    "sw.js": "dbdc9b7a492d77e01b5fac1b2385e7f571d5e4d48db39bc877f752e6ff93d660"
+    "dist/js/app.js": "6a3b8284ea476bce16c003f37a8c5f4b9aaeb3aaab4481e797f5c45a40996126",
+    "dist/js/activities-uythvwiy.js": "a5d95261967751a2799709ce82406ef33eb2204c4f011643719ab9a920d6137e",
+    "dist/js/chunk-wxsipluj.js": "91bfebbac179f182fccad1a460c5fd744fd861fc709a0d060ebed6cfb9fd4f1e",
+    "dist/app.css": "e33811cb0e8eac475b8a9b179a2b1df6c9b7d8feebe5533ef4e211357b30379d",
+    "index.html": "9860e894f4cbab1c0fc84981baa6da21895e707f34c9bc6abe872fd373c6c9ab",
+    "sw.js": "1f90026df33ca1c09f5283bb6ae6ff93222857a20ea1a74b26d2399b0adc2b8a"
   }
 }

@@ -16,6 +16,8 @@ import {
 import { skillCooldown } from '../core/roster.js';
 import { OPENING_HINTS, SKILL_TIPS } from './battle-tips.js';
 
+const usesTouch = () => globalThis.matchMedia?.('(any-pointer: coarse)')?.matches;
+
 // One row per five beasts. Positions are percentages of the free background space.
 export { portraitPosition, BEAST_TALES };
 
@@ -77,10 +79,13 @@ export class LobbyView {
     const basic = this.activeSkillSlot === 'aa';
     const skill = this.skills?.[basic ? 0 : this.activeSkillSlot + 1];
     if (!skill) return;
-    const letter = basic ? 'J' : LESSON_KEYS[this.activeSkillSlot + 1];
+    const touch = usesTouch();
+    const letter = touch ? '' : basic ? 'J' : LESSON_KEYS[this.activeSkillSlot + 1];
+    const label = this._el('lesson-label');
+    if (label) label.textContent = touch ? '当前招' : '单招';
     const badge = this._el('lesson-letter');
     if (badge) badge.textContent = letter;
-    const single = 'AI 演示单招 · ' + letter + ' ' + skill.name + (basic ? '（普攻）' : '');
+    const single = 'AI 演示单招 · ' + (letter ? letter + ' ' : '') + skill.name + (basic ? '（普攻）' : '');
     this._el('learn-skill')?.setAttribute?.('aria-label', single);
     this._el('learn-skill')?.setAttribute?.('title', single);
     const seal = CORE_MODULES[this.selectedCoreMod];
@@ -258,13 +263,13 @@ export class LobbyView {
     const [chapter, tale] = BEAST_TALES[hero.skill];
     const story = '《' + chapter + '》' + tale;
     setTxt('beast-tale', story);
-    const keys = comboKeys(hero.skill);
+    const keys = usesTouch() ? '' : comboKeys(hero.skill);
     setTxt('lesson-keys', keys);
     const learn = this._el('learn-combo');
     const label = 'AI 演示特性 · ' + hero.name + ' · ' + FEATURES[hero.skill][0];
     this._el('learn-trait')?.setAttribute?.('title', label);
     this._el('learn-trait')?.setAttribute?.('aria-label', label);
-    const action = '学连招 · 三套打法 · ' + hero.name + ' · ' + keys + ' · AI 示范和跟练';
+    const action = '学连招 · 三套打法 · ' + hero.name + (keys ? ' · ' + keys : '') + ' · AI 示范和跟练';
     learn?.setAttribute?.('title', action);
     learn?.setAttribute?.('aria-label', action);
     setTxt('try-cue', OPENING_HINTS[hero.skill]);

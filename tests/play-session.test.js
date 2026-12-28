@@ -73,6 +73,7 @@ function memory() {
   const map = new Map();
   return {
     getItem: key => map.get(key) ?? null,
+    removeItem: key => map.delete(key),
     setItem: (key, value) => map.set(key, value)
   };
 }
@@ -114,5 +115,76 @@ test('reject unknown keys, bad versions and invalid records before writing anyth
     assert.throws(() => restoreRecords(file, target));
     assert.equal(target.getItem(CAREER_STORAGE_KEY), null);
     assert.equal(target.getItem(STORAGE_KEYS.bestKills), null);
+  }
+});
+
+test('only wins and losses accounted for in the career can be restored in solo levels', () => {
+  const { career, bestKills } = STORAGE_KEYS;
+  const target = memory();
+  const previous = JSON.stringify({ v: 1, matches: 3, wins: 1 });
+  target.setItem(career, previous);
+  const file = soloLevels => JSON.stringify({ format: 'jacen789-game-records', version: 1,
+    records: { [bestKills]: 4, [career]: { v: 1, matches: 9, wins: 6, soloLevels } } });
+  for (const levels of [null, [], { expert: null }, { expert: { matches: 450, wins: 450 } },
+    { expert: { matches: 4, wins: 5 } }, { casual: { matches: 4, wins: 0 } },
+    { expert: { matches: 4, wins: 4 }, standard: { matches: 4, wins: 3 } }]) {
+    assert.throws(() => restoreRecords(file(levels), target, assert.fail), /难度/);
+    assert.equal(target.getItem(career), previous);
+    assert.equal(target.getItem(bestKills), null);
+  }
+  const valid = { expert: { matches: 3, wins: 2 }, standard: { matches: 2, wins: 0 } };
+  const plan = restoreRecords(file(valid), target, plan => plan);
+  assert.deepEqual(plan.comparison[1], { name: '单人强敌', local: '未分档', backup: '3 场 2 胜' });
+  plan.replace();
+  assert.deepEqual(JSON.parse(exportRecords(target)).records[career].soloLevels, valid);
+  const sameTotals = restoreRecords(file({ ...valid, expert: { matches: 3, wins: 3 } }), target, p => p);
+  assert.deepEqual(sameTotals.comparison[1], { name: '单人强敌', local: '3 场 2 胜', backup: '3 场 3 胜' });
+});
+
+test('a conflict compares matches, waits for a choice and cannot overwrite a newer result', () => {
+  const store = memory();
+  const { career, bestKills, prefs } = STORAGE_KEYS;
+  const backup = JSON.stringify({ format: 'jacen789-game-records', version: 1,
+    records: { [career]: { v: 1, matches: 8, wins: 4 }, [bestKills]: 7 } });
+  const old = JSON.stringify({ v: 1, matches: 11, wins: 6 });
+  store.setItem(career, old);
+  store.setItem(prefs, 'private');
+  const preview = () => restoreRecords(backup, store, plan => plan);
+  let plan = preview();
+  assert.equal(plan.missing, 1);
+  assert.equal(plan.comparison[0].local, '11 场 6 胜');
+  assert.equal(plan.comparison[0].backup, '8 场 4 胜');
+  assert.equal(store.getItem(bestKills), null);
+  assert.equal(store.getItem(career), old);
+  store.setItem(bestKills, '12');
+  assert.throws(plan.replace, /已变化/);
+  assert.equal(store.getItem(career), old);
+  assert.deepEqual(preview().keep(), { added: 0, skipped: 2 });
+  assert.equal(store.getItem(bestKills), '12');
+  plan = preview();
+  assert.deepEqual(plan.replace(), { added: 0, skipped: 0, replaced: 2 });
+  assert.equal(JSON.parse(store.getItem(career)).matches, 8);
+  assert.equal(store.getItem(bestKills), '7');
+  assert.equal(store.getItem(prefs), 'private');
+  assert.deepEqual(restoreRecords(backup, store, assert.fail), { added: 0, skipped: 2 });
+});
+
+test('a failed replacement rolls back changes, including freshly filled gaps', () => {
+  const { career, bestKills } = STORAGE_KEYS;
+  for (const original of [null, 'unreadable']) {
+    const store = memory();
+    if (original !== null) store.setItem(career, original);
+    store.setItem(bestKills, '9');
+    const backup = JSON.stringify({ format: 'jacen789-game-records', version: 1,
+      records: { [career]: { v: 1, matches: 3, wins: 2 }, [bestKills]: 7 } });
+    const write = store.setItem;
+    store.setItem = (key, value) => {
+      if (key === bestKills) throw new Error('quota');
+      write(key, value);
+    };
+    const plan = restoreRecords(backup, store, plan => plan);
+    assert.throws(plan.replace, /未更改/);
+    assert.equal(store.getItem(career), original);
+    assert.equal(store.getItem(bestKills), '9');
   }
 });

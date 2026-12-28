@@ -108,6 +108,7 @@
     & #lesson-count { margin-left: 4px; font-size: 11px; color: #f1cf91 }
     & #lesson-letter { font: 700 12px system-ui; color: #fff1d7 }
   }
+  #lesson-keys:empty, #lesson-letter:empty { display: none }
   #lesson-keys {
     margin-left: 10px;
     font: 700 12px/1.2 system-ui, sans-serif;

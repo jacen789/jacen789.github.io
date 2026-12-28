@@ -184,6 +184,26 @@ h2 { font-size: 22px; letter-spacing: .06em }
 #stat-battle-of-kunlun:empty::after { content: "还没有读取到战绩" }
 .actions { gap: 10px; margin-block: 20px }
 .actions button, .actions .primary { font-size: 15px; padding: 10px; min-height: 46px; flex: 1 }
+#backup-review table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#backup-review :is(th, td) { border-bottom: 1px solid var(--line); padding: 8px 2px }
+#backup-review th:first-child { width: 29%; text-align: left; font-weight: 500; color: var(--dim) }
+#backup-review th:not(:first-child) { color: var(--gold) }
+#backup-review .actions { margin-block: 14px 0 }
+@media (max-height: 400px) {
+  #game-backup { padding-block: clamp(8px, 12dvh - 24px, 18px) }
+  #game-backup form { margin-bottom: 5px }
+  #backup-review :is(th, td) { padding-block: clamp(2px, 5dvh - 12px, 6px); line-height: 1.35 }
+  #backup-review .actions { margin-top: 8px }
+  #backup-difference { margin-block-start: 6px; line-height: 1.4; font-size: 14px }
+}
 #game-backup [role="status"] { color: var(--gold); margin-bottom: 16px }
 .wake-option { font-size: 15px; color: var(--dim); gap: 8px; flex-wrap: wrap; padding: 16px 0 4px; border-top: 1px solid var(--line); cursor: pointer }
 .wake-option input { width: 19px; height: 19px; accent-color: var(--gold); margin: 0 }

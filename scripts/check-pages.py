@@ -590,6 +590,11 @@ def check_lesson_library(page, touch):
     lesson = APP + '?.practice?.lesson'
     press(page, '#hero-orb-e', touch)
     assert '御兵' in page.locator('#learn-skill').get_attribute('aria-label')
+    if touch:
+        assert page.locator('#learn-skill').inner_text().strip() == '当前招'
+        assert page.locator('#lesson-keys').is_hidden()
+    else:
+        assert page.locator('#lesson-letter').text_content() == 'E'
     press(page, '#learn-skill', touch)
     page.wait_for_function(lesson + '?.round?.lesson?.subject === "E"')
     assert page.locator('#combo-keys kbd').all_text_contents() == ['E']
@@ -1967,10 +1972,33 @@ def check_preferences(page, base):
                     localStorage.setItem('battle_of_kunlun_best_kills', '11')""")
     page.locator('#game-backup input[type=file]').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json', 'buffer': backup})
+    page.locator('#backup-review').wait_for()
+    assert '只补空缺' in page.locator('#backup-keep').inner_text()
+    assert page.evaluate("localStorage.getItem('battle_of_kunlun_career_v1')") is None
+    page.locator('#backup-keep').tap()
     page.wait_for_function("JSON.parse(localStorage.getItem('battle_of_kunlun_career_v1'))?.heroExp['4'] === 50")
     assert page.evaluate("localStorage.getItem('battle_of_kunlun_best_kills')") == '11'
     assert page.evaluate("localStorage.getItem('unrelated_data')") == 'private'
     assert '3 场' in page.locator('#stat-battle-of-kunlun').text_content()
+    page.evaluate("localStorage.setItem('battle_of_kunlun_career_v1', JSON.stringify({v:1,matches:13,wins:4}))")
+    page.locator('#game-backup input[type=file]').set_input_files({
+        'name': 'records.json', 'mimeType': 'application/json', 'buffer': backup})
+    page.locator('#backup-review').wait_for()
+    assert page.locator('#backup-review tbody td').all_text_contents() == [
+        '13 场 4 胜', '3 场 2 胜', '未分档', '2 场 1 胜', '11 次', '7 次']
+    check_hit(page, '#backup-keep')
+    check_hit(page, '#backup-replace')
+    page.once('dialog', lambda prompt: prompt.dismiss())
+    page.locator('#backup-replace').tap()
+    assert page.evaluate("JSON.parse(localStorage.getItem('battle_of_kunlun_career_v1')).matches") == 13
+    assert page.evaluate("localStorage.getItem('battle_of_kunlun_best_kills')") == '11'
+    page.once('dialog', lambda prompt: prompt.accept())
+    page.locator('#backup-replace').tap()
+    page.locator('#backup-review').wait_for(state='hidden')
+    assert '3 场' in page.locator('#stat-battle-of-kunlun').text_content()
+    assert page.evaluate("localStorage.getItem('battle_of_kunlun_best_kills')") == '7'
+    assert page.evaluate("JSON.parse(localStorage.getItem('battle_of_kunlun_career_v1')).soloLevels.expert") == {'matches': 2, 'wins': 1}
+    assert page.evaluate("localStorage.getItem('unrelated_data')") == 'private'
     page.locator('#wake-play').uncheck()
     page.goto(base + GAME)
     page.locator('.core-mod-btn[data-mod="1"]').tap()
