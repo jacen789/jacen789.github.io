@@ -203,6 +203,31 @@
       box-shadow: -2px 2px 0 currentColor;
     }
   }
+  /* Share the clock gutter with the moon. No extra line over the field. */
+  #hud-strip:has(#hud-clock[data-weather]) {
+    grid-template-columns: minmax(0, 1fr) 46px;
+    column-gap: 2px;
+    & #hud-team-score { font-size: 12.5px; word-spacing: -2px }
+    & #hud-team-score.long-score { font-size: 10.5px; word-spacing: -3px }
+  }
+  #hud-clock[data-weather] {
+    position: relative;
+    border-color: transparent;
+    &::before {
+      content: attr(data-weather);
+      position: absolute;
+      width: 13px;
+      height: auto;
+      top: 0;
+      left: -1px;
+      box-shadow: none;
+      color: #a1f2e4;
+      font-weight: 750;
+      text-align: center;
+    }
+    &[data-weather="雷"]::before { color: #ffdb90 }
+    &[data-weather="雪"]::before { color: #e3fdff }
+  }
   #hud-objective {
     grid-area: 3 / 1 / 4 / -1;
     font: 650 11.5px/15px var(--fx-font-sans);

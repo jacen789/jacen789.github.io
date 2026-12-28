@@ -2,7 +2,7 @@ import { HERO_ROSTER, MATCH_DAY_SECONDS, TEAM_BLUE } from '../core/constants.js'
 import { acrossPass, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { LANDMARKS } from '../core/landmarks.js';
 import { teamPoint } from '../core/valley.js';
-import { updateMatchWeather } from '../core/river-weather.js';
+import { WEATHER_PERIOD, updateMatchWeather } from '../core/river-weather.js';
 import { restoreAt } from './death-respawn.js';
 import { createMech } from './unit.js';
 
@@ -42,7 +42,7 @@ export function beginRoam(world, addUnit, team, heroIdx) {
 
 export function stepRoamSky(world, dt) {
   const visit = world.practice.roam;
-  if (!visit.hold) visit.hour = (visit.hour + dt) % MATCH_DAY_SECONDS;
+  if (!visit.hold) visit.hour = (visit.hour + dt) % WEATHER_PERIOD;
   updateMatchWeather(world.weather, visit.hour);
 }
 
@@ -52,9 +52,31 @@ const watches = [
   [4, '候晴'], [29, '候雨'], [46, '入夜'], [64, '雨歇'], [89, '退水'], [111, '破晓'],
 ];
 
+// A direct visit picks the same time as a match, including the river
+// level and light. Changing skies never fast-forwards projectiles.
+export const SKY_STOPS = Object.freeze([
+  ['clear', '晴', 4], ['wind', '谷风', 11], ['rain', '涨水', 29],
+  ['storm', '雷雨', 45], ['night-rain', '夜雨', 56], ['break', '雨歇', 64],
+  ['mist', '河雾', 73], ['ebb', '退水', 86],
+  ['night', '夜', 90], ['snow', '飞雪', 98], ['dawn', '黎明', 113],
+]);
+
+export function visitWeather(world, key, hold = false) {
+  const stop = SKY_STOPS.find(([id]) => id === key);
+  const trip = world.practice?.roam;
+  if (!stop || !trip) return false;
+  trip.hour = stop[2];
+  if (hold) trip.hold = true;
+  stepRoamSky(world, 0);
+  return true;
+}
+
 function nextWatch(world) {
   const now = world.practice.roam.hour;
-  return watches.find(([at]) => at > now + 2) || watches[0];
+  const day = Math.floor(now / MATCH_DAY_SECONDS) * MATCH_DAY_SECONDS;
+  const next = watches.find(([at]) => day + at > now + 2);
+  if (next) return [day + next[0], next[1]];
+  return [(day + MATCH_DAY_SECONDS + watches[0][0]) % WEATHER_PERIOD, watches[0][1]];
 }
 
 export function skyAction(world) {

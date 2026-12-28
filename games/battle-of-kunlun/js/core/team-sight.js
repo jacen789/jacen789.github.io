@@ -1,3 +1,4 @@
+import { isOnWater } from './water-surface.js';
 import { SKILL_CONFIG } from './config.js';
 import { inBloomLight } from './landmarks.js';
 import { lineBlockedByWalls } from './math.js';
@@ -13,16 +14,30 @@ export function structureSight(structure) {
   return (structure.attackRange ?? 265) + 112;
 }
 
+function landSight(sky) {
+  return DAY_SIGHT - (DAY_SIGHT - NIGHT_SIGHT) * (sky?.night || 0);
+}
+
+export function waterSight(sky) {
+  const reach = landSight(sky);
+  if (!sky?.strength) return reach;
+  if (sky.condition === 'mist') return reach - 80 * sky.strength;
+  return sky.condition === 'storm' ? reach + (DAY_SIGHT - reach) * sky.strength : reach;
+}
+
 // Exposure belongs to the subject. A lit lookout cannot see farther
 // into the dark. Camp combat timers and spell effects are not heroes.
-export function pilotSight(sky, subject) {
-  if (!sky?.night) return DAY_SIGHT;
-  if (Number.isInteger(subject?.heroIdx) && (isBrushExposed(subject) || inBloomLight(subject))) return DAY_SIGHT;
-  return DAY_SIGHT - (DAY_SIGHT - NIGHT_SIGHT) * sky.night;
+export function pilotSight(sky, subject, world) {
+  if (!sky?.night && sky?.condition !== 'mist') return DAY_SIGHT;
+  const hero = Number.isInteger(subject?.heroIdx);
+  if (hero && (isBrushExposed(subject) || inBloomLight(subject))) return DAY_SIGHT;
+  const reach = landSight(sky);
+  if (!hero || !world || !sky.strength || (sky.condition !== 'storm' && sky.condition !== 'mist')) return reach;
+  return isOnWater(world, subject) ? waterSight(sky) : reach;
 }
 
 export function visitObservers(world, team, visit, subject) {
-  const reach = pilotSight(world.weather, subject);
+  const reach = pilotSight(world.weather, subject, world);
   for (const m of world.mechs || []) {
     if (!m.dead && m.team === team && visit(m, reach)) return true;
   }

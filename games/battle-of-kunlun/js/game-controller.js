@@ -751,6 +751,8 @@ export class BattleOfKunlunApp {
       openAppPractice(this, 'roam');
       const sites = params.getAll('site');
       if (sites.length === 1 && Object.hasOwn(LANDMARKS, sites[0])) this.practice?.atlas?.returnToSite(sites[0]);
+      const skies = params.getAll('weather');
+      if (skies.length === 1) this.practice?.atlas?.setWeather(skies[0], true);
       return;
     }
     const campKind = observationKind(params.get('observe'));

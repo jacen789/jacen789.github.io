@@ -249,5 +249,15 @@
     "files": {
       "games/battle-of-kunlun/art/passes.webp": "7456f7959b9396f662413bec67b0815e80002c04c5217f515aa8dc8c816ad220"
     }
+  },
+  "kunlun-snowpack": {
+    "source": "依据本作山谷和八处石脉的两种建模状态，使用 Blender Cycles 从原始网格的坡度、高度和材质生成透明雪盖。",
+    "review": "保留三维建模源文件、两次正交投影和打包脚本。核对林冠、石壁、水面及可通行的缺口。",
+    "reference": {
+      "kunlun-snowpack.zip": "9391f507ab4d26759ef1719becaabe0d2799eb0597169ab8e02508092d024212"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/frost.webp": "972db8fb5dd10ca8971fe4246c2115623c45b23fc9d1272b791b8ad2d64a4714"
+    }
   }
 }

@@ -1,6 +1,6 @@
 import { blocksRepair, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { regrowthRate, STUBBLE } from '../core/reeds.js';
-import { isRaining } from '../core/river-weather.js';
+import { CONDITIONS, isRaining } from '../core/river-weather.js';
 import { beastPassage } from './field-notes.js';
 import { aboveWater, fordPoint } from '../core/stone-ford.js';
 import { isOnWater } from '../core/valley.js';
@@ -8,7 +8,7 @@ import { atPier, bedUnderfoot, gapAt, RIVERBED } from '../core/riverbed.js';
 import { openDialog, closeDialog } from '../../../../shared/app-kit.js';
 import { getHeroKit, HERO_ROSTER, WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
 import { RANGE_NAMES, LANDMARKS, landmarkAt } from '../core/landmarks.js';
-import { changeTraveller, skyAction, turnSky, visitSite } from '../engine/roaming.js';
+import { SKY_STOPS, changeTraveller, skyAction, turnSky, visitSite, visitWeather } from '../engine/roaming.js';
 
 // The first line is an experiment. A short cue appears on the ground
 // only where the experiment makes sense. No unseen animal is queried.
@@ -140,6 +140,9 @@ export class ValleyAtlas {
     });
     $('spots').replaceChildren(...this.places);
     window.addEventListener('resize', () => this.placeMarker(), options);
+    const weather = $('weather');
+    weather.replaceChildren(...SKY_STOPS.map(([key, name]) => new Option(name, key)));
+    weather.addEventListener('change', () => this.setWeather(weather.value), options);
     const choice = $('traveller');
     choice.replaceChildren(...HERO_ROSTER.map(h => new Option(h.name, String(h.idx))));
     choice.addEventListener('change', () => {
@@ -172,8 +175,18 @@ export class ValleyAtlas {
     }, options);
   }
 
+  setWeather(key, hold = false) {
+    const g = this.ground;
+    if (!visitWeather(g.world, key, hold)) return;
+    this.showHour();
+    this.sync();
+    g.paint();
+  }
+
   showHour() {
-    const fixed = this.ground.world.practice.roam.hold;
+    const { weather: sky, practice } = this.ground.world;
+    const fixed = practice.roam.hold;
+    $('weather').value = sky.condition || SKY_STOPS.find(([, name]) => name === sky.phase)?.[0] || 'clear';
     $('hour').setAttribute('aria-pressed', String(fixed));
     write($('hour'), fixed ? '恢复流转' : '定住天色');
   }
@@ -257,7 +270,8 @@ export class ValleyAtlas {
     const key = landmarkAt(pilot.x, pilot.y);
     const spot = LANDMARKS[key];
     const sky = world.weather;
-    write(title, (spot?.name || '昆仑') + '·' + sky.phase);
+    const condition = CONDITIONS[sky.condition];
+    write(title, (spot?.name || '昆仑') + '·' + (condition?.name || sky.phase));
     write(tide, skyAction(world));
     const bed = bedUnderfoot(world, pilot);
     const info = bed && RIVERBED[bed.artId];
@@ -265,6 +279,6 @@ export class ValleyAtlas {
     const localCue = site === key ? cue : null;
     const hint = bed?.artId === 'causeway' ? '石堤 · 夫诸能冲开'
       : info ? info.name + ' · ' + info.change : localCue || spot?.hint || '打开山海图看风物';
-    write(help, passHint(world, pilot) || reedHint(world, pilot) || crossingHint(world, pilot) || hint);
+    write(help, passHint(world, pilot) || reedHint(world, pilot) || crossingHint(world, pilot) || condition?.cue || hint);
   }
 }

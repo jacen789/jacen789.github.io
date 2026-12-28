@@ -42,7 +42,7 @@ export function dailyActivity(kind, sky) {
   const rain = isRaining(sky);
   switch (kind) {
     case 'blue_buff': return night ? 'sleep' : rain ? 'shelter' : 'seek';
-    case 'red_buff': return !night ? 'sleep' : rain ? 'shelter' : 'seek';
+    case 'red_buff': return !night ? 'sleep' : rain || sky.condition === 'snow' ? 'shelter' : 'seek';
     case 'flood_ape': return rain ? 'seek' : night ? 'sleep' : 'home';
     case 'earth_boar': return rain ? 'shelter' : night ? 'sleep' : 'seek';
     case 'tyrant': return night ? 'vigil' : 'prowl';
@@ -93,12 +93,12 @@ export function shareMoment(parent, young) {
   return parent.habitTime - (outer ? .4 : 1.44);
 }
 
-export function habitText(camp) {
+export function habitText(camp, sky) {
   switch (camp.habit) {
     case 'home': return Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) < 1 ? '守巢' : '归巢';
     case 'vigil': return '瞑目';
     case 'sleep': return camp.isBoss ? '伏眠' : '酣睡';
-    case 'shelter': return '避雨';
+    case 'shelter': return sky?.condition === 'snow' ? '避雪' : '避雨';
     case 'seek': return camp.kind === 'flood_ape' ? '寻水' : camp.kind === 'earth_boar' ? '探泥' : '觅食';
     case 'eat': return camp.kind === 'blue_buff' ? '啄食' : '采果';
     case 'carry': return camp.kind === 'blue_buff' ? '衔食' : '携果';

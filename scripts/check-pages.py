@@ -1361,6 +1361,39 @@ def check_invite_layout(page, url):
         assert field.evaluate('e => e.selectionStart === 0 && e.selectionEnd === e.value.length')
 
 
+def check_mountain_weather(page, url, touch):
+    response = page.goto(url + '?roam=夫诸&site=crag&weather=storm')
+    assert response.ok and response.from_service_worker
+    page.wait_for_function(APP + '?.world.practice?.roam?.hold && ' + APP + '.world.weather.condition === "storm"')
+    assert page.locator('#practice-title').inner_text() == '章莪·雷雨'
+    # Thunderstorms wet the seam, so a lone F suffices. The reverse
+    # operation still requires a free passage when the stone lands.
+    if touch:
+        press(page, '#btn-phase', True)
+    else:
+        page.keyboard.press('f')
+    page.wait_for_function(APP + '.world.openPasses === 16')
+    press(page, '#practice-scene', touch)
+    check_hit(page, '#atlas-weather')
+    t = page.evaluate(APP + '.world.simTime')
+    for key in ['wind', 'mist', 'snow']:
+        page.locator('#atlas-weather').select_option(value=key)
+        assert page.evaluate(APP + '.world.weather.condition') == key
+        assert page.evaluate(APP + '.world.openPasses') == 16
+    assert page.evaluate("async () => (await fetch('./art/frost.webp')).ok")
+    page.locator('#atlas-traveller').select_option(label='精卫')
+    assert t == page.evaluate(APP + '.world.simTime')
+    press(page, '#atlas-close', touch)
+    page.wait_for_function(APP + '.world.simTime > ' + str(t))
+    if touch:
+        press(page, '#btn-skill-1', True)
+    else:
+        page.keyboard.press('q')
+    page.wait_for_function(APP + '.world.openPasses === 0')
+    assert page.evaluate(APP + '.world.weather.condition') == 'snow'
+    press(page, '#practice-close', touch)
+
+
 def check_study_links(page, url, touch):
     # Offline links use the existing shell. A lesson is a temporary hero choice.
     page.goto(url)
@@ -1427,6 +1460,7 @@ def check_study_links(page, url, touch):
     press(page, '#practice-close', touch)
     assert page.locator('.moba-header #btn-lobby-bgm').is_visible()
     assert not page.evaluate(APP + '.sound.isBGMPlaying()')
+    check_mountain_weather(page, url, touch)
     for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳',
                   '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1', '?sight=1&roam=1', '?sight=2']:
         page.goto(url + query)

@@ -4,7 +4,7 @@ import { TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { fordPoint } from '../js/core/stone-ford.js';
 import { isOnWater } from '../js/core/valley.js';
 import { sceneForTeam } from '../js/render/team-view.js';
-import { surfaceContacts } from '../js/render/surface-trails.js';
+import { drawSnowTracks, surfaceContacts } from '../js/render/surface-trails.js';
 import { SimulationWorld } from '../js/engine/world.js';
 
 function path(ownSkill, rain = 0) {
@@ -127,4 +127,79 @@ test('a fish leaves short waves behind its actual swim, never along a hidden gap
   assert.deepEqual(at(-50), []);
   unit.obscured = false;
   for (let t = -42; t <= 35; t += 5) assert.deepEqual(at(t), []);
+});
+
+test('snow keeps only observed footsteps, never a line through an unseen turn or an actor to target', () => {
+  for (const reduced of [true, false]) {
+    const unit = { x: 450, y: 980, ownSkill: 'pulse', id: 1, team: TEAM_RED };
+    const world = { weather: { condition: 'snow', strength: 1, front: 0 }, elapsed: 0, zones: [] };
+    const view = { world, reduced, team: TEAM_BLUE, local: {}, visible: [unit], snow: { marks: [] },
+      surfaces: new WeakMap(), surfaceFrame: 0, inView: () => true, time: 0 };
+    const ctx = new Proxy({ globalAlpha: 1 }, { get: (obj, key) => obj[key] ?? (() => {}) });
+    function step(dx) {
+      world.elapsed += .05;
+      view.time = reduced ? 0 : world.elapsed;
+      unit.x += dx;
+      view.surfaceFrame++;
+      drawSnowTracks(ctx, view);
+      if (view.visible.includes(unit)) surfaceContacts(view, unit);
+    }
+    for (let i = 0; i < 9; i++) step(10);
+    const old = structuredClone(view.snow.marks);
+    assert.equal(old.length, 1);
+    assert.equal(old[0].shape, 'single');
+    assert.deepEqual(Object.keys(old[0]).sort(), ['dx', 'dy', 'shape', 'time', 'x', 'y']);
+    view.visible = [];
+    for (let i = 0; i < 7; i++) step(-10);
+    assert.deepEqual(view.snow.marks, old);
+    view.visible = [unit];
+    for (let i = 0; i < 4; i++) step(-10);
+    assert.deepEqual(view.snow.marks, old, 'no interpolated step through concealment');
+    for (let i = 0; i < 5; i++) step(-10);
+    assert.equal(view.snow.marks.length, 2);
+    assert.equal(view.snow.marks[1].dx, -1);
+    view.team = TEAM_RED;
+    step(1);
+    assert.equal(view.snow.marks.length, 0);
+    for (let i = 0; i < 10; i++) step(10);
+    assert.ok(view.snow.marks.length);
+    for (let i = 0; i < 28; i++) step(0);
+    assert.equal(view.snow.marks.length, 0);
+  }
+});
+
+test('the snow does not mark flight, a dash, a water crossing or footsteps out of frame', () => {
+  const { view, unit } = path('hunt');
+  const w = view.world;
+  view.snow = { marks: [] };
+  view.visible = [unit];
+  view.inView = () => true;
+  w.weather = { condition: 'snow', strength: 1 };
+  unit.x = 1792;
+  function walk() {
+    for (let i = 0; i < 9; i++) {
+      view.time += .05;
+      unit.x += 11;
+      view.surfaceFrame++;
+      surfaceContacts(view, unit);
+    }
+  }
+  unit.y = 1800;
+  walk();
+  unit.y = 2650;
+  unit.dashTimer = 1;
+  walk();
+  unit.dashTimer = 0;
+  unit.ownSkill = 'blaze';
+  walk();
+  unit.ownSkill = 'hunt';
+  view.inView = () => false;
+  walk();
+  assert.equal(view.snow.marks.length, 0);
+  view.inView = () => true;
+  walk();
+  assert.ok(view.snow.marks.length);
+  w.weather.condition = null;
+  drawSnowTracks(null, view);
+  assert.equal(view.snow.marks.length, 0);
 });

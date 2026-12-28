@@ -1,4 +1,4 @@
-import { MATCH_DAY_SECONDS, WORLD_H, WORLD_W } from './constants.js';
+import { MATCH_DAY_SECONDS, SKILL_CONFIG, WORLD_H, WORLD_W, riverBend, riverWidth } from './constants.js';
 import { clamp } from './math.js';
 
 // Rain wets the ground locally. Night changes takeoff, never the
@@ -70,12 +70,67 @@ export function updateWeather(sky, elapsed, pace = 1) {
   return sky;
 }
 
+// Two different days share the same hydrology. The local rain lesson
+// runs its own short clock and does not opt into these match events.
+export const WEATHER_PERIOD = MATCH_DAY_SECONDS * 2;
+export const CONDITIONS = Object.freeze({
+  wind: { name: '谷风', sign: '风', cue: '顺风下坡，近岸风停' },
+  storm: { name: '雷雨', sign: '雷', cue: '水中易见，传雷更远' },
+  mist: { name: '河雾', sign: '雾', cue: '水中静行，更难被看见' },
+  snow: { name: '飞雪', sign: '雪', cue: '狌狌避雪，地上留足迹' },
+});
+
+const skies = [
+  [6, 23, 'wind'], [38, 55, 'storm'], [68, 85, 'mist'], [94, 110, 'snow'],
+  [132, 147, 'mist'], [151, 162, 'wind'], [169, 179, 'storm'],
+];
+
+function matchSky(sky, t) {
+  sky.condition = null;
+  sky.strength = sky.conditionLeft = 0;
+  for (let i = 0; i <= skies.length; i++) {
+    const [start, end, key] = skies[i % skies.length];
+    if (t < start || i === skies.length) {
+      sky.incoming = key;
+      sky.arrival = start + (i === skies.length ? WEATHER_PERIOD : 0) - t;
+      break;
+    }
+    if (t < end) {
+      sky.condition = key;
+      sky.conditionLeft = end - t;
+      sky.strength = ramp(t, start, start + 2) * ramp(t, end, end - 2);
+    }
+  }
+  return sky;
+}
+
+// Sign in the (x - y) direction. The two banks slope down toward
+// the same channel. The calm strip follows its meanders and width.
+export function valleyWind(sky, x, y) {
+  if (sky?.condition !== 'wind') return 0;
+  const u = (x + y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
+  const v = (y - x) * Math.SQRT1_2 - riverBend(u);
+  return Math.sign(v) * sky.strength * ramp(Math.abs(v) - riverWidth(u), 144, 340);
+}
+
+export function windStride(sky, actor, bearing) {
+  if (sky?.condition !== 'wind' || actor.pulsePushTime > 0 || actor.dashTimer > 0) return 1;
+  const along = (Math.cos(bearing) - Math.sin(bearing)) * Math.SQRT1_2;
+  return 1 + .1 * Math.max(0, along * valleyWind(sky, actor.x, actor.y));
+}
+
+export function waterEchoReach(sky) {
+  const echo = SKILL_CONFIG.waterEcho;
+  return echo.reach + (sky?.condition === 'storm' ? echo.stormBonus * sky.strength : 0);
+}
+
 // Matches run the same sequence more slowly. Only accepted host time
 // drives a guest's terrain. Lost frames cannot add a second clock.
 export function updateMatchWeather(sky, elapsed) {
   // Use the wire clock's millisecond resolution on both sides, including
   // the exact tick when the lip is first covered.
-  return updateWeather(sky, Math.round(elapsed * 1000) / 1000, MATCH_DAY_SECONDS / 32);
+  const at = Math.round(elapsed * 1000) % (WEATHER_PERIOD * 1000) / 1000;
+  return matchSky(updateWeather(sky, at, MATCH_DAY_SECONDS / 32), at);
 }
 
 export function inRunoff(sky, x, y) {

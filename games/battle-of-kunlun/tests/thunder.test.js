@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SKILL_CONFIG, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { updateMatchWeather } from '../js/core/river-weather.js';
 import { hasWaterPath, isOnWater } from '../js/core/valley.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
 import { wildFootprint } from '../js/engine/wild-hunt.js';
@@ -173,6 +174,39 @@ test('one footprint stays put and can be dodged, intercepted, or absorbed withou
     assert.equal(guard.hp < hp[2], answer === 'intercept');
     if (answer === 'shield') assert.equal(back.shieldCharges, 0);
     assert.equal(w.groundMarks.length, 0, 'one hop only');
+  }
+});
+
+test('storm conduction still requires water, and a guest can finish a mark as the storm clears', () => {
+  for (const team of [0, 1]) for (const mode of ['clear', 'storm', 'far', 'dam', 'late']) {
+    const { w, back, beat, place, surface } = crossing(team);
+    w.duelMode = true;
+    w.weather = updateMatchWeather({}, mode === 'clear' ? 29 : 48);
+    place(back, mode === 'far' ? 491 : 490);
+    const hp = back.hp;
+    surface('flood', 330, 190);
+    if (mode === 'dam') surface('dry', 330, 10);
+    beat();
+    const carries = mode === 'storm' || mode === 'late';
+    assert.equal(w.groundMarks.length, +carries, mode);
+    assert.equal(back.hp, hp);
+    if (!carries) continue;
+    updateMatchWeather(w.weather, 56);
+    const water = w.zones.splice(0);
+    for (const includeSlow of [true, false]) {
+      const raw = encodeWorldSnapshot(w, { includeSlow }, 1 - team);
+      const bin = encodeStateBin({ meta: { round: 1, tick: 20, simTime: 56000 }, world: raw });
+      const packet = decodeStateBin(bin).world;
+      assert.ok(validWorld(packet));
+      const [mark] = packet.groundMarks;
+      assert.equal(Math.abs(mark.x - mark.source.x), 310);
+      assert.ok(!validWorld({ ...packet, groundMarks: [{ ...mark, x: mark.x + Math.sign(mark.x - mark.source.x) * 4 }] }));
+    }
+    w.zones.push(...water);
+    if (mode === 'late') surface('bank', 330, 14);
+    stepGroundSkills(w, windup + .02);
+    assert.equal(back.hp < hp, mode !== 'late');
+    assert.equal(w.groundMarks.length, 0);
   }
 });
 

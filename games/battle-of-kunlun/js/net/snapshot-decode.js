@@ -182,7 +182,7 @@ function validGroundMark(mark) {
   const echo = SKILL_CONFIG.waterEcho;
   return inArena(mark.source?.x, mark.source?.y) &&
     mark.life <= echo.windup && mark.radius === echo.radius &&
-    Math.hypot(mark.source.x - mark.x, mark.source.y - mark.y) <= echo.reach + 2;
+    Math.hypot(mark.source.x - mark.x, mark.source.y - mark.y) <= echo.reach + echo.stormBonus + 2;
 }
 const validStream = (s) => validZone(s) && s.life <= 4 && typeof s.moving === 'boolean' &&
   inArena(s.x1, s.y1) && inArena(s.x2, s.y2);

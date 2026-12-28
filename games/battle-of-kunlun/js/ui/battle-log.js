@@ -1,5 +1,6 @@
 import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
-import { pilotSight } from '../core/team-sight.js';
+import { CONDITIONS, waterEchoReach } from '../core/river-weather.js';
+import { pilotSight, waterSight } from '../core/team-sight.js';
 import { isFieldNote, renderFieldNotes } from './field-notes.js';
 import { timeLeft, visibleStatuses } from '../core/combat-status.js';
 import { lairInscription, lairShape } from '../../../../shared/kunlun-diagram.js';
@@ -84,9 +85,22 @@ function updateEffects(list, count, world) {
     });
   }
   const sky = world.practice?.ford ? null : world.weather;
+  if (sky?.incoming) {
+    const next = CONDITIONS[sky.incoming];
+    const now = CONDITIONS[sky.condition];
+    const range = Math.round(waterSight(sky));
+    const detail = sky.condition === 'storm' ? '水中 ' + range + ' · 传雷 ' + Math.round(waterEchoReach(sky))
+      : sky.condition === 'mist' ? '水中静行 ' + range + ' 步可见' : now?.cue || next.cue;
+    if (now || sky.arrival <= 20) rows.unshift({
+      side: 'weather', hero: now ? '天色 · ' + now.name : '天色预报',
+      time: timeLeft(now ? sky.conditionLeft : sky.arrival),
+      effect: { name: now ? '剩余' : '至' + next.name, color: '#ffdf9d' },
+      detail,
+    });
+  }
   if (sky) rows.unshift({
     side: 'weather', hero: '弱水 · ' + sky.phase, time: timeLeft(sky.remaining),
-    effect: { name: '至' + sky.next, color: '#8ce3dc' }, detail: '视野 ' + Math.round(pilotSight(sky)) + ' · ' + riverForecast[sky.phase],
+    effect: { name: '至' + sky.next, color: '#8ce3dc' }, detail: '陆地 ' + Math.round(pilotSight(sky)) + ' · ' + riverForecast[sky.phase],
   });
   const doc = list.ownerDocument;
   const total = rows.length + ' 项';

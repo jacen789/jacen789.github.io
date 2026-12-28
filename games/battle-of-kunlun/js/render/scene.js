@@ -1,4 +1,5 @@
-import { drawSurfaceTrail } from './surface-trails.js';
+import { drawWeatherEffects } from './weather-effects.js';
+import { drawSnowTracks, drawSurfaceTrail } from './surface-trails.js';
 import { drawChangedGround, drawFieldWarnings } from './spell-fields.js';
 import { drawBlazeZones, drawGroundMarks, drawStreams } from './ground-effects.js';
 import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
@@ -34,6 +35,8 @@ export function drawBattlefield(ctx, w, view) {
   drawArenaDeck(ctx, w, view);
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
+  drawWeatherEffects(ctx, w, view);
+  drawSnowTracks(ctx, view);
   drawFieldObjects(ctx, w, view);
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
@@ -73,7 +76,7 @@ export function drawBattlefield(ctx, w, view) {
     drawDomains(ctx, m, view);
     if (!inView(m.x, m.y, 264)) continue;
     const hero = heroActor(m, view);
-    if (hero.self) drawSurfaceTrail(ctx, view, m, hero.height > 1);
+    if (hero.self || w.weather?.condition === 'snow') drawSurfaceTrail(ctx, view, m, hero.height > 1);
     drawFootprint(ctx, hero, view);
     if (m === local) heroes.unshift(hero);
     else heroes.push(hero);

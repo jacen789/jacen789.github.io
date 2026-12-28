@@ -1,8 +1,8 @@
 import { isAirborne } from '../core/beast-motion.js';
 import { isOnWater } from '../core/valley.js';
 
-// Only the local beast and a visible swimming fish leave traces. Screen
-// positions, facing changes and the distance covered by a leap do not count.
+// Outside snowfall only the local beast and a visible swimming fish
+// leave traces. Use ground distance, never camera, turning or a leap.
 const hooves = new Set(['greed', 'hunt', 'flood']);
 function contact(unit) {
   if (unit.kind === 'heluo') return 'fin';
@@ -17,13 +17,16 @@ export function surfaceContacts(view, unit, lifted = false) {
   if (!memory) return [];
   const actor = unit.worldActor ?? unit;
   const fish = unit.kind === 'heluo';
-  if (view.reduced || view.crowded || lifted || unit.obscured ||
+  const snow = !fish && view.snow && view.world.weather?.condition === 'snow' &&
+    view.visible?.includes(unit) && view.inView(unit.x, unit.y, 0);
+  if ((!snow && (view.reduced || view.crowded)) || lifted || unit.obscured ||
       (fish ? !unit.alive || unit.strike || unit.pushTime > 0 :
-        unit !== view.local || unit.dead || unit.ghostTimer > 0 || unit.pulsePushTime > 0 || isAirborne(unit))) {
+        (!snow && unit !== view.local) || unit.dead || unit.ghostTimer > 0 || unit.pulsePushTime > 0 || isAirborne(unit))) {
     memory.delete(actor);
     return [];
   }
-  const { world, team, time } = view;
+  const { world, team } = view;
+  const time = snow ? world.elapsed ?? view.time : view.time;
   const wet = isOnWater(world, unit);
   const shape = contact(unit);
   const pitch = stride[shape];
@@ -33,9 +36,9 @@ export function surfaceContacts(view, unit, lifted = false) {
   // A hidden camp is replaced with a landmark that has a different
   // identity. Never infer a path across even one missed visible frame.
   const skipped = s && view.surfaceFrame !== undefined && view.surfaceFrame !== s.frame + 1;
-  if (!s || skipped || team !== s.team || dt < 0 || dt > .25 || distance > dt * 380 + 6) {
+  if (!s || skipped || snow !== s.snow || team !== s.team || dt < 0 || dt > .25 || distance > dt * 380 + 6) {
     memory.set(actor, { x: unit.x, y: unit.y, time, team, wet, frame: view.surfaceFrame,
-      next: pitch, damp: 0, side: 1, marks: [] });
+      next: pitch, damp: 0, side: 1, snow, marks: [] });
     return [];
   }
 
@@ -54,9 +57,17 @@ export function surfaceContacts(view, unit, lifted = false) {
       const p = { x: s.x + dx * s.next - dy * offset, y: s.y + dy * s.next + dx * offset };
       const water = isOnWater(world, p);
       s.side *= -1;
-      if (!water && (fish || !s.damp)) continue;
+      const placed = time - dt * (1 - s.next / distance);
+      if (snow && !water) {
+        // Copy just an observed contact. No target ID or live reference
+        // can follow the beast once it leaves the observed field.
+        view.snow.marks.push({ ...p, shape, dx, dy, time: placed });
+        if (view.snow.marks.length > 72) view.snow.marks.shift();
+        continue;
+      }
+      if ((!water && (fish || !s.damp)) || (!fish && unit !== view.local) || view.reduced || view.crowded) continue;
       const rain = world.weather?.rain || 0;
-      s.marks.push({ ...p, water, shape, dx, dy, time: time - dt * (1 - s.next / distance),
+      s.marks.push({ ...p, water, shape, dx, dy, time: placed,
         duration: water ? (fish ? .91 : .54) : 1.36 - .69 * rain,
         strength: water ? 1 : s.damp-- / 3 });
       if (s.marks.length > 5) s.marks.shift();
@@ -108,8 +119,8 @@ function wake(ctx, view, p, age) {
   ctx.fill();
 }
 
-function drawWetPrint(ctx, shape) {
-  ctx.fillStyle = '#13414c';
+function drawPrint(ctx, shape, snow = false) {
+  ctx.fillStyle = snow ? '#183141' : '#13414c';
   ctx.beginPath();
   const pad = (x, y, w, h, angle) => {
     ctx.moveTo(x + w * Math.cos(angle), y + w * Math.sin(angle));
@@ -128,12 +139,41 @@ function drawWetPrint(ctx, shape) {
       pad(-10 * scale, side * 4.4 * scale, 2.2 * scale, 2.2 * scale, 0);
     }
   }
+  if (snow) {
+    ctx.strokeStyle = '#e3f5ff';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+  }
   ctx.fill();
   // A short broken highlight reads as moisture even at night.
   ctx.fillStyle = '#a1e5dd';
   ctx.beginPath();
   pad(-4, -2, 3.6, 1.6, 0);
   ctx.fill();
+}
+
+export function drawSnowTracks(ctx, view) {
+  const { world, snow, team } = view;
+  if (!snow) return;
+  const time = world.elapsed ?? view.time;
+  const sky = world.weather;
+  if (sky?.condition !== 'snow' || team !== snow.team || time < snow.time) snow.marks.length = 0;
+  snow.time = time;
+  snow.team = team;
+  let count = 0;
+  for (const p of snow.marks) {
+    const age = (time - p.time) / 1.35;
+    if (age < 0 || age >= 1 || isOnWater(world, p)) continue;
+    snow.marks[count++] = p;
+    if (!view.inView(p.x, p.y, 16)) continue;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.atan2(p.dy, p.dx));
+    ctx.globalAlpha *= sky.strength * (view.crowded ? .49 : .84) * (1 - age * age);
+    drawPrint(ctx, p.shape, true);
+    ctx.restore();
+  }
+  snow.marks.length = count;
 }
 
 export function drawSurfaceTrail(ctx, view, unit, lifted) {
@@ -144,7 +184,7 @@ export function drawSurfaceTrail(ctx, view, unit, lifted) {
     ctx.rotate(Math.atan2(p.dy, p.dx));
     ctx.globalAlpha *= (p.water ? .74 : .95) * p.strength * (1 - age ** 1.4);
     if (p.water) wake(ctx, view, p, age);
-    else drawWetPrint(ctx, p.shape);
+    else drawPrint(ctx, p.shape);
     ctx.restore();
   }
 }

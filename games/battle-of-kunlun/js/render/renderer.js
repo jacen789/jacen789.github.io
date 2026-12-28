@@ -79,6 +79,7 @@ export class GameRenderer {
     this._facing = new WeakMap();
     this._march = new Map();
     this._passMotion = { times: [] };
+    this._snow = { marks: [] };
     this._surfaces = new WeakMap();
     this._surfaceFrame = 0;
     this._objectiveTags = new WeakMap();
@@ -167,6 +168,7 @@ export class GameRenderer {
 
   reset(angleOrDir) {
     this._passMotion = { times: [] };
+    this._snow = { marks: [] };
     this._minimapState.minimapLastMs = -1;
     if (typeof angleOrDir === 'number') {
       this.headAngle = angleOrDir;
@@ -299,7 +301,7 @@ export class GameRenderer {
     const plan = planAim(world, local, aim);
     const view = {
       // Practice can freeze its simulation while the player aims.
-      surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame,
+      surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveTags: this._objectiveTags,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),

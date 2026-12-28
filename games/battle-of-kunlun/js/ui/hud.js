@@ -1,3 +1,4 @@
+import { CONDITIONS } from '../core/river-weather.js';
 import { pilotSight } from '../core/team-sight.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { drawEmblem } from './emblems.js';
@@ -486,10 +487,14 @@ export class HudView {
         this.elClock.textContent = formatElapsed(time);
       }
       const reach = Math.round(pilotSight(world.weather));
-      if (c.sight !== reach) {
+      const sky = CONDITIONS[world.weather?.condition];
+      if (c.sight !== reach || c.sky !== sky) {
+        c.sky = sky;
+        if (sky) this.elClock.setAttribute('data-weather', sky.sign);
+        else this.elClock.removeAttribute?.('data-weather');
         c.sight = reach;
         this.elClock.classList.toggle('moonlit', reach <= 520);
-        this.elClock.title = '神兽视野 ' + reach + ' 步' + (world.weather?.night ? ' · 刚出手、受击或在花光下，560 步内可见' : '');
+        this.elClock.title = (sky ? sky.name + ' · ' + sky.cue + '。' : '') + '陆地视野 ' + reach + ' 步' + (world.weather?.night ? ' · 刚出手、受击或在花光下，560 步内可见' : '');
       }
     }
     if (this.elGoal) {

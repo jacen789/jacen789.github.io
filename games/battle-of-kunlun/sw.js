@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v245`;
+const CACHE_NAME = `${CACHE_PREFIX}v246`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -71,6 +71,7 @@ const APP_SHELL = [
   './art/turns/twin-serpent.webp',
   './art/valley.webp',
   './art/passes.webp',
+  './art/frost.webp',
   './art/winged-tiger.webp',
   './art/portraits.webp',
   './art/spirits.webp',
@@ -117,6 +118,7 @@ const APP_SHELL = [
   './js/core/footing.js',
   './js/core/valley.js',
   './js/core/river-weather.js',
+  './js/core/water-surface.js',
   './js/core/reeds.js',
   './js/core/landmarks.js',
   './js/core/riverbed.js',
@@ -208,6 +210,7 @@ const APP_SHELL = [
   './js/render/valley-floor.js',
   './js/render/surface-trails.js',
   './js/render/river-weather.js',
+  './js/render/weather-effects.js',
   './js/render/phenology.js',
   './js/render/structures.js',
   './js/render/kunlun-gates.js',

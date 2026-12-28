@@ -1,9 +1,11 @@
-import { aboveWater, cutsFord } from './stone-ford.js';
-import { inRunoff, isNight } from './river-weather.js';
+import { isOnWater, sealsWater, zoneContains } from './water-surface.js';
+export { getFrostRadius, isOnWater, naturalWater, zoneContains } from './water-surface.js';
+import { cutsFord } from './stone-ford.js';
+import { isNight } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
-import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN, isInRiver } from './constants.js';
+import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN } from './constants.js';
 import { clamp, closestPointOnSegment, lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
 import { getMechTier } from './roster.js';
 
@@ -87,49 +89,6 @@ export function getFountainSpawnPoint(team, slotIndex = 0, occupants = []) {
     if (vacant((fountain.r - HEAD_R) * Math.cos(angle), (fountain.r - HEAD_R) * Math.sin(angle))) break;
   }
   return point;
-}
-
-export function getFrostRadius(mech) {
-  return Math.round(SKILL_CONFIG.frostRadius * getMechTier(mech).scale);
-}
-
-// Rain belongs to the terrain. It also helps an opponent counter the dragon.
-export function zoneContains(zone, point) {
-  return zone.delay <= 0 && zone.life > 0 &&
-    (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius + 1e-8;
-}
-
-export function naturalWater(sky, x, y, zones) {
-  return isInRiver(x, y) ? !aboveWater(sky, x, y, zones) : Boolean(sky && inRunoff(sky, x, y));
-}
-
-function sealsWater(zone) {
-  return zone.kind === 'bank' || zone.kind === 'dry';
-}
-
-// Temporary banks and drought take precedence over every source. A
-// natural ledge can still be flooded by either team.
-export function isOnWater(world, target) {
-  let flooded = false;
-  for (const zone of world?.zones || []) {
-    if (!zoneContains(zone, target)) continue;
-    if (sealsWater(zone)) return false;
-    if (zone.kind === 'flood' || zone.kind === 'marsh') flooded = true;
-  }
-  if (flooded) return true;
-  if (naturalWater(world?.weather, target.x, target.y, world?.zones)) return true;
-  for (const stream of world?.streams || []) {
-    if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,
-      stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2) return true;
-  }
-  for (const caster of world?.mechs || []) {
-    if (caster.dead || !(caster.frostTimer > 0)) continue;
-    const radius = getFrostRadius(caster);
-    const dx = target.x - caster.x;
-    const dy = target.y - caster.y;
-    if (dx * dx + dy * dy <= radius * radius) return true;
-  }
-  return false;
 }
 
 // A footprint can rekindle as the water recedes. A fireball that

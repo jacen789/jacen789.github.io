@@ -290,7 +290,10 @@ function drawReeds(ctx, b, local, time, sky, reduced) {
   if (inside) disk(ctx, b.x, b.y, b.r, '#18463758', '#c8ffcda3', 1.6);
   stand(ctx, b.x, b.y);
   ctx.globalAlpha = inside ? .45 : 1 - (sky?.night || 0) * .26;
-  if (time) ctx.transform(1, 0, Math.sin(b.y + time * 1.75) * .022, 1, 0, 0);
+  if (time) {
+    const breeze = sky?.condition === 'wind' ? sky.strength * .043 * Math.sin(time * 3.6 + b.x * .006) : 0;
+    ctx.transform(1, 0, Math.sin(b.y + time * 1.75) * .022 + breeze, 1, 0, 0);
+  }
   if (!drawProp(ctx, b.id % 2, b.r / 90)) {
     ctx.scale(1, GROUND_SCALE);
     disk(ctx, 0, 0, b.r, '#27543b', '#b3ce75', 2);
@@ -299,7 +302,7 @@ function drawReeds(ctx, b, local, time, sky, reduced) {
 
   // Fireflies emerge around the clump when the rain lets up. Their
   // places depend only on its roots, never on who's in cover.
-  const glow = sky && sky.night * (1 - sky.rain);
+  const glow = sky && sky.night * (1 - sky.rain) * (sky.condition === 'snow' ? 1 - sky.strength : 1);
   if (glow > .08 && !reduced) {
     ctx.save();
     for (let i = 0; i < 9; i++) {

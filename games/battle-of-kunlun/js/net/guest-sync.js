@@ -1,3 +1,4 @@
+import { windStride } from '../core/river-weather.js';
 import { campAlive } from './snapshot-decode.js';
 import { settleFooting, slideStride } from '../core/footing.js';
 import {
@@ -336,11 +337,11 @@ export class GuestSyncState {
     const frostFx = getFrostEffect(world, me);
     const maxSpeed = computeMechSpeed(me, base, frostFx, world);
     const throttle = num(me.moveThrottle) ? clamp(me.moveThrottle, 0, 1) : 0;
-    const moveSpeed = maxSpeed * throttle;
     const turnRate =
       computeTurnRate(me, base, maxSpeed, frostFx) *
       (CONTROL_TUNING.humanTurnBoost || 1.8);
     const target = num(me.targetAngle) ? me.targetAngle : pred.angle;
+    const moveSpeed = maxSpeed * throttle * windStride(world.weather, me, target);
     const diff = normalizeAngle(target - pred.angle);
     const maxTurn = turnRate * dt;
     pred.angle = Math.abs(diff) <= maxTurn ? target : normalizeAngle(pred.angle + Math.sign(diff) * maxTurn);

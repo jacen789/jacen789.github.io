@@ -1,3 +1,4 @@
+import { waterEchoReach } from '../core/river-weather.js';
 import { recordNote } from '../core/battle-log.js';
 import { SKILL_CONFIG } from '../core/constants.js';
 import { hiddenFrom } from '../core/team-sight.js';
@@ -28,7 +29,7 @@ function traceFirstBeat(world, beat) {
   if (world.hasSight(beat.team, fish) === false || !bird || hiddenFrom(world, bird, beat.team)) return;
   if (lesson.weather.defending && world.zones.some(z => z.kind === 'bank') &&
       !beat.struck.has(bird.id) && !isMechIntangible(bird) &&
-      Math.hypot(bird.x - fish.x, bird.y - fish.y) <= echo.reach &&
+      Math.hypot(bird.x - fish.x, bird.y - fish.y) <= waterEchoReach(world.weather) &&
       !hasWaterPath(world, fish, bird)) {
     const unblocked = Object.create(world);
     unblocked.zones = world.zones.filter(z => z.kind !== 'bank');
@@ -65,7 +66,7 @@ export function carryThunder(world, beat) {
         hiddenFrom(world, enemy, team) || !isOnWater(world, enemy)) continue;
     for (const start of beat.sources) {
       const gap = (enemy.x - start.x) ** 2 + (enemy.y - start.y) ** 2;
-      if (gap > echo.reach ** 2 || gap >= closest || !hasWaterPath(world, start, enemy)) continue;
+      if (gap > waterEchoReach(world.weather) ** 2 || gap >= closest || !hasWaterPath(world, start, enemy)) continue;
       closest = gap;
       point = enemy;
       source = start;
