@@ -829,8 +829,10 @@ def check_practice(page, touch):
     page.wait_for_function(APP + '?.practice?.world?.getLocalMech().heroIdx === 6')
     assert count_visible_screen_controls(page) == 1
     initial_zoom = page.evaluate(APP + '.world.camZoom')
-    assert initial_zoom > 1.2
-    for mode in ('standard', 'wide', 'clear'):
+    initial_mode = 'clear' if touch else 'standard'
+    assert page.evaluate(APP + '.world.cameraMode') == initial_mode
+    zooms = {initial_mode: initial_zoom}
+    for mode in (('standard', 'wide', 'clear') if touch else ('wide', 'clear', 'standard')):
         if touch:
             press(page, '#practice-camera', True)
         else:
@@ -838,8 +840,10 @@ def check_practice(page, touch):
         page.wait_for_function(APP + f".world.cameraMode === '{mode}'")
         press(page, '#practice-reset', touch)
         assert page.evaluate(APP + '.practice.menu.cameraMode') == mode
-        if mode == 'wide':
-            assert page.evaluate(APP + '.world.camZoom') < initial_zoom * .75
+        zooms[mode] = page.evaluate(APP + '.world.camZoom')
+    assert zooms['clear'] > 1.2
+    assert zooms['wide'] < zooms['standard'] < zooms['clear']
+    assert zooms['wide'] < zooms['clear'] * .75
     assert page.evaluate(APP + '.world.camZoom') == initial_zoom
     positions = control_positions(page, touch)
     if touch:

@@ -282,19 +282,24 @@ for (const kind of ['turret', 'blue_buff', 'red_buff']) {
   });
 }
 
-test('a crowded roof can still place the short HP bar in the lower overflow slot', () => {
+test('a covered gate hides its bar instead of flipping below the foundation, then uses a gap without shifting', () => {
   const { ctx, fillRectCalls, fillTextCalls } = createFakeCtx();
   const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };
   const view = { textScale: 1, width: 640, height: 360, team: TEAM_BLUE, now: 1,
     objectiveTags: new WeakMap(), bars: [{ x: 0, y: -40, above: 260, below: 136, halfWidth: 200 }] };
   drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
+  assert.equal(view.bars.length, 1);
+  assert.equal(fillRectCalls.length, 0);
+  assert.equal(view.objectiveTags.has(target), false);
+  view.bars = [{ x: 0, y: -166, above: 200, below: 14, halfWidth: 200 }];
+  drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
   const mark = view.bars.find(bar => bar.objective === target);
-  assert.ok(mark.y > 100 && mark.halfWidth === 50, 'keep normal width when only the title is crowded');
+  assert.ok(mark.y === -145 && mark.halfWidth === 50, 'keep normal width when only the title is crowded');
   view.bars.pop();
-  for (const x of [-80, 80]) view.bars.push({ x, y: 150, above: 60, below: 50, halfWidth: 43 });
+  for (const x of [-80, 80]) view.bars.push({ x, y: -100, above: 180, below: 170, halfWidth: 43 });
   drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
   const narrow = view.bars.find(bar => bar.objective === target);
-  assert.ok(narrow.y > 100 && narrow.halfWidth < 32);
+  assert.ok(narrow.y === mark.y && narrow.halfWidth < 32);
   assert.equal(view.objectiveTags.get(target).y, mark.y);
   assert.ok(fillRectCalls.length && !fillTextCalls.length);
 });
@@ -318,12 +323,12 @@ test('a besieged tower can yield its caption without covering a hero or the cont
   const tag = { target, y: -145, title: '外门 · 破甲', large: true, exposed: true, value: 385 };
   const view = {
     textScale: 1, width: 640, height: 560, camera: { camX: 0, camY: 0, camZoom: 1 },
-    bars: [{ x: 0, y: -53, above: 200, below: 50, halfWidth: 130, body: {} }],
-    hudBounds: [{ x: 0, y: 298, w: 640, h: 262 }],
+    bars: [{ x: 0, y: -53, above: 200, below: 38, halfWidth: 130, body: {} }],
+    hudBounds: [{ x: 0, y: 289, w: 640, h: 271 }],
   };
   drawObjectiveTag(ctx, tag, view);
   const mark = view.bars.find(bar => bar.objective === target);
-  assert.ok(mark && mark.y - mark.above >= -2 && mark.y + mark.below <= 13);
+  assert.ok(mark && mark.y - mark.above >= -14 && mark.y + mark.below <= 0);
   assert.equal(fillTextCalls.length, 0);
   assert.equal(fillRectCalls[0].w, mark.halfWidth * 2);
   assert.equal(fillRectCalls[1].x + fillRectCalls[1].w, 0);

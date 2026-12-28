@@ -5,7 +5,7 @@ import { ARENA_FOUNTAINS, BEAST_SPACING, HEAD_R, MECH_BASE_SPEED, WORLD_H, WORLD
 import { SimulationWorld } from '../js/engine/world.js';
 import { markMechDeadForRespawn, respawnHumanMech } from '../js/engine/combat.js';
 import { getFountainSpawnPoint } from '../js/core/valley.js';
-import { stepMechTurnAndMove } from '../js/engine/unit.js';
+import { computeMechSpeed, stepMechTurnAndMove } from '../js/engine/unit.js';
 import { findAutoAimAngle } from '../js/engine/skills.js';
 import { findBasicAttackAngle } from '../js/engine/basic-attack.js';
 import { ArenaAI } from '../js/engine/ai.js';
@@ -201,6 +201,30 @@ test('simultaneous returns use different spots at home, including a replacement 
     assert.ok(Math.hypot(actor.x - f.x, actor.y - f.y) < f.r);
     for (const other of squad) {
       if (actor !== other) assert.ok(Math.hypot(actor.x - other.x, actor.y - other.y) >= BEAST_SPACING - 1e-6);
+    }
+  }
+});
+
+test('an exact frontal approach skirts the friendly tree without a speed gain or an enemy shortcut', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, heroIdx: 2 });
+    const tree = w.bases[team];
+    const sign = team ? -1 : 1;
+    const angle = Math.atan2(-sign, sign);
+    const radius = tree.r + HEAD_R;
+    const start = { x: tree.x - radius * Math.cos(angle), y: tree.y - radius * Math.sin(angle) };
+    for (const friendly of [false, true]) {
+      Object.assign(pilot, start, { angle, spawnProtectTimer: 0 });
+      for (let i = 0; i < 65; i++) {
+        const { x, y } = pilot;
+        stepMechTurnAndMove(pilot, 1 / 30, MECH_BASE_SPEED, null, angle, 1, [{ ...tree, team: friendly ? team : 1 - team }]);
+        assert.ok(Math.hypot(pilot.x - tree.x, pilot.y - tree.y) >= radius - .001);
+        assert.ok(Math.hypot(pilot.x - x, pilot.y - y) <= computeMechSpeed(pilot, MECH_BASE_SPEED, null) / 30 + .001);
+      }
+      const forward = (pilot.x - tree.x) * Math.cos(angle) + (pilot.y - tree.y) * Math.sin(angle);
+      if (friendly) assert.ok(forward > radius);
+      else assert.ok(forward <= -radius + .001);
     }
   }
 });

@@ -350,25 +350,19 @@ export function drawWild(ctx, camp, view) {
 const TOWER_BAR = 96;
 const SHORT_TOWER_BAR = 52;
 
-// With the roof under a control, inset the strip into the gate. A
-// genuine pile-up covering the whole gate can leave one slot below;
-// a gate hidden behind a thumb pad must not send a label across it.
-function insetBar(view, tower, roof, gap, foot) {
+// If the roof is under a control, use the gate itself. Never move
+// a health bar to a second row on the ground below the gate.
+function insetBar(view, tower, roof, foot) {
   const prior = lastPlate(view, tower);
-  const x = fitLabelX(view, tower.x, TOWER_BAR / 2 + 2);
-  if (x == null) return;
   for (const width of [TOWER_BAR, SHORT_TOWER_BAR]) {
     const half = width / 2 + 2;
+    const x = fitLabelX(view, tower.x, half);
+    if (x == null) continue;
     for (const cx of [x, x - tower.r, x + tower.r]) {
       const place = h => roomForLabel(view, cx, foot + h, half, 4, 9);
-      if (prior && place(prior.y)) return { x: cx, y: foot + prior.y, width };
-      for (let h = -3; h >= roof; h -= 5 * view.textScale) {
-        if (place(h)) return { x: cx, y: foot + h, width };
-      }
-      if (place(3)) return { x: cx, y: foot + 3, width };
-      if (!labelFits(view, cx, foot, half, 4, 9)) continue;
-      const below = tower.r + 34 * view.textScale;
-      for (const h of [tower.r * .8, below, below + gap]) {
+      const bottom = -9 * view.textScale;
+      if (prior && prior.y <= bottom && place(prior.y)) return { x: cx, y: foot + prior.y, width };
+      for (let h = bottom; h >= roof; h -= 5 * view.textScale) {
         if (place(h)) return { x: cx, y: foot + h, width };
       }
     }
@@ -413,12 +407,19 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
       point = placePlate(view, s, anchor, half, top, lower, -12);
     }
     point ??= placePlate(view, s, anchor, half, 4, lower, -12);
+    point = followPlate(view, s, point, half, 4, lower);
     if (!point && tower) {
-      point = insetBar(view, s, tag.y, gap, foot);
-      if (point) width = point.width;
+      const tight = SHORT_TOWER_BAR / 2 + 2;
+      width = SHORT_TOWER_BAR;
+      point = followPlate(view, s, placePlate(view, s, anchor, tight, 4, lower, -12), tight, 4, lower);
+      if (!point) {
+        const inset = insetBar(view, s, tag.y, foot);
+        if (inset) {
+          width = inset.width;
+          point = followPlate(view, s, inset, width / 2 + 2, 4, lower);
+        }
+      }
     }
-    if (!point) return;
-    point = followPlate(view, s, point, width / 2 + 2, 4, lower);
     if (!point) return;
     rememberPlate(view, s, point.x, point.y, point.pressed);
   }

@@ -28,6 +28,9 @@ export function loadBestKills() {
 }
 
 export function loadAppPreferencesAndProfile(app) {
+  if (typeof window !== 'undefined' && window.innerWidth >= 1024 && !hasTouch()) {
+    app.world.setCameraMode?.('standard');
+  }
   try {
     const raw = readStorageItem(STORAGE_KEYS.prefs);
     if (raw) {
@@ -303,13 +306,16 @@ export function bindViewportObservers(app) {
   }
 }
 
+function hasTouch() {
+  return (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
+    Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+}
+
 export function syncAppLayoutMode(app) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   const vw = window.innerWidth || 0;
   const vh = window.innerHeight || 0;
-  const isTouch =
-    (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
-    Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  const isTouch = hasTouch();
   app._isTouchDevice = Boolean(isTouch);
   const isMobileTwin = isTouch && Math.min(vw, vh) <= 900;
 

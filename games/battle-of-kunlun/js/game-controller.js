@@ -270,7 +270,8 @@ export class BattleOfKunlunApp {
   vibrate(pattern) {
     if (!this.sound.enabled) return;
     try {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      if (typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive !== false &&
+          typeof navigator.vibrate === 'function') {
         navigator.vibrate(pattern);
       }
     } catch {}

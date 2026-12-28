@@ -45,7 +45,8 @@ export function stepRecall(world, unit, dt) {
   unit.recallTimer -= dt;
   if (unit.recallTimer > 1e-8) return;
   unit.recallTimer = 0;
-  const { x, y, angle } = getFountainSpawnPoint(unit.team, 0, [...world.mechs, ...world.pendingSpawns]);
+  // Return to the back pair so the first stride out still receives healing.
+  const { x, y, angle } = getFountainSpawnPoint(unit.team, 4, [...world.mechs, ...world.pendingSpawns]);
   world.spawnBurst(unit.x, unit.y, '#9fe9eb', 5, .85, { shape: 'shard' });
   Object.assign(unit, { x, y, angle, targetAngle: angle, dirX: Math.cos(angle), dirY: Math.sin(angle),
     lastSpeed: 0, strideAngle: null, moveThrottle: 0 });

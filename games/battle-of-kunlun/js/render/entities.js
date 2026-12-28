@@ -7,7 +7,7 @@ import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
-import { drawNameplate, extendPlate, followPlate, placePlate, rememberPlate } from './nameplate.js';
+import { drawNameplate, extendPlate, followPlate, placePlate, rememberPlate, roomForLabel } from './nameplate.js';
 import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
 import { MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { OPEN_RIDGE_PATHS, RIDGE_PATHS } from './ridges.js';
@@ -524,21 +524,34 @@ export function drawHeroTags(ctx, actors, view, queue) {
     const rise = (actor.nameHeight ?? height) * RISE_SCALE;
     const offset = -rise - Math.max(56, size * 69);
     const limit = -rise - 18 * size;
-    const find = (half, top, low) => {
-      const point = placePlate(view, m, offset, half, top, low, limit);
-      return followPlate(view, m, point, half, top, low);
+    const core = { halfWidth: self ? 31 : 27, above: m.woundTimer > 0 ? 3 : 1,
+      below: (self ? 8 : 7) + 2.6 * (boost - 1) };
+    const find = (field, half, top, low) => {
+      const point = placePlate(field, m, offset, half, top, low, limit);
+      return followPlate(field, m, point, half, top, low);
     };
-    const fullSlot = find(halfWidth, compactTop, bottom);
-    const narrow = self ? 31 : 27;
-    const point = fullSlot || find(narrow, 1, 11);
+    const wide = find(view, halfWidth, compactTop, bottom);
+    let point = wide || find(view, core.halfWidth, core.above, core.below);
+    // A dash can cross another strip in one step. Keep the HP width
+    // and both anchors. Only the badge that actually blocks it yields.
+    if (!point && placed.length) {
+      const trial = { ...view, bars: placed.map(p => ({ ...p, ...p.core })) };
+      point = find(trial, core.halfWidth, core.above, core.below);
+      if (point) {
+        trial.bars = [{ ...core, ...point }];
+        for (const p of placed) {
+          if (!roomForLabel(trial, p.x, p.y, p.halfWidth, p.above, p.below)) Object.assign(p, p.core);
+        }
+      }
+    }
     if (!point) continue;
     const { x, y } = point;
     rememberPlate(view, m, x, y, point.pressed);
-    const strip = { unit: m, x, y, halfWidth: fullSlot ? halfWidth : narrow,
-      above: fullSlot ? compactTop : 1, below: fullSlot ? bottom : 11 };
+    const strip = { unit: m, x, y, core, ...(wide ? { halfWidth, above: compactTop, below: bottom } : core) };
     placed.push(strip);
 
     plates.push(() => {
+      const fullSlot = strip.halfWidth !== core.halfWidth;
       const above = self ? pilotTop : 4 + Math.ceil(15 * nameBoost);
       const full = fullSlot && name && extendPlate(view, strip, halfWidth, above, m);
       const status = fullSlot && mark && extendPlate(view, strip, Math.max(halfWidth, 29 + 14 * boost), strip.above, m);

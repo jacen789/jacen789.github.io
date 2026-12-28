@@ -1,4 +1,4 @@
-import { MATCH_DAY_SECONDS, SKILL_CONFIG, WORLD_H, WORLD_W, riverBend, riverWidth } from './constants.js';
+import { COMBAT_DEPTH_CONFIG, MATCH_DAY_SECONDS, SKILL_CONFIG, WORLD_H, WORLD_W, riverBend, riverWidth } from './constants.js';
 import { clamp } from './math.js';
 
 // Rain wets the ground locally. Night changes takeoff, never the
@@ -135,6 +135,32 @@ export function waterEchoReach(sky) {
 
 // Matches run the same sequence more slowly. Only accepted host time
 // drives a guest's terrain. Lost frames cannot add a second clock.
+const phaseSign = { 降雨: '雨', 夜雨: '满', 雨歇: '歇', 退水: '退', 水落: '落', 黎明: '曙', 天晴: '晴' };
+
+// One preview in the clock gutter. Read the simulation clock directly:
+// pausing, skipping or joining mid-match must not start another timer.
+export function nextSkyChange(sky, elapsed) {
+  if (!sky || !Number.isFinite(sky.arrival)) return null;
+  const decision = COMBAT_DEPTH_CONFIG.overdrivePhaseSec - elapsed;
+  if (decision > 0 && decision <= 5) return { name: '决胜', sign: '决', seconds: Math.ceil(decision) };
+  let left = sky.remaining, name = sky.next, sign = phaseSign[name];
+  if (name === '夜雨') name = '河水涨满';
+  // Night hunters switch halfway through the light ramp.
+  const untilDark = 10.5 * MATCH_DAY_SECONDS / 32 - elapsed % MATCH_DAY_SECONDS;
+  if (untilDark > 0 && untilDark < left) {
+    left = untilDark;
+    name = '入夜';
+    sign = '夜';
+  }
+  if (sky.arrival < left) {
+    left = sky.arrival;
+    const incoming = CONDITIONS[sky.incoming];
+    name = incoming?.name;
+    sign = incoming?.sign;
+  }
+  return sign && left > 0 && left <= 5 ? { name, sign, seconds: Math.ceil(left) } : null;
+}
+
 export function updateMatchWeather(sky, elapsed) {
   // Use the wire clock's millisecond resolution on both sides, including
   // the exact tick when the lip is first covered.

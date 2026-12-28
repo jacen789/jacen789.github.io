@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA_BASES, ARENA_TURRETS, HERO_ROSTER } from '../js/core/constants.js';
 import { battleGoal, formatElapsed } from '../js/core/battle-guide.js';
-import { updateMatchWeather } from '../js/core/river-weather.js';
+import { nextSkyChange, updateMatchWeather } from '../js/core/river-weather.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { HudView } from '../js/ui/hud.js';
 import { portraitPosition } from '../js/ui/lobby.js';
@@ -100,4 +100,18 @@ test('each of the twenty save slots has a distinct beast and a documented source
     assert.match(chapter, /经$/);
     assert.ok(story.length >= 10);
   });
+});
+
+test('one five-second weather cue follows the match clock, including seeks and only the first decision dawn', () => {
+  const at = t => nextSkyChange(updateMatchWeather({}, t), t);
+  assert.equal(at(.999), null);
+  for (const [t, sign, seconds] of [
+    [1, '风', 5], [11, '雨', 5], [35.9, '满', 1], [36, '雷', 2], [38, '夜', 4],
+    [55, '歇', 5], [64, '退', 4], [89, '雪', 5], [252, '决', 4], [507, '晴', 5], [255.9, '决', 1],
+  ]) {
+    assert.equal(at(t).sign, sign);
+    assert.equal(at(t).seconds, seconds);
+  }
+  assert.equal(at(256), null);
+  assert.equal(nextSkyChange(null, 252), null);
 });

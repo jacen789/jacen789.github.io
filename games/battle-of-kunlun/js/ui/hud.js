@@ -1,4 +1,4 @@
-import { CONDITIONS } from '../core/river-weather.js';
+import { CONDITIONS, nextSkyChange } from '../core/river-weather.js';
 import { pilotSight } from '../core/team-sight.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { drawEmblem } from './emblems.js';
@@ -481,20 +481,26 @@ export class HudView {
 
     // Guests interpolate snapshots without advancing the local simulation.
     if (this.elClock) {
-      const time = Math.floor(matchTimeMs == null ? world.simTime || 0 : matchTimeMs / 1000);
+      const seconds = matchTimeMs == null ? world.simTime || 0 : matchTimeMs / 1000;
+      const time = Math.floor(seconds);
       if (c.elapsed !== time) {
         c.elapsed = time;
         this.elClock.textContent = formatElapsed(time);
       }
       const reach = Math.round(pilotSight(world.weather));
       const sky = CONDITIONS[world.weather?.condition];
-      if (c.sight !== reach || c.sky !== sky) {
+      const soon = !world.practice && nextSkyChange(world.weather, seconds);
+      const forecast = soon ? soon.seconds + ' 秒后' + soon.name : '';
+      if (c.sight !== reach || c.sky !== sky || c.forecast !== forecast) {
         c.sky = sky;
-        if (sky) this.elClock.setAttribute('data-weather', sky.sign);
+        c.forecast = forecast;
+        if (soon || sky) this.elClock.setAttribute?.('data-weather', (soon || sky).sign);
         else this.elClock.removeAttribute?.('data-weather');
+        if (soon) this.elClock.setAttribute?.('data-forecast', String(soon.seconds));
+        else this.elClock.removeAttribute?.('data-forecast');
         c.sight = reach;
         this.elClock.classList.toggle('moonlit', reach <= 520);
-        this.elClock.title = (sky ? sky.name + ' · ' + sky.cue + '。' : '') + '陆地视野 ' + reach + ' 步' + (world.weather?.night ? ' · 刚出手、受击或在花光下，560 步内可见' : '');
+        this.elClock.title = (forecast ? forecast + '。' : '') + (sky ? sky.name + ' · ' + sky.cue + '。' : '') + '陆地视野 ' + reach + ' 步' + (reach < 560 ? ' · 刚出手、受击或在花光下，560 步内可见' : '');
       }
     }
     if (this.elGoal) {

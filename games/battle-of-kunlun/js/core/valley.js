@@ -5,7 +5,7 @@ import { isNight } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
-import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN } from './constants.js';
+import { ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN } from './constants.js';
 import { clamp, closestPointOnSegment, lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
 import { getMechTier } from './roster.js';
 
@@ -62,14 +62,13 @@ export function pickGround(x, y, camera, width, depth) {
   };
 }
 
-// Two files of three points inside each fountain. Leaving the center
-// clear lets a diagonal input skim the crystal instead of pinning the
-// pilot to its back. Half a turn gives red exactly the same exit.
+// Leave the centre free. Each seat is a full footprint inside the
+// fountain and faces the same exit after a half turn.
 export function getFountainSpawnPoint(team, slotIndex = 0, occupants = []) {
   const side = team === 1 ? 1 : 0;
   const fountain = ARENA_FOUNTAINS[side];
   const dir = side ? -Math.SQRT1_2 : Math.SQRT1_2;
-  const offset = ARENA_BASES[side].r + HEAD_R + .5;
+  const radius = fountain.r - HEAD_R - .1;
   const gap = BEAST_SPACING + .5;
   const point = { x: fountain.x, y: fountain.y, angle: Math.atan2(-dir, dir) };
   function vacant(advance, lane) {
@@ -79,7 +78,9 @@ export function getFountainSpawnPoint(team, slotIndex = 0, occupants = []) {
   }
   for (let i = 0; i < 6; i++) {
     const slot = (i + slotIndex) % 6;
-    if (vacant((Math.floor(slot / 2) - 1) * gap, slot % 2 ? offset : -offset)) return point;
+    const row = 1 - Math.floor(slot / 2);
+    const across = row ? radius / 2 : radius;
+    if (vacant(row * Math.sqrt(3) * radius / 2, slot % 2 ? across : -across)) return point;
   }
   // Returning players can stand between two seats. Use the empty aisle
   // or an open part of the fountain without moving the defenders.

@@ -287,6 +287,31 @@ export function computeTurnRate(mech, baseSpeed, speed, frostFx = { frosted: fal
   return TURN_RATE * CONTROL_TUNING.playerTurnGain * speedGain * frenzyTurn * frostTurn;
 }
 
+// A held direction straight into our own grain tree should slide off.
+// Spend at most the untravelled part of this step, before body collision.
+// Dashes, hostile structures and involuntary movement never use this rule.
+function skirtHome(mech, x, y, structures, world, budget) {
+  const home = structures.find(s => s.kind === 'base' && s.team === mech.team && !s.destroyed);
+  if (!home) return;
+  const radius = home.r + HEAD_R, dx = mech.x - home.x, dy = mech.y - home.y;
+  if (Math.abs(Math.hypot(dx, dy) - radius) > .01) return;
+  const used = Math.hypot(mech.x - x, mech.y - y);
+  if (used >= budget * .85 && used <= budget) return;
+  // Travel to the rim first. The remaining arc has a chord no longer
+  // than the available stride, even on a nearly tangential approach.
+  const ox = x - home.x, oy = y - home.y;
+  const from = Math.hypot(ox, oy);
+  if (from < radius - .01) return;
+  const sign = ox * mech.dirY - oy * mech.dirX;
+  const arc = Math.max(0, budget - Math.abs(from - radius)) * (used > budget ? 1 : .85);
+  const turn = arc / radius * (sign > .001 ? 1 : -1);
+  const c = Math.cos(turn) * radius / from, s = Math.sin(turn) * radius / from;
+  const point = { x: home.x + ox * c - oy * s, y: home.y + oy * c + ox * s };
+  if (resolveObstacleCollision(point, world?.obstacles)) return;
+  mech.x = point.x;
+  mech.y = point.y;
+}
+
 export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle = 1, structures = null, world = null) {
   const throttle = Number.isFinite(moveThrottle) ? clamp(moveThrottle, 0, 1) : 1;
   const maxSpeed = computeMechSpeed(mech, baseSpeed, frostFx, world);
@@ -324,7 +349,9 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
     mech.y = clamp(mech.y + mech.dirY * speed * dt, minB, WORLD_H - minB);
   }
   resolveObstacleCollision(mech, world?.obstacles);
-  if (structures) resolveStructureCollision(mech, structures);
+  if (structures && resolveStructureCollision(mech, structures) && isCompactHuman) {
+    skirtHome(mech, x, y, structures, world, speed * dt);
+  }
   if (world) slideStride(world, mech, x, y);
 
   if (mech.body && mech.body.length > 0) {
