@@ -2,13 +2,13 @@ import { pointToSegmentDistSq, raycastWallHit } from '../core/math.js';
 import { GROUND_SCALE } from '../core/valley.js';
 import { ridgeCover } from './terrain-cover.js';
 
-const swings = new WeakMap();
+const limits = new WeakMap();
 export const SWING_LIFT = 21 / GROUND_SCALE;
 
 // The attack is a fan, not one centre ray. The inside of a long tail
 // can hit a rock while its tip still sweeps past the end of the wall.
 // Sample both sides of each tangent so a narrow pass stays open.
-function reachPath(x, y, reach, walls) {
+function reachPath(x, y, reach, walls, lift) {
   const angles = [];
   for (let i = 0; i < 96; i++) angles.push(i * Math.PI / 48);
   function tangent(dx, dy, radius) {
@@ -37,27 +37,36 @@ function reachPath(x, y, reach, walls) {
   const path = new Path2D();
   for (let i = 0; i < angles.length; i++) {
     const p = raycastWallHit(x, y, angles[i], reach, walls);
-    if (i) path.lineTo(p.x, p.y - SWING_LIFT);
-    else path.moveTo(p.x, p.y - SWING_LIFT);
+    if (i) path.lineTo(p.x, p.y - lift);
+    else path.moveTo(p.x, p.y - lift);
   }
   path.closePath();
   return path;
 }
 
-export function clipSwing(ctx, cut, view) {
+// Apply the same line of sight at the feet of a wild animal and at
+// shoulder height for a raised weapon. A repaired pass changes walls.
+export function clipReach(ctx, source, view, reach, lift = 0) {
   const walls = view.world?.obstacles;
-  if (cut.wallPierce || !walls?.length || typeof Path2D === 'undefined') return;
-  const key = cut.worldActor ?? cut;
-  const { x, y, radius } = cut;
-  const reach = radius + 56;
-  let stored = swings.get(key);
-  if (!stored || stored.walls !== walls || stored.x !== x || stored.y !== y || stored.radius !== radius) {
+  if (!walls?.length || typeof Path2D === 'undefined') return;
+  const key = source.worldActor ?? source;
+  const { x, y } = source;
+  let stored = limits.get(key);
+  if (!stored || stored.walls !== walls || stored.x !== x || stored.y !== y || stored.reach !== reach || stored.lift !== lift) {
     const near = walls.filter(w => pointToSegmentDistSq(x, y, w.x1, w.y1, w.x2, w.y2) < (reach + w.r) ** 2);
-    const limit = near.length ? reachPath(x, y, reach, near) : null;
-    stored = { walls, x, y, radius, limit };
-    swings.set(key, stored);
+    const limit = near.length ? reachPath(x, y, reach, near, lift) : null;
+    stored = { walls, x, y, reach, lift, limit };
+    limits.set(key, stored);
   }
   if (stored.limit) ctx.clip(stored.limit);
+}
+
+export function clipSwing(ctx, cut, view) {
+  if (cut.wallPierce || !view.world?.obstacles?.length || typeof Path2D === 'undefined') return;
+  const { x, y } = cut;
+  const reach = cut.radius + 56;
+  clipReach(ctx, cut, view, reach, SWING_LIFT);
+
   // Contact works even on the flat fallback map. The painted rock can
   // arrive halfway through a swing and hide more of the attacking arm.
   const cover = ridgeCover(x, y, view, reach, reach, reach + SWING_LIFT);

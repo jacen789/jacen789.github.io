@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "274",
+  "release": "275",
   "inputs": {
     "../../scripts/build-game.mjs": "8d0ae6751fae808959765f7cfc37e2c131ee364a31d1b44b1ca038865a3e1f9f",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -35,7 +35,7 @@
     "js/core/beast-arts.js": "80ff0295383fa5e145892ca6960694c76af978e27bc52b8c7ca973f00d8fb4c7",
     "js/core/beast-motion.js": "32b42f5f1847d06ace51e05ce36d2715cc2927feae916d7fd6c5b60a3ede1909",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "5824e1ff253a57eb4d8d9dae96ad5d22e0c5c4cf2b31f5e229ea739fbba8b6fe",
+    "js/core/config.js": "79c11c14c2bf3e20b26391cde5953dc8cd50bb5791a278324d4d5ba2ff0993a9",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -159,7 +159,7 @@
     "js/render/ridges.js": "bc254c232867aab6676d56cd77be841f1e98f22f8274c0a2485e16379b7530a7",
     "js/render/river-weather.js": "bec5c6bf72753367d066066e123eb9fccbc15b861f4297116192657d28755be7",
     "js/render/riverbed.js": "8d92f20f9397ed3879d75be6954c3aebed90b289b055093a836a991567370baa",
-    "js/render/scene.js": "4c6c6f6e397f0732c5d0e52aaf83a58b81cc8510075b3a02993bec34195e55fe",
+    "js/render/scene.js": "1c377bccdf5d14b00aef24271d19f9c5fb6cdde0fa08b6450363777f1e83ba01",
     "js/render/scouting.js": "912fa5905911a5b2e9a4ef2882e6ba88adb076ab5d6d4b3c6a6db09cf34d72fb",
     "js/render/serpent.js": "8f7bb18bdd7aaff693b7b86e8514a3db6aa5fb161add4df3ff62033f372cf35c",
     "js/render/space.js": "78155fdaf38b3243e36bc2dfed490a9223e2924d47f31527c82348d1bdc56985",
@@ -170,12 +170,12 @@
     "js/render/strikes.js": "3194d0ea7a9fa8a29e560f02e65d829ce7389a406486c56ecdd6e63ca9aad3b4",
     "js/render/structures.js": "997c577681c08c6120c0e14fa9c21b3ae8b8311f088e3769c4ec112c74a603f0",
     "js/render/surface-trails.js": "f03a8228d9bc950d0ee9f4593d2c80629258f47e5ff8e2c44067fc1b430f4863",
-    "js/render/swing-cover.js": "0f235446cb9fe7214591927d5630a0ffac329e9f0d8c53e8eed0f49c2e73922f",
+    "js/render/swing-cover.js": "f74dae559d4a18002df90cccf9b818860a606c160747809e7beeaf64cf1c2142",
     "js/render/team-view.js": "003bcbe3a54d2f0010e4d67a4e5b1a2ee1c1a64515656f1634d9fa25208aa2c9",
     "js/render/terrain-cover.js": "fce46c0384a278d273c11fd0aba8d5e4ffcdc9e841b4860aab9a62f75a54b236",
     "js/render/valley-floor.js": "c1d7fbbdb9b17e30da93e06f36ad2b8394cbdbf594eccf2690372f1b9d2505ee",
     "js/render/weather-effects.js": "ccbdad4cbe97cb6cbc5e9b34f7ee2216d093ba1d29bf807bc2c6a4476f65c587",
-    "js/render/wild-strike.js": "332eca76e44e2dd4664e8c9903dd9402ae4fae84846bd69f75365b189bbbe0eb",
+    "js/render/wild-strike.js": "ce9edda4edb2b451ea690df99c68b8d904787b318d4e51a2650843e1ee77f022",
     "js/ui/atlas.js": "3499daba355272e2493ede1193fa53e95796badcff9339adcfbc29476966a97f",
     "js/ui/battle-log.js": "54a473bcd14ca25dedaeee68004924f484446ee4a063908a4423d465c17ae994",
     "js/ui/battle-tips.js": "814f151c20752cc3752bd8d6ccdabd9b36e32f1438206068e49437f9fab56e32",
@@ -204,9 +204,9 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "a512ac172e0649af454a237205a6eedeb7e962ade78ca0fcb34619dd004d78dc",
+    "dist/js/app.js": "6629c9ed8d5a67b0eb5c8904b922041f1cf01eebd814964eb596a3bf9b35cc9a",
     "dist/app.css": "f3c7234c67142896b99d22860d7d9ea191809a1e9300cb3a9d974e2133adc283",
-    "index.html": "0b9f5d3f224ef9cc06fa421d5c04ef6b561ce502ede8a9dc582b9bae7a53da5d",
-    "sw.js": "b3ba7074c6524889d5378059a229109029e229851a2c1bc53548b2f295102dfb"
+    "index.html": "cc9750474c148e2fc2d50b52e14c7d1f0fb527ccbb0056ccbca56663ba9d6d3c",
+    "sw.js": "8fce540a33808717b28adb0b29c7ea84f06a4209264b35af593f6dd79bf6a836"
   }
 }

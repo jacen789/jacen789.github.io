@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import { SimulationWorld } from '../js/engine/world.js';
+import { advanceStrike } from '../js/engine/wild-hunt.js';
 import { deployFormation } from '../js/engine/minions.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { MOUNTAIN_PASSES, setOpenPasses } from '../js/core/mountain-passes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawBattlefield } from '../js/render/scene.js';
 import { stagePebble } from '../js/render/strikes.js';
-import { drawWildRelease, stageWildStone } from '../js/render/wild-strike.js';
+import { drawWildWarning, stageWildStrike } from '../js/render/wild-strike.js';
 import { WILD_STRIKES } from '../js/core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../js/core/valley.js';
 import { drawShockwaves } from '../js/render/impacts.js';
@@ -421,23 +422,95 @@ test('a thrown stone has one flight and one shadow at every level of detail', ()
   }
 });
 
+for (const team of [0, 1]) {
+  test(`seat ${team} matches wild warnings to the same locked attack through a breach and repair`, () => {
+    const { world, hero } = prepare(team);
+    const pass = MOUNTAIN_PASSES[0];
+    const camp = { kind: 'blue_buff', name: '灌灌', x: pass.x - 82, y: pass.y,
+      atkDmg: 16, strike: { x: pass.x + 60, y: pass.y, remaining: .1 } };
+    world.neutrals.push(camp);
+    Object.assign(hero, { x: camp.strike.x, y: camp.strike.y, spawnProtectTimer: 0 });
+    const ctx = context();
+    let mask;
+    ctx.clip = (path, rule) => { if (!rule) mask = path; };
+    const warn = open => {
+      setOpenPasses(world, open ? pass.bit : 0);
+      const view = fieldView(world, team);
+      const caster = view.world.neutrals[0];
+      mask = null;
+      drawWildWarning(ctx, caster, view);
+      assert.equal(ctx.states.length, 0);
+      assert.ok(mask?.contains(caster.x, caster.y));
+      assert.equal(mask.contains(view.local.x, view.local.y), open);
+      return mask;
+    };
+    for (const quake of [false, true]) {
+      camp.aoeRadius = 185;
+      camp.aoeWindup = quake ? .45 : 0;
+      const original = warn(false);
+      assert.equal(warn(false), original);
+      warn(true);
+      warn(false);
+    }
+    camp.aoeWindup = 0;
+    for (const open of [false, true, false]) {
+      camp.strike.remaining = .1;
+      warn(open);
+      const hp = hero.hp;
+      advanceStrike(world, camp, .1);
+      assert.equal(hero.hp < hp, open);
+      assert.equal(camp.strike.x, pass.x + 60);
+    }
+  });
+}
+
+test('raised water and soil have separate shadows and pass in front of or behind creatures', () => {
+  for (const kind of ['earth_boar', 'flood_ape']) for (const crowded of [true, false]) {
+    const ctx = context(), shadows = [], pieces = [], bodies = [];
+    const camp = { kind, x: 420, y: 500, accent: '#e5aaaa', strike: { x: 480, y: 500, remaining: -.12 } };
+    const view = { crowded, survey: true };
+    ctx.arc = (x, y) => shadows.push([x, y]);
+    ctx.translate = (x, y) => pieces.push([x, y]);
+    stageWildStrike(ctx, camp, view, bodies);
+    assert.equal(bodies.length, crowded ? 4 : 8);
+    assert.equal(shadows.length, bodies.length);
+    assert.equal(pieces.length, 0);
+    for (const { depth, body, draw } of bodies) {
+      assert.equal(depth, body.y + body.z * GROUND_SCALE / RISE_SCALE);
+      draw(ctx, body, view);
+    }
+    assert.equal(shadows.length, bodies.length);
+    assert.equal(pieces.length, bodies.length);
+    for (const [i, [x, y]] of pieces.entries()) {
+      assert.equal(shadows[i][0], x);
+      assert.equal(y, shadows[i][1] - bodies[i].body.z * RISE_SCALE / GROUND_SCALE);
+    }
+    assert.equal(ctx.states.length, 0);
+  }
+});
+
 test('the wild throw puts its shadow on the floor once and keeps its warning above the melee', () => {
   const ctx = context(), ground = [], thrown = [];
   ctx.arc = (x, y) => ground.push([x, y]);
   ctx.translate = (x, y) => thrown.push([x, y]);
   const camp = { kind: 'red_buff', x: 400, y: 620, strike: {
     x: 650, y: 480, remaining: WILD_STRIKES.red_buff.windup * .42 } };
-  const stone = stageWildStone(ctx, camp, {});
+  const bodies = [];
+  stageWildStrike(ctx, camp, {}, bodies);
+  assert.equal(bodies.length, 1);
+  const [{ body: stone, draw, depth }] = bodies;
+  assert.equal(depth, Infinity);
   assert.ok(stone && Math.abs(stone.u - .5) < 1e-6);
   assert.equal(ground.length, 1);
-  drawWildRelease(ctx, camp, {}, stone);
+  draw(ctx, stone, {});
   assert.equal(ground.length, 1);
   assert.equal(thrown[0][0], ground[0][0]);
   assert.ok(thrown[0][1] < ground[0][1]);
   assert.equal(ctx.states.length, 0);
   camp.strike.x = 410;
   camp.strike.y = 600;
-  assert.equal(stageWildStone(ctx, camp, {}), undefined);
+  stageWildStrike(ctx, camp, {}, bodies);
+  assert.equal(bodies.at(-1).body, camp);
   assert.equal(ground.length, 1);
 });
 

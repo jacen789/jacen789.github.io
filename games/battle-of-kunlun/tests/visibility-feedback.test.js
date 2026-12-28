@@ -31,7 +31,7 @@ import { drawTags } from '../js/render/scene.js';
 import { beastMotion } from '../js/core/beast-motion.js';
 import { drawDomains, drawHeroTags } from '../js/render/entities.js';
 import { drawCampSigns } from '../js/render/valley-floor.js';
-import { drawWildRelease, drawWildWarning } from '../js/render/wild-strike.js';
+import { stageWildStrike, drawWildWarning } from '../js/render/wild-strike.js';
 import { alertRadius, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { drawGroundLabel, reserveEffect, roomForLabel } from '../js/render/nameplate.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -161,12 +161,20 @@ test('the adult throws three feathers and its young throw one, with shadows insi
       strike: { x: 320, y: 200, remaining: windup * .4 } };
     const points = [];
     ctx.translate = (x, y) => points.push({ x, y });
-    drawWildRelease(ctx, camp, {});
+    const bodies = [];
+    stageWildStrike(ctx, camp, {}, bodies);
+    const count = camp.parentId ? 1 : 3;
+    assert.equal(points.length, count);
+    assert.equal(bodies.length, count);
+    for (const { draw, body, depth } of bodies) {
+      assert.equal(depth, Infinity);
+      draw(ctx, body, {});
+    }
     // The feather and its ground shadow share the same x. The raised
     // feather projects higher than its shadow on the tilted plane.
-    assert.equal(points.length, camp.parentId ? 2 : 6);
-    for (let i = 0; i < points.length; i += 2) {
-      const shadow = points[i], feather = points[i + 1];
+    assert.equal(points.length, count * 2);
+    for (let i = 0; i < count; i++) {
+      const shadow = points[i], feather = points[i + count];
       assert.ok(Math.abs(shadow.x - 240) < .01 && feather.x === shadow.x);
       assert.ok(Math.abs(shadow.y - camp.y) < radius && feather.y < shadow.y);
     }

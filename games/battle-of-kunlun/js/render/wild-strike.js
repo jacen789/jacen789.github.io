@@ -1,6 +1,15 @@
 import { waveConnected, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { clipReach } from './swing-cover.js';
+import { ridgeCover } from './terrain-cover.js';
 import { disk, ENEMY, halo, INK, polygon, stand, TAU, telegraph } from './space.js';
+
+// The shared ray test decides which side of a wall can be hit.
+// The locked footprint itself determines the outer edge of danger.
+function clipWildReach(ctx, camp, view, radius) {
+  const d = Math.hypot(camp.strike.x - camp.x, camp.strike.y - camp.y);
+  clipReach(ctx, camp, view, d + radius + 56);
+}
 
 // A capsule for a swept path, a circle for a single impact. The rim is
 // stationary. A moving feather or descending claws time the impact.
@@ -10,6 +19,7 @@ export function drawWildWarning(ctx, camp, view) {
   const ink = Math.max(1, Math.min(2, .56 / (view.cssScale || 1)));
   if (camp.aoeWindup > 0) {
     ctx.save();
+    clipReach(ctx, camp, view, camp.aoeRadius + 56);
     ctx.translate(camp.x, camp.y);
     ctx.scale(ink, ink);
     telegraph(ctx, 0, 0, camp.aoeRadius / ink, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || .85));
@@ -23,6 +33,7 @@ export function drawWildWarning(ctx, camp, view) {
   const dx = x - camp.x, dy = y - camp.y;
   const length = line ? Math.hypot(dx, dy) : 0;
   ctx.save();
+  clipWildReach(ctx, camp, view, radius);
   ctx.translate(x, y);
   ctx.rotate(Math.atan2(dy, dx));
   if (camp.kind === 'heluo') {
@@ -161,89 +172,128 @@ function drawUplift(ctx, radius, water, t, ink) {
   ctx.restore();
 }
 
-function flingBank(ctx, camp, x, y, t, view) {
+// Resolve each airborne piece once. Incoming feathers and stones
+// stay readable over a melee. Spent feathers, spray and soil can pass
+// behind a body. Their shadows have already landed on the ground.
+function airborne(bodies, view, draw, piece, incoming = false) {
+  const { x, y, z } = piece;
+  const cover = ridgeCover(x, y, view, 48, 64, 64 + z * RISE_SCALE / GROUND_SCALE);
+  const depth = incoming ? Infinity : y + z * GROUND_SCALE / RISE_SCALE;
+  bodies.push({ depth, cover, draw, body: piece });
+}
+
+function stageBank(ctx, camp, view, bodies, t) {
   const water = camp.kind === 'flood_ape';
-  const a = Math.atan2(y - camp.y, x - camp.x);
+  const a = Math.atan2(camp.strike.y - camp.y, camp.strike.x - camp.x);
   const v = view.reduced ? .48 : t;
-  ctx.save();
-  ctx.globalAlpha *= 1 - t * t;
-  // Each fragment leaves the ground plane and falls back onto its own
-  // shadow. The mouth of the spray always faces away from the caster.
+  const alpha = (1 - t * t) * (view.crowded ? .74 : 1);
+  ctx.globalAlpha *= alpha;
   for (let k = 0; k < (view.crowded ? 4 : 8); k++) {
     const angle = a + (k - 3.5) * .71;
     const r = 11 + (46 + k % 3 * 13) * v;
-    const u = x + Math.cos(angle) * r, w = y + Math.sin(angle) * r;
-    const height = 4 * v * (1 - v) * (water ? 58 : 40) * (.54 + .18 * (k % 4));
+    const x = camp.strike.x + Math.cos(angle) * r, y = camp.strike.y + Math.sin(angle) * r;
+    const z = 4 * v * (1 - v) * (water ? 58 : 40) * (.54 + .18 * (k % 4));
     const d = k % 2 ? 6 : 9;
-    disk(ctx, u, w, d * .74, '#14312e59');
-    ctx.save();
-    stand(ctx, u, w, height);
-    ctx.rotate(angle + (water ? -.4 : v * 2.6));
-    if (water) {
-      polygon(ctx, [-15,0, 1,-6, 10,-2, 7,4, -2,5], '#4dcfdc', '#ceffff', 1.9);
-    } else {
-      polygon(ctx, [-d,1, -2,-d, d,-3, d,6, -2,8], '#a86337', '#673c2a', 2);
-      polygon(ctx, [-d,1, -2,-d, d,-3, 0,2], '#ffe2a0');
-    }
-    ctx.restore();
+    disk(ctx, x, y, d * .74, '#14312e59');
+    airborne(bodies, view, drawChip, { x, y, z, d, alpha, water, angle: angle + (water ? -.4 : v * 2.6) });
+  }
+}
+
+function drawChip(ctx, { x, y, z, d, water, angle, alpha }) {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  stand(ctx, x, y, z);
+  ctx.rotate(angle);
+  if (water) {
+    polygon(ctx, [-15,0, 1,-6, 10,-2, 7,4, -2,5], '#4dcfdc', '#ceffff', 1.9);
+  } else {
+    polygon(ctx, [-d,1, -2,-d, d,-3, d,6, -2,8], '#a86337', '#673c2a', 2);
+    polygon(ctx, [-d,1, -2,-d, d,-3, 0,2], '#ffe2a0');
   }
   ctx.restore();
 }
 
-// Keep the falling stone legible over the melee. Only its shadow can
-// land under a body, a gate or a ridge. A close slam has no flight.
-export function stageWildStone(ctx, camp, view) {
-  if (camp.kind !== 'red_buff' || view.reduced || !(camp.strike?.remaining > 0)) return;
-  const { x, y, remaining } = camp.strike;
-  const { windup, reach } = WILD_STRIKES.red_buff;
-  const t = 1 - remaining / windup;
-  if (t <= .16 || Math.hypot(x - camp.x, y - camp.y) <= reach + 25) return;
-  const u = (t - .16) / .84;
-  const sx = camp.x + u * (x - camp.x), sy = camp.y + u * (y - camp.y);
-  disk(ctx, sx, sy, 10, '#1420278c');
-  return { sx, sy, u };
-}
-
-function drawStone(ctx, { sx, sy, u }) {
-  stand(ctx, sx, sy, 47 * (1 - u) + 86 * 4 * u * (1 - u));
+function drawStone(ctx, { x, y, z, u }) {
+  ctx.save();
+  stand(ctx, x, y, z);
   ctx.rotate(4 * u);
   polygon(ctx, [-10, -4, -5, -12, 7, -9, 12, 1, 5, 10, -7, 9], '#6f4234', '#ffe3a2', 2);
   polygon(ctx, [-10, -4, -5, -12, 7, -9, 2, -1], '#efb36a');
+  ctx.restore();
 }
 
-// The same locked path carries a fan from the adult or one flight
-// feather from the young. Shadows stay inside the true damage strip.
-function drawQuills(ctx, camp, x, y, flight, fade) {
-  const dx = x - camp.x, dy = y - camp.y;
+function stageQuills(ctx, camp, view, bodies, flight, fade) {
+  const dx = camp.strike.x - camp.x, dy = camp.strike.y - camp.y;
   const length = Math.max(1, Math.hypot(dx, dy));
   const lift = camp.parentId ? 28 : 42;
   const peak = camp.parentId ? 16 : 23;
-  const height = (1 - flight) * (lift + peak * 4 * flight);
+  const z = (1 - flight) * (lift + peak * 4 * flight);
   const fall = (lift + peak * 4 * (2 * flight - 1)) * RISE_SCALE;
   const fan = camp.parentId ? 0 : 1;
+  const alpha = (1 - fade) * (view.crowded && flight === 1 ? .74 : 1);
+  ctx.globalAlpha *= alpha;
   for (let i = -fan; i <= fan; i++) {
     const spread = i * (21 * flight + fade * 6);
-    const sx = camp.x + dx * flight - dy / length * spread;
-    const sy = camp.y + dy * flight + dx / length * spread;
+    const x = camp.x + dx * flight - dy / length * spread;
+    const y = camp.y + dy * flight + dx / length * spread;
     const size = i || camp.parentId ? .75 : 1;
     ctx.save();
-    ctx.globalAlpha *= 1 - fade;
-    ctx.save();
-    ctx.translate(sx, sy);
+    ctx.translate(x, y);
     ctx.rotate(Math.atan2(dy, dx));
     ctx.scale(size, size);
     polygon(ctx, [-30, 0, -14, -5, 0, 0, -18, 5], '#15252766');
     ctx.restore();
-    stand(ctx, sx, sy, height);
-    ctx.rotate(Math.atan2(dy * GROUND_SCALE + fall, dx) + i * (.13 + fade * .32));
-    ctx.scale(size, size);
-    ctx.lineJoin = 'round';
-    polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -29, 1, -34, 7, -15, 5],
-      '#78dce7', '#154b65', 2);
-    polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -25, 0], '#effffe');
-    polygon(ctx, [0, 0, -13, -2, -34, 1, -15, 1], '#ffecad');
-    ctx.restore();
+    const angle = Math.atan2(dy * GROUND_SCALE + fall, dx) + i * (.13 + fade * .32);
+    airborne(bodies, view, drawQuill, { x, y, z, angle, size, alpha }, flight < 1);
   }
+}
+
+function drawQuill(ctx, { x, y, z, size, angle, alpha }) {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  stand(ctx, x, y, z);
+  ctx.rotate(angle);
+  ctx.scale(size, size);
+  ctx.lineJoin = 'round';
+  polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -29, 1, -34, 7, -15, 5],
+    '#78dce7', '#154b65', 2);
+  polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -25, 0], '#effffe');
+  polygon(ctx, [0, 0, -13, -2, -34, 1, -15, 1], '#ffecad');
+  ctx.restore();
+}
+
+// Only the ground receives the impact light. The point is locked at
+// wind-up. Breaking or repairing a pass can still change the clear area.
+export function stageWildStrike(ctx, camp, view, bodies) {
+  if (!camp.strike) return;
+  const { x, y, remaining } = camp.strike;
+  const { radius, windup, reach, field } = WILD_STRIKES[camp.kind];
+  const t = 1 - remaining / windup;
+  const quill = camp.kind === 'blue_buff' || camp.kind === 'fledgling';
+  if (remaining > 0) {
+    if (camp.kind === 'heluo') return;
+    if (!view.reduced && camp.kind === 'red_buff' && t > .16 && Math.hypot(x - camp.x, y - camp.y) > reach + 25) {
+      const u = (t - .16) / .84;
+      const sx = camp.x + u * (x - camp.x), sy = camp.y + u * (y - camp.y);
+      const z = (1 - u) * (47 + 344 * u);
+      disk(ctx, sx, sy, 10, '#1420278c');
+      airborne(bodies, view, drawStone, { x: sx, y: sy, z, u }, true);
+    } else if (!view.reduced && quill && t > .2) {
+      ctx.save();
+      stageQuills(ctx, camp, view, bodies, (t - .2) / .8, 0);
+      ctx.restore();
+    } else bodies.push({ depth: Infinity, body: camp, draw: drawWildRelease });
+    return;
+  }
+  if (!quill && !field) bodies.push({ depth: Infinity, body: camp, draw: drawWildRelease });
+  if (camp.kind === 'heluo') return;
+  const fade = Math.min(1, -remaining / WILD_IMPACT_SECONDS);
+  ctx.save();
+  clipWildReach(ctx, camp, view, radius);
+  halo(ctx, x, y, radius * 1.22, radius, camp.accent, (1 - fade) * (view.crowded ? .74 : 1));
+  if (quill) stageQuills(ctx, camp, view, bodies, 1, fade);
+  if (field) stageBank(ctx, camp, view, bodies, fade);
+  ctx.restore();
 }
 
 function drawFire(ctx, camp, x, y, opacity) {
@@ -282,12 +332,12 @@ function drawClaws(ctx, x, y, angle, opacity) {
   }
 }
 
-export function drawWildRelease(ctx, camp, view, stone) {
+function drawWildRelease(ctx, camp, view) {
   const { x, y, remaining } = camp.strike;
-  const { radius, line, windup, reach } = WILD_STRIKES[camp.kind];
+  const { radius, reach } = WILD_STRIKES[camp.kind];
   if (camp.kind === 'heluo') {
-    if (remaining > 0) return;
     ctx.save();
+    clipWildReach(ctx, camp, view, radius);
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(y - camp.y, x - camp.x));
     const fade = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
@@ -308,22 +358,15 @@ export function drawWildRelease(ctx, camp, view, stone) {
   const slam = camp.kind === 'red_buff' && Math.hypot(x - camp.x, y - camp.y) <= reach + 25;
   ctx.save();
   if (remaining > 0) {
-    const t = 1 - remaining / windup;
-    if (line && camp.kind !== 'tyrant' && !view.reduced && t > .2) {
-      drawQuills(ctx, camp, x, y, (t - .2) / .8, 0);
-    } else if (stone) {
-      drawStone(ctx, stone);
-    } else {
-      const h = camp.isBoss ? 40 : camp.parentId ? 15 : 22;
-      const size = camp.parentId ? 6 + t * 12 : 12 + t * 20;
-      halo(ctx, camp.x, camp.y - h, size, size, camp.accent, .74);
-    }
+    const h = camp.isBoss ? 40 : camp.parentId ? 15 : 22;
+    const t = 1 - remaining / WILD_STRIKES[camp.kind].windup;
+    const size = camp.parentId ? 6 + t * 12 : 12 + t * 20;
+    halo(ctx, camp.x, camp.y - h, size, size, camp.accent, .74);
   } else {
     const opacity = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
     ctx.globalAlpha *= view.crowded ? .74 : 1;
-    halo(ctx, x, y, radius * 1.22, radius, camp.accent, opacity);
+    clipWildReach(ctx, camp, view, radius);
     if (camp.kind === 'tyrant') drawFire(ctx, camp, x, y, opacity);
-    else if (line) drawQuills(ctx, camp, x, y, 1, 1 - opacity);
     else if (camp.kind === 'young_ape') {
       ctx.translate(x, y);
       ctx.rotate(Math.atan2(y - camp.y, x - camp.x));
@@ -332,9 +375,7 @@ export function drawWildRelease(ctx, camp, view, stone) {
         const h = d * 12;
         polygon(ctx, [-18, h, 14, h - 4, 24, h, 12, h + 2], '#fff1c1', '#643727');
       }
-    }
-    else if (WILD_STRIKES[camp.kind].field) flingBank(ctx, camp, x, y, 1 - opacity, view);
-    else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity);
+    } else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity);
     else {
       ctx.globalAlpha *= opacity;
       for (let i = 0; i < 5; i++) {

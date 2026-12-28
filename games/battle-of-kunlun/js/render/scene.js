@@ -16,7 +16,7 @@ import {
 import { stageShots } from './projectiles.js';
 import { stagePebble } from './strikes.js';
 import { drawBuildingShadow } from './sprites.js';
-import { drawWildWarning, drawWildRelease, stageWildStone } from './wild-strike.js';
+import { drawWildWarning, stageWildStrike } from './wild-strike.js';
 import { drawShellImpact, drawMinion, drawMinionShadow } from './minions.js';
 import { clipGround, ridgeCover } from './terrain-cover.js';
 
@@ -70,7 +70,8 @@ export function drawBattlefield(ctx, w, view) {
     }
     if (c.obscured) continue;
     if (c.alive && (c.strike || c.aoeWindup > 0) && inView(c.x, c.y, 900)) {
-      strikes.push({ camp: c, stone: stageWildStone(ctx, c, view) });
+      strikes.push(c);
+      stageWildStrike(ctx, c, view, bodies);
     }
     if (!inView(c.x, c.y, 325)) continue;
     drawWildRange(ctx, c, view);
@@ -117,7 +118,7 @@ export function drawBattlefield(ctx, w, view) {
   for (const m of view.visible) drawWarnings(ctx, m, view);
   if (w.zones?.length) drawFieldWarnings(ctx, w.zones, view);
   if (w.groundMarks?.length) drawGroundMarks(ctx, w.groundMarks, view);
-  for (const { camp } of strikes) drawWildWarning(ctx, camp, view);
+  for (const camp of strikes) drawWildWarning(ctx, camp, view);
   bodies.sort((a, b) => a.depth - b.depth);
   // A near jumper can pass in front of the pilot. Fade the part of its
   // flight where their projected centres coincide, keeping depth order.
@@ -152,7 +153,6 @@ export function drawBattlefield(ctx, w, view) {
   for (const unit of w.minions || []) {
     if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawShellImpact(ctx, unit, view);
   }
-  for (const { camp, stone } of strikes) if (camp.strike) drawWildRelease(ctx, camp, view, stone);
   for (const s of w.structures) {
     if (s.destroyed || !inView(s.x, s.y, 480)) continue;
     if (s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);
