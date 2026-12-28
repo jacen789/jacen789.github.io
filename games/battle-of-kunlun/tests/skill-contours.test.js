@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HERO_ROSTER } from '../js/core/constants.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
+import { drawShockwaves } from '../js/render/impacts.js';
+import { drawStreams } from '../js/render/ground-effects.js';
 import { outlineEchoes } from '../js/render/aim-marks.js';
 import { drawChangedGround, drawFieldWarnings } from '../js/render/spell-fields.js';
-import { telegraph, TAU } from '../js/render/space.js';
+import { telegraph, TAU, ENEMY } from '../js/render/space.js';
 
 // The small halo texture also needs a canvas, in an isolated Node worker.
 test.before(() => { globalThis.document = { createElement: () => ({ getContext: recorder }) }; });
@@ -17,7 +19,10 @@ function recorder() {
   const noop = () => {};
   let x = 0, y = 0;
   const ctx = new Proxy({
-    globalAlpha: 1, arcs, points, turns,
+    globalAlpha: 1, arcs, points, turns, fills: [],
+    fill() { this.fills.push(this.fillStyle); },
+    quadraticCurveTo(a, b, u, v) { points.push([x + u, y + v]); },
+    bezierCurveTo(a, b, c, d, u, v) { points.push([x + u, y + v]); },
     save() { stack.push([x, y, this.globalAlpha]); },
     restore() { [x, y, this.globalAlpha] = stack.pop(); },
     translate(a, b) { x += a; y += b; },
@@ -30,6 +35,8 @@ function recorder() {
     stroke() { arcs.push(...path); },
     verify() {
       assert.equal(stack.length, 0);
+      assert.ok(points.flat().every(Number.isFinite));
+      assert.ok(turns.every(Number.isFinite));
       for (const a of arcs) {
         if (a.r >= 28) assert.ok(Math.abs(a.b - a.a) < Math.PI, JSON.stringify(a));
       }
@@ -99,6 +106,33 @@ test('the charged jump uses branches for allies, with extra boundary teeth only 
     assert.equal(ctx.turns.filter(angle => angle === TAU / 3).length, 3);
     const danger = ctx.points.filter(([x, y]) => Math.abs(Math.hypot(x, y) - 190) < .001);
     assert.equal(danger.length > 0, hostile);
+    ctx.verify();
+  }
+});
+
+test('spent impacts remain legible without large stroked arcs at both detail levels', () => {
+  for (const style of ['frost', 'flood', 'flood_e', 'tide', 'venom', 'venom_q', 'venom_e',
+    'shield', 'warden', 'warden_e', 'shadow', 'heal', 'gold', 'longevity', 'dance', 'dance_e']) {
+    for (const reduced of [false, true]) {
+      const ctx = recorder();
+      const wave = { x: 0, y: 0, style, radius: 130, maxRadius: 190, alpha: .71, maxAlpha: .95 };
+      drawShockwaves(ctx, [wave], { reduced, inView: () => true });
+      assert.ok(ctx.points.length > 0, style);
+      assert.equal(ctx.arcs.filter(a => a.r >= 12).length, 0, style);
+      ctx.verify();
+    }
+  }
+});
+
+test('a stream marks only the dangerous leading half at the exact range', () => {
+  for (const dx of [-1, 1]) for (const team of [0, 1]) for (const moving of [true, false]) {
+    const ctx = recorder(), r = 86;
+    const stream = { x1: 0, y1: 0, x2: 300 * dx, y2: 0, team: 1, radius: r, life: 3, moving };
+    drawStreams(ctx, [stream], { team, reduced: true, time: 0, inView: () => true });
+    const tips = ctx.points.filter(([x, y]) => Math.abs(Math.hypot(x - stream.x2, y) - r) < .001);
+    assert.equal(tips.length > 0, moving);
+    for (const [x] of tips) assert.ok(dx * (x - stream.x2) >= -.001);
+    assert.equal(ctx.fills.includes(ENEMY), moving && team === 0);
     ctx.verify();
   }
 });

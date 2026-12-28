@@ -1,6 +1,6 @@
-// These marks are spent attacks, never forthcoming damage. Their contours
-// are open, unlike the solid ground warnings. Work in ground coordinates
-// until a piece of a crest, claw, feather or bolt rises above the surface.
+// A spent attack should read as an impact, even after an early release.
+// Keep the footprint on the ground, then lift its spray, claws or feathers.
+
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { spellBursts } from './spell-bursts.js';
 import { TAU, disk, halo, polygon, stand } from './space.js';
@@ -51,64 +51,102 @@ function thunder(ctx, { radius: r, charged }, t, quiet) {
   ctx.restore();
 }
 
-// A low, connected parapet rises just outside the shell. The individual
-// shields on recipients communicate coverage, even on a long team cast.
+// A few fitted scutes slide into place at the turtle's sides. The
+// lasting shield is drawn on each protected ally, never across the gap.
 function carapace(ctx, { radius }, t, quiet) {
-  const r = Math.min(quiet ? 79 : 111, radius * .87 + 21);
-  const h = (quiet ? 39 : 61) * rise * Math.sin(Math.PI * (.16 + t * .84));
-  const sides = 8;
-  const delta = Math.PI / sides;
-  // Back first, with a visible foot and a gilded bevel on each panel.
-  for (let i = 0; i < sides; i++) {
-    const q = (i + .5) * delta * 2 + Math.PI;
-    const x = Math.cos(q) * r, y = Math.sin(q) * r;
-    const u = -y * Math.sin(delta), v = x * Math.sin(delta);
-    const a = x * Math.cos(delta), b = y * Math.cos(delta);
-    const front = y > 0;
+  const d = Math.min(quiet ? 66 : 89, 34 + radius * .48);
+  const lift = Math.sin(Math.PI * (.15 + t * .85));
+  for (const side of [-1, 1]) {
+    for (let i = quiet ? 0 : 1; i >= 0; i--) {
+      ctx.save();
+      stand(ctx, side * d * (i ? .7 : 1), d * (i ? -.69 : .26), lift * (i ? 41 : 19));
+      ctx.scale(side * (i ? .7 : 1), (i ? .84 : 1) * (.4 + .6 * lift));
+      ctx.rotate(i ? -.36 : .18);
+      polygon(ctx, [-18, -25, 8, -44, 29, -23, 29, 4, 6, 23, -19, 7],
+        '#794c20', '#ffdb78', 3);
+      polygon(ctx, [-14, -23, 7, -37, 23, -20, 20, -2, 5, 14, -14, 4], '#eead42');
+      polygon(ctx, [-14, -23, 7, -37, 23, -20, 5, -11], light);
+      polygon(ctx, [5, -11, 23, -20, 20, -2, 5, 14], '#ac6626');
+      ctx.restore();
+    }
+  }
+}
+
+// The base fans across the ground while the lip rises vertically. A
+// broken tip, two foam streaks and a much smaller return splash prevent
+// several adjacent hits from joining up into one bright circumference.
+function breaker(ctx, x, y, side, span, lift, quiet) {
+  ctx.save();
+  stand(ctx, x, y);
+  ctx.scale(side * span, lift);
+  ctx.beginPath();
+  ctx.moveTo(-44, 6);
+  ctx.bezierCurveTo(5, -1, 4, -49, 43, -47);
+  ctx.quadraticCurveTo(66, -48, 66, -28);
+  ctx.bezierCurveTo(41, -49, 54, -6, 20, 3);
+  ctx.quadraticCurveTo(3, 10, -44, 6);
+  ctx.fillStyle = '#197eacdf';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-40, 4);
+  ctx.bezierCurveTo(-1, 0, 8, -57, 50, -46);
+  ctx.quadraticCurveTo(36, -44, 31, -33);
+  ctx.lineTo(41, -38);
+  ctx.bezierCurveTo(32, -29, 29, -5, -40, 4);
+  ctx.fillStyle = '#5ddbec';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-28, 2);
+  ctx.bezierCurveTo(3, -5, 15, -57, 50, -45);
+  ctx.quadraticCurveTo(62, -43, 65, -31);
+  stroke(ctx, '#e1ffff', 5);
+  polygon(ctx, [-14, 7, 27, -4, 21, 2, 48, -1, 15, 7], '#9cf8ff');
+  if (!quiet) {
+    polygon(ctx, [-15, -3, -1, -14, 6, -29, -6, -22], '#acffff');
+    disk(ctx, 9, -44, 3, '#e7ffff');
+    disk(ctx, 18, -57, 4, '#bef6ff');
+    disk(ctx, 61, -48, 2.7, '#edffff');
+  }
+  ctx.restore();
+}
+
+function surge(ctx, { radius, maxRadius, style }, t, quiet) {
+  const spring = style === 'flood_e';
+  const d = Math.min(184, spring ? maxRadius * (1 - t) : radius);
+  const lift = .21 + Math.sin(Math.PI * (.12 + .88 * t)) * (spring ? 1.22 : .85);
+  const span = Math.min(quiet ? .72 : 1, .32 + maxRadius / 206);
+  const side = spring ? -1 : 1;
+  breaker(ctx, -.67 * d, -.29 * d, -side, span, lift, quiet);
+  breaker(ctx, .55 * d, .16 * d, side, span * .86, lift * .75, quiet);
+  if (!quiet) breaker(ctx, -.14 * d, .62 * d, -side, span * .63, lift * .45, true);
+}
+
+// Drops always land on the same piece of ground. Stagger the little
+// splashes across the rain front without imparting a false cast direction.
+const showers = [
+  [-.56, -.19, .09], [.54, -.46, .29], [.26, .55, .19],
+  [.74, .2, .04], [-.3, .38, .36], [.02, -.62, .16], [-.72, .26, .24],
+];
+function downpour(ctx, { maxRadius }, t, quiet) {
+  const r = Math.min(283, maxRadius);
+  for (let i = 0; i < (quiet ? 3 : showers.length); i++) {
+    const [x, y, at] = showers[i];
+    const f = t - at;
+    if (f < -.23 || f > .52) continue;
     ctx.save();
-    ctx.translate(a, b);
-    polygon(ctx, [-u, -v, -u, -v - h * .77, 0, -h, u, v - h * .77, u, v],
-      front ? '#8542107d' : '#ffc75c75', '#ffe78e', quiet ? 1.5 : 2.4);
-    polygon(ctx, [-u, -v - h * .77, 0, -h, u, v - h * .77, 0, -h * .85], light);
-    polygon(ctx, [-u, -v - h * .77, 0, -h * .85, 0, -h * .26, -u, -v],
-      front ? '#ffbb32b1' : '#fffaba55');
-    if (!quiet && Math.abs(v) < Math.abs(u)) {
-      polygon(ctx, [0, -h * .72, 7, -h * .54, 0, -h * .38, -7, -h * .54], light);
+    stand(ctx, x * r, y * r);
+    if (f < 0) {
+      ctx.translate(-f * 84, f * 304);
+      polygon(ctx, [-5, -4, 17, -61, 6, -2, -2, 4], '#72d6ff');
+      polygon(ctx, [-2, -4, 11, -42, 3, -1, -2, 2], '#ecfcfe');
+    } else {
+      ctx.scale(.45 + 1.4 * f, .15 + Math.sin(f * 6));
+      polygon(ctx, [-47, -3, -14, -1, -34, -31, -6, -11, 7, -40, 7, -12,
+        29, -24, 18, -3, 42, 1, 5, 4], '#60ccf2', '#beeaff', 1.8);
+      polygon(ctx, [-23, -19, -3, -6, 6, -18, 3, -5, 21, -11, 9, 2, -9, 0], '#efffff');
     }
     ctx.restore();
   }
-}
-
-// An open travelling crest with a white rim. Each splinter starts at
-// water level and rises in screen vertical, not along a flattened ray.
-function surge(ctx, { radius: r, style }, t, quiet) {
-  const large = style === 'frost' && r > 100;
-  const n = quiet ? 3 : large ? 6 : 4;
-  const h = (large ? 49 : 32) * Math.sin(Math.PI * (.16 + .84 * t));
-  for (let i = 0; i < n; i++) {
-    const a = i * TAU / n + t * .41;
-    const extent = TAU * .77 / n;
-    const face = [], lip = [];
-    for (let j = 0; j <= 8; j++) {
-      const q = a + j * extent / 8;
-      const dx = Math.cos(q), dy = Math.sin(q);
-      const z = h * (.3 + .7 * Math.sin(j * Math.PI / 8)) * (1 + .25 * Math.cos(1.65 * j + i));
-      face.unshift(dx * (r - 12), dy * (r - 12));
-      lip.push(dx * (r + 5), dy * (r + 5) - rise * z);
-    }
-    polygon(ctx, [...face, ...lip], dyTint(a), '#60ecf9', 1.6);
-    ctx.beginPath();
-    for (let j = 0; j < lip.length; j += 2) ctx.lineTo(lip[j], lip[j + 1]);
-    stroke(ctx, '#e0ffff', 4.8);
-    if (!quiet) {
-      disk(ctx, lip[8], lip[9] - h * .46, 4, '#f2ffff');
-      disk(ctx, lip[10] + 5, lip[11] - h * .78, 2.6, '#9dffff');
-    }
-  }
-}
-
-function dyTint(angle) {
-  return Math.sin(angle) < 0 ? '#65e2f2b0' : '#0689c7b8';
 }
 
 export function feather(ctx, color) {
@@ -182,33 +220,38 @@ function rake(ctx, { radius: r, style }, t, quiet) {
   ctx.restore();
 }
 
+// Three loose tufts of fox-fire. The pull folds them towards the
+// shadow, while the decoy releases its nine tips at different heights.
 function wisps(ctx, { radius, maxRadius, style }, t, quiet) {
   const pull = style === 'whorl';
-  const r = pull ? Math.max(23, (1 - t) * maxRadius) : radius;
-  const count = quiet ? 3 : pull ? 3 : 9;
+  const d = pull ? Math.max(21, (1 - t) * maxRadius) : radius;
   const color = pull ? '#d997ff' : '#41ebd4';
-  for (let i = 0; i < count; i++) {
-    const a = i * TAU / count + (pull ? -1.5 : .84) * t;
-    const x = r * Math.cos(a), y = r * Math.sin(a);
-    ctx.save();
-    stand(ctx, x, y, 14 + 14 * Math.sin(t * Math.PI));
-    ctx.rotate(Math.atan2(Math.sin(a) * GROUND_SCALE, Math.cos(a)) + (pull ? Math.PI + .72 : .92));
-    ctx.scale(quiet ? .7 : 1, quiet ? .7 : 1);
-    halo(ctx, 0, 0, 28, 21, color, .82);
-    ctx.beginPath();
-    ctx.moveTo(-62, 27);
-    ctx.bezierCurveTo(-37, -9, 9, -22, 12, 0);
-    ctx.quadraticCurveTo(8, 9, -5, 6);
-    ctx.quadraticCurveTo(-28, 2, -62, 27);
-    ctx.fillStyle = color;
-    ctx.fill();
-    polygon(ctx, [-43, 12, -6, -5, 10, 0, -4, 3], '#efffff');
-    ctx.restore();
+  const tufts = [[-.84, -.24], [.66, -.57], [.32, .66]];
+  for (const [u, v] of tufts) {
+    const a = Math.atan2(v * GROUND_SCALE, u) + (pull ? Math.PI : 0);
+    for (let i = 0; i < (quiet || pull ? 1 : 3); i++) {
+      const f = 1 - .18 * i;
+      const arc = Math.sin(t * Math.PI) * (i === 1 ? -1 : 1);
+      ctx.save();
+      stand(ctx, u * d * f - v * i * 17, v * d * f + u * i * 17, 23 + (i === 1 ? 10 : 32) * arc);
+      ctx.rotate(a + .42 * arc + .12 * i);
+      ctx.scale(f, f);
+      if (!quiet && !i) halo(ctx, 0, 0, 28, 21, color, .75);
+      ctx.beginPath();
+      ctx.moveTo(-62, 27);
+      ctx.bezierCurveTo(-37, -9, 9, -22, 12, 0);
+      ctx.quadraticCurveTo(8, 9, -5, 6);
+      ctx.quadraticCurveTo(-28, 2, -62, 27);
+      ctx.fillStyle = color;
+      ctx.fill();
+      polygon(ctx, [-43, 12, -6, -5, 10, 0, -4, 3], '#efffff');
+      ctx.restore();
+    }
   }
 }
 
-// A pair of expanding song ribbons. The same little double leaf moves
-// along the real relay path to the wounded ally.
+// The same double leaf travels along the real relay to a wounded ally.
+
 export function leaves(ctx, color) {
   polygon(ctx, [0, 0, -13, -2, -22, -17, -8, -13], '#78cf82', light, 1.6);
   polygon(ctx, [1, -1, 1, -10, 14, -19, 12, -6], color, light, 1.6);
@@ -218,22 +261,24 @@ export function leaves(ctx, color) {
 function song(ctx, { radius, style }, t, quiet) {
   const green = style === 'heal';
   const color = green ? '#83fdad' : '#ffcb51';
-  const r = Math.min(224, radius);
+  const d = Math.min(185, radius);
   for (const side of [-1, 1]) {
     ctx.save();
-    ctx.scale(side, 1);
+    stand(ctx, 0, side * d * .22, 43 * t);
+    ctx.scale(side, side === 1 ? 1 : .78);
     ctx.beginPath();
-    ctx.moveTo(-r * .41, r * .55);
-    ctx.bezierCurveTo(r * .28, r * .77, r * 1.46, r * .17, r * .68, -r * .92);
-    ctx.bezierCurveTo(r * 1.62, r * .18, r * .22, r * .9, -r * .41, r * .55);
+    ctx.moveTo(14, 32);
+    ctx.bezierCurveTo(d * .2, -26, d * .71, 26, d, -51);
+    ctx.bezierCurveTo(d * .82, 32, d * .27, -10, 14, 32);
     ctx.fillStyle = color;
     ctx.fill();
     stroke(ctx, light, 1.6);
-    ctx.translate(r * .77, -r * .79);
+    ctx.translate(d, -51);
+    ctx.rotate(-.73 + t * .4);
     leaves(ctx, color);
     if (!quiet) {
-      ctx.translate(r * -.33, r * 1.32);
-      ctx.rotate(t - 1);
+      ctx.translate(-d * .53, 5);
+      ctx.rotate(.9);
       leaves(ctx, color);
     }
     ctx.restore();
@@ -394,8 +439,7 @@ const marks = new Map([
   ['skip', skip], ['grit', grit], ['shellHeat', shellHeat],
   ['fizzle', waterSpark], ['spark', waterSpark],
   ['flood', surge], ['flood_q', surge], ['flood_e', surge],
-  ['warden', carapace], ['warden_e', carapace],
-  ['haste', tailwind], ['thunder', thunder], ['pulse', thunder], ['frost', surge], ['tide', surge],
+  ['haste', tailwind], ['thunder', thunder], ['pulse', thunder], ['frost', downpour], ['tide', surge],
   ['shadow', wisps], ['whorl', wisps], ['blaze', fire], ['shield', carapace],
   ['claw', rake], ['talon', rake], ['plume', wings], ['pinion', wings],
   ['gold', song], ['heal', song], ['scale', scales],

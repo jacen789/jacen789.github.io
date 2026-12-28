@@ -9,43 +9,41 @@ function breaker(ctx, stream, dx, dy, view) {
   const hostile = stream.team !== view.team;
   ctx.save();
   ctx.translate(x2, y2);
-  // A half-cylinder. Project the lip vertically even if the current
-  // travels horizontally, and keep its warning rim on the floor.
+  // Keep the front on its actual collision arc and lift a few separate
+  // crests off it. All three break upwards, even on a southbound stream.
   const a = Math.atan2(dy, dx);
-  ctx.beginPath();
-  ctx.arc(0, 0, r, a - Math.PI / 2, a + Math.PI / 2);
-  ctx.strokeStyle = INK + 'ab';
-  ctx.lineWidth = 8;
-  ctx.stroke();
-  ctx.strokeStyle = hostile ? ENEMY : '#c4fff9';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  const rim = [], lip = [];
-  for (let i = -8; i <= 8; i++) {
-    const b = Math.PI * i / 16;
-    const u = r * Math.cos(b), v = r * Math.sin(b);
-    const h = Math.cos(b) * (36 + 5 * Math.sin(2 * i + view.time * 14));
-    const x = dx * u - dy * v, y = dy * u + dx * v;
-    rim.unshift(x, y);
-    lip.push(x - dx * 19, y - dy * 19 - h * RISE_SCALE / GROUND_SCALE);
-  }
-  polygon(ctx, [...lip, ...rim], '#0491add4');
-  ctx.beginPath();
-  for (let i = 0; i < lip.length; i += 2) ctx.lineTo(lip[i], lip[i + 1]);
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#58eddf';
-  ctx.lineWidth = 12;
-  ctx.stroke();
-  ctx.strokeStyle = '#effffe';
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  if (!view.crowded) {
-    for (let i = 2; i < 32; i += 6) {
-      const t = (i * .098 + view.time * 3) % 1;
-      disk(ctx, lip[i] + 24 * dx * t, lip[i + 1] + 24 * dy * t - 24 * Math.sin(t * Math.PI),
-        5 - 3 * t, '#eefffd');
+  const time = view.reduced ? 0 : view.time;
+  for (const [start, end, lift] of [[-9, -4, 31], [-3, 3, 50], [4, 9, 24]]) {
+    const rim = [], lip = [];
+    for (let i = start; i <= end; i++) {
+      const b = Math.PI * i / 18;
+      const u = r * Math.cos(b), v = r * Math.sin(b);
+      const f = (i - start) / (end - start);
+      const h = Math.sin(f * Math.PI) * (lift + 12 * Math.sin(2.4 * i + time * 9));
+      const x = dx * u - dy * v, y = dy * u + dx * v;
+      const lean = 7 + (1 - f) * 22;
+      rim.unshift(x, y);
+      lip.push(x - dx * lean, y - dy * lean - h * RISE_SCALE / GROUND_SCALE);
+    }
+    polygon(ctx, [...lip, ...rim], '#048eafd9');
+    ctx.beginPath();
+    for (let i = 0; i < lip.length; i += 2) ctx.lineTo(lip[i], lip[i + 1]);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#58eddf';
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ctx.strokeStyle = '#effffe';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    if (!view.crowded && !view.reduced) {
+      for (let i = 2; i < lip.length - 2; i += 6) {
+        const t = (lift * .23 + i * .098 + time * 3) % 1;
+        disk(ctx, lip[i] + 24 * dx * t, lip[i + 1] + 24 * dy * t - 24 * Math.sin(t * Math.PI),
+          5 - 3 * t, '#eefffd');
+      }
     }
   }
+  if (hostile) markEdge(ctx, 0, 0, r, a - Math.PI / 2, a + Math.PI / 2, ENEMY, true);
   ctx.restore();
 }
 

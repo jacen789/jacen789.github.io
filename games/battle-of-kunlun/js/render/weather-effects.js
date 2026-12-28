@@ -92,7 +92,26 @@ function silverRain(ctx, world, view, t) {
   ctx.stroke();
 }
 
-function veil(ctx, world, view, t) {
+// Cache the two profiles. Each plume has its own scale, tilt and drift,
+// while the soft light and trailing wisp travel together.
+const plumes = [];
+function plume(dense) {
+  const key = dense ? 1 : 0;
+  if (plumes[key]) return plumes[key];
+  const stamp = document.createElement('canvas');
+  stamp.width = 96;
+  stamp.height = 48;
+  const brush = stamp.getContext('2d');
+  halo(brush, 48, 24, 47, 23, '#b0ccdc', .31);
+  halo(brush, 54, 25, 33, 14, '#def4f3', .20);
+  if (dense) {
+    halo(brush, 35, 21, 26, 7, '#e9f7ff', .23);
+    halo(brush, 49, 29, 17, 3, '#ebfafa', .19);
+  }
+  return plumes[key] = stamp;
+}
+
+function mistBanks(ctx, world, view, t) {
   // Pools, tributaries and diverted water are also sources. Wind
   // sweeps loose layers past one another at different heights.
   scatter(view, 98, 231, (x, y, seed, weight) => {
@@ -104,39 +123,84 @@ function veil(ctx, world, view, t) {
     ctx.save();
     ctx.translate(x + Math.sin(a) * 54, y + Math.cos(a * .81) * 19 - 17);
     ctx.rotate(.26 * Math.sin(seed * 27 + .15 * t));
-    halo(ctx, 0, 0, width * 1.16, h * 1.2, '#b0ccdc', .42 * layer);
-    halo(ctx, 24, 4, width * .82, h * .73, '#def4f3', .27 * layer);
-    if (weight > .46) {
-      halo(ctx, -48, -12, width * .65, h * .35, '#e9f7ff', .31 * layer);
-      halo(ctx, 4, 19, width * .43, 11, '#ebfafa', .26 * layer);
-    }
+    ctx.globalAlpha *= Math.min(1, layer * 1.35);
+    ctx.drawImage(plume(weight > .46), -width * 1.2, -h * 1.25, width * 2.4, h * 2.5);
     ctx.restore();
   });
+}
+
+// A mist bank has no detail smaller than a dozen steps. Composite
+// its overlapping translucent layers at ground resolution, then make
+// a single pass across the screen. The grid is fixed to the valley so
+// a slow pan never makes stationary fog wobble over the shoreline.
+const step = 6;
+let fog;
+function veil(ctx, world, view, t) {
+  const { camX, camY, camZoom } = view.camera;
+  const width = view.width / camZoom;
+  const height = view.height / (camZoom * GROUND_SCALE);
+  const left = Math.floor((camX - width * .5) / step) - 1;
+  const top = Math.floor((camY - height * .5) / step) - 1;
+  const cols = Math.ceil(width / step) + 4;
+  const rows = Math.ceil(height / step) + 4;
+  fog ??= document.createElement('canvas').getContext('2d');
+  if (!fog) return mistBanks(ctx, world, view, t);
+  const { canvas } = fog;
+  if (canvas.width < cols) canvas.width = Math.ceil(cols / 64) * 64;
+  if (canvas.height < rows) canvas.height = Math.ceil(rows / 64) * 64;
+  fog.setTransform(1, 0, 0, 1, 0, 0);
+  fog.clearRect(0, 0, cols, rows);
+  fog.setTransform(1 / step, 0, 0, 1 / step, -left, -top);
+  mistBanks(fog, world, view, t);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(canvas, 0, 0, cols, rows, left * step, top * step, cols * step, rows * step);
 }
 
 const frost = new SpriteSheet(new URL('../../art/frost.webp?v=246', import.meta.url), { deferred: true });
 const sideX = WORLD_W + 2 * VALLEY_MARGIN, sideY = WORLD_H + 2 * VALLEY_MARGIN;
 const texelX = sideX / 2048, texelY = sideY / 1761;
+// The coverage channel comes from the terrain normals and heights.
+// Pixel-aligned sockets let a reversible shoulder change independently.
 const caps = MOUNTAIN_PASSES.map(({ x, y, bit, slot }) => ({
   bit, slot,
-  x: (Math.round((x + 8 + VALLEY_MARGIN) / texelX) - 104) * texelX - VALLEY_MARGIN,
-  y: (Math.round((y - 32 + VALLEY_MARGIN) / texelY) - 104) * texelY - VALLEY_MARGIN,
+  x: Math.round((x + 8 + VALLEY_MARGIN) / texelX) - 100,
+  y: Math.round((y - 32 + VALLEY_MARGIN) / texelY) - 100,
 }));
 
-// The coverage channel was baked from normals and elevations of the
-// terrain meshes. Each reversible shoulder has a socket in the sheet.
+// Keep a little over one camera's worth of the snow on the renderer.
+// Referencing the full atlas on every frame can force a synchronous
+// flush of the other terrain sheets on memory-constrained canvases.
 function snowpack(ctx, world, view, density) {
-  if (!sheetReady(frost) || view.survey) return;
-  ctx.globalAlpha = density * .91;
-  ctx.drawImage(frost.source, 0, 0, 2048, 1761, -VALLEY_MARGIN, -VALLEY_MARGIN, sideX, sideY);
-  for (const { x, y, bit, slot } of caps) {
-    if (!view.inView(x + 224, y + 260, 302)) continue;
-    const row = world.openPasses & bit ? 1969 : 1761;
-    // Leave a transparent gutter. A scaled draw can sample the last
-    // white texel of the mountain rim just above the first socket.
-    ctx.drawImage(frost.source, slot * 208 + 4, row + 4, 200, 200,
-      x + 4 * texelX, y + 4 * texelY, 200 * texelX, 200 * texelY);
+  if (!sheetReady(frost) || view.survey || !view.snow) return;
+  const { camX, camY, camZoom } = view.camera;
+  const width = view.width / (camZoom * texelX);
+  const height = view.height / (camZoom * GROUND_SCALE * texelY);
+  const x = (camX + VALLEY_MARGIN) / texelX - width * .5;
+  const y = (camY + VALLEY_MARGIN) / texelY - height * .5;
+  let tile = view.snow.tile;
+  if (!tile || tile.gates !== world.openPasses || x < tile.x + 3 || y < tile.y + 3 ||
+      x + width > tile.x + tile.canvas.width - 3 || y + height > tile.y + tile.canvas.height - 3) {
+    const canvas = tile?.canvas || document.createElement('canvas');
+    const left = Math.floor(x - 120), top = Math.floor(y - 120);
+    const cols = Math.ceil((width + 240) / 64) * 64;
+    const rows = Math.ceil((height + 240) / 64) * 64;
+    if (canvas.width !== cols) canvas.width = cols;
+    if (canvas.height !== rows) canvas.height = rows;
+    const brush = canvas.getContext('2d');
+    if (!brush || brush.isContextLost?.()) return;
+    brush.clearRect(0, 0, cols, rows);
+    brush.drawImage(frost.source, 0, 0, 2048, 1761, -left, -top, 2048, 1761);
+    for (const cap of caps) {
+      const row = world.openPasses & cap.bit ? 1969 : 1761;
+      // The four transparent pixels around the socket are a gutter.
+      brush.drawImage(frost.source, cap.slot * 208 + 4, row + 4, 200, 200,
+        cap.x - left, cap.y - top, 200, 200);
+    }
+    tile = view.snow.tile = { x: left, y: top, gates: world.openPasses, canvas };
   }
+  ctx.globalAlpha = density * .91;
+  ctx.drawImage(tile.canvas, tile.x * texelX - VALLEY_MARGIN, tile.y * texelY - VALLEY_MARGIN,
+    tile.canvas.width * texelX, tile.canvas.height * texelY);
 }
 
 function flurries(ctx, world, view, t) {

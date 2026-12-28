@@ -93,7 +93,7 @@ function branch(ctx) {
   ctx.restore();
 }
 
-function clay(ctx, r, cracked, quiet) {
+function clay(ctx, r, cracked, quiet, bend) {
   if (!cracked) {
     pebble(ctx, r * .27, -r * .34, .77);
     pebble(ctx, -r * .43, -r * .02, 1.07);
@@ -105,17 +105,19 @@ function clay(ctx, r, cracked, quiet) {
     return;
   }
   ctx.beginPath();
+  ctx.rotate(bend);
   for (let k = 0; k < 5; k++) {
-    ctx.rotate(TAU / 5);
-    ctx.moveTo(.12 * r, 0);
-    ctx.lineTo(.38 * r, 13);
-    ctx.lineTo(.59 * r, -9);
-    ctx.lineTo(.73 * r, 7);
-    ctx.lineTo(r, -12);
+    const span = r * (.83 + .16 * Math.cos(k * 3.7 + bend));
+    ctx.rotate(1.21 + .34 * Math.sin(k * 5 + bend));
+    ctx.moveTo(.12 * span, 0);
+    ctx.lineTo(.38 * span, 13);
+    ctx.lineTo(.59 * span, -9);
+    ctx.lineTo(.73 * span, 7);
+    ctx.lineTo(span, -12);
     if (!quiet) {
-      ctx.moveTo(.59 * r, -9);
-      ctx.lineTo(.61 * r, -.21 * r);
-      ctx.lineTo(.79 * r, -.29 * r);
+      ctx.moveTo(.59 * span, -9);
+      ctx.lineTo(.61 * span, -.21 * span);
+      ctx.lineTo(.79 * span, -.29 * span);
     }
   }
   ctx.lineJoin = 'bevel';
@@ -127,10 +129,10 @@ function clay(ctx, r, cracked, quiet) {
   ctx.stroke();
 }
 
-function ripples(ctx, r, time, poison, quiet) {
+function ripples(ctx, r, time, poison, quiet, bend) {
   const count = quiet ? 3 : 7;
   for (let i = 0; i < count; i++) {
-    const a = i * 2.4;
+    const a = i * 2.4 + bend;
     const d = r * (.25 + i * .55 / count);
     const t = (time * .94 + i * .63) % 1;
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
@@ -157,7 +159,7 @@ function shore(ctx, z, a, b, hostile, light, view) {
   for (let i = 0; i < count; i++) {
     const v = Math.sin(i * 52 + z.x * .01);
     const angle = a + (b - a) * (i + .5 + v * .23) / count;
-    const d = z.kind === 'flood' ? r - 7 - 5 * v : r * (.8 + .13 * v);
+    const d = r * (.73 + .18 * v);
     ctx.save();
     ctx.translate(d * Math.cos(angle), d * Math.sin(angle));
     if (z.kind === 'marsh') {
@@ -173,8 +175,8 @@ function shore(ctx, z, a, b, hostile, light, view) {
     } else if (z.kind === 'dry') {
       polygon(ctx, [-8, -2, -4, -6, 9, -4, 5, 4, -10, 2], '#db965c', '#81492a8b');
     } else {
-      ctx.rotate(angle);
-      const width = 15 + v * 9;
+      ctx.rotate(.68 * angle + .53 * v);
+      const width = 12 + v * 8;
       ctx.beginPath();
       ctx.moveTo(-2, -width);
       ctx.quadraticCurveTo(9, -2, 1, width);
@@ -209,11 +211,25 @@ function paintTile(ctx, group, index, view) {
   grad.addColorStop(0, base);
   grad.addColorStop(.62, edge);
   grad.addColorStop(1, light + '00');
+  // Keep a faint wash up to the exact boundary. Patches of deep colour
+  // follow a broken shore inside it, so adjacent pools read as one inlet.
+  const bend = Math.sin(z.x * .029 + z.y * .017);
+  ctx.save();
+  ctx.globalAlpha *= .47;
   disk(ctx, 0, 0, r, grad);
+  ctx.restore();
   ctx.save();
   ctx.clip();
-  if (kind === 'dry' || kind === 'bank') clay(ctx, r, kind === 'dry', view.crowded);
-  else ripples(ctx, r, view.reduced ? 0 : view.time, kind === 'marsh', view.crowded);
+  ctx.save();
+  ctx.rotate(bend * .62);
+  halo(ctx, -r * .17, r * .13, r * .87, r * .7, base.slice(0, 7), .72);
+  halo(ctx, r * .25, -r * .28, r * .66, r * .53, edge.slice(0, 7), .81);
+  if (!view.crowded) halo(ctx, r * .38, r * .23, r * .56, r * .25, edge.slice(0, 7), .59);
+  ctx.restore();
+  ctx.save();
+  if (kind === 'dry' || kind === 'bank') clay(ctx, r, kind === 'dry', view.crowded, bend);
+  else ripples(ctx, r, view.reduced ? 0 : view.time, kind === 'marsh', view.crowded, bend);
+  ctx.restore();
   if (kind === 'bank') riverOffering(ctx, z);
   ctx.restore();
   for (const [a, b] of exposedArcs(group, index)) shore(ctx, z, a, b, hostile, light, view);
@@ -317,37 +333,44 @@ function fieldLight(ctx, z, color, tint, view) {
   rim(ctx, r, angle - .34, angle + .34, color, 3.5);
 }
 
+// A banded tail has a solid heel at the real crossing. The striped
+// tips can sway or fold down without moving the edge a player can cross.
+export function tigerTail(ctx, color, quiet) {
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.bezierCurveTo(-19, -28, 14, -33, 5, -52);
+  ctx.bezierCurveTo(1, -60, -10, -49, -9, -61);
+  ctx.bezierCurveTo(14, -75, 27, -46, 12, -29);
+  ctx.quadraticCurveTo(-1, -14, 6, 0);
+  ctx.fillStyle = '#f2a03b';
+  ctx.fill();
+  ctx.lineWidth = 2.8;
+  ctx.strokeStyle = '#472b25';
+  ctx.stroke();
+  polygon(ctx, [6, -50, 17, -54, 17, -47, 6, -44], '#542923');
+  polygon(ctx, [-2, -30, 11, -26, 7, -21, -5, -24], '#542923');
+  if (!quiet) polygon(ctx, [-9, -60, 1, -64, 8, -62, 2, -56, -5, -55], '#fff1b8');
+  polygon(ctx, [-13, -1, -3, -6, 12, -2, 4, 4], color, INK, 1.8);
+}
+
 function threshold(ctx, z, color, view) {
   const gate = z.kind === 'gate';
   const n = gate ? 9 : 4;
   const r = z.radius;
   const raised = Math.min(1, (z.maxLife - z.life) * 5, z.life * 3);
+  const quiet = view.crowded || view.reduced;
   fieldLight(ctx, z, color, gate ? '#f6973a' : '#4fd2ee', view);
   for (let i = 0; i < n; i++) {
     const a = i * TAU / n;
-    rim(ctx, r, a - .13, a + .13, color, 4);
     const x = Math.cos(a) * r, y = Math.sin(a) * r;
     ctx.save();
     stand(ctx, x, y);
-    const h = (view.crowded ? 17 : 30) * raised;
-    if (gate && view.crowded) {
-      // Retain the nine uprights without painting eighteen overlapping posts.
-      polygon(ctx, [-10, -h + 3, 0, -h - 6, 10, -h + 3, 5, -h + 3, 5, 0, -5, 0, -5, -h + 3],
-        '#ffdc94', '#57321c', 2);
-    } else if (gate) {
-      ctx.lineJoin = 'round';
-      ctx.fillStyle = '#562924c4';
-      ctx.fillRect(-14, -h, 6, h + 2);
-      ctx.fillRect(8, -h, 6, h + 2);
-      ctx.fillStyle = '#ffd980';
-      ctx.fillRect(-12, -h, 3, h + 1);
-      ctx.fillRect(9, -h, 3, h + 1);
-      polygon(ctx, [-19, -h + 4, -11, -h - 3, 10, -h - 3, 18, -h + 4, 12, -h + 8, -12, -h + 8],
-        '#713d21', '#f4c875', 2);
-      polygon(ctx, [-23, -h - 6, -15, -h - 4, 0, -h - 14, 15, -h - 4, 23, -h - 6, 15, -h + 2, -15, -h + 2],
-        '#413438', '#ffe8a0', 2.5);
-      gem(ctx, 0, -h + 6, 4, 6, color, '#fff7b0');
-    } else gem(ctx, 0, -h / 2, 7, h / 2 + 5, color, INK);
+    if (gate) {
+      const sway = quiet ? 0 : .15 * Math.sin(z.life * 3 + i * 1.66);
+      ctx.rotate(.49 * Math.cos(a) + sway);
+      ctx.scale(Math.cos(a) < 0 ? -1 : 1, .18 + raised * (quiet ? .32 : .62));
+      tigerTail(ctx, color, quiet);
+    } else gem(ctx, 0, -14 * raised, 8, 6 + 14 * raised, color, INK);
     ctx.restore();
   }
 }

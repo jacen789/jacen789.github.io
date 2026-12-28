@@ -1361,6 +1361,49 @@ def check_invite_layout(page, url):
         assert field.evaluate('e => e.selectionStart === 0 && e.selectionEnd === e.value.length')
 
 
+def check_impact_edges(page):
+    # Four separated wave meshes can still read as a single hoop. Check
+    # pixels after compositing, not only the individual Canvas paths.
+    rings = page.evaluate("""async () => {
+        const {drawShockwaves} = await import(new URL('./js/render/impacts.js', location.href));
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 448;
+        const ctx = canvas.getContext('2d', {willReadFrequently: true});
+        const rays = Array.from({length: 72}, (_, i) => {
+            const a = i * Math.PI / 36;
+            return [Math.cos(a), Math.sin(a)];
+        });
+        const failures = [];
+        for (const style of ['flood', 'flood_e', 'frost', 'tide', 'venom', 'venom_q', 'venom_e',
+                'shield', 'warden', 'warden_e', 'gold', 'heal', 'longevity', 'shadow', 'dance']) {
+            for (const t of [.12, .32, .55, .69]) {
+                ctx.clearRect(0, 0, 448, 448);
+                const radius = 180 - 168 * Math.exp(-4.5 * t);
+                const wave = {style, x: 224, y: 224, maxRadius: 180, radius, maxAlpha: 1, alpha: 1-t};
+                drawShockwaves(ctx, [wave], {inView: () => true});
+                const pixels = ctx.getImageData(0, 0, 448, 448).data;
+                let widest = 0;
+                for (let r = 48; r <= 205; r += 3) {
+                    let hits = 0;
+                    for (const [dx, dy] of rays) {
+                        for (let d = r-3; d <= r+3; d++) {
+                            const index = 4 * (448 * Math.round(224 + d*dy) + Math.round(224 + d*dx));
+                            if (pixels[index+3] > 105 && pixels[index]+pixels[index+1]+pixels[index+2] > 345) {
+                                hits++;
+                                break;
+                            }
+                        }
+                    }
+                    widest = Math.max(widest, hits);
+                }
+                if (widest >= .7 * rays.length) failures.push({style, t, widest});
+            }
+        }
+        return failures;
+    }""")
+    assert not rings, rings
+
+
 def check_mountain_weather(page, url, touch):
     response = page.goto(url + '?roam=夫诸&site=crag&weather=storm')
     assert response.ok and response.from_service_worker
@@ -1385,12 +1428,16 @@ def check_mountain_weather(page, url, touch):
     assert t == page.evaluate(APP + '.world.simTime')
     press(page, '#atlas-close', touch)
     page.wait_for_function(APP + '.world.simTime > ' + str(t))
+    page.wait_for_function(APP + '.renderer._snow.tile?.gates === 16')
     if touch:
         press(page, '#btn-skill-1', True)
     else:
         page.keyboard.press('q')
     page.wait_for_function(APP + '.world.openPasses === 0')
     assert page.evaluate(APP + '.world.weather.condition') == 'snow'
+    page.wait_for_function(APP + '.renderer._snow.tile?.gates === 0')
+    if not touch:
+        check_impact_edges(page)
     press(page, '#practice-close', touch)
 
 
