@@ -8,7 +8,7 @@ import { GROUND_SCALE } from '../core/valley.js';
 import { beaconHeight, beaconX, drawGate, objectiveOpacity } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
-import { drawGroundLabel, extendPlate, plateAt, roundRectPath } from './nameplate.js';
+import { drawGroundLabel, extendPlate, plateAt, plateContrast, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand } from './space.js';
 
 // Leave room for the awns of the grain and the fan of faces.
@@ -380,7 +380,7 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
     : young ? 32 : tower ? TOWER_BAR : large ? 112 : 88;
   const offset = fang ? FANG_TAKE_RADIUS * GROUND_SCALE + 21 * scale * boost : tag.y;
   const top = fang ? 13 * boost : font + 10;
-  const plate = plateAt(view, s, offset, width / 2 + 2, fang ? top : 4, fang ? top : 9);
+  const plate = plateAt(view, s, offset, width / 2 + 2, fang ? top : 4, fang ? top : 9, fang);
   if (!plate) return;
   const { x, y } = plate;
   const strip = { ...plate, objective: s };
@@ -417,8 +417,14 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
       ctx.fillStyle = color;
       ctx.fillRect(-width / 2, 1, width * ratio, young ? 3 : 5);
       const accent = tag.exposed ? '#ffe183' : '#fff9e5';
-      if (shown) caption(ctx, shown, 0, -12 - (font - 13) / 2, accent, font);
-      else if (tower) {
+      const contrast = young ? 1 : plateContrast(view, s, shown);
+      const barAlpha = ctx.globalAlpha;
+      if (shown) {
+        ctx.globalAlpha *= contrast;
+        caption(ctx, shown, 0, -12 - (font - 13) / 2, accent, font);
+      }
+      if (tower && (!shown || contrast < 1)) {
+        ctx.globalAlpha = barAlpha * (shown ? 1 - contrast : 1);
         for (const end of [-width / 2 + 3, width / 2 - 3]) {
           polygon(ctx, [end - 4, 2, end, -3, end + 4, 2, end + 2, 2, end + 2, 7, end - 2, 7, end - 2, 2], accent, INK, 1.5);
         }

@@ -368,6 +368,7 @@ export class ArenaAI {
     let wait = null;
     if (Number.isFinite(strat.target?.guardAngle) && uncontested && !warning && !steerInfo.danger) {
       wait = { angle: strat.target.guardAngle, throttle: 0 };
+      reason = strat.reason;
     }
     if (!wait && !crossing && !ignoreHazards && (retreat || goal?.kind === 'escort') &&
         !warning && (!retreat || !warned(mech, threats))) {

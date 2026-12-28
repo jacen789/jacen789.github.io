@@ -6,9 +6,38 @@ import { GROUND_SCALE } from '../core/valley.js';
 export { roundRectPath };
 
 const _trailHpState = new WeakMap();
+// A one-frame gap between two passing units shouldn't flash a name at
+// full brightness. Remember only recent obstruction, never old HP or a
+// position. Newly visible targets bypass this, including after stealth.
+const DIMMED = .32;
+const RECOVERY_SECONDS = .21;
+export function plateContrast(view, actor, clear, part = 'caption') {
+  const { now, plateCover, surfaceFrame } = view;
+  if (!plateCover) return 1;
+  const key = actor.worldActor ?? actor;
+  let state = plateCover.get(key);
+  if (state && state.frame + 1 < surfaceFrame) {
+    plateCover.delete(key);
+    state = null;
+  }
+  if (!clear) {
+    if (!state) plateCover.set(key, state = {});
+    state.frame = surfaceFrame;
+    state.caption = now;
+    if (part === 'health') state.health = now;
+    return part === 'health' ? DIMMED : 0;
+  }
+  if (!state) return 1;
+  state.frame = surfaceFrame;
+  const elapsed = now - state[part];
+  if (!(elapsed >= 0 && elapsed < RECOVERY_SECONDS)) return 1;
+  const light = (elapsed / RECOVERY_SECONDS) ** 2;
+  return part === 'health' ? DIMMED + (1 - DIMMED) * light : light;
+}
+
 // A health strip belongs to its footprint. A camera pan, a passing hero
 // or a control can cover it, but none of them can change its projection.
-export function plateAt(view, actor, offset, halfWidth, above, below) {
+export function plateAt(view, actor, offset, halfWidth, above, below, immediate = false) {
   const x = actor.x;
   const y = actor.y * GROUND_SCALE + offset;
   const scale = view.textScale;
@@ -36,8 +65,10 @@ export function plateAt(view, actor, offset, halfWidth, above, below) {
     space = Math.min(space, Math.max(Math.abs(x - mark.x) - half - (mark.halfWidth + 2) * scale,
       top - mark.y - (mark.below + 1) * scale, mark.y - (mark.above + 1) * scale - bottom));
   }
+  const brightness = space / (5 * scale);
+  const contrast = immediate || actor === view.local ? 1 : plateContrast(view, actor, brightness >= DIMMED, 'health');
   if (space <= 0) return null;
-  return { x, y, halfWidth, above, below, opacity: Math.min(1, space / (5 * scale)) };
+  return { x, y, halfWidth, above, below, opacity: Math.min(contrast, brightness) };
 }
 
 // Labels already use projected depth. Both camera directions arrive here
@@ -114,6 +145,7 @@ export function drawNameplate(ctx, x, y, opts) {
     nameBoost = boost,
     name = '',
     nameLift = 0,
+    nameOpacity = 1,
     level = 1,
     slim = false,
     hp = null,
@@ -133,6 +165,7 @@ export function drawNameplate(ctx, x, y, opts) {
   if (name) {
     const nameFont = relation === 'self' ? '700 13px system-ui, sans-serif' : '600 12px system-ui, sans-serif';
     ctx.save();
+    ctx.globalAlpha *= nameOpacity;
     ctx.translate(x, barY - 3 - nameLift);
     ctx.scale(nameBoost, nameBoost);
     ctx.font = nameFont;

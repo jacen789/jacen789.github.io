@@ -293,6 +293,42 @@ for (const kind of ['turret', 'blue_buff', 'red_buff']) {
   });
 }
 
+test('a one-frame gap reveals the current health quietly, without moving the label or keeping an old value', () => {
+  const target = { x: 0, y: 0, kind: 'turret', hp: 480, maxHp: 960 };
+  const plateCover = new WeakMap();
+  function paint(frame, blocked = false, original = target) {
+    const { ctx, fillRectCalls } = createFakeCtx();
+    const alpha = [];
+    ctx.fillText = () => alpha.push(ctx.globalAlpha);
+    const view = { textScale: 1, width: 640, height: 360, team: TEAM_BLUE, now: frame / 60,
+      plateCover, surfaceFrame: frame, bars: blocked ? [{ x: 0, y: -145, above: 20, below: 10, halfWidth: 30 }] : [] };
+    const unit = { ...original, worldActor: original };
+    drawObjectiveTag(ctx, { target: unit, title: '外门', value: unit.hp, y: -145 }, view);
+    const bar = view.bars.find(mark => mark.objective);
+    assert.equal(fillRectCalls.length, blocked ? 0 : 2);
+    if (!bar) return null;
+    assert.equal(bar.y, -145);
+    assert.equal(bar.x, 0);
+    assert.equal(fillRectCalls[1].w, unit.hp / 10);
+    return [bar.opacity, alpha[0]];
+  }
+  assert.deepEqual(paint(1), [1, 1]);
+  assert.equal(paint(2, true), null);
+  target.hp = 240;
+  const [health, title] = paint(3);
+  assert.ok(health > .3 && health < .45);
+  assert.ok(title < .1);
+  assert.equal(paint(4, true), null);
+  assert.deepEqual(paint(5, false, { ...target }), [1, 1], 'another gate at the same position is independent');
+  for (let frame = 5; frame <= 17; frame++) {
+    const [bar, name] = paint(frame);
+    if (frame <= 12) assert.ok(bar < .6 && name < .5);
+    if (frame === 17) assert.deepEqual([bar, name], [1, 1]);
+  }
+  assert.equal(paint(18, true), null);
+  assert.deepEqual(paint(20), [1, 1], 'returning to sight starts fresh');
+});
+
 test('a covered gate yields its title, then its entire strip without changing HP scale or moving it', () => {
   const { ctx, fillRectCalls, fillTextCalls } = createFakeCtx();
   const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };

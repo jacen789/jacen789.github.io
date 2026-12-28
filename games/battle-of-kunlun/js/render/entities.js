@@ -7,7 +7,7 @@ import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
-import { drawNameplate, extendPlate, plateAt, reserveLevel } from './nameplate.js';
+import { drawNameplate, extendPlate, plateAt, plateContrast, reserveLevel } from './nameplate.js';
 import { drawFigure, drawSunShadow } from './sprites.js';
 import { ridgeCover } from './terrain-cover.js';
 import { ENEMY, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
@@ -523,6 +523,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
         boost, nameBoost, slim: !strip.badge,
         relation: self ? 'self' : enemy ? 'enemy' : 'ally',
         name: full ? name : '', nameLift: self ? pointer : 0,
+        nameOpacity: self && view.localInBrush ? 1 : plateContrast(view, m, full),
         brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
         level: tier.level, hp: m.hp, maxHp: m.maxHp,
         attackCombo: self ? m.attackCombo : 0, unit: m.worldActor ?? m,

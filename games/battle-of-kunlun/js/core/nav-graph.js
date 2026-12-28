@@ -29,9 +29,14 @@ export function bearingPastStructures(unit, waypoint, structures, target) {
     if (d2 >= nearestSq || d2 > 240 * 240) continue;
     const center = Math.atan2(dy, dx);
     const delta = normalizeAngle(angle - center);
-    const offset = Math.asin(Math.min(1, ((s.r || 36) + HEAD_R + 11) / Math.max(1, Math.sqrt(d2))));
+    const tangent = Math.min(1, ((s.r || 36) + HEAD_R + 11) / Math.max(1, Math.sqrt(d2)));
+    const offset = Math.asin(tangent);
     if (Math.abs(delta) >= offset) continue;
-    turn = center + (delta < 0 ? -offset : offset);
+    // Two routes can exchange first place every step behind a building.
+    // Break a close tie with the tangent already being followed.
+    const across = Math.sin((unit.strideAngle ?? unit.angle) - center);
+    const side = Math.abs(delta) < .46 && Math.abs(across) > .75 * tangent ? across : delta;
+    turn = center + (side < 0 ? -offset : offset);
     nearestSq = d2;
   }
   return turn;

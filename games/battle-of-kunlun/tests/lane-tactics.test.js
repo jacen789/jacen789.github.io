@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_FOUNTAINS, BEAST_SPACING, currentBasicAttack, HERO_ROSTER, WORLD_W } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, BEAST_SPACING, currentBasicAttack, HEAD_R, HERO_ROSTER, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { hasSiegeWave, provokesTower } from '../js/core/siege.js';
 import { deployFormation } from '../js/engine/minions.js';
@@ -47,6 +47,22 @@ test('from either gate a fighter walks back to a stalled file, hits the ambush a
       assert.notEqual(gun.lockedTargetId, me.id, label);
     }
     assert.ok(hit && wave.every(u => !u.alive), label);
+  }
+});
+
+test('turning a few steps closer to an unassailable gate cannot cancel clearing a blocked side lane', () => {
+  for (const team of [0, 1]) for (const lane of ['top', 'bottom']) {
+    const { w, me, gun, friends, attackers } = laneBattle(team, 17, lane);
+    friends(655);
+    attackers(559);
+    const enemy = w.minions.filter(u => u.team !== team);
+    let hit = false;
+    for (let step = 0; step < 510 && enemy.some(u => u.alive); step++) {
+      w.simulate(1 / 60);
+      hit ||= enemy.some(u => u.threatId === me.id);
+      assert.notEqual(gun.lockedTargetId, me.id);
+    }
+    assert.ok(hit && enemy.every(u => !u.alive), [team, lane].join('/'));
   }
 });
 
@@ -264,5 +280,44 @@ test('a moving defender cannot make a ranged attacker stop and start repeatedly 
     }
     assert.ok(shortSteps <= 2, [team, heroIdx, shortSteps].join('/'));
     assert.ok(shots > 180 && (me.damageDealt > 0 || gun.hp < gun.maxHp));
+  }
+});
+
+test('two open flanks cannot make bots or a guided pilot turn in place behind their own tree', () => {
+  // These gate losses leave two nearly equal first corners toward the
+  // opposing tree. The walking direction can be ahead of the body's turn.
+  for (const team of [0, 1]) for (const kind of ['bot', 'local']) {
+    for (const [x, y, degrees] of [[298, 3285, -127], [296, 3283, -45], [190, 3410, -45]]) {
+      const { w, me } = laneBattle(team, 7, 'mid');
+      Object.assign(w, { simTime: 486, overdrivePhaseActive: true, wave: 19 });
+      for (const gate of w.structures) {
+        if (gate.team === team || !gate.lane || (gate.lane === 'mid' && gate.role === 'high')) continue;
+        Object.assign(gate, { hp: 0, destroyed: true });
+      }
+      const home = w.structures.find(s => s.team === team && s.kind === 'base');
+      const angle = (team + degrees / 180) * Math.PI;
+      Object.assign(me, { kind, angle, targetAngle: angle, x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y,
+        strideAngle: null, skillCooldowns: [99, 99, 99], abilityCooldown: 99 });
+      const opening = Math.hypot(home.x - me.x, home.y - me.y);
+      let turns = 0, taps = 0, last = -60, facing, moving;
+      for (let frame = 0; frame < 226; frame++) {
+        w.simulate(1 / 60);
+        if (me.strideAngle != null) {
+          if (Math.cos(me.strideAngle - facing) < -.5) turns++;
+          facing = me.strideAngle;
+        }
+        const running = me.lastSpeed > 8;
+        if (moving !== running && moving != null) {
+          if (frame - last < 12) taps++;
+          last = frame;
+        }
+        moving = running;
+        assert.ok(Math.hypot(me.x - home.x, me.y - home.y) >= home.r + HEAD_R - .01);
+      }
+      const label = [team, kind, x, y].join('/');
+      assert.ok(Math.hypot(me.x - home.x, me.y - home.y) > opening + 90, label);
+      assert.equal(turns, 0, label);
+      assert.ok(taps < 3, label);
+    }
   }
 });

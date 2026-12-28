@@ -653,6 +653,14 @@ test('a wounded exposed jade keeps one lookout on the broken road without chasin
     const intent = () => w.ai.decideForMech(w, pilot);
     assert.equal(intent().reason, '驻守高地');
     assert.equal(intent().throttle, 0);
+    // A hypothetical stride through the tree is unsafe. The sentry is
+    // already at the post and stays put, so it isn't dodging anything.
+    const out = Math.atan2(watch.y - home.y, watch.x - home.x);
+    Object.assign(pilot, { x: watch.x + 12 * Math.cos(out), y: watch.y + 12 * Math.sin(out) });
+    const resting = intent();
+    assert.equal(resting.throttle, 0);
+    assert.equal(resting.reason, '驻守高地');
+    Object.assign(pilot, { x: watch.x, y: watch.y });
     Object.assign(scout, position(818, 2782));
     w.bushes = [{ ...position(818, 2782), r: 55 }];
     assert.equal(plan(pilot).label, '驻守高地');

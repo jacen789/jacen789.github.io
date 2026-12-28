@@ -1,7 +1,7 @@
 import { onMark, respondToSignal, signalFor } from './team-signals.js';
 import { stubbleAt } from '../core/reeds.js';
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
-import { clearStructureShot, hasSiegeWave, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
+import { clearStructureShot, hasSiegeWave, isTankingTower, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
 import {
   ARENA_BASES,
   ARENA_FOUNTAINS,
@@ -306,7 +306,10 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       waypoint = lanePoint(lane, selfTeam, along + sideSign * firingDist);
     }
     primarySiegeStruct = siegeObj;
-    consider(
+    // A turn carries the diver a few steps closer to the gate. That
+    // distance gain cannot turn an impossible shot into a better job.
+    const clearFirst = idleTower && best?.kind === 'clear_wave' && !isTankingTower(snapshot, siegeObj);
+    if (!clearFirst) consider(
       {
         x: waypoint?.x ?? clamp(tx, 80, worldW - 80),
         y: waypoint?.y ?? clamp(ty, 80, worldH - 80),
