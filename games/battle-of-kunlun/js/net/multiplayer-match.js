@@ -3,7 +3,6 @@ import {
   DEFAULT_HERO_IDX,
   TEAM_BLUE,
   TEAM_RED,
-  WIN_KILLS,
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
 import { clearQueuedActions } from '../engine/unit.js';
@@ -126,7 +125,6 @@ export function beginMultiplayerMatch(ctrl, meta) {
   ctrl.onSelectHero(myHeroIdx, false);
 
   if (ctrl.world) {
-    const winKills = Math.max(5, Math.min(50, Math.round(Number(ctrl.roomRules?.winKills) || WIN_KILLS)));
     ctrl.world.startMultiplayer({
       rosterSeed: ctrl.code + '/' + meta.round,
       players: ctrl.players.map((p) => ({
@@ -137,7 +135,6 @@ export function beginMultiplayerMatch(ctrl, meta) {
         team: p.team,
       })),
       localPlayerId: ctrl.localId,
-      winKills,
     });
     if (ctrl.roomRules?.allowAI === false) {
       ctrl.onSetAI?.(false, true);

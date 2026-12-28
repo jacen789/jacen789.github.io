@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HERO_ROSTER, STONE_SOURCE } from '../js/core/constants.js';
 import { isOnWater } from '../js/core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget } from '../js/engine/practice.js';
-import { firstThrowHint } from '../js/ui/practice.js';
+import { firstThrowHint } from '../js/ui/field-drills.js';
 
 function practice(heroIdx, team, bank = false) {
   const world = createPracticeWorld({ heroIdx, team, bank, scene: 'skip', coreMod: 0 });

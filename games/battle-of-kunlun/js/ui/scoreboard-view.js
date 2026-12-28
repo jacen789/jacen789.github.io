@@ -26,12 +26,6 @@ export function fieldScoreNodes(doc, score, team) {
       domNode(doc, 'span', 'enemies', '敌方 ' + theirs)));
 }
 
-function makeDot(doc, color) {
-  const dot = domNode(doc, 'span', 'lb-dot');
-  dot.style.background = color || '#38bdf8';
-  return dot;
-}
-
 function makeMvpTag(doc, badge) {
   return badge === 'MVP' || badge === 'SVP'
     ? domNode(doc, 'span', badge === 'MVP' ? 'mvp-tag' : 'svp-tag', badge)

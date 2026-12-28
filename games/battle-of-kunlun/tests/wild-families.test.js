@@ -8,7 +8,7 @@ import { combatantName, localBattleLog, validBattleEntry } from '../js/core/batt
 import { damageNeutral, pushNeutral, stepNeutrals } from '../js/engine/neutrals.js';
 import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
 import { getBasicAttackConfig, selectBasicAim } from '../js/engine/basic-attack.js';
-import { TrainingGround } from '../js/ui/practice.js';
+import { drillHint } from '../js/ui/field-drills.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -344,7 +344,7 @@ test('when the adult returns onto an occupied nest, the free side matches in the
 test('a practice hint only mentions visible young and the blessing currently held from this species', () => {
   for (const kind of families) for (const team of [0, 1]) {
     const { world, pilot, keeper } = drill(kind, team);
-    const hint = () => TrainingGround.prototype.drillHint.call({ world, camp: keeper }, pilot);
+    const hint = () => drillHint({ world, camp: keeper }, pilot);
     const buff = kind === 'blue_buff' ? '回气加快' : '疾行生效';
     damageNeutral(world, keeper, 999, pilot.id);
     assert.equal(hint(), buff + ' · 留意幼兽');

@@ -270,7 +270,6 @@ export class BattleOfKunlunApp {
     else if (type === 'boost' || type === 'boostStart') this.sound.playBoostStart();
     else if (type === 'explosion') this.sound.playExplosion(arg ?? 1);
     else if (type === 'streak') this.sound.playStreak(arg ?? 3);
-    else if (type === 'eat') this.sound.playEat(arg ?? 0);
     else if (type === 'phaseShift') this.sound.playPhaseShift();
     else this.sound.playEvent(type, arg);
   }

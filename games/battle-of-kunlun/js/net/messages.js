@@ -9,7 +9,6 @@ import {
   MAX_ARENA_MECHS,
   TEAM_BLUE,
   TEAM_RED,
-  WIN_KILLS,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { findFreeHeroForTeam } from '../core/roster.js';
@@ -225,7 +224,6 @@ export function handleNetMessage(ctrl, m) {
     }
     if (m.rules && typeof m.rules === 'object') {
       ctrl.roomRules = {
-        winKills: Math.max(5, Math.min(50, Math.round(Number(m.rules.winKills) || WIN_KILLS))),
         allowAI: m.rules.allowAI !== false,
       };
     }

@@ -139,16 +139,11 @@ test('SoundEngine disconnects transient audio nodes onended across BGM, tones, a
   }
 });
 
-test('SoundEngine throttles high-frequency combat and pickup SFX bursts', () => {
+test('SoundEngine throttles repeated combat sounds without muting unrelated effects', () => {
   const { ctx, sources } = createStrictAudioContext();
   const engine = new SoundEngine();
   engine.ctx = ctx;
   engine._ensureGraph();
-
-  // Rapid burst of eat sounds -> only first plays within throttle window
-  const beforeEat = sources.length;
-  for (let i = 0; i < 6; i++) engine.playEat(i % 4);
-  assert.equal(sources.length - beforeEat, 1, 'rapid eat burst must be throttled to 1 sound');
 
   // Rapid bursts of high-frequency recipes -> each fires only once immediately
   const cases = [

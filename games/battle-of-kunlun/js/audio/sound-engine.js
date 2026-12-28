@@ -2,7 +2,6 @@ import { ValleyRecordings } from './valley-recordings.js';
 import { ValleySound } from './valley-sound.js';
 import { Synth } from '../../../../shared/synth.js';
 import { clamp } from '../../../../shared/app-kit.js';
-import { FX_PALETTE, RAINBOW } from '../core/constants.js';
 
 // If an older browser cannot decode a clip, leave sparse open intervals
 // from the original synthesizer instead of running another busy theme.
@@ -423,12 +422,6 @@ export class SoundEngine extends Synth {
       this._tickBGM();
     }
     for (const args of notes) this.playTone(...args);
-  }
-
-  playEat(color) {
-    if (!this._canPlaySfx() || !this.throttle('eat', 50)) return;
-    const base = color === RAINBOW ? 880 : (FX_PALETTE[color] || FX_PALETTE[0]).freq;
-    this.playTone(base, 0.08, 'triangle', 0.1, base * 1.15);
   }
 
   playExplosion(intensity = 1) {

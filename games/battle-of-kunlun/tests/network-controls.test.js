@@ -963,7 +963,7 @@ test('SoundEngine never calls unlock() in non-gesture SFX play* methods and supp
   };
 
   sfx.playBoostStart();
-  sfx.playEat(0);
+  sfx.playEvent('signal_rally');
   sfx.playExplosion(1);
   sfx.playArrow();
   sfx.playHit(true);

@@ -1,7 +1,6 @@
 export * from '../../../../shared/kunlun-map.js';
 export { STORAGE_KEYS } from '../../../../shared/battle-of-kunlun-storage.js';
 export const MATCH_DAY_SECONDS = 128;
-export const TILE = 40;
 export const MINION_STRIKE_SECONDS = .24;
 // The four-bit source field reserves 0–9 for players and 15 for AI heroes.
 export const STONE_SOURCE = 14;
@@ -10,8 +9,8 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '259';
-export const ROOM_PROTOCOL = 'kunlun-149';
+export const APP_VERSION = '260';
+export const ROOM_PROTOCOL = 'kunlun-150';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -147,7 +146,6 @@ export const MAX_ARENA_MECHS = 10;
 export const MAX_MECH_LENGTH = 200;
 export const HERO_SKILL_COOLDOWN = 20.0;
 export const DEFAULT_HERO_IDX = 4; // 应龙
-export const MIN_SURVIVE_SEGS = 3;
 
 export const RAINBOW = -1;
 export const SPEED_LEVELS = Object.freeze([0.75, 0.9, 1.0, 1.25]);
@@ -159,8 +157,6 @@ export const SEG_R = 14;
 export const SEG_SPACING = 20;
 export const MECH_BASE_SPEED = 175;
 export const TURN_RATE = 10.5;
-export const WIN_KILLS = 20;
-export const COMPACT_HERO_MODE = true;
 
 export const ENEMY_ABILITY_TIMING = Object.freeze({ windup: 1.2, cooldown: HERO_SKILL_COOLDOWN });
 
@@ -254,9 +250,6 @@ export const SKILL_CONFIG = Object.freeze({
   recoverTickHeal: 10,
   woundDuration: 2.2,
   woundHealMult: 0.55,
-  wallCrashDmg: 0,
-  bodyCrashDmg: 0,
-  headCrashDmg: 0,
 });
 
 // Keep the stored power scale (5..200) and the four existing skill milestones.

@@ -75,13 +75,12 @@ test('binary ping/pong and world snapshot codecs round-trip cleanly', () => {
       { id: 1, name: 'Guest', heroIdx: 1, team: 1 },
     ],
     localPlayerId: 0,
-    winKills: 20,
   });
   const ctx = prepareBroadcastContext(world, { round: 1, includeSlow: true, slowSeq: 1 });
   const snap = encodeWorldSnapshot(world, { playerId: 1, includeSlow: true, slowSeq: 1, context: ctx });
   const bin = encodeStateBin(
     {
-      meta: { round: 1, tick: 12, simTime: 400, paused: false, inputEpoch: 0, blueKills: 0, redKills: 0, winKills: 20 },
+      meta: { round: 1, tick: 12, simTime: 400, paused: false, inputEpoch: 0, blueKills: 0, redKills: 0 },
       wins: [0, 0],
       world: snap,
     },

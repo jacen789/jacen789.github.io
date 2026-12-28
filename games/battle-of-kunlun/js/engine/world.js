@@ -20,7 +20,6 @@ import {
   SPEED_LEVELS,
   TEAM_BLUE,
   TEAM_RED,
-  WIN_KILLS,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
@@ -436,14 +435,13 @@ export class SimulationWorld {
     this.drainEvents();
   }
 
-  startSolo({ rosterSeed = this.random() * 4294967296, heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, blessing = false, difficulty = 'standard', waitForInput = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
+  startSolo({ rosterSeed = this.random() * 4294967296, heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, blessing = false, difficulty = 'standard', waitForInput = false, name = this.localPlayerName } = {}) {
     this.duelMode = false;
     this.soloAssist = assist;
     this.soloBlessing = !!blessing && !aiEnabled;
     this.difficulty = !aiEnabled && Object.hasOwn(SOLO_LEVELS, difficulty) ? difficulty : 'standard';
     this.usedSoloAssist = assist && !aiEnabled;
     this.awaitingPilot = this.usedSoloAssist && waitForInput;
-    this.winKills = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
     this.preferredHeroIdx = heroIdx;
     this.preferredTeam = team === 1 ? 1 : 0;
     this.preferredCoreMod = Number.isInteger(coreMod) ? coreMod : (this.preferredCoreMod || 0);
@@ -482,14 +480,13 @@ export class SimulationWorld {
     return local;
   }
 
-  startMultiplayer({ rosterSeed = 0, players = [], localPlayerId = 0, speedIndex = 2, winKills = WIN_KILLS } = {}) {
+  startMultiplayer({ rosterSeed = 0, players = [], localPlayerId = 0, speedIndex = 2 } = {}) {
     this.awaitingPilot = false;
     this.duelMode = true;
     this.soloAssist = false;
     this.soloBlessing = false;
     this.difficulty = 'standard';
     this.usedSoloAssist = false;
-    this.winKills = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
     this.speedIdx = speedIndex;
     this.aiEnabled = false;
     this.usedAIThisRun = false;

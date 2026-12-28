@@ -259,11 +259,10 @@ test('processNetEvents formats team-kill popup and normalized killFeed shape for
       { id: 1, name: 'Guest', heroIdx: 1, team: 1 },
     ],
     localPlayerId: 1,
-    winKills: 15,
   });
   world.teamKills = [2, 7];
   const ctrl = new MultiplayerController({ world, bindDom: false });
-  ctrl.roomRules = { winKills: 15, allowAI: true };
+  ctrl.roomRules = { allowAI: true };
   ctrl.localId = 1;
   ctrl.players = [
     { id: 0, name: 'Host', color: 4, team: 0 },
@@ -337,7 +336,7 @@ test('room authority, results and AI rules survive a device change and a stalled
     { id: 0, name: 'Host', color: 4, team: 0, ready: false, isHost: true },
     { id: 1, name: 'Guest', color: 1, team: 1, ready: false, isHost: false },
   ];
-  ctrl.roomRules = { winKills: 20, allowAI: false };
+  ctrl.roomRules = { allowAI: false };
   ctrl.match = {
     round: 1,
     tick: 10,
@@ -415,7 +414,7 @@ test('room authority, results and AI rules survive a device change and a stalled
   guestCtrl.host = false;
   guestCtrl.localId = 1;
   world.localMechId = 'remote_1';
-  guestCtrl.roomRules = { winKills: 20, allowAI: true };
+  guestCtrl.roomRules = { allowAI: true };
   guestCtrl.match = { round: 1, tick: 1, simTime: 100, inputEpoch: 0, phase: 'playing', countdown: 0, paused: false, events: [] };
   guestCtrl.sync.interpolatedWorld = () => null;
   world.ai.decideForMech = () => ({ angle: 0.2, attack: true, skill1: false, skill2: false, phase: false });

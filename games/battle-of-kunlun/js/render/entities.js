@@ -11,7 +11,7 @@ import { drawNameplate, extendPlate, followPlate, placePlate, rememberPlate, roo
 import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
 import { MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { OPEN_RIDGE_PATHS, RIDGE_PATHS } from './ridges.js';
-import { ALLY, ENEMY, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
+import { ENEMY, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const sizes = [
   1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04,

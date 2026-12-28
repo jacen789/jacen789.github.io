@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v259`;
+const CACHE_NAME = `${CACHE_PREFIX}v260`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -242,6 +242,7 @@ const APP_SHELL = [
   './js/render/ridges.js',
   './js/render/sprite-sheet.js',
   './js/render/sprites.js',
+  './js/ui/field-drills.js',
   './js/ui/hero-grid.js',
   './js/ui/guide.js',
   './js/ui/career-modal.js',
@@ -257,6 +258,10 @@ const APP_SHELL = [
   './js/ui/lobby.js',
   './js/ui/battle-tips.js',
   './js/ui/move-order.js',
+  './js/ui/practice-cast.js',
+  './js/ui/practice-duel.js',
+  './js/ui/practice-placement.js',
+  './js/ui/practice-scenes.js',
   './js/ui/practice.js',
   './js/ui/atlas.js',
   './js/ui/preparation.js',

@@ -10,7 +10,6 @@ import {
   HERO_ROSTER,
   TEAM_BLUE,
   TEAM_RED,
-  WIN_KILLS,
 } from '../core/constants.js';
 import { parseRoomCode } from '../core/math.js';
 import { assignedTeam, skinFromPalette } from '../core/roster.js';
@@ -114,7 +113,7 @@ export class MultiplayerController {
     this.round = 0;
     this.match = null;
     this.finishedRound = 0;
-    this.roomRules = { winKills: WIN_KILLS, allowAI: true };
+    this.roomRules = { allowAI: true };
     this._emoteTimer = null;
     this._domUnbinders = [];
     this.players = [];

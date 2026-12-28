@@ -14,7 +14,6 @@ import {
   SPEED_LEVELS,
   TEAM_BLUE,
   TEAM_META,
-  WIN_KILLS,
   getHeroMaxHp,
   levelProgress,
 } from '../core/constants.js';
@@ -335,7 +334,7 @@ export class HudView {
     }
   }
 
-  syncPauseOverlay(paused, isMultiplayer = false, winKills = WIN_KILLS) {
+  syncPauseOverlay(paused, isMultiplayer = false) {
     if (this.elOvPause) {
       const on = Boolean(paused);
       const resume = this._el('btn-resume');

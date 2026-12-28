@@ -2,16 +2,14 @@ import { APP_VERSION } from '../core/config.js';
 import {
   CORE_MODULES,
   DEFAULT_HERO_IDX,
-  DEFAULT_HERO_SKIN,
   HERO_ROSTER,
   MAX_ARENA_MECHS,
   TEAM_BLUE,
   TEAM_RED,
-  WIN_KILLS,
 } from '../core/constants.js';
 import { parseRoomCode } from '../core/math.js';
 import { assignedTeam, findFreeHeroForTeam, getHeroRole } from '../core/roster.js';
-import { cleanName, loadLocalProfile, saveLocalProfile } from './room-view.js';
+import { cleanName, loadLocalProfile } from './room-view.js';
 import { loadPeer, randomCode } from './transport.js';
 
 const PUBLIC_ARENA_URL = 'https://jacen789.github.io/games/battle-of-kunlun/';
@@ -122,7 +120,6 @@ export function hostBroadcastLobbyState(ctrl) {
         isHost: p.id === 0,
       })),
       rules: {
-        winKills: ctrl.roomRules?.winKills || WIN_KILLS,
         allowAI: ctrl.roomRules?.allowAI !== false,
       },
     },
@@ -137,7 +134,7 @@ export function syncRoomRulesView(ctrl) {
   const aiChk = ctrl.lobby.$('duel-rule-ai');
   if (bar) bar.hidden = !inLobbyOrOver;
 
-  const rules = ctrl.roomRules || { winKills: WIN_KILLS, allowAI: true };
+  const rules = ctrl.roomRules || { allowAI: true };
   if (aiChk) {
     aiChk.checked = rules.allowAI !== false;
     aiChk.disabled = !ctrl.host || inMatch;
@@ -206,7 +203,7 @@ export function openRoomOverlay(ctrl) {
   ctrl.wins = [0, 0];
   ctrl.round = 0;
   ctrl.match = null;
-  ctrl.roomRules = { winKills: WIN_KILLS, allowAI: true };
+  ctrl.roomRules = { allowAI: true };
   ctrl.localId = 0;
   ctrl.history = [];
   ctrl.overAcked = false;
@@ -240,7 +237,7 @@ export function leaveRoomOverlay(ctrl) {
   ctrl.overRetries = 0;
   ctrl.history = [];
   ctrl._hudCache = {};
-  ctrl.roomRules = { winKills: WIN_KILLS, allowAI: true };
+  ctrl.roomRules = { allowAI: true };
   if (ctrl.lobby.$('duel-emote-toast')) ctrl.lobby.$('duel-emote-toast').hidden = true;
   ctrl._syncRoomRulesUI();
   ctrl.lobby.setCardView('lobby');

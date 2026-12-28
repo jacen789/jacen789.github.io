@@ -5,7 +5,7 @@ import { stepUnitDash } from '../js/engine/unit.js';
 import { finishLanding } from '../js/engine/skill-executors.js';
 import { initArenaNeutrals } from '../js/engine/objectives.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
-import { TrainingGround } from '../js/ui/practice.js';
+import { exchangeFeedback } from '../js/ui/practice-duel.js';
 import { validBattleEntry, recordNote } from '../js/core/battle-log.js';
 import { selectFieldNotes } from '../js/ui/field-notes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -36,7 +36,7 @@ test('the actual tap sequence bites a sliding guard until it leaves the way', ()
       assert.equal(rival.hp < before[1], through, context);
       assert.equal(guard.hp < before[0], !through, context);
       const trial = { world: w, help: {}, resume() {} };
-      TrainingGround.prototype.exchangeFeedback.call(trial, hunter, w.practice.exchange);
+      exchangeFeedback(trial, hunter, w.practice.exchange);
       assert.equal(trial.help.textContent === '蛫挡下虎齿', !through, context);
       assert.equal(w.practice.exchange.hits, through ? 2 : 1);
     }

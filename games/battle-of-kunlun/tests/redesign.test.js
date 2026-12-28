@@ -20,7 +20,6 @@ import {
   HP_PER_LEVEL,
   WILD_BLESSING_SECONDS,
   RESPAWN_CONFIG,
-  SKILL_CONFIG,
   MECH_BASE_SPEED,
   TEAM_BLUE,
   TEAM_RED,
@@ -258,11 +257,7 @@ test('Square battlefield capsule walls are 180-deg symmetrical and filter normal
   assert.ok(wallCenter.x > 0);
 });
 
-test('crash damage is zeroed and overlapping heroes separate softly', () => {
-  assert.equal(SKILL_CONFIG.wallCrashDmg, 0);
-  assert.equal(SKILL_CONFIG.bodyCrashDmg, 0);
-  assert.equal(SKILL_CONFIG.headCrashDmg, 0);
-
+test('overlapping heroes separate without losing health', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
   const local = world.getLocalMech();
