@@ -200,7 +200,10 @@ export function bindBattleLog(app, review) {
     const local = world.getLocalMech();
     if (panel.parentElement === dialog) notes.hidden = !log.some(row => isFieldNote(row, local));
     if (selected === 'note') {
-      if (rendered !== log.length) renderFieldNotes(list, count, log, local);
+      if (rendered !== log.length) {
+        const canReview = world.state === 'gameover' && !world.duelMode && !app.multiplayer?.active && review;
+        renderFieldNotes(list, count, log, local, canReview ? tryNote : null);
+      }
       rendered = log.length;
       return;
     }
@@ -264,6 +267,26 @@ export function bindBattleLog(app, review) {
     openDialog(dialog);
     refresh(app.world);
   };
+  function tryNote(action, index, slot) {
+    if (app.world.state !== 'gameover' || app._screenBlocked || app.multiplayer?.active || app.practice) return;
+    const offset = list.scrollTop;
+    closeDialog(dialog);
+    review(action);
+    if (!app.practice) return;
+    app.practice.resumeReport = () => {
+      openReport('note');
+      const fold = list.children[index]?.querySelector('details');
+      if (!fold) return;
+      for (const item of list.querySelectorAll('details')) item.open = item === fold;
+      list.scrollTop = offset;
+      const button = fold.querySelectorAll('button')[slot];
+      button.focus({ preventScroll: true });
+      // The player may have rotated the device inside the drill.
+      const view = list.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      if (box.top < view.top || box.bottom > view.bottom) button.scrollIntoView({ block: 'nearest' });
+    };
+  }
   app._listen(document.getElementById('btn-go-log'), 'click', () => openReport());
   app._listen(document.getElementById('btn-duel-log'), 'click', () => openReport());
   app._listen(document.getElementById('go-note-more'), 'click', () => openReport('note'));
@@ -288,7 +311,9 @@ export function bindBattleLog(app, review) {
     document.getElementById('go-note-lesson').textContent = first.event + '。' + first.idea;
     document.getElementById('go-note-more').textContent = '全部见闻 ' + entries.length;
     drill = practiceForNote(first, local);
-    document.getElementById('go-note-try').textContent = drill.label;
+    const button = document.getElementById('go-note-try');
+    button.textContent = drill.label;
+    button.setAttribute('aria-label', drill.label + (drill.lessonMode ? '，AI 示范' : ''));
   }
   return { closeLive, refresh, showHighlight };
 }

@@ -243,9 +243,9 @@ export function bindToolbarAndOverlayButtons(app) {
   }
 
   app.hud.signals = bindSignals(app);
-  app.hud.battleLog = bindBattleLog(app, ({ scene, campKind, lessonMode, heroIdx }) => {
+  app.hud.battleLog = bindBattleLog(app, ({ scene, campKind, lessonMode, heroIdx, subject }) => {
     app.sound.unlock();
-    openAppPractice(app, scene, campKind, lessonMode, heroIdx);
+    openAppPractice(app, scene, campKind, lessonMode, heroIdx, subject);
   });
   bindBtn('btn-lb-map', () => app.hud.showTacticalMap(!app.hud.elLeaderboard.classList.contains('show-map')));
 

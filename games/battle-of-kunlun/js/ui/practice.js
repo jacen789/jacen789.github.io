@@ -288,6 +288,7 @@ export class TrainingGround {
       report.setAttribute('aria-hidden', 'false');
       this.app.syncPauseUI();
       this.renderer.reset(0);
+      if (this.resumeReport) return this.resumeReport();
       document.getElementById('go-note-try').focus({ preventScroll: true });
       return;
     }

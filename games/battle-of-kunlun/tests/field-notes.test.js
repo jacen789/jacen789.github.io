@@ -8,7 +8,9 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec.js';
 import { GuestSyncState, encodeWorldSnapshot } from '../js/net/sync.js';
 import { observedField } from '../js/render/scouting.js';
-import { selectFieldNotes } from '../js/ui/field-notes.js';
+import { ComboLesson } from '../js/engine/combo-lesson.js';
+import { createPracticeWorld } from '../js/engine/practice.js';
+import { notePractices, practiceForNote, selectFieldNotes } from '../js/ui/field-notes.js';
 import { matchFilter } from '../js/ui/battle-log.js';
 
 test('all beasts earn a sourced account of using their art, never from selecting it or trying it while unavailable', () => {
@@ -26,6 +28,9 @@ test('all beasts earn a sourced account of using their art, never from selecting
     const [note] = selectFieldNotes(log, pilot);
     assert.equal(note.name, h.name);
     assert.equal(note.side, '我');
+    assert.deepEqual(practiceForNote(note, pilot), {
+      heroIdx: h.idx, scene: 'combo', lessonMode: 'watch', subject: 'F', label: '看 F · ' + getHeroKit(h.idx)[2].name,
+    });
     assert.equal(note.time, '01:23');
     assert.equal(note.event, '使出「' + getHeroKit(h.idx)[2].name + '」');
     assert.ok(note.chapter && note.quote && note.idea);
@@ -35,6 +40,44 @@ test('all beasts earn a sourced account of using their art, never from selecting
     recordNote(w, pilot, 'ultimate');
     assert.equal(log.filter(r => r.kind === 'note').length, 1);
   }
+});
+
+test('a dry capture offers Q then F instead of the default attack, even from the rival side', () => {
+  for (const team of [0, 1]) {
+    const local = { team, heroIdx: 4 };
+    const [seen] = selectFieldNotes([{ kind: 'note', team: 1 - team, actor: 1, target: 'slowCatch', at: 22 }], local);
+    const [drill] = notePractices(seen, local);
+    assert.equal(drill.heroIdx, 1);
+    assert.equal(drill.subject, 'counter');
+    const simulation = createPracticeWorld({ ...drill, teaching: true, team: 0, coreMod: 0 });
+    const demo = new ComboLesson(simulation, drill.lessonMode);
+    assert.deepEqual(demo.steps.map(s => s.key), ['Q', 'F']);
+    const gap = () => Math.hypot(demo.pilot.x - demo.round.rival.x, demo.pilot.y - demo.round.rival.y);
+    const start = gap();
+    for (let i = 0; i < 800 && !demo.round.done; i++) demo.advance(.04);
+    assert.ok(demo.round.done && gap() < start);
+  }
+});
+
+test('expanded field notes keep the terrain drill and offer only relevant demonstrations', () => {
+  const local = { team: 0, heroIdx: 4 };
+  for (const [idx, target, scene, subject] of [
+    [1, 'waterCatch', 'river', 'trait'], [1, 'feather', 'river', 'Q'],
+    [6, 'echo', 'weather', 'trait'], [10, 'shore', 'river', 'trait'],
+    [10, 'mound', 'jungle'], [10, 'twig', 'river'],
+  ]) {
+    const [note] = selectFieldNotes([{ kind: 'note', team: 1, actor: idx, target, at: 8 }], local);
+    const options = notePractices(note, local);
+    assert.equal(options[0].scene, scene);
+    assert.equal(options.length, subject ? 2 : 1);
+    if (subject) {
+      assert.equal(options[1].heroIdx, idx);
+      assert.equal(options[1].lessonMode, 'watch');
+      assert.equal(options[1].subject, subject);
+    }
+  }
+  const [note] = selectFieldNotes([{ kind: 'note', team: 1, actor: 17, target: 'scatter', at: 12 }], local);
+  assert.equal(practiceForNote(note, local).subject, 'Q');
 });
 
 function river(team) {

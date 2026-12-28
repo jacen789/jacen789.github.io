@@ -154,7 +154,7 @@ export function selectFieldNotes(log, local) {
   return [...chosen.values()].sort((a, b) => b.rank - a.rank);
 }
 
-export function renderFieldNotes(list, count, log, local) {
+export function renderFieldNotes(list, count, log, local, review) {
   const doc = list.ownerDocument;
   const notes = selectFieldNotes(log, local);
   const make = (tag, text) => {
@@ -185,6 +185,18 @@ export function renderFieldNotes(list, count, log, local) {
     if (entry.gloss) source.append(make('small', entry.gloss));
     const idea = make('p');
     idea.append(make('b', '对战'), entry.idea);
+    if (review) {
+      const actions = make('span');
+      actions.className = 'field-trials';
+      notePractices(entry, local).forEach((drill, slot) => {
+        const button = make('button', drill.label);
+        button.type = 'button';
+        if (drill.lessonMode) button.setAttribute('aria-label', drill.label + '，AI 示范');
+        button.addEventListener('click', () => review(drill, index, slot));
+        actions.append(button);
+      });
+      idea.append(actions);
+    }
     fold.open = index === 0;
     fold.append(head, source, idea);
     item.append(fold);
@@ -203,5 +215,31 @@ export function practiceForNote(note, local) {
   if (note.target === 'mound') return drill('jungle', '借土坡', { campKind: 'earth_boar' });
   if (note.target === 'twig' || note.target === 'shore') return drill('river', '练筑堤');
   if (['wetted', 'dried', 'feather', 'waterCatch'].includes(note.target)) return drill('river', '试水陆');
-  return drill('combo', '看' + note.name + '连招', { lessonMode: 'watch' });
+  // A grab on dry land proves the target was slowed. Q is one way to
+  // set it up, even when the actual slow came from someone else.
+  if (note.target === 'slowCatch') return drill('combo', '看 Q → F 擒回', { lessonMode: 'watch', subject: 'counter' });
+  if (note.target !== 'scatter' && note.target !== 'ultimate') {
+    return drill('combo', '看' + note.name + '连招', { lessonMode: 'watch' });
+  }
+  const first = note.target === 'scatter';
+  const key = first ? 'Q' : 'F';
+  const art = getHeroKit(heroIdx)[first ? 0 : 2];
+  return drill('combo', '看 ' + key + ' · ' + art.name, { lessonMode: 'watch', subject: key });
+}
+
+// In the expanded report keep the interactive terrain drill as well
+// as a demonstration. A direct hit alone does not establish a combo.
+export function notePractices(note, local) {
+  const main = practiceForNote(note, local);
+  const label = {
+    waterCatch: '看猎影拖回',
+    echo: '看余雷传导',
+    shore: '看借石护盾',
+    feather: '看 Q · 掠水翎',
+  }[note.target];
+  if (!label || note.species) return [main];
+  return [main, {
+    scene: 'combo', label, heroIdx: note.actor, lessonMode: 'watch',
+    subject: note.target === 'feather' ? 'Q' : 'trait',
+  }];
 }

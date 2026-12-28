@@ -823,6 +823,24 @@
     & cite, & small { font: inherit }
     & small { display: inline-block; margin-inline-start: 5px }
     & p b { margin-right: 9px; color: #98e1db }
+    & .field-trials {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+      & button {
+        min-height: 44px;
+        padding: 6px 12px;
+        color: #cdf7ec;
+        border: 1px solid #518c82;
+        border-radius: 10px;
+        background: #143a38;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      & button:is(:hover, :focus-visible) { border-color: var(--gold); color: var(--gold) }
+    }
   }
   @container journal (width < 490px) {
     #log-list .field-note {

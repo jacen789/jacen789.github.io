@@ -522,10 +522,19 @@
   & strong { display: block; color: #8ce4d3; font-size: .9em; font-weight: 600 }
   & #go-note-quote { display: block; margin: .55em 0; font-family: var(--story-font); color: #ffe2a9 }
   & #go-note-lesson { text-wrap: pretty }
-  & .note-actions { display: flex; margin-top: 9px; align-items: center; gap: 8px }
-  & button { font-size: .95em; padding: 6px 9px; min-height: 44px; white-space: nowrap }
+  & .note-actions { display: flex; flex-wrap: wrap; margin-top: 9px; align-items: center; gap: 8px }
+  & button {
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-size: .95em;
+    padding: 6px 10px;
+    min-height: 44px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
   & #go-note-try { background: #28574e; color: #d9fff7; border-color: #95dcce }
-  & #go-note-more { border: none; background: transparent; color: #b8dfe9 }
+  & #go-note-more { background: transparent; color: #b8dfe9 }
+  & .note-actions button:is(:hover, :focus-visible) { border-color: var(--gold); color: var(--gold) }
   & button:focus-visible { outline: 2px solid #ffe2a9; outline-offset: 1px }
 }
 @container (min-width: 660px) {

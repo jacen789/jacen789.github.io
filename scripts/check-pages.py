@@ -1655,6 +1655,46 @@ def check_study_links(page, url, touch):
     assert not page.evaluate(APP + '.practice')
 
 
+def check_report_practice(page, touch):
+    # Isolate the report transition. The engine tests cover which actions
+    # can produce these notes. Do not save a completed match here.
+    resize(page, *((844, 390) if touch else (1280, 720)))
+    page.evaluate("""() => {
+        const app = window.__BATTLE_OF_KUNLUN__;
+        const world = app.world, pilot = world.getLocalMech();
+        const log = world.battleLogs[pilot.team];
+        log.length = 0;
+        for (const [actor, target] of [[1, 'slowCatch'], [6, 'echo']]) {
+            log.push({kind: 'note', at: log.length + 1, actor, target, team: 1 - pilot.team});
+        }
+        world.state = 'gameover';
+        app.hud.showGameOver(world);
+    }""")
+    before = page.evaluate(APP + '.world.battleLogs')
+    press(page, '#go-note-try', touch)
+    lesson = APP + '.practice?.lesson'
+    page.wait_for_function(lesson + '?.round.lesson?.subject === "counter"')
+    assert page.locator('#combo-keys kbd').all_text_contents() == list('QF')
+    press(page, '#practice-close', touch)
+    press(page, '#go-note-more', touch)
+    # Wait for the second disclosure itself. The first is still open
+    # while a touch-generated click is being dispatched.
+    echo = '#log-list .field-note:last-child'
+    assert page.locator(echo + ' summary b').inner_text() == '夔'
+    press(page, echo + ' summary', touch)
+    button = echo + ' details[open] .field-trials button:last-child'
+    page.locator(button).wait_for(state='visible')
+    assert page.locator(button).inner_text() == '看余雷传导'
+    press(page, button, touch)
+    page.wait_for_function(lesson + '?.round.lesson?.subject === "trait"')
+    assert page.evaluate(APP + '.practice.settings.heroIdx') == 6
+    press(page, '#practice-close', touch)
+    page.wait_for_selector('#round-log[open] .field-trials button:focus')
+    assert page.locator(button).evaluate('b => b === document.activeElement')
+    assert page.evaluate(APP + '.world.battleLogs') == before
+    press(page, '#btn-log-close', touch)
+
+
 def check_offline(context, page, url, touch):
     page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
     context.set_offline(True)
@@ -1758,6 +1798,7 @@ def check(browser, base, touch):
     training = check_practice(page, touch)
     resize(page, *((640, 360) if touch else (1366, 768)))
     check_match(page, touch, training)
+    check_report_practice(page, touch)
     check_offline(context, page, url, touch)
     assert not errors, errors
     context.close()
