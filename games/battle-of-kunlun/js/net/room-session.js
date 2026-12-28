@@ -147,10 +147,8 @@ export function syncRoomRulesView(ctrl) {
 }
 
 export function syncControllerLocalProfile(ctrl) {
-  const latest = loadLocalProfile();
-  if (latest && Number.isInteger(latest.coreMod)) {
-    ctrl.localProfile.coreMod = normalizeCoreMod(latest.coreMod);
-  }
+  // Use the live selection. Storage can be unavailable or one change behind.
+  if (ctrl.match && ctrl.match.phase !== 'over') return;
   const id = ctrl.localId || 0;
   const fallback = `玩家 ${id + 1}`;
   const defaultHero = id === 0 ? DEFAULT_HERO_IDX : (id % HERO_ROSTER.length);
@@ -185,6 +183,7 @@ export function openRoomOverlay(ctrl) {
   if (ctrl.active) return;
   ctrl.active = true;
   ctrl.localProfile = loadLocalProfile();
+  if (ctrl.getCoreMod) ctrl.localProfile.coreMod = normalizeCoreMod(ctrl.getCoreMod());
   ctrl.onSetAI(false);
   ctrl.onResetInputs();
   ctrl.onStopBGM();

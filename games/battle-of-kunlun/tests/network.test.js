@@ -127,7 +127,8 @@ test('GuestSyncState preserves localMoveThrottle and respects stationary guest p
   assert.equal(me.y, startY);
 });
 
-test('parseRoomCode normalizes starcore- and URL room invites', () => {
+test('parseRoomCode normalizes current and historical peer names and URL room invites', () => {
+  assert.equal(parseRoomCode('battle-of-kunlun-8888'), '8888');
   assert.equal(parseRoomCode('starcore-8888'), '8888');
   assert.equal(parseRoomCode('https://jacen789.github.io/games/battle-of-kunlun/#room=hero99'), 'HERO99');
   assert.equal(parseRoomCode('  666  '), '666');

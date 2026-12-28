@@ -179,6 +179,8 @@ export class BattleOfKunlunApp {
       onResetInputs: () => this.input.resetInputs(),
       onSetAI: (v, silent) => this.setAI(v, silent),
       onSelectHero: (idx, persist) => this.selectHero(idx, persist),
+      onSelectCoreMod: idx => this.selectCoreMod(idx, false),
+      getCoreMod: () => this.soloCoreMod,
       onSyncPauseUI: () => this.syncPauseUI(),
       onSyncSkillUI: () => this.hud.syncSkillPads(this.world),
       onSyncLeaderboardUI: () => this.hud.syncLeaderboard(this.world),

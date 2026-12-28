@@ -1244,3 +1244,23 @@ test('both teams see the actual seals and only effective, friendly healing in sl
   assert.equal(validWorld({ ...state, st: [0, 0, 0, 13, 14] }), false);
   assert.equal(validWorld({ ...state, st: [0, 0, 0, 13] }), false);
 });
+
+test('the room seal follows the live profile even without storage, and is locked during a match', () => {
+  const { host, guest, packets } = linkedPlayers();
+  host.match = guest.match = null;
+  host.players = guest.players.map(p => ({ ...p, color: p.heroIdx, coreMod: 0 }));
+  host.showReady = guest.showReady = host._hostBroadcastLobby = () => {};
+  guest.localProfile = { name: '晨星', color: 8, coreMod: 2 };
+  guest.syncLocalProfile();
+  assert.equal(packets[0].coreMod, 2);
+  assert.equal(host.players[1].coreMod, 2);
+  guest.localProfile.color = 6;
+  guest.syncLocalProfile();
+  assert.equal(host.players[1].coreMod, 2);
+  host.match = guest.match = { phase: 'countdown' };
+  guest.localProfile.coreMod = 0;
+  guest.syncLocalProfile();
+  assert.equal(packets.length, 2);
+  host.receive({ ...packets[0], coreMod: 1, _fromId: 1 });
+  assert.equal(host.players[1].coreMod, 2);
+});

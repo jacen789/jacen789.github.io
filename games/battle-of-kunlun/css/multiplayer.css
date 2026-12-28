@@ -559,3 +559,39 @@
     }
   }
 }
+
+@layer responsive {
+  #duel-seal {
+    display: flex; align-items: center; margin-inline-start: auto;
+    font-size: 13px; white-space: nowrap; color: var(--pale);
+    &::before { content: "灵印"; padding-right: 6px }
+    & button {
+      width: clamp(44px, 6cqw, 58px); min-height: 44px; padding: 0;
+      font: inherit; color: inherit; border: 0; cursor: pointer;
+      background: none; border-radius: 7px;
+    }
+    & button[aria-pressed=true] {
+      background: #efbc5520; color: #ffda8d;
+      box-shadow: inset 0 -2px currentColor;
+    }
+  }
+  .duel-card[data-view=result][data-edit-profile=false] #duel-seal,
+  .duel-card:has(#duel-invite:not([hidden])) #duel-seal { display: none }
+  @container room (width < 720px) {
+    .duel-heading #duel-choice, #duel-seal::before { display: none }
+    .duel-heading #duel-code { letter-spacing: .02em; font-size: 14px }
+    .duel-heading #duel-code::before { display: none }
+  }
+  @container room (width < 550px) {
+    .duel-card:is([data-view=lobby]:has(#duel-code:not(:empty)), [data-edit-profile=true]) .duel-heading #duel-title {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    .duel-card .duel-heading .icon-btn { padding-inline: 3px; min-width: 44px; font-size: 12px }
+  }
+  @container room (width < 468px) {
+    .duel-name-row label { position: absolute; clip-path: inset(50%) }
+    .duel-card .duel-name-row #duel-name { padding-inline: 5px; font-size: 14px }
+    .app-shell .duel-card .duel-name-row #duel-assignment { font-size: 11px; max-width: 4.6em }
+    .duel-team-hdr span { white-space: nowrap }
+  }
+}

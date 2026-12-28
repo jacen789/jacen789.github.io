@@ -751,6 +751,13 @@ def check_choices(page, touch):
         return r.width >= 44 && r.height >= 44 && r.bottom <= innerHeight &&
             card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     })""")
+    previous = page.evaluate(APP + '.soloCoreMod')
+    for index in (1, 2, 0, previous):
+        choice = f'#duel-seal [data-seal="{index}"]'
+        check_hit(page, choice)
+        press(page, choice, touch)
+        assert page.locator(choice).get_attribute('aria-pressed') == 'true'
+        assert page.evaluate(APP + '.multiplayer.localProfile.coreMod') == index
     press(page, '.duel-swatch[data-hero-idx="19"]', touch)
     if not touch:
         for key, name in [('ArrowUp', '帝江'), ('ArrowLeft', '诸犍'), ('End', '乘黄')]:

@@ -1,6 +1,7 @@
 import { copyText, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION } from '../core/config.js';
 import {
+  CORE_MODULES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   DUEL_EMOTES,
@@ -86,6 +87,8 @@ export class MultiplayerController {
     this.onKillFeed = opts.onKillFeed || (() => {});
     this.onResetInputs = opts.onResetInputs || (() => {});
     this.onSetAI = opts.onSetAI || (() => {});
+    this.onSelectCoreMod = opts.onSelectCoreMod || (() => {});
+    this.getCoreMod = opts.getCoreMod;
     this.onSelectHero = opts.onSelectHero || (() => {});
     this.onSyncPauseUI = opts.onSyncPauseUI || (() => {});
     this.onSyncSkillUI = opts.onSyncSkillUI || (() => {});
@@ -217,6 +220,17 @@ export class MultiplayerController {
     };
 
     this.initProfileUI();
+    on('duel-seal', 'onclick', event => {
+      const button = event.target.closest('[data-seal]');
+      if (!button || (this.match && this.match.phase !== 'over')) return;
+      const index = Number(button.dataset.seal);
+      if (!Number.isInteger(index) || !CORE_MODULES[index] || this.localProfile.coreMod === index) return;
+      this.localProfile.coreMod = index;
+      saveLocalProfile({ coreMod: index });
+      this.onSelectCoreMod(index);
+      this.syncLocalProfile();
+      this.refreshSwatches();
+    });
     on('btn-multiplayer', 'onclick', () => this.open());
     on('duel-back', 'onclick', () => this.leave());
     on('btn-leave-duel', 'onclick', () => this.leave());

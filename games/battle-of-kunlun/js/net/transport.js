@@ -14,7 +14,7 @@ import {
   isArrayBuf,
 } from './codec.js';
 
-export const PEER_PREFIX = 'starcore-';
+export const PEER_PREFIX = 'battle-of-kunlun-';
 export const STUN_SERVERS = Object.freeze([
   Object.freeze({ urls: 'stun:stun.miwifi.com:3478' }),
   Object.freeze({ urls: 'stun:stun.qq.com:3478' }),
@@ -23,6 +23,23 @@ export const STUN_SERVERS = Object.freeze([
 ]);
 
 const JOIN_TIMEOUT = 15000;
+const SIGNAL_ERROR = '无法连接房间服务。请检查网络，稍后重试。';
+const DIRECT_ERROR = '已找到房间，但双方无法直连。请一方切换网络或手机热点后重试。';
+
+function watchIce(conn, fail) {
+  const pc = conn.peerConnection;
+  if (!pc?.addEventListener) return;
+  // Capture first. PeerJS removes the peer connection during its own error handler.
+  const stop = () => pc.removeEventListener('iceconnectionstatechange', changed, true);
+  const changed = () => {
+    if (pc.iceConnectionState !== 'failed') return;
+    stop();
+    fail();
+  };
+  pc.addEventListener('iceconnectionstatechange', changed, true);
+  conn.on('close', stop);
+  changed();
+}
 
 function rejectClient(conn, message) {
   const reject = () => {
@@ -138,7 +155,7 @@ export class PeerTransport {
     this.onRoleSwitch(isHost);
     clearTimeout(this.deadline);
     this.deadline = setTimeout(
-      () => this.onFail('连接超时。请确认好友也输入了相同房间号，或换网络后重试。'),
+      () => this.onFail('等待房间服务超时。请检查网络，稍后重试。'),
       25000
     );
     const PeerCtor = this._getPeerCtor();
@@ -199,7 +216,7 @@ export class PeerTransport {
 
     peer.on('error', (error) => {
       if (this.peer !== peer) return;
-      if (this.isConnected() && ['network', 'server-error', 'socket-error', 'peer-unavailable'].includes(error.type)) {
+      if (this.isConnected() && ['network', 'server-error', 'socket-error', 'socket-closed', 'peer-unavailable'].includes(error.type)) {
         return;
       }
       if (isHost && mode === 'auto' && error.type === 'unavailable-id') {
@@ -220,6 +237,11 @@ export class PeerTransport {
         return;
       }
       const messages = {
+        'network': SIGNAL_ERROR,
+        'server-error': SIGNAL_ERROR,
+        'socket-error': SIGNAL_ERROR,
+        'socket-closed': SIGNAL_ERROR,
+        'webrtc': DIRECT_ERROR,
         'peer-unavailable': `找不到房间 ${code}。请确认双方输入的房间号完全一致。`,
         'unavailable-id': '房间号已被占用，请换一个房间号或直接输入同号加入。',
         'browser-incompatible': '当前浏览器不支持联机，请使用新版 Chrome、Edge 或 Safari。',
@@ -252,7 +274,7 @@ export class PeerTransport {
     const onDrop = reason => {
       if (releasePending()) {
         if (!this.clients.size && !this.pending.size && this.isHost() && this.isActive()) {
-          this.onStatus('好友未能直连。房间号不变，可让好友换网络后重试。', true);
+          this.onStatus('好友未能直连。房号不变，请一方切换网络或手机热点后重试。', true);
         }
         return;
       }
@@ -306,6 +328,10 @@ export class PeerTransport {
     });
     conn.on('close', () => onDrop('好友已离开或连接中断。本局已结束，可重新创建或加入房间。'));
     conn.on('error', () => onDrop('对战连接发生错误，请重新连接。'));
+    watchIce(conn, () => {
+      onDrop(DIRECT_ERROR);
+      try { conn.close(); } catch {}
+    });
   }
 
   forceDropClient(slotId, reasonMsg = '好友超时未响应，连接已断开。') {
@@ -333,7 +359,7 @@ export class PeerTransport {
     const current = () => this.conn === conn && !this.isHost() && this.isActive();
     this.deadline = setTimeout(() => {
       if (current() && !this.isConnected()) {
-        this.onFail('已找到房间，但无法直连。请换网络后用原房号重试。');
+        this.onFail(conn.open ? '房间握手超时，请用原房号重试。' : DIRECT_ERROR);
       }
     }, JOIN_TIMEOUT);
 
@@ -346,12 +372,16 @@ export class PeerTransport {
       this.lastHeard = now;
       this.onMessage(message);
     });
+    let failed = false;
     const handleCloseOrErr = (msg) => {
-      if (!current()) return;
-      this.onFail(msg);
+      if (!current() || failed) return;
+      failed = true;
+      clearTimeout(this.deadline);
+      this.onFail(conn.peerConnection?.iceConnectionState === 'failed' ? DIRECT_ERROR : msg);
     };
     conn.on('close', () => handleCloseOrErr('房主已离开或连接中断。本局已结束，可重新创建或加入房间。'));
     conn.on('error', () => handleCloseOrErr('对战连接发生错误，请重新连接。'));
+    watchIce(conn, () => handleCloseOrErr(DIRECT_ERROR));
   }
 
   openFastChannel(code, slotId) {
@@ -428,6 +458,7 @@ export class PeerTransport {
     };
     conn.on('close', drop);
     conn.on('error', drop);
+    watchIce(conn, drop);
   }
 
   sendOnChannel(target, message, urgent = false, encodeOpts = null) {

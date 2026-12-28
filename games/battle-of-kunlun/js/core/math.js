@@ -189,7 +189,7 @@ export function parseRoomCode(text) {
       }
     }
   }
-  const stripped = candidate.replace(/^#?room=/i, '').replace(/^starcore-/i, '').replace(/[\s-]+/g, '');
+  const stripped = candidate.replace(/^#?room=/i, '').replace(/^(?:battle-of-kunlun|starcore)-/i, '').replace(/[\s-]+/g, '');
   if (/^[A-Za-z0-9]{2,16}$/.test(stripped)) return stripped.toUpperCase();
   if (/^[A-Za-z0-9]{17,}$/.test(stripped)) return '';
 

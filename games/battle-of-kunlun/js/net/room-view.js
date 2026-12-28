@@ -5,6 +5,7 @@ import { createHeroGrid } from '../ui/hero-grid.js';
 import { portraitPosition } from '../core/heroes.js';
 import {
   ARENA_BASES,
+  CORE_MODULES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
@@ -167,6 +168,16 @@ export class RoomViewController {
     if (!probe) return;
     this.clearSwatchHandlers();
 
+    const seal = this.$('duel-seal');
+    if (seal) setElementChildren(seal, CORE_MODULES.map((mod, index) => {
+      const button = this.createElement('button');
+      button.type = 'button';
+      button.dataset.seal = String(index);
+      button.textContent = mod.shortName;
+      button.title = mod.desc;
+      button.setAttribute('aria-description', mod.desc);
+      return button;
+    }));
     const { headers, buttons } = createHeroGrid(this.createElement, onPickHero, { room: true });
     this._swatchButtons = buttons;
     setElementChildren(wrap, [...headers, ...buttons]);
@@ -175,6 +186,9 @@ export class RoomViewController {
   refreshSwatches({ localProfile, localId, connected, isRoleTaken }) {
     const wrap = this.$('duel-colors');
     if (!wrap) return;
+    for (const button of this.$('duel-seal')?.children || []) {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.seal) === (localProfile.coreMod ?? 0)));
+    }
     const activeColor = localProfile.color ?? (localId === 0 ? DEFAULT_HERO_IDX : (localId % HERO_ROSTER.length));
     const hero = HERO_ROSTER[activeColor] || DEFAULT_HERO_SKIN;
     const choice = this.$('duel-choice');
