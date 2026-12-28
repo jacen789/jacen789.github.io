@@ -217,18 +217,22 @@ export function bindToolbarAndOverlayButtons(app) {
   bindBtn('btn-speed', () => app.cycleSpeed());
   bindBtn('btn-cam-mode', () => app.cycleCameraMode());
   const walkButton = document.getElementById('btn-click-move');
+  const setupWalk = document.getElementById('solo-walk');
   const syncWalk = () => {
+    setupWalk?.setAttribute('aria-pressed', String(Boolean(app.clickMove)));
     if (!walkButton) return;
     walkButton.setAttribute('aria-pressed', String(Boolean(app.clickMove)));
     walkButton.textContent = app.clickMove ? '右键走位开' : '右键走位关';
   };
   syncWalk();
-  bindBtn('btn-click-move', () => {
+  const toggleWalk = () => {
     app.clickMove = !app.clickMove;
     app.input.cancelWalk();
     syncWalk();
     app._savePreferences();
-  });
+  };
+  bindBtn('btn-click-move', toggleWalk);
+  bindBtn('solo-walk', toggleWalk);
   bindBtn('btn-lb-open', () => app.toggleLeaderboard());
   bindBtn('btn-go-poster', () => app._exportSoloPoster());
   bindBtn('btn-career', () => app.openCareerModal());

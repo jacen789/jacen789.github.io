@@ -685,5 +685,5 @@
 
 #btn-click-move[aria-pressed=true] { color: #9afce9; border-color: #87e0cb }
 @media (hover: none) and (pointer: coarse) and (not (any-pointer: fine)) {
-  #btn-click-move { display: none }
+  #btn-click-move, #solo-dialog .solo-choice:has(#solo-walk) { display: none }
 }

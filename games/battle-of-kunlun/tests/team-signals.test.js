@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { bindSignalFlag } from '../js/ui/signals.js';
 import { acceptSignal, signalFor } from '../js/engine/team-signals.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { handleNetMessage } from '../js/net/messages.js';
@@ -115,4 +116,26 @@ test('a guest gets one private echo at the rotated marker and no rival gets the 
   assert.equal(host.world.minimapPings[0].signal, '撤');
   host.world.startSolo({ heroIdx: 1 });
   assert.deepEqual(host.world.teamSignals, [null, null]);
+});
+
+test('a flag tap, three drag sectors and cancelled or interrupted gestures never double-send', () => {
+  const listeners = {};
+  const app = { _listen(node, event, fn) { listeners[event] = fn; }, input: { _resetters: [] } };
+  const flag = { dataset: {} };
+  const sent = [];
+  bindSignalFlag(app, flag, kind => sent.push(kind));
+  const start = { clientX: 120, clientY: 78, pointerId: 1, button: 0, preventDefault() {} };
+  for (const [x, y, action] of [[0, 0], [-36, -32], [-54, 0], [-40, 40], [-44, 0, 'return'],
+    [-136, 20], [-42, 10, 'pointercancel'], [-33, 0, 'lostpointercapture'], [-18, 30, 'pause']]) {
+    listeners.pointerdown(start);
+    const end = { ...start, clientX: start.clientX + x, clientY: start.clientY + y };
+    listeners.pointermove(end);
+    listeners.pointerup({ ...start, pointerId: 2 });
+    if (action === 'pause') app.input._resetters[0]();
+    else if (listeners[action]) listeners[action](end);
+    listeners.pointerup(action === 'return' ? start : end);
+    listeners.click({ detail: 1 });
+    assert.equal(flag.dataset.pick, undefined);
+  }
+  assert.deepEqual(sent, ['rally', 'attack', 'rally', 'retreat']);
 });

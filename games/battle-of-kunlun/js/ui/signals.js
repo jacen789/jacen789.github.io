@@ -3,6 +3,47 @@ import { clamp } from '../core/math.js';
 import { teamPoint } from '../core/valley.js';
 import { acceptSignal, SIGNALS } from '../engine/team-signals.js';
 
+// Returning to the centre after choosing a sector cancels the gesture.
+// The same finger owns the whole drag, even with the other thumb moving.
+export function bindSignalFlag(app, flag, send) {
+  if (!flag) return;
+  let press;
+  const clear = () => {
+    press = null;
+    delete flag.dataset.pick;
+  };
+  function pick(e) {
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    const r = Math.hypot(dx, dy);
+    if (r <= 13) return press.dragged ? '' : 'rally';
+    press.dragged = true;
+    if (r > 128 || dx > 12) return '';
+    return Math.abs(dy) < -dx * .48 ? 'rally' : dy < 0 ? 'attack' : 'retreat';
+  }
+  app._listen(flag, 'pointerdown', e => {
+    if (press || e.button !== 0) return;
+    e.preventDefault();
+    flag.setPointerCapture?.(e.pointerId);
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    flag.dataset.pick = 'rally';
+  });
+  app._listen(flag, 'pointermove', e => {
+    if (press?.id === e.pointerId) flag.dataset.pick = pick(e);
+  });
+  app._listen(flag, 'pointerup', e => {
+    if (press?.id !== e.pointerId) return;
+    const kind = pick(e);
+    clear();
+    if (kind) send(kind);
+  });
+  for (const type of ['lostpointercapture', 'pointercancel']) {
+    app._listen(flag, type, e => { if (press?.id === e.pointerId) clear(); });
+  }
+  app._listen(flag, 'click', e => { if (!e.detail && !e.pointerType) send('rally'); });
+  app.input?._resetters?.push(clear);
+  return clear;
+}
+
 export function bindSignals(app) {
   const target = document.getElementById('map-target');
   if (!target) return null;
@@ -10,8 +51,13 @@ export function bindSignals(app) {
   const key = document.querySelector('#lb-map .map-key');
   const caption = document.getElementById('signal-caption');
   let point, latest;
+  const cancelFlag = bindSignalFlag(app, document.getElementById('quick-signal'), kind => {
+    const pilot = app.world.getLocalMech();
+    if (pilot && !pilot.dead && !app.hud.leaderboardExpanded) send(kind, pilot);
+  });
 
   function clear() {
+    cancelFlag?.();
     point = null;
     target.removeAttribute('data-marked');
     target.setAttribute('aria-expanded', 'false');
@@ -22,8 +68,8 @@ export function bindSignals(app) {
   function send(kind, ground) {
     const { world } = app;
     const player = world.getLocalMech();
-    if (world.state !== 'playing' || world.practice || !player) return;
-    const { x, y } = point || ground || player;
+    if (world.state !== 'playing' || app._screenBlocked || world.practice || !player) return;
+    const { x, y } = ground || point || player;
     const command = { kind, x: Math.round(clamp(x, 0, WORLD_W)), y: Math.round(clamp(y, 0, WORLD_H)) };
     const ok = world.duelMode ? app.multiplayer.signal(command) : acceptSignal(world, player, command);
     if (!ok) {

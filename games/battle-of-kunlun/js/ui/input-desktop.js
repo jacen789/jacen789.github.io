@@ -1,16 +1,44 @@
-import { pickGround, screenAngle, usesAimDistance } from '../core/valley.js';
-import { CANVAS_H, CANVAS_W, CONTROL_TUNING } from '../core/constants.js';
-import { mapTouchPoint } from '../core/math.js';
+import { pickGround, screenAngle, teamPoint, usesAimDistance } from '../core/valley.js';
+import { CANVAS_H, CANVAS_W, CONTROL_TUNING, WORLD_H, WORLD_W } from '../core/constants.js';
+import { clamp, mapTouchPoint } from '../core/math.js';
 
-function canvasPoint(ctrl, clientX, clientY) {
+export function canvasPoint(ctrl, clientX, clientY, rect) {
   if (!ctrl.canvas || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
-  const mRect = ctrl.canvas.getBoundingClientRect();
+  const mRect = rect || ctrl.canvas.getBoundingClientRect();
   if (mRect.width <= 0 || mRect.height <= 0) return null;
   const pt = mapTouchPoint(clientX, clientY, mRect, ctrl.isRotated());
   const size = ctrl.getLogicalSize?.() || {};
   const lw = size.w || CANVAS_W;
   const lh = size.h || CANVAS_H;
   return { pt, lw, lh, screenX: (pt.x / pt.width) * lw, screenY: (pt.y / pt.height) * lh };
+}
+
+// Peeking, marching and signals use the same minimap transform. Only
+// peeking has a padded hit area and clamps a finger outside the map.
+export function minimapGround(ctrl, click, pad = 0) {
+  const box = ctrl.getMinimapRect?.();
+  if (!click || !(box?.w > 0 && box.h > 0)) return null;
+  const x = click.screenX - box.x, y = click.screenY - box.y;
+  if (x < -pad || y < -pad || x > box.w + pad || y > box.h + pad) return null;
+  return teamPoint(clamp(x / box.w, 0, 1) * WORLD_W, clamp(y / box.h, 0, 1) * WORLD_H, ctrl.getLocalMech?.()?.team);
+}
+
+function pointerOrder(ctrl, x, y, select = true) {
+  const click = canvasPoint(ctrl, x, y);
+  if (!click) return;
+  const map = minimapGround(ctrl, click);
+  if (map) return { point: map, map: true };
+  const { screenX, screenY, lw, lh } = click;
+  const hit = select && ctrl.pickTarget?.(screenX, screenY);
+  const target = hit && hit.team !== ctrl.getLocalMech()?.team ? hit : null;
+  return { point: target || pickGround(screenX, screenY, ctrl.getCamera(), lw, lh), target };
+}
+
+export function repeatRightWalk(ctrl) {
+  const drag = ctrl.rightWalk;
+  if (!drag || !drag.active || ctrl._keyAimSlot !== null) return;
+  const order = pointerOrder(ctrl, drag.x, drag.y, false);
+  if (order && !order.map) ctrl.walkTo(order.point, null, false);
 }
 
 export function computeMouseWorldAngle(ctrl, clientX, clientY, aim = null) {
@@ -78,18 +106,26 @@ export function createMouseCanvasHandlers(ctrl, getMouseWorldAngle) {
       e.preventDefault();
       ctrl._cursorClient = { active: true, x: e.clientX, y: e.clientY };
       ctrl.onUnlockAudio();
+      if (e.button === 2 && ctrl._keyAimSlot !== null) {
+        ctrl.cancelKeyAim(true);
+        return;
+      }
+      if (e.altKey && ctrl.onSignal && !ctrl.isPractice()) {
+        const order = pointerOrder(ctrl, e.clientX, e.clientY);
+        if (order && ctrl._keyAimSlot === null) {
+          ctrl.onSignal(e.button === 2 ? 'retreat' : order.target ? 'attack' : 'rally', order.point);
+        }
+        return;
+      }
       if (e.button === 2) {
-        if (ctrl._keyAimSlot !== null) {
-          ctrl.cancelKeyAim(true);
-          return;
+        if (!ctrl.walkMap?.()) return;
+        const order = pointerOrder(ctrl, e.clientX, e.clientY);
+        if (!order) return;
+        if (!order.map) {
+          ctrl.rightWalk = { id: e.pointerId ?? 0, x: e.clientX, y: e.clientY };
+          try { ctrl.canvas.setPointerCapture?.(e.pointerId); } catch { /* No capture outside the canvas. */ }
         }
-        const click = ctrl.walkMap?.() && canvasPoint(ctrl, e.clientX, e.clientY);
-        if (click) {
-          const { screenX: x, screenY: y, lw, lh } = click;
-          const map = ctrl.getMinimapRect?.();
-          if (map && x >= map.x && x <= map.x + map.w && y >= map.y && y <= map.y + map.h) return;
-          ctrl.walkTo(pickGround(x, y, ctrl.getCamera(), lw, lh));
-        }
+        ctrl.walkTo(order.point, order.target);
         return;
       }
       if (e.button === 0) {
@@ -110,6 +146,16 @@ export function createMouseCanvasHandlers(ctrl, getMouseWorldAngle) {
     },
 
     onMouseMove(e) {
+      const drag = ctrl.rightWalk;
+      if (drag && (e.pointerId ?? 0) === drag.id) {
+        if (!(e.buttons & 2)) ctrl.rightWalk = null;
+        else if (drag.active || Math.hypot(drag.x - e.clientX, drag.y - e.clientY) > 4) {
+          drag.active = true;
+          drag.x = e.clientX;
+          drag.y = e.clientY;
+          repeatRightWalk(ctrl);
+        }
+      }
       ctrl._cursorClient = { active: true, x: e.clientX, y: e.clientY };
       if (ctrl._keyAimSlot !== null) {
         ctrl.updateCursorAim();
@@ -135,6 +181,10 @@ export function createMouseCanvasHandlers(ctrl, getMouseWorldAngle) {
 
     onMouseEnd(e) {
       const pid = e.pointerId ?? 0;
+      if (ctrl.rightWalk?.id === pid) {
+        ctrl.rightWalk = null;
+        if (e.type !== 'pointerup') ctrl.cancelWalk();
+      }
       if (e.type === 'pointerup' && typeof e.buttons === 'number') {
         if (mouseSteerPointerId === pid && (e.buttons & 1) === 0) {
           mouseSteerPointerId = null;
@@ -251,13 +301,19 @@ export function bindDesktopInput(ctrl) {
 
     if (st !== 'playing') return;
 
+    if (code === 'Space' || key === ' ') {
+      ctrl.cancelWalk();
+      ctrl.endPeek?.();
+      ctrl.onCameraPeek(null);
+      return;
+    }
+
     if (!ctrl.isPractice() && (/^Digit[567]$/.test(code) || /^[567]$/.test(key))) {
       e.preventDefault();
       if (e.repeat || ctrl._keyAimSlot !== null || !ctrl.onSignal) return;
       const digit = /^Digit/.test(code) ? code.slice(-1) : key;
       const cursor = ctrl._cursorClient;
-      const pt = cursor?.active && canvasPoint(ctrl, cursor.x, cursor.y);
-      const ground = pt && pickGround(pt.screenX, pt.screenY, ctrl.getCamera(), pt.lw, pt.lh);
+      const ground = cursor?.active && pointerOrder(ctrl, cursor.x, cursor.y)?.point;
       ctrl.onSignal(({ 5: 'rally', 6: 'attack', 7: 'retreat' })[digit], ground);
       return;
     }
@@ -290,7 +346,7 @@ export function bindDesktopInput(ctrl) {
       triggerOrBeginKeyAim(1, code || key);
       return;
     }
-    if (key === 'f' || code === 'KeyF' || code === 'Digit3' || code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || key === ' ') {
+    if (key === 'f' || code === 'KeyF' || code === 'Digit3' || code === 'ShiftLeft' || code === 'ShiftRight') {
       triggerOrBeginKeyAim(2, code || key);
       return;
     }
@@ -336,7 +392,7 @@ export function bindDesktopInput(ctrl) {
       ? 0
       : (key === 'e' || code === 'KeyE' || code === 'Digit2')
         ? 1
-        : (key === 'f' || code === 'KeyF' || code === 'Digit3' || code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || key === ' ')
+        : (key === 'f' || code === 'KeyF' || code === 'Digit3' || code === 'ShiftLeft' || code === 'ShiftRight')
           ? 2
           : -1;
     if (relSlot >= 0 && ctrl._keyAimSlot === relSlot) {

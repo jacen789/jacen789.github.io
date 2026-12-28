@@ -995,3 +995,64 @@
   border-radius: 4px; pointer-events: none; white-space: nowrap;
 }
 #signal-caption.north:not([hidden]) { top: 0; bottom: auto }
+
+/* The flag shares the edge with settings. Only its 44 px button is
+   interactive. The trail is visible for the duration of one gesture. */
+#quick-signal {
+  position: absolute;
+  display: none;
+  right: calc(100% + 4px);
+  top: 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: #a6ece5;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (any-pointer: coarse) {
+  .app-shell[data-state="playing"]:not([data-practice], .touch-aiming) .top-actions:not(:has(details[open])) #quick-signal {
+    display: grid;
+  }
+}
+/* Short landscapes place both AI controls alongside the top dock.
+   Keep the flag in the same column as audio, clear of manual takeover. */
+@media (max-height: 359px) {
+  #quick-signal { right: calc(100% + 56px) }
+}
+.signal-fan {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  right: 100%;
+  width: 68px;
+  height: 105px;
+  top: calc(50% - 52px);
+  font-size: 13px;
+  line-height: 31px;
+  text-align: center;
+}
+#quick-signal[data-pick] { z-index: 3 }
+#quick-signal[data-pick] .signal-fan { display: block }
+.signal-fan span {
+  --ink: #ffce6e;
+  position: absolute;
+  width: 50px;
+  right: 0;
+  color: var(--ink);
+  background: #091c24ef;
+  border: 1px solid;
+  border-radius: 18px;
+  box-shadow: 0 2px 7px #00141d8a;
+}
+.signal-fan span:nth-child(1) { top: 0 }
+.signal-fan span:nth-child(2) { --ink: #83f2e3; top: 36px; right: 18px }
+.signal-fan span:nth-child(3) { --ink: #ff9480; bottom: 0 }
+#quick-signal[data-pick=attack] span span:nth-child(1),
+#quick-signal[data-pick=rally] span span:nth-child(2),
+#quick-signal[data-pick=retreat] span span:nth-child(3) {
+  background: var(--ink);
+  color: #081e26;
+  text-shadow: none;
+}

@@ -1,7 +1,7 @@
 import { CANVAS_H, CANVAS_W } from '../core/constants.js';
 import { createMoveOrder, steerToOrder } from './move-order.js';
 import { teamAngle } from '../core/valley.js';
-import { bindDesktopInput, computeMouseWorldAngle, cursorAim } from './input-desktop.js';
+import { bindDesktopInput, computeMouseWorldAngle, cursorAim, repeatRightWalk } from './input-desktop.js';
 import {
   bindAimPad,
   bindCanvasControls,
@@ -29,6 +29,8 @@ export class InputController {
     this.pickTarget = opts.pickTarget;
     this.walkMap = opts.walkMap || (() => null);
     this.destination = null;
+    this.rightWalk = null;
+    this.chaseAim = null;
     this.getCamera = opts.getCamera || (() => ({ camX: 0, camY: 0, camZoom: 1 }));
     this.getMinimapRect = opts.getMinimapRect || (() => null);
     this.getLogicalSize = opts.getLogicalSize || (() => ({ w: CANVAS_W, h: CANVAS_H }));
@@ -107,7 +109,7 @@ export class InputController {
     const resolvedAim = held
       ? (Number.isFinite(aimAngle) ? aimAngle : (this._attackSources.pad ? this._padAttackAngle : this._attackSources.mouse ? this._lastMouseAttackAngle : null))
       : null;
-    this.onAttackHold(held, resolvedAim);
+    this.onAttackHold(held || Number.isFinite(this.chaseAim), held ? resolvedAim : this.chaseAim);
   }
 
   _listen(target, type, fn, options) {
@@ -163,17 +165,26 @@ export class InputController {
     }, 220);
   }
 
-  walkTo(point) {
+  _setChaseAim(angle) {
+    const next = Number.isFinite(angle) ? angle : null;
+    if (this.chaseAim === null && next === null) return;
+    this.chaseAim = next;
+    this._syncAttackHold();
+  }
+
+  walkTo(point, target = null, manual = true) {
     const map = this.walkMap();
     if (!map || this.getState() !== 'playing' || this._touchState.aimingSlot >= 0) return;
     const pilot = this.getLocalMech();
     if (!pilot || pilot.dead) return;
-    this.onManualTakeover();
-    this.destination = createMoveOrder(map, pilot, point);
-    this.syncMoveState(true);
+    if (manual) this.onManualTakeover();
+    this.destination = createMoveOrder(map, pilot, point, target);
+    this.syncMoveState(manual);
   }
 
   cancelWalk() {
+    this.rightWalk = null;
+    this._setChaseAim(null);
     if (!this.destination) return;
     this.destination = null;
     this.onMoveStop();
@@ -189,18 +200,22 @@ export class InputController {
           ? this._moveSources.swipe
           : null;
     if (src) {
+      this.rightWalk = null;
       this.destination = null;
+      this._setChaseAim(null);
       this.onSteerAngle(teamAngle(src.angle, this.getLocalMech()?.team), manual, src.throttle);
       return true;
     }
     if (this.destination) {
       const step = steerToOrder(this.walkMap(), this.getLocalMech(), this.destination);
       if (step) {
+        this._setChaseAim(step.attack);
         this.onSteerAngle(step.angle, manual, step.throttle);
         return true;
       }
       this.destination = null;
     }
+    this._setChaseAim(null);
     this.onMoveStop();
     return false;
   }
@@ -230,6 +245,8 @@ export class InputController {
   }
 
   resetInputs() {
+    this.rightWalk = null;
+    this.chaseAim = null;
     this.destination = null;
     this._keysHeld.up = false;
     this._keysHeld.down = false;
@@ -257,6 +274,10 @@ export class InputController {
     if (this.getState() !== 'playing') {
       if (this._keyAimSlot !== null) this.cancelKeyAim(false);
       return;
+    }
+    if (this.rightWalk) {
+      if (this.getLocalMech()?.dead) this.cancelWalk();
+      else repeatRightWalk(this);
     }
     if (!this._cursorClient?.active || !this._getMouseWorldAngle) return;
     const aim = this._keyAimSlot !== null ? cursorAim(this, this._keyAimSlot) : null;

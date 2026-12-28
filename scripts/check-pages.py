@@ -1151,7 +1151,7 @@ def check_landscape_hud(page, *, auto):
     for width, height in [(480, 270), (480, 320), (568, 320), (640, 360), (844, 390)]:
         resize(page, width, height)
         for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-recall', '#btn-skill-1',
-                         '#btn-skill-2', '#btn-phase', '#btn-attack', '#btn-ai',
+                         '#btn-skill-2', '#btn-phase', '#btn-attack', '#btn-ai', '#quick-signal',
                          *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])]:
             check_hit(page, selector)
             box = visible_box(page, selector)
@@ -1414,6 +1414,46 @@ def check_hud_insets(page):
     session.detach()
 
 
+def check_quick_orders(page, touch):
+    pilot = APP + '.world.getLocalMech()'
+    signal = APP + '.world.teamSignals[' + pilot + '.team]'
+    if touch:
+        check_hit(page, '#quick-signal')
+        rect = page.locator('#quick-signal').bounding_box()
+        assert min(rect['width'], rect['height']) >= 44
+        x, y = rect['x'] + rect['width'] / 2, rect['y'] + rect['height'] / 2
+        session = page.context.new_cdp_session(page)
+        try:
+            for cancel in (True, False):
+                def touch_event(kind, points):
+                    session.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=points))
+                touch_event('touchStart', [dict(x=x, y=y)])
+                touch_event('touchMove', [dict(x=x - 40, y=y + 34)])
+                page.wait_for_selector('#quick-signal[data-pick="retreat"]')
+                touch_event('touchCancel' if cancel else 'touchEnd', [])
+                page.wait_for_selector('#quick-signal[data-pick]', state='detached')
+                if cancel:
+                    assert not page.evaluate(signal)
+            page.wait_for_function(signal + '?.kind === "retreat"')
+        finally:
+            session.detach()
+    else:
+        assert not page.locator('#quick-signal').is_visible()
+        assert page.evaluate(APP + '.clickMove')
+        rect = page.locator('#game-canvas').bounding_box()
+        x, y = rect['x'] + rect['width'] * .61, rect['y'] + rect['height'] * .45
+        page.keyboard.down('Alt')
+        page.mouse.click(x, y)
+        page.keyboard.up('Alt')
+        page.wait_for_function(signal + '?.kind === "rally"')
+        assert not page.evaluate(pilot + '.input.attackHeld')
+        pre = page.evaluate(pilot + '.skillCooldowns[2]')
+        page.keyboard.press('Space')
+        assert page.evaluate(APP + '.input._keyAimSlot === null')
+        assert page.evaluate(pilot + '.skillCooldowns[2]') == pre
+    assert not page.evaluate(APP + '.hud.leaderboardExpanded')
+
+
 def check_match(page, touch, training=None):
     press(page, '#btn-start', touch)
     page.wait_for_function(APP + ".world.state === 'playing'")
@@ -1425,6 +1465,7 @@ def check_match(page, touch, training=None):
         assert page.locator('#hud-length').inner_text() == '0/4'
     assert not page.evaluate('!!window.requestedOrientation || !!document.fullscreenElement')
     assert not page.evaluate("document.documentElement.classList.contains('auto-landscape')")
+    check_quick_orders(page, touch)
     page.keyboard.down('w')
     page.wait_for_function(APP + '.world.simTime > .2')
     page.keyboard.down('e')
@@ -1819,6 +1860,10 @@ def check(browser, base, touch):
     press(page, '#training-dialog [data-dismiss]', touch)
     press(page, '#solo-menu', touch)
     assert page.locator('#solo-blessing').get_attribute('aria-pressed') == 'false'
+    if not touch:
+        assert not page.evaluate(APP + '.clickMove')
+        press(page, '#solo-walk', touch)
+        assert page.locator('#btn-click-move').get_attribute('aria-pressed') == 'true'
     for level in ('expert', 'casual', 'standard'):
         press(page, f'#solo-dialog [data-difficulty={level}]', touch)
         assert page.evaluate(APP + '.difficulty') == level

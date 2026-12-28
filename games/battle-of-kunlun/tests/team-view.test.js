@@ -234,11 +234,14 @@ test('a red camera preserves uphill movement, pointer hits and positive elevatio
     const ground = teamPoint(900, 1800, team);
     near(screenAngle(120, -120 * GROUND_SCALE, team), direction);
     for (const source of ['key', 'joy', 'swipe']) {
-      InputController.prototype.syncMoveState.call({
-        _moveSources: { key: {}, joy: {}, swipe: {}, [source]: { active: true, angle: -Math.PI / 4 } },
+      let steered;
+      const input = new InputController({
         getState: () => 'playing', getLocalMech: () => me,
-        onSteerAngle: angle => near(angle, direction),
+        onSteerAngle: angle => { steered = angle; },
       });
+      Object.assign(input._moveSources[source], { active: true, angle: -Math.PI / 4 });
+      assert.ok(input.syncMoveState());
+      near(steered, direction);
     }
     for (const zoom of [.8, .96, 1.27]) {
       const cam = { team, camX: ground.x, camY: ground.y, camZoom: zoom };

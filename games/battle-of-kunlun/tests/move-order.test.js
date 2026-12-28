@@ -72,3 +72,78 @@ test('one ground order routes around all eight closed seams and through each ope
     assert.ok(times[1] < times[0]);
   }
 });
+
+test('a click on a visible opponent closes range, holds a real attack and stops at concealment, death or manual input', () => {
+  for (const team of [0, 1]) for (const cancel of ['conceal', 'death', 'keyboard', 'reset']) {
+    const w = new SimulationWorld();
+    const self = w.startSolo({ team, heroIdx: 4, rosterSeed: 12 });
+    const rival = w.mechs.find(m => m.team !== team);
+    Object.assign(w, { mechs: [self, rival], minions: [], neutrals: [], structures: [], obstacles: [] });
+    Object.assign(self, { x: 1500, y: 1500, spawnProtectTimer: 0, attackCd: 0 });
+    Object.assign(rival, { x: 1990, y: 1500, spawnProtectTimer: 0, lastSpeed: 0 });
+    const ctrl = new InputController({
+      getState: () => 'playing', getLocalMech: () => self, walkMap: () => w,
+      onSteerAngle: (a, manual, v) => { self.moveThrottle = v; },
+      onAttackHold: (on, angle) => w.setBasicAttackHold(on, self, angle),
+    });
+    w.hasSight = () => true;
+    ctrl.walkTo(rival, rival);
+    assert.ok(ctrl.destination && self.moveThrottle > 0 && !self.input.attackHeld);
+    rival.x = 1690;
+    ctrl.applyHeldKeys();
+    assert.equal(self.moveThrottle, 0);
+    assert.equal(self.input.attackHeld, true);
+    assert.ok(Math.abs(self.input.attackAimAngle) < .001);
+    rival.y = 1570;
+    ctrl.applyHeldKeys();
+    assert.ok(self.input.attackAimAngle > .3);
+    if (cancel === 'conceal') w.hasSight = () => false;
+    else if (cancel === 'death') rival.dead = true;
+    else if (cancel === 'keyboard') ctrl._keysHeld.down = true;
+    else ctrl.resetInputs();
+    ctrl.applyHeldKeys(true);
+    assert.equal(ctrl.destination, null);
+    assert.equal(self.input.attackHeld, false);
+    ctrl.destroy();
+  }
+});
+
+test('right minimap orders and Alt signals rotate once, and a drag cannot override a later key press', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ team, rosterSeed: 12 });
+    w.structures = [];
+    w.obstacles = [];
+    const signals = [];
+    const ctrl = new InputController({
+      getState: () => 'playing', getLocalMech: () => me, walkMap: () => w,
+      getLogicalSize: () => ({ w: 1000, h: 600 }),
+      getMinimapRect: () => ({ x: 10, y: 10, w: 100, h: 100 }),
+      getCamera: () => ({ camX: 1650, camY: 1450, camZoom: 1, team }),
+      onSignal: (kind, point) => signals.push([kind, point]),
+    });
+    ctrl.canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 600 }) };
+    const mouse = createMouseCanvasHandlers(ctrl, ctrl._getMouseWorldAngle);
+    const map = { pointerId: 5, clientX: 85, clientY: 35, button: 2, preventDefault() {} };
+    mouse.onMouseDown(map);
+    const { x, y } = ctrl.destination;
+    assert.equal(x > y, team === 0);
+    w.simTime += 19;
+    ctrl.destination.moved = w.simTime;
+    assert.ok(steerToOrder(w, me, ctrl.destination), 'cross-map orders are not cut short after 15 s');
+    mouse.onMouseDown({ ...map, altKey: true, button: 0 });
+    mouse.onMouseDown({ ...map, altKey: true });
+    assert.deepEqual(signals, [['rally', { x, y }], ['retreat', { x, y }]]);
+    assert.equal(ctrl._attackSources.mouse, false);
+    mouse.onMouseDown({ ...map, clientX: 620, clientY: 300 });
+    const first = ctrl.destination.x;
+    mouse.onMouseMove({ ...map, clientX: 380, clientY: 300, buttons: 2 });
+    assert.ok(Math.abs(first - ctrl.destination.x) > 200);
+    ctrl._keysHeld.up = true;
+    ctrl.applyHeldKeys(true);
+    mouse.onMouseMove({ ...map, clientX: 640, clientY: 410, buttons: 2 });
+    assert.equal(ctrl.rightWalk, null);
+    assert.equal(ctrl.destination, null);
+    ctrl.destroy();
+  }
+});

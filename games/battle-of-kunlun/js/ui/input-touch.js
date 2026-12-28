@@ -1,7 +1,7 @@
-import { screenAngle, teamPoint } from '../core/valley.js';
-import { CANVAS_H, CANVAS_W, CONTROL_TUNING, WORLD_H, WORLD_W } from '../core/constants.js';
-import { clamp, mapTouchPoint } from '../core/math.js';
-import { createMouseCanvasHandlers } from './input-desktop.js';
+import { screenAngle } from '../core/valley.js';
+import { CONTROL_TUNING } from '../core/constants.js';
+import { mapTouchPoint } from '../core/math.js';
+import { canvasPoint, createMouseCanvasHandlers, minimapGround } from './input-desktop.js';
 import { bindAimPad, bindInstantActionPad } from './touch-aim.js';
 
 export { bindAimPad, bindInstantActionPad };
@@ -203,25 +203,8 @@ export function bindCanvasControls(ctrl) {
 
   const mouse = createMouseCanvasHandlers(ctrl, ctrl._getMouseWorldAngle);
 
-  const mapMinimapPoint = (clientX, clientY, rect, requireInside = true) => {
-    const mm = ctrl.getMinimapRect?.();
-    if (!mm || !(mm.w > 0) || !(mm.h > 0) || !rect || !(rect.width > 0) || !(rect.height > 0)) return null;
-    const pt = mapTouchPoint(clientX, clientY, rect, ctrl.isRotated());
-    const size = ctrl.getLogicalSize?.() || { w: CANVAS_W, h: CANVAS_H };
-    const lw = size.w || CANVAS_W;
-    const lh = size.h || CANVAS_H;
-    const sx = (pt.x / pt.width) * lw;
-    const sy = (pt.y / pt.height) * lh;
-    if (requireInside) {
-      const pad = 6;
-      if (sx < mm.x - pad || sx > mm.x + mm.w + pad || sy < mm.y - pad || sy > mm.y + mm.h + pad) {
-        return null;
-      }
-    }
-    const fx = clamp((sx - mm.x) / mm.w, 0, 1);
-    const fy = clamp((sy - mm.y) / mm.h, 0, 1);
-    return teamPoint(fx * WORLD_W, fy * WORLD_H, ctrl.getLocalMech?.()?.team);
-  };
+  const mapMinimapPoint = (x, y, rect, requireInside = true) =>
+    minimapGround(ctrl, canvasPoint(ctrl, x, y, rect), requireInside ? 6 : Infinity);
 
   // A phone can dispatch pointerdown and then touchstart for one finger.
   // Consume both at the map, even when the first already owns the peek.
@@ -255,6 +238,7 @@ export function bindCanvasControls(ctrl) {
     ctrl.onCameraPeek(null);
   };
 
+  ctrl.endPeek = endPeek;
   const resetSwipe = () => {
     canvasTouchId = null;
     canvasPointerId = null;
@@ -372,7 +356,7 @@ export function bindCanvasControls(ctrl) {
   ctrl._listen(ctrl.canvas, 'pointerdown', (e) => {
     if (ctrl.getState() !== 'playing') return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
-    if ((e.pointerType !== 'mouse' || e.button === 0) &&
+    if ((e.pointerType !== 'mouse' || (e.button === 0 && !e.altKey)) &&
         beginPeek(e, e, ctrl.canvas.getBoundingClientRect(), true)) return;
     if (e.pointerType === 'mouse') {
       mouse.onMouseDown(e);

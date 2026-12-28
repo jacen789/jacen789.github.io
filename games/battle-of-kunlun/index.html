@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="288" />
+  <meta name="application-version" content="289" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,12 +13,12 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=288" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=289" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=288" />
+  <link rel="manifest" href="manifest.webmanifest?v=289" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=288" />
-  <link rel="modulepreload" href="./dist/js/chunk-jbg2pagd.js" />
+  <link rel="stylesheet" href="./dist/app.css?v=289" />
+  <link rel="modulepreload" href="./dist/js/chunk-pz7zjfpu.js" />
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
 </head>
 <body>
@@ -128,6 +128,12 @@
         <button type="button" id="practice-close" class="icon-btn practice-only" aria-keyshortcuts="Escape" title="返回备战 (Esc)">返回</button>
         <button id="btn-ai" class="icon-btn ai-btn" aria-pressed="false" title="开启 AI 托管 (T)" aria-label="开启 AI 托管 (T)">AI<span class="btn-label"> 托管</span></button>
         <button id="btn-pause" class="icon-btn" aria-pressed="false" title="暂停对局 (P)" aria-label="暂停对局 (P)">Ⅱ<span class="btn-label"> 暂停</span></button>
+        <button type="button" id="quick-signal" class="icon-btn" aria-label="轻点集合，向左上拖进攻，向左下拖撤退" title="队伍信号">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2">
+            <path d="M5 22V3m0 1c6-4 8 4 15 0v10c-7 4-9-4-15 0Z"/>
+          </svg>
+          <span class="signal-fan" aria-hidden="true"><span>进攻</span><span>集合</span><span>撤退</span></span>
+        </button>
         <details class="arena-settings" id="arena-settings">
           <summary class="icon-btn" title="更多控制与设置" aria-label="更多设置">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
@@ -142,7 +148,7 @@
             <button id="btn-speed" class="icon-btn" title="切换游戏速度 (V)" aria-label="游戏速度">⚡<span class="btn-label"> 1.0×</span></button>
             <button id="btn-sound" class="icon-btn" aria-pressed="true" title="关闭音效 (M)" aria-label="关闭音效 (M)">🔊<span class="btn-label"> 音效</span></button>
             <button id="btn-bgm" class="icon-btn" aria-pressed="true" title="关闭背景音乐 (B)" aria-label="关闭背景音乐 (B)">🎵<span class="btn-label"> 音乐</span></button>
-            <button id="btn-click-move" class="icon-btn" aria-pressed="false" title="右键点地移动，WASD 接管。预瞄时右键仍取消。">右键走位关</button>
+            <button id="btn-click-move" class="icon-btn" aria-pressed="false" title="右键点地、拖动转向、点敌追击或点小地图赶路。预瞄时优先取消。空格停步。">右键走位关</button>
             <button id="btn-leave-duel" class="icon-btn" hidden>退出房间</button>
             <button id="btn-restart" class="icon-btn restart-action" title="重新开始 (R)" aria-label="重开本局">↻<span class="btn-label"> 重开</span></button>
           </div>
@@ -311,6 +317,10 @@
                     <p id="assist-text">可跟队、自动普攻和急救。自己放三招，不额外加伤。</p>
                   </div>
                   <div class="solo-choice">
+                    <button id="solo-walk" aria-pressed="false" aria-describedby="walk-description">右键走位</button>
+                    <p id="walk-description">右键拖动转向，点小地图赶路，点敌人追击。WASD 随时接管，空格停步。</p>
+                  </div>
+                  <div class="solo-choice">
                     <button id="solo-blessing" aria-pressed="false" aria-describedby="blessing-text">新手护佑</button>
                     <p id="blessing-text">四击灵爆加盾。残血时护盾、加速、慢动作，复活更快并加速。<strong>不计战绩。</strong></p>
                   </div>
@@ -370,8 +380,8 @@
                         </div>
                         <div>
                           <h3>走位与出招</h3>
-                          <p><b>触屏</b>　左手拖摇杆走位。右手点普攻自动选敌，拖住可边退边射。点招式自动瞄准，拖动预瞄，松手出招。位移短拖近跳，拉满远跳。拖小地图看远处。</p>
-                          <p><b>键鼠</b>　WASD 移动，鼠标瞄准。齿轮可开右键走位，预瞄时右键取消，方向键接管。左键或 J 普攻，按住 Q、E、F 预瞄，指向落点松开。H 恢复，Z 回城，G 传送。</p>
+                          <p><b>触屏</b>　左手拖摇杆走位。右手点普攻自动选敌，拖住可边退边射。点招式自动瞄准，拖动预瞄，松手出招。位移短拖近跳，拉满远跳。拖小地图看远处。轻点小旗集合，向左上拖进攻、左下拖撤退。</p>
+                          <p><b>键鼠</b>　WASD 移动，鼠标瞄准。单人设置或齿轮可开右键走位。拖动转向，点敌追击，点小地图赶路。预瞄时右键取消，空格停步回中。左键或 J 普攻，按住 Q、E、F 预瞄，指向落点松开。H 恢复，Z 回城，G 传送。</p>
                           <p>I 看战绩，P 或 Esc 暂停或返回。M 切音效，B 切音乐，R 重开。移动即可接管 AI。</p>
                         </div>
                         <div>
@@ -423,7 +433,7 @@
                         </div>
                         <p><b>白天看 560 步，夜深看 480 步。</b>天黑后，花下的神兽或刚出手、受击的神兽（1.5 秒）在 560 步内仍能看见。迷穀花光不破草隐。试试相隔 520 步，让对手在夜里出招。</p>
                         <p>战绩中，等级下方是灵印。总治疗包含自疗，助疗只算给队友实际恢复的生命。</p>
-                        <p>兵线、开明门和泉水昼夜看得一样远。<b>山墙挡住视线</b>，让队友绕过去或等小兵经过。按住小地图看远处，松手回到自己。点设置里的镜头或按 C 切换近景、标准和广角。点比分查看战绩和<b>战术图</b>。点图选择信号位置。桌面可指向地面按 5 集合、6 进攻、7 撤退，只有同队听见。</p>
+                        <p>兵线、开明门和泉水昼夜看得一样远。<b>山墙挡住视线</b>，让队友绕过去或等小兵经过。按住小地图看远处，松手回到自己。点设置里的镜头或按 C 切换近景、标准和广角。点比分查看战绩和<b>战术图</b>。点图选择信号位置。桌面按住 Alt，左键点地集合、点敌进攻，右键撤退。也可按 5 集合、6 进攻、7 撤退，只有同队听见。</p>
                         <h3>升级与拉扯</h3>
                         <p><b>分路发育，集合打团。</b>单人补刀得 2 点经验。两人分 1.6 和 0.8，五人分 0.8 和四份 0.4。兵或开明兽补刀时，附近队友平分。隔山不分，补刀者除外。</p>
                         <p>普通营地清完得 5 点。群居时大兽 4 点，两只幼兽各半点。每只分开算，合打多两成。击败者拿两份，附近 6 秒内打过它的队友各一份。</p>
@@ -898,6 +908,6 @@
   </div>
 
   <output id="activity-status" hidden></output>
-  <script type="module" src="./dist/js/app.js?v=288"></script>
+  <script type="module" src="./dist/js/app.js?v=289"></script>
 </body>
 </html>
