@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createMulberry32 } from '../../../shared/rng.js';
+import { laneProjection } from '../js/core/lanes.js';
+import { updateMatchWeather } from '../js/core/river-weather.js';
+import { createThreatScratch } from '../js/engine/ai-perception.js';
+import { deployFormation } from '../js/engine/minions.js';
+import { updateStructureCue } from '../js/engine/objectives.js';
+import { openShortcut } from '../js/engine/pass-tactics.js';
 import { ARENA_FOUNTAINS, ARENA_OBSTACLES, HEAD_R, HERO_ROSTER } from '../js/core/constants.js';
 import { lineBlockedByWalls, raycastWallHit } from '../js/core/math.js';
 import { acrossPass, passSide, MOUNTAIN_PASSES, mirrorPasses, passObstacles, setOpenPasses } from '../js/core/mountain-passes.js';
@@ -233,6 +240,79 @@ test('the drum and stag bots can make their own shortcut on an urgent defence or
     assert.equal(w.openPasses, pass.bit, skill + pass.slot);
     assert.ok(frames < 190 && Math.hypot(u.x - pass.x, u.y - pass.y) < 103, skill + pass.slot);
   }
+});
+
+// A real lane wave keeps firing at the gate. Neither the selected
+// defence order, the aim, nor the route is supplied by the test.
+function pressuredGate(team, skill, gap, time, offset = 0) {
+  const w = new SimulationWorld({ random: createMulberry32(99) });
+  w.startSolo({ rosterSeed: 16, team: skill === 'pulse' ? team : 1 - team, heroIdx: 7 });
+  const pass = MOUNTAIN_PASSES[team ? 3 : 0];
+  const gate = w.structures.find(s => s.team === team && s.lane === 'top' && s.role === 'outer');
+  const guard = w.mechs.find(m => m.ownSkill === skill && m.team === team);
+  const start = acrossPass(pass, -Math.sign(passSide(pass, gate)) * gap, offset);
+  const angle = Math.atan2(pass.y - start.y, pass.x - start.x);
+  Object.assign(guard, start, { angle, targetAngle: angle, skillCooldowns: [0, 0, 0], abilityCooldown: 0, spawnProtectTimer: 0 });
+  Object.assign(w, { simTime: time, nextWave: time + 10, wave: 3 });
+  updateMatchWeather(w.weather, time);
+  updateStructureCue(gate, true);
+  deployFormation(w, 1 - team, laneProjection(gate, gate.lane, 1 - team).along - 65, gate.lane);
+  return { w, pass, gate, guard };
+}
+
+test('both gate guards take the new route despite stones aimed at the gate', () => {
+  for (const team of [0, 1]) for (const skill of ['pulse', 'flood']) {
+    const { w, pass, gate, guard } = pressuredGate(team, skill, 330, 41);
+    const order = w.ai.decideForMech(w, guard);
+    assert.equal(order.target.kind, 'defend_tower');
+    assert.equal(order.throttle, 1);
+    later(w, 45);
+    assert.ok(Math.hypot(guard.x - pass.x, guard.y - pass.y) < 228);
+    assert.equal(w.openPasses, 0);
+    assert.equal(guard.skillCooldowns[2], 0);
+    later(w, 115);
+    assert.equal(w.openPasses, pass.bit);
+    assert.ok(Math.hypot(guard.x - gate.x, guard.y - gate.y) < 175);
+    assert.equal(guard.skillCooldowns[1] > 0, skill === 'pulse');
+  }
+});
+
+test('a stag anticipates the end of rain, but saves both casts if the dry detour is quicker', () => {
+  for (const team of [0, 1]) {
+    const { w, guard, pass } = pressuredGate(team, 'flood', 280, 57);
+    assert.ok(w.weather.rain > .25);
+    const order = w.ai.decideForMech(w, guard);
+    assert.ok(order.skill2 && !order.phase);
+    later(w, 104);
+    assert.equal(w.openPasses, pass.bit);
+    assert.ok(guard.skillCooldowns[1] > 0 && guard.skillCooldowns[2] > 0);
+    const dry = pressuredGate(team, 'flood', 220, 96, -72);
+    later(dry.w, 165);
+    assert.equal(dry.w.openPasses, 0);
+    assert.equal(dry.guard.skillCooldowns[1] + dry.guard.skillCooldowns[2], 0);
+    assert.ok(Math.hypot(dry.guard.x - dry.gate.x, dry.guard.y - dry.gate.y) < 175);
+  }
+});
+
+test('only a safe approach and exit permit a shortcut, with no control of player skills', () => {
+  const { w, pass, gate, guard } = pressuredGate(0, 'pulse', 220, 41);
+  const side = Math.sign(passSide(pass, guard));
+  const threats = createThreatScratch();
+  const action = () => openShortcut(w, guard, { target: { x: gate.x, y: gate.y, kind: 'defend_tower' },
+    blockedByWall: true, nearestOppDist: Infinity }, threats);
+  const a = acrossPass(pass, side * 110, -150), b = acrossPass(pass, side * 110, 150);
+  threats.arrows.push({ ...a, nx2: b.x, ny2: b.y, r: 26 });
+  assert.equal(action(), undefined);
+  threats.arrows.length = 0;
+  threats.mineZones.push({ ...acrossPass(pass, -side * 102), r: 35 });
+  assert.equal(action(), undefined);
+  threats.mineZones.length = 0;
+  w.structures.push({ ...a, team: 1, attackRange: 130 });
+  assert.equal(action(), undefined);
+  w.structures.pop();
+  assert.ok(action()?.skill2);
+  guard.kind = 'local';
+  assert.equal(action(), undefined);
 });
 
 test('a retreating bird closes behind a visible pursuer but leaves a way back for the last ally', () => {

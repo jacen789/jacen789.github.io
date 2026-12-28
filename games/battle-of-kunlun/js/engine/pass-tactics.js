@@ -1,30 +1,49 @@
-import { HEAD_R, getHeroKit } from '../core/constants.js';
+import { ENEMY_ABILITY_TIMING, HEAD_R, MECH_BASE_SPEED, getHeroKit } from '../core/constants.js';
 import { acrossPass, blocksRepair, MOUNTAIN_PASSES, passSide, seamAt } from '../core/mountain-passes.js';
-import { lineBlockedByWalls } from '../core/math.js';
+import { lineBlockedByWalls, pointToSegmentDistSq, segmentIntersectsCapsule } from '../core/math.js';
 import { planArt, wetSeam } from '../core/art-targets.js';
-import { dashEnd } from '../core/valley.js';
+import { dashEnd, isOnWater } from '../core/valley.js';
+import { isRaining, updateMatchWeather } from '../core/river-weather.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 
-// Estimate the least distance around either original end. The planned
-// route must cross the fault, and there must be space on the other side.
-function usefulCut(world, unit, goal, pass) {
-  if (world.obstacles?.[pass.wall.id] !== pass.wall || distance(unit, pass) > 270) return false;
-  const near = passSide(pass, unit), far = passSide(pass, goal);
-  if (near * far >= 0 || Math.abs(far) < 90 || Math.abs(near) < 48) return false;
-  const lip = acrossPass(pass, Math.sign(near) * 56);
-  const exit = acrossPass(pass, Math.sign(far) * 96);
-  if (lineBlockedByWalls(unit.x, unit.y, lip.x, lip.y, world.obstacles, HEAD_R)) return false;
-  if (world.structures?.some(s => !s.destroyed && s.team !== unit.team &&
-    distance(s, exit) < s.attackRange + 55)) return false;
-  if (world.mechs.some(m => m.team === unit.team && m !== unit && !m.dead && distance(m, exit) < 85)) return false;
+// A stone fired at the gate on the far side of the ridge is a reason
+// to hurry back. Dodge it only if its actual flight crosses our route.
+function unsafeLeg(world, team, from, to, threats) {
+  const near = (p, r) => pointToSegmentDistSq(p.x, p.y, from.x, from.y, to.x, to.y) < r * r;
+  return world.structures?.some(s => !s.destroyed && s.team !== team && near(s, s.attackRange + 55)) ||
+    threats.bossAoes.some(z => near(z, z.r + HEAD_R)) ||
+    threats.mineZones.some(z => near(z, z.r + HEAD_R)) ||
+    threats.arrows.some(a => segmentIntersectsCapsule(from.x, from.y, to.x, to.y, a.x, a.y, a.nx2, a.ny2, a.r)) ||
+    threats.sniperRays.some(a => segmentIntersectsCapsule(from.x, from.y, to.x, to.y, a.x1, a.y1, a.x2, a.y2, a.w));
+}
+
+function routeSaving(unit, pass, goal) {
   const edge = Math.hypot(pass.wall.x2 - pass.x, pass.wall.y2 - pass.y) + pass.wall.r + HEAD_R;
   const around = side => {
     const corner = acrossPass(pass, 0, side * edge);
     return distance(unit, corner) + distance(goal, corner);
   };
-  return Math.min(around(1), around(-1)) - distance(unit, pass) - distance(pass, goal) > 82;
+  return Math.min(around(1), around(-1)) - distance(unit, pass) - distance(pass, goal);
+}
+
+const GUARD_SAVING = 56;
+
+// Look ahead before a returning guard turns towards the old end of the
+// ridge. A routine rotation still requires a much shorter detour.
+function usefulCut(world, unit, goal, pass, threats) {
+  const defence = goal.kind === 'defend_tower' || goal.kind === 'defend_base';
+  const gap = distance(unit, pass);
+  if (world.obstacles?.[pass.wall.id] !== pass.wall || gap > (defence ? 420 : 270)) return false;
+  const near = passSide(pass, unit), far = passSide(pass, goal);
+  if (near * far >= 0 || Math.abs(far) < 90 || Math.abs(near) < 48) return false;
+  if (routeSaving(unit, pass, goal) <= (defence ? GUARD_SAVING : 82)) return false;
+  const lip = acrossPass(pass, Math.sign(near) * 56);
+  const exit = acrossPass(pass, Math.sign(far) * 96);
+  if (lineBlockedByWalls(unit.x, unit.y, lip.x, lip.y, world.obstacles, HEAD_R)) return false;
+  if (unsafeLeg(world, unit.team, unit, pass, threats) || unsafeLeg(world, unit.team, pass, exit, threats)) return false;
+  return !world.mechs.some(m => m.team === unit.team && m !== unit && !m.dead && distance(m, exit) < 85);
 }
 
 // An independent bot may spend movement on a shortcut. Never commit
@@ -40,17 +59,17 @@ export function openShortcut(world, unit, strategy, threats) {
   }
   if (!goal || !blockedByWall || goal.inPosition || goal.kind === 'fountain' ||
       strategy.kiting || unit.dashTimer > 0 || unit.voltStunTimer > 0 ||
-      nearestOppDist < 365 || threats.bossAoes.length || threats.sniperRays.length || threats.arrows.length) return;
+      nearestOppDist < 365) return;
   if (!drum && f > 0) {
     const wave = world.zones?.find(z => z.caster === unit && z.contact && z.delay > 0);
-    if (wave && usefulCut(world, unit, goal, wave.contact.pass)) {
+    if (wave && usefulCut(world, unit, goal, wave.contact.pass, threats)) {
       return { angle: angleTo(unit, wave.contact.pass), throttle: 0, target: goal, reason: '等水破壁' };
     }
     return;
   }
   if (drum ? q > 0 || e > 0 : goal.kind !== 'defend_tower' && goal.kind !== 'defend_base') return;
   if (drum && unit.combatDelay > 0) return;
-  const pass = MOUNTAIN_PASSES.find(p => usefulCut(world, unit, goal, p));
+  const pass = MOUNTAIN_PASSES.find(p => usefulCut(world, unit, goal, p, threats));
   if (!pass) return;
   const angle = angleTo(unit, pass);
   const plan = { target: goal, angle, throttle: 0 };
@@ -73,10 +92,28 @@ export function openShortcut(world, unit, strategy, threats) {
   // placed at the seam for an interruption by an opponent.
   if (unit.combatDelay > 0 && !spring) return;
   const wave = planArt(world, unit, 2, angle);
-  const contact = wave.points.at(-1)?.contact;
+  const last = wave.points.at(-1);
+  const contact = last?.contact;
   if (contact?.pass !== pass) return;
-  if (wetSeam(world, contact)) return { ...plan, phase: true, ultAim: angle, reason: '冲开山口' };
-  if (e <= 0) return { ...plan, skill2: true, skillAim2: angle, skillDistance2: distance(unit, pass), reason: '引泉浸石' };
+  // Approach during the same windup as any other F. Leave enough room
+  // for a perpendicular strike and stop short of the solid face.
+  const gap = distance(unit, pass);
+  if (gap > 68 && Math.cos(angle - unit.angle) > .9) plan.throttle = 1;
+  const ready = unit.abilityWindup || ENEMY_ABILITY_TIMING.windup;
+  const rainEnds = !world.practice && isRaining(world.weather) &&
+    !isRaining(updateMatchWeather({}, world.simTime + ready + last.delay));
+  const wet = rainEnds ? isOnWater(world, contact) : wetSeam(world, contact);
+  const springSkill = getHeroKit(unit.heroIdx)[1];
+  if (!spring && !unit.abilityWindup) {
+    const windup = ready + (wet ? 0 : springSkill.windup);
+    const lost = MECH_BASE_SPEED * windup - gap;
+    if (lost > 0 && routeSaving(unit, pass, goal) < lost + GUARD_SAVING) return;
+  }
+  if (wet) return { ...plan, phase: true, ultAim: angle, reason: '冲开山口' };
+  if (e <= 0) {
+    if (gap > springSkill.range) return { ...plan, reason: '靠近石脉' };
+    return { ...plan, skill2: true, skillAim2: angle, skillDistance2: gap, reason: '引泉浸石' };
+  }
   if (spring?.delay > 0) {
     return { ...plan, reason: '候涌泉' };
   }
