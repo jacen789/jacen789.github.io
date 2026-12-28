@@ -2,6 +2,8 @@
 // Keep the footprint on the ground, then lift its spray, claws or feathers.
 
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { lineBlockedByWalls } from '../core/math.js';
+import { clipContact } from './terrain-cover.js';
 import { spellBursts } from './spell-bursts.js';
 import { TAU, disk, halo, polygon, stand } from './space.js';
 import { flame } from './projectiles.js';
@@ -75,8 +77,11 @@ function carapace(ctx, { radius }, t, quiet) {
 // The base fans across the ground while the lip rises vertically. A
 // broken tip, two foam streaks and a much smaller return splash prevent
 // several adjacent hits from joining up into one bright circumference.
-function breaker(ctx, x, y, side, span, lift, quiet) {
+function breaker(ctx, x, y, side, span, lift, quiet, view) {
+  // A radial pulse can put one of the three crests inside solid rock.
+  if (!view.survey && lineBlockedByWalls(x, y, x, y, view.world?.obstacles)) return;
   ctx.save();
+  clipContact(ctx, view, x, y, 72, 22, 116);
   stand(ctx, x, y);
   ctx.scale(side * span, lift);
   ctx.beginPath();
@@ -110,15 +115,15 @@ function breaker(ctx, x, y, side, span, lift, quiet) {
   ctx.restore();
 }
 
-function surge(ctx, { radius, maxRadius, style }, t, quiet) {
+function surge(ctx, { x, y, radius, maxRadius, style }, t, quiet, view) {
   const spring = style === 'flood_e';
   const d = Math.min(184, spring ? maxRadius * (1 - t) : radius);
   const lift = .21 + Math.sin(Math.PI * (.12 + .88 * t)) * (spring ? 1.22 : .85);
   const span = Math.min(quiet ? .72 : 1, .32 + maxRadius / 206);
   const side = spring ? -1 : 1;
-  breaker(ctx, -.67 * d, -.29 * d, -side, span, lift, quiet);
-  breaker(ctx, .55 * d, .16 * d, side, span * .86, lift * .75, quiet);
-  if (!quiet) breaker(ctx, -.14 * d, .62 * d, -side, span * .63, lift * .45, true);
+  breaker(ctx, x - .67 * d, y - .29 * d, -side, span, lift, quiet, view);
+  breaker(ctx, x + .55 * d, y + .16 * d, side, span * .86, lift * .75, quiet, view);
+  if (!quiet) breaker(ctx, x - .14 * d, y + .62 * d, -side, span * .63, lift * .45, true, view);
 }
 
 // Drops always land on the same piece of ground. Stagger the little
@@ -127,14 +132,16 @@ const showers = [
   [-.56, -.19, .09], [.54, -.46, .29], [.26, .55, .19],
   [.74, .2, .04], [-.3, .38, .36], [.02, -.62, .16], [-.72, .26, .24],
 ];
-function downpour(ctx, { maxRadius }, t, quiet) {
-  const r = Math.min(283, maxRadius);
+function downpour(ctx, sw, t, quiet, view) {
+  const r = Math.min(283, sw.maxRadius);
   for (let i = 0; i < (quiet ? 3 : showers.length); i++) {
     const [x, y, at] = showers[i];
     const f = t - at;
     if (f < -.23 || f > .52) continue;
     ctx.save();
-    stand(ctx, x * r, y * r);
+    const px = sw.x + x * r, py = sw.y + y * r;
+    clipContact(ctx, view, px, py, 54, 13, f < 0 ? 160 : 68);
+    stand(ctx, px, py);
     if (f < 0) {
       ctx.translate(-f * 84, f * 304);
       polygon(ctx, [-5, -4, 17, -61, 6, -2, -2, 4], '#72d6ff');
@@ -345,20 +352,23 @@ function spark(ctx, { radius, color }) {
 
 // A secondary pulse stays low over the surface. A cut path raises just
 // a few drops at the shore, never another full bolt from the sky.
-function waterSpark(ctx, { radius, style }, t, quiet) {
+function waterSpark(ctx, { radius, style, x, y }, t, quiet, view) {
   const broken = style === 'fizzle';
   const scale = broken ? .56 : 1;
   const r = Math.min(broken ? 33 : 51, radius);
   for (let i = 0; i < (quiet ? 3 : 5); i++) {
     const a = i * TAU / 5 + .3;
-    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
     ctx.save();
-    stand(ctx, x, y, scale * (16 + i * 4) * Math.sin(Math.PI * t));
+    clipContact(ctx, view, px, py, 16, 18, 42);
+    stand(ctx, px, py, scale * (16 + i * 4) * Math.sin(Math.PI * t));
     ctx.rotate(a);
     polygon(ctx, [-8, -3, 2, -4, 11, 0, -5, 4], '#76cbd6', '#effffa', 1.5);
     ctx.restore();
     if (broken || t > .62 || i % 2) continue;
     ctx.save();
+    clipContact(ctx, view, x, y, 64, 64, 64);
+    ctx.translate(x, y);
     ctx.rotate(a);
     polygon(ctx, [3, -3, r * .55, 4, r * .37, -7, r, 3, r * .55, -1, r * .71, 11, 4, 3],
       '#7096d1', '#fff4a1', 1.9);
@@ -472,11 +482,14 @@ export function drawShockwaves(ctx, waves, view, raised) {
     const near = view.local && Math.hypot(sw.x - view.local.x, sw.y - view.local.y) < 76;
     const quiet = view.reduced || view.crowded && !near;
     ctx.save();
-    ctx.translate(sw.x, sw.y);
+    if (mark !== surge && mark !== downpour && mark !== waterSpark) {
+      if (raisedMarks.has(sw.style)) clipContact(ctx, view, sw.x, sw.y, 86, 72, 96);
+      ctx.translate(sw.x, sw.y);
+    }
     ctx.globalAlpha = Math.min(1, 1.5 * u) * (quiet ? .62 : .97);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    (mark || spark)(ctx, sw, 1 - u, quiet);
+    (mark || spark)(ctx, sw, 1 - u, quiet, view);
     ctx.restore();
   }
 }

@@ -8,6 +8,12 @@ import { lineBlockedByWalls } from '../js/core/math.js';
 import { MOUNTAIN_PASSES, setOpenPasses } from '../js/core/mountain-passes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawBattlefield } from '../js/render/scene.js';
+import { stagePebble } from '../js/render/strikes.js';
+import { drawWildRelease, stageWildStone } from '../js/render/wild-strike.js';
+import { WILD_STRIKES } from '../js/core/wild-strike.js';
+import { GROUND_SCALE, RISE_SCALE } from '../js/core/valley.js';
+import { drawShockwaves } from '../js/render/impacts.js';
+import { drawShellImpact } from '../js/render/minions.js';
 import { stageShots } from '../js/render/projectiles.js';
 import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { ridgeCover } from '../js/render/terrain-cover.js';
@@ -382,5 +388,93 @@ for (const team of [0, 1]) {
     }
     echo.team = 1 - team;
     assert.deepEqual(render(), []);
+  });
+}
+
+test('a thrown stone has one flight and one shadow at every level of detail', () => {
+  const { world } = prepare();
+  const view = fieldView(world);
+  const arc = { style: 'pebble', x1: 715, y1: 880, x2: 1045, y2: 962, maxLife: .42 };
+  for (const t of [0, .22, .5, .87, 1]) {
+    arc.life = (1 - t) * arc.maxLife;
+    let normal;
+    for (const [crowded, reduced] of [[false, false], [true, false], [false, true]]) {
+      Object.assign(view, { crowded, reduced });
+      const ctx = context(), queue = [], shadows = [], stones = [];
+      ctx.drawImage = (image, x, y, width, height) => shadows.push([x + width / 2, y + height / 2]);
+      stagePebble(ctx, arc, view, queue);
+      assert.equal(shadows.length, 1);
+      assert.equal(queue.length, 1);
+      const { body, draw, motion, depth } = queue[0];
+      assert.equal(body, arc);
+      assert.equal(depth, motion.y + motion.z * GROUND_SCALE / RISE_SCALE);
+      ctx.translate = (x, y) => stones.push([x, y]);
+      draw(ctx, body, view, motion);
+      assert.equal(shadows.length, 1);
+      assert.equal(ctx.states.length, 0);
+      assert.deepEqual(stones[0], [motion.x, motion.y - motion.z * RISE_SCALE / GROUND_SCALE]);
+      normal ??= { stones, shadows, depth };
+      assert.deepEqual({ stones, shadows, depth }, normal);
+      if (t === .5) assert.ok(depth > arc.y2 && motion.z > 120);
+      if (t === 1) assert.deepEqual(stones[0], [arc.x2, arc.y2]);
+    }
+  }
+});
+
+test('the wild throw puts its shadow on the floor once and keeps its warning above the melee', () => {
+  const ctx = context(), ground = [], thrown = [];
+  ctx.arc = (x, y) => ground.push([x, y]);
+  ctx.translate = (x, y) => thrown.push([x, y]);
+  const camp = { kind: 'red_buff', x: 400, y: 620, strike: {
+    x: 650, y: 480, remaining: WILD_STRIKES.red_buff.windup * .42 } };
+  const stone = stageWildStone(ctx, camp, {});
+  assert.ok(stone && Math.abs(stone.u - .5) < 1e-6);
+  assert.equal(ground.length, 1);
+  drawWildRelease(ctx, camp, {}, stone);
+  assert.equal(ground.length, 1);
+  assert.equal(thrown[0][0], ground[0][0]);
+  assert.ok(thrown[0][1] < ground[0][1]);
+  assert.equal(ctx.states.length, 0);
+  camp.strike.x = 410;
+  camp.strike.y = 600;
+  assert.equal(stageWildStone(ctx, camp, {}), undefined);
+  assert.equal(ground.length, 1);
+});
+
+for (const team of [0, 1]) {
+  test(`seat ${team} tests water and stone contact at their own feet during a breach and repair`, () => {
+    const { world } = prepare(team);
+    const pass = MOUNTAIN_PASSES[0], wall = MOUNTAIN_PASSES[team];
+    const x = wall.x, y = wall.y - 56;
+    for (const open of [false, true, false]) {
+      setOpenPasses(world, open ? pass.bit : 0);
+      const view = fieldView(world, team);
+      const draw = (style, px, py, radius = 0) => {
+        const ctx = context(), stamps = [];
+        ctx.translate = (left, top) => stamps.push({ left, top, mask: ctx.mask });
+        if (style === 'ram') {
+          drawShellImpact(ctx, { x: px - 31, y: py, team, hitX: px + 19, hitY: py, flash: .05 },
+            { ...view, reduced: true, visible: [] });
+        } else {
+          drawShockwaves(ctx, [{ style, x: px, y: py, radius, maxRadius: 200,
+            color: '#58dada', alpha: .7, maxAlpha: 1 }], view);
+        }
+        assert.equal(ctx.states.length, 0);
+        return stamps;
+      };
+      // The first rain splash lands here although the cloud centre is
+      // over a hundred units away on the other side of the pass.
+      const rain = draw('frost', x + 112, y + 38);
+      assert.ok(rain.length >= 3);
+      assert.ok(Math.abs(rain[0].left - x) < .01 && Math.abs(rain[0].top - y) < .01);
+      for (const stamp of [rain[0], ...['skip', 'grit', 'fizzle', 'ram'].map(style => draw(style, x, y)[0])]) {
+        assert.equal(stamp.mask?.contains(x, wall.y - 22) ?? true, open);
+      }
+      // The right-hand crest would start inside solid rock. The other
+      // crests are independent of this one.
+      const breakers = draw('flood', x - 55, wall.y - 16, 100);
+      assert.equal(breakers.some(p => Math.hypot(p.left - x, p.top - wall.y) < .01), open);
+      assert.ok(breakers.some(p => p.left < x - 95));
+    }
   });
 }

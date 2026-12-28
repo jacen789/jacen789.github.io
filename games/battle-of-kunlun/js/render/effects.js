@@ -234,7 +234,8 @@ export function drawVfxArcs(ctx, arcs, view) {
     const { x1, y1, x2, y2 } = arc;
     const alpha = arc.life / arc.maxLife;
     const t = 1 - alpha;
-    if (arc.style === 'pebble' || arc.style === 'hook' || arc.style === 'clawhook' ||
+    if (arc.style === 'pebble') continue; // Already in the depth queue.
+    if (arc.style === 'hook' || arc.style === 'clawhook' ||
         arc.style === 'fork' || arc.style === 'spine') {
       paintStrike(ctx, arc, t, view);
       continue;

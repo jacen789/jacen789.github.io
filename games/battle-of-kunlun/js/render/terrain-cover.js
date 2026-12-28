@@ -159,3 +159,10 @@ export function ridgeCover(x, y, view, width = 88, forward = 68, back = 126) {
   }
   return cover;
 }
+
+// Work in world coordinates before moving the canvas origin to the
+// impact. A crest and its spray share a foot, not the caster's centre.
+export function clipContact(ctx, view, x, y, width, forward, back) {
+  const cover = ridgeCover(x, y, view, width, forward, back);
+  if (cover) ctx.clip(cover.clear, 'evenodd');
+}

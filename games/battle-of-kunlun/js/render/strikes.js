@@ -3,26 +3,41 @@
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { gem, halo, polygon, stand } from './space.js';
 import { pebble } from './spell-fields.js';
+import { ridgeCover } from './terrain-cover.js';
 
-function stoneArc(ctx, a, t, quiet) {
-  const x = a.x1 + (a.x2 - a.x1) * t;
-  const y = a.y1 + (a.y2 - a.y1) * t;
-  const z = (1 - t) * (37 + (quiet ? 190 : 435) * t);
+// Density can change halfway through the flight. Only the trail can
+// disappear. Both the stone and its shadow follow the same throw.
+const stoneHeight = t => (1 - t) * (37 + 435 * t);
+
+export function stagePebble(ctx, arc, view, bodies) {
+  const t = 1 - arc.life / arc.maxLife;
+  const x = arc.x1 + (arc.x2 - arc.x1) * t;
+  const y = arc.y1 + (arc.y2 - arc.y1) * t;
+  const z = stoneHeight(t);
+  if (!view.inView(x, y, 185)) return;
   halo(ctx, x + z * .15, y + z * .1, 25 + z * .12, 17 + z * .12, '#16221f', .78);
-  if (!quiet) {
+  const cover = ridgeCover(x, y, view, 115, 118, 195);
+  bodies.push({ depth: y + z * GROUND_SCALE / RISE_SCALE, body: arc,
+    draw: drawPebble, motion: { t, x, y, z }, cover });
+}
+
+function drawPebble(ctx, a, view, { t, x, y, z }) {
+  ctx.save();
+  if (!view.reduced && !view.crowded) {
     ctx.beginPath();
     for (let i = 0; i <= 8; i++) {
       const u = Math.max(0, t - (8 - i) * .026);
       ctx.lineTo(a.x1 + (a.x2 - a.x1) * u,
-        a.y1 + (a.y2 - a.y1) * u - (1 - u) * (37 + 435 * u) * RISE_SCALE / GROUND_SCALE);
+        a.y1 + (a.y2 - a.y1) * u - stoneHeight(u) * RISE_SCALE / GROUND_SCALE);
     }
     ctx.lineWidth = 5;
     ctx.strokeStyle = '#ffe3a2aa';
     ctx.stroke();
   }
   stand(ctx, x, y, z);
-  ctx.rotate(t * 3);
+  if (!view.reduced) ctx.rotate(t * 3);
   pebble(ctx, 0, 0, .66);
+  ctx.restore();
 }
 
 function quill(ctx, d, t, color, quiet) {
@@ -103,15 +118,12 @@ export function paintStrike(ctx, arc, t, view) {
   const { style, x1, y1, x2, y2, color } = arc;
   const quiet = view.crowded || view.reduced;
   ctx.save();
-  if (style === 'pebble') stoneArc(ctx, arc, t, quiet);
-  else {
-    const d = Math.hypot(x2 - x1, y2 - y1);
-    ctx.translate(x1, y1 - 20 / GROUND_SCALE);
-    ctx.rotate(Math.atan2(y2 - y1, x2 - x1));
-    ctx.globalAlpha = Math.min(1, 1.65 * (1 - t)) * (quiet ? .7 : 1);
-    if (style === 'spine') quill(ctx, d, t, color, quiet);
-    else if (style === 'fork') twin(ctx, d, t, quiet);
-    else hook(ctx, d, t, style === 'clawhook', color, quiet);
-  }
+  const d = Math.hypot(x2 - x1, y2 - y1);
+  ctx.translate(x1, y1 - 20 / GROUND_SCALE);
+  ctx.rotate(Math.atan2(y2 - y1, x2 - x1));
+  ctx.globalAlpha = Math.min(1, 1.65 * (1 - t)) * (quiet ? .7 : 1);
+  if (style === 'spine') quill(ctx, d, t, color, quiet);
+  else if (style === 'fork') twin(ctx, d, t, quiet);
+  else hook(ctx, d, t, style === 'clawhook', color, quiet);
   ctx.restore();
 }

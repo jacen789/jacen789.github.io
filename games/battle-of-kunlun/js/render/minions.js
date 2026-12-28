@@ -2,6 +2,7 @@ import { MINION_STRIKE_SECONDS } from '../core/constants.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { minionMotion } from '../core/field-motion.js';
 import { GROUND_SCALE } from '../core/valley.js';
+import { clipContact } from './terrain-cover.js';
 import { teamPalette } from '../core/roster.js';
 import { drawSmallFigure, drawSmallShadow, smallFrame } from './sprites.js';
 import { INK, disk, halo, polygon, stand } from './space.js';
@@ -15,10 +16,13 @@ export function drawShellImpact(ctx, unit, view) {
   const color = ledByFang(unit, view.visible) ? '#ffe484' : teamPalette(unit.team, view.team).color;
   const dx = hitX - x, dy = hitY - y;
   const d = Math.min(39, Math.hypot(dx, dy) * .62);
+  const angle = Math.atan2(dy, dx);
+  const advance = d + (view.reduced ? 0 : 5 * t);
+  const px = x + Math.cos(angle) * advance, py = y + Math.sin(angle) * advance;
   ctx.save();
-  ctx.translate(x, y - 14 / GROUND_SCALE);
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.translate(d + (view.reduced ? 0 : 5 * t), 0);
+  clipContact(ctx, view, px, py, 40, 32, 58);
+  ctx.translate(px, py - 14 / GROUND_SCALE);
+  ctx.rotate(angle);
   ctx.globalAlpha *= (view.crowded ? .74 : 1) * Math.max(0, 1 - t * t);
   for (const s of [-1, 1]) {
     ctx.save();

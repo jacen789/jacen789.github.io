@@ -190,10 +190,21 @@ function flingBank(ctx, camp, x, y, t, view) {
   ctx.restore();
 }
 
-function drawStone(ctx, camp, x, y, t) {
-  const u = Math.min(1, Math.max(0, (t - .16) / .84));
+// Keep the falling stone legible over the melee. Only its shadow can
+// land under a body, a gate or a ridge. A close slam has no flight.
+export function stageWildStone(ctx, camp, view) {
+  if (camp.kind !== 'red_buff' || view.reduced || !(camp.strike?.remaining > 0)) return;
+  const { x, y, remaining } = camp.strike;
+  const { windup, reach } = WILD_STRIKES.red_buff;
+  const t = 1 - remaining / windup;
+  if (t <= .16 || Math.hypot(x - camp.x, y - camp.y) <= reach + 25) return;
+  const u = (t - .16) / .84;
   const sx = camp.x + u * (x - camp.x), sy = camp.y + u * (y - camp.y);
   disk(ctx, sx, sy, 10, '#1420278c');
+  return { sx, sy, u };
+}
+
+function drawStone(ctx, { sx, sy, u }) {
   stand(ctx, sx, sy, 47 * (1 - u) + 86 * 4 * u * (1 - u));
   ctx.rotate(4 * u);
   polygon(ctx, [-10, -4, -5, -12, 7, -9, 12, 1, 5, 10, -7, 9], '#6f4234', '#ffe3a2', 2);
@@ -271,7 +282,7 @@ function drawClaws(ctx, x, y, angle, opacity) {
   }
 }
 
-export function drawWildRelease(ctx, camp, view) {
+export function drawWildRelease(ctx, camp, view, stone) {
   const { x, y, remaining } = camp.strike;
   const { radius, line, windup, reach } = WILD_STRIKES[camp.kind];
   if (camp.kind === 'heluo') {
@@ -300,8 +311,8 @@ export function drawWildRelease(ctx, camp, view) {
     const t = 1 - remaining / windup;
     if (line && camp.kind !== 'tyrant' && !view.reduced && t > .2) {
       drawQuills(ctx, camp, x, y, (t - .2) / .8, 0);
-    } else if (!view.reduced && camp.kind === 'red_buff' && !slam && t > .16) {
-      drawStone(ctx, camp, x, y, t);
+    } else if (stone) {
+      drawStone(ctx, stone);
     } else {
       const h = camp.isBoss ? 40 : camp.parentId ? 15 : 22;
       const size = camp.parentId ? 6 + t * 12 : 12 + t * 20;

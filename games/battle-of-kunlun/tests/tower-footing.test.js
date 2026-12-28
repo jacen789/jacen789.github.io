@@ -13,9 +13,9 @@ function approach(obstacles = []) {
   const unit = { id: 'scout', team: 0, x: 1000, y: 672.5 };
   const state = {}, threats = { blockers: [], allies: [] };
   const plan = { target: { kind: 'intercept' }, kiting: true };
-  const step = (turn = 0, warning = null) => {
+  const step = (turn = 0, warning = null, inReach = true) => {
     const angle = Math.atan2(gun.y - unit.y, gun.x - unit.x) + turn;
-    const footing = towerFooting(world, unit, state, plan, { angle }, threats, 0, true, warning);
+    const footing = towerFooting(world, unit, state, plan, { angle }, threats, 0, inReach, warning);
     world.simTime += 1 / 60;
     return footing || { angle, throttle: 1 };
   };
@@ -95,4 +95,22 @@ test('an escape between overlapping guns checks both exits at equal angles and f
     assert.ok(sign * (y - 1000) > 120);
     assert.ok(threats.structureHazards.every(g => Math.hypot(x - g.x, y - g.y) > g.laserR));
   }
+});
+
+test('a phasing hunter changing lanes keeps a tangent past the old gate instead of chasing in and out', () => {
+  const { gun, step, plan, unit, world } = approach();
+  const far = { ...gun, id: 'other', lane: 'top', x: 2500, y: 2100 };
+  world.structures.push(far);
+  Object.assign(unit, { role: 'assassin', ghostTimer: 2.82, y: gun.y - gun.attackRange - 43 });
+  plan.target = { kind: 'siege_turret', rejoining: true, structObj: far, dist: 2010 };
+  plan.kiting = false;
+  for (let i = 0; i < 90; i++) {
+    const { throttle, angle } = step(.13, null, false);
+    assert.ok(throttle && Math.cos(angle) < 0, [i, unit.x, unit.y, angle, throttle].join('/'));
+    unit.x += Math.cos(angle) * 4;
+    unit.y += Math.sin(angle) * 4;
+    unit.ghostTimer -= 1 / 60;
+    assert.ok(Math.hypot(unit.x - gun.x, unit.y - gun.y) > gun.attackRange);
+  }
+  assert.ok(unit.x < gun.x - 200);
 });

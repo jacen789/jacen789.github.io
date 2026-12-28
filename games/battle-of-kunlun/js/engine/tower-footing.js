@@ -117,8 +117,8 @@ function exposedGun(world, unit, state, assault, routing) {
     nearest = gun;
     if (locked) break;
   }
-  // A route to the exposed jade already sweeps every gun on the
-  // navigation graph. A full combat margin can close that route.
+  // A cross-lane route already sweeps every gun on the navigation
+  // graph. Keep room for the bend, including a detour to the jade.
   const buffer = routing ? 6 : 36;
   const leaving = nearest && (gap < buffer || nearest.lockedTargetId === unit.id ||
     (state.leavingGun === nearest.id && gap < buffer + 6));
@@ -153,8 +153,7 @@ export function towerFooting(world, unit, state, strat, steering, threats, attac
   const lead = target && unit.role === 'warrior' && threats.allies.some(a => a.dist < 280);
   const wait = target && waitForCover(world, target, unit, { lead, rejoining: goal.rejoining });
   if (wait?.throttle) return { ...wait, reason: '退出射程' };
-  const routing = goal.rejoining && goal.kind === 'siege_base';
-  const boundary = exposedGun(world, unit, state, lead && !wait ? target : null, routing);
+  const boundary = exposedGun(world, unit, state, lead && !wait ? target : null, goal.rejoining);
   if (boundary) {
     const { gun, leaving, gap } = boundary;
     const inward = Math.atan2(gun.y - unit.y, gun.x - unit.x);
@@ -179,9 +178,12 @@ export function towerFooting(world, unit, state, strat, steering, threats, attac
     // A hard distance cutoff made an inward dodge turn back again on
     // the very next step outside. Leave room for a short curve instead.
     const delta = steering.angle - inward;
-    const margin = routing ? 15 : 52;
+    // The destination can change while a phasing hunter keeps chasing
+    // a defender under the old gate. Limit the actual step, even when
+    // the distant waypoint appears to be safely outside the ring.
+    const margin = goal.rejoining ? 15 : 52;
     const limit = Math.max(-.13, (gap - margin) / 62);
-    if ((routing || !goal.rejoining) && Math.cos(delta) > limit) {
+    if (Math.cos(delta) > limit) {
       if (!warning && !strat.kiting && inReach && Number.isFinite(attackAim)) {
         return { angle: attackAim, throttle: 0 };
       }
