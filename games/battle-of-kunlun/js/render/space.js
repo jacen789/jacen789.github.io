@@ -120,7 +120,21 @@ export function caption(ctx, text, x, y, fill = '#fff9dc', size = 14) {
 // inward tooth distinguishes danger from a guide even without colour.
 export function markEdge(ctx, x, y, r, a, b, color, hostile = false, fine = false) {
   const span = b - a;
-  if (span < .035 || r <= 1) return;
+  if (span <= 0 || r <= 1) return;
+  // In a narrow gap a full-size tooth would be wider than the
+  // exposed edge. Scale it into the dangerous side of the seam.
+  const length = r * span;
+  if (hostile && length < 34) {
+    const h = Math.min(length * .24, 4);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((a + b) / 2);
+    polygon(ctx, [r - Math.min(10, 2 + length * .39), 0, r - 1, -h, r, 0, r - 1, h],
+      '#ffe5ae', '#913627', 1.2);
+    ctx.restore();
+    return;
+  }
+  if (span < .035) return;
   const n = Math.max(1, Math.ceil(span * Math.min(1.72, Math.max(.78, r / (hostile ? 100 : 142)))));
   const step = span / n;
   const width = Math.min(step * (hostile ? .165 : fine ? .14 : .21), .24, (hostile ? 22 : 32) / r);

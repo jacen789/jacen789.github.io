@@ -13,7 +13,7 @@ import { drawPasses } from './mountain-passes.js';
 import { drawProp, drawRootStage, terrainSheet, passSheet } from './sprites.js';
 import { drawLairReliefs } from './lair-marks.js';
 import { drawGroundLabel } from './nameplate.js';
-import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, polygon } from './space.js';
+import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, markEdge, polygon } from './space.js';
 
 function drawFord(ctx, t) {
   // Two fish remain below cast outlines and footprints.
@@ -282,13 +282,37 @@ function drawLowReeds(ctx, b, patch, time, reduced) {
   ctx.restore();
 }
 
+function bankEdge(ctx, patch, local, distance, brush) {
+  const { x, y, r } = patch;
+  const near = 1 - Math.abs(distance - r) / (brush ? 36 : 66);
+  if (!(near > 0) || !local || local.dead) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(local.y - y, local.x - x));
+  ctx.globalAlpha *= Math.min(1, near * 2);
+  // The two tips land exactly on the collision edge. The pigment and
+  // the split end of each leaf stay on the inner bank.
+  for (const side of [-1, 1]) {
+    ctx.save();
+    // Leave room for a fully spread wing between the tips.
+    ctx.rotate(side * Math.min(1.04, (brush ? 67 : 78) / r));
+    ctx.scale(1, side);
+    if (brush) polygon(ctx, [r, 0, r - 3, 15, r - 18, 24, r - 13, 8],
+      '#ddff9d', '#224731', 2.5);
+    else polygon(ctx, [r - 8, -20, r, 0, r - 4, 28, r - 10, 6],
+      '#a5ffef', '#145054', 2.6);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // A patch of tall reeds has a fixed footprint. The upper fronds part for
 // players standing inside it. Hidden enemies are never passed to this layer.
 function drawReeds(ctx, b, local, time, sky, reduced) {
-  const inside = local && !local.dead && Math.hypot(local.x - b.x, local.y - b.y) < b.r;
+  const distance = local && !local.dead ? Math.hypot(local.x - b.x, local.y - b.y) : Infinity;
+  const inside = distance < b.r;
   ctx.save();
   halo(ctx, b.x, b.y, b.r * 1.3, b.r * 1.3, '#09251d', .76);
-  if (inside) disk(ctx, b.x, b.y, b.r, '#18463758', '#c8ffcda3', 1.6);
   stand(ctx, b.x, b.y);
   ctx.globalAlpha = inside ? .45 : 1 - (sky?.night || 0) * .26;
   if (time) {
@@ -296,10 +320,19 @@ function drawReeds(ctx, b, local, time, sky, reduced) {
     ctx.transform(1, 0, Math.sin(b.y + time * 1.75) * .022 + breeze, 1, 0, 0);
   }
   if (!drawProp(ctx, b.id % 2, b.r / 90)) {
-    ctx.scale(1, GROUND_SCALE);
-    disk(ctx, 0, 0, b.r, '#27543b', '#b3ce75', 2);
+    // Show the same grass cover before the large atlas has decoded.
+    ctx.scale(b.r / 88, b.r * GROUND_SCALE / 88);
+    for (let i = 0; i < 13; i++) {
+      ctx.rotate(2.4);
+      const tip = 78 + (i % 3) * 5;
+      polygon(ctx, [-3, 20, 34, -42, tip, -7, 38, -5, 47, 16, 20, 31],
+        i % 3 ? '#306040' : '#2a503a', '#698a4b', 2);
+      polygon(ctx, [8, 8, 32, -17, tip - 12, -9, 25, -5], '#86a851');
+    }
   }
   ctx.restore();
+
+  bankEdge(ctx, b, local, distance, true);
 
   // Fireflies emerge around the clump when the rain lets up. Their
   // places depend only on its roots, never on who's in cover.
@@ -373,8 +406,39 @@ function drawGateFlow(ctx, gate, exit, distance, time) {
   ctx.restore();
 }
 
+function drawSpring(ctx, f, view) {
+  const { team, local, time, reduced, crowded } = view;
+  const safe = f.team === team;
+  const distance = local && !local.dead ? Math.hypot(local.x - f.x, local.y - f.y) : Infinity;
+  const inside = distance <= f.r;
+  const healing = safe && inside && local.hp < local.maxHp;
+  halo(ctx, f.x, f.y, f.r, f.r, safe ? '#14efc4' : '#f64a29', safe ? (healing ? .71 : .35) : .66);
+  if (safe) bankEdge(ctx, f, local, distance, false);
+  else markEdge(ctx, f.x, f.y, f.r, 0, TAU, ENEMY, true);
+
+  // Small, staggered reflections leave the stonework visible underfoot.
+  // Only the local pilot's recovery brightens the spring.
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  if (!crowded) for (let i = 0; i < 7; i++) {
+    const t = (i * .63 + (reduced ? 0 : time * .53)) % 1;
+    const x = Math.sin(i * 2.4) * f.r * .53 + 28 * (t - .5);
+    const y = (i - 3) * f.r * .18;
+    const shine = Math.sin(t * Math.PI);
+    ctx.globalAlpha = shine * (healing || !safe && inside ? .93 : .59);
+    polygon(ctx, [x - 21 * shine, y, x, y - 3.5, x + 28 * shine, y - 2, x + 4, y + 2],
+      safe ? '#c4ffef' : '#ffb559');
+  }
+  ctx.restore();
+  // Account for plates above feet, not just bodies on the lettering.
+  if (safe && inside) return;
+  if (view.visible?.some(u => !u.obscured && Math.abs(u.x - f.x) < 108 &&
+      u.y > f.y - 74 && u.y < f.y + 146)) return;
+  drawGroundLabel(ctx, view, f, -15 * RISE_SCALE, safe ? '归泉' : '禁地', '#fffbe0', 19);
+}
+
 export function drawFieldObjects(ctx, w, view) {
-  const { inView, local, team, time } = view;
+  const { inView, local, time } = view;
   for (const b of w.bushes) {
     if (!inView(b.x, b.y, 180)) continue;
     const patch = stubbleAt(w, b);
@@ -382,18 +446,7 @@ export function drawFieldObjects(ctx, w, view) {
     else drawReeds(ctx, b, local, time, w.weather, view.reduced);
   }
   for (const f of w.fountains) {
-    if (!inView(f.x, f.y, f.r + 110)) continue;
-    const safe = f.team === team;
-    const color = safe ? '#76ffe4' : ENEMY;
-    ctx.save();
-    disk(ctx, f.x, f.y, f.r, safe ? '#3af7c628' : '#ea342927', color, 3);
-    for (let i = 0; i < 3; i++) {
-      const p = (i / 3 + time * .44) % 1;
-      ctx.globalAlpha = (1 - p) * .85;
-      disk(ctx, f.x, f.y, f.r * (.3 + p * .7), null, color, 2);
-    }
-    ctx.restore();
-    drawGroundLabel(ctx, view, f, -15 * RISE_SCALE, safe ? '归泉' : '禁地', '#fffbe0', 19);
+    if (inView(f.x, f.y, f.r + 110)) drawSpring(ctx, f, view);
   }
   for (const node of w.portals) {
     if (!inView(node.x, node.y, node.r + 38)) continue;

@@ -1,5 +1,6 @@
 // Persistent ground changes paint first, then strike warnings, then bodies.
 // Overlapping stepping stones and waves share one edge, including on a guest.
+import { fangs } from './serpent.js';
 import { RIVERBED } from '../core/riverbed.js';
 import { paintCrossing, paintRiverbed } from './riverbed.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
@@ -281,42 +282,6 @@ function pin(ctx, z, view, faint) {
   ctx.restore();
 }
 
-// The paired fangs converge on the closing mark. Only the leading row
-// carries a bright rim, even when the nine heads are all poised to bite.
-function fangs(ctx, z, hostile, quiet, jaws) {
-  const r = z.radius;
-  const t = Math.max(0, Math.min(1, 1 - z.delay / HERO_KITS.venom[2].windup));
-  const open = z.delay > 0;
-  ctx.globalAlpha *= open ? .61 + t * .39 : Math.min(1, z.life * 6);
-  if (open && hostile) {
-    warnGround(ctx, 0, 0, r, true, t);
-    for (const [a, b] of exposedArcs(jaws, jaws.indexOf(z), r)) {
-      markEdge(ctx, 0, 0, r, a, b, ENEMY, true);
-    }
-  }
-  ctx.rotate(.28 * Math.sin(z.x * .037 + z.y * .012));
-  const width = r * (open ? .59 - .39 * t : .11);
-  for (const sign of [-1, 1]) {
-    ctx.save();
-    ctx.scale(1, sign);
-    ctx.translate(0, -width);
-    ctx.beginPath();
-    ctx.moveTo(-.52 * r, 8);
-    ctx.quadraticCurveTo(0, -.54 * r, .52 * r, 8);
-    ctx.quadraticCurveTo(0, -.21 * r, -.52 * r, 8);
-    ctx.fillStyle = open ? '#263f3e' : '#9cdc52';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = hostile && open ? ENEMY : '#c7ff9f';
-    ctx.stroke();
-    if (!quiet || t > .25) for (const dir of [-1, 1]) {
-      const x = dir * .28 * r;
-      polygon(ctx, [x - 6, -7, x + 6, -7, x - dir * 8, 23], '#fff5c3', '#455738', 1.6);
-    }
-    ctx.restore();
-  }
-}
-
 function fieldLight(ctx, z, color, tint, view) {
   const r = z.radius;
   const light = ctx.createRadialGradient(0, 0, r * .37, 0, 0, r);
@@ -583,7 +548,7 @@ export function drawFieldWarnings(ctx, zones, view) {
     ctx.translate(z.x, z.y);
     ctx.globalAlpha = faint ? .52 : 1;
     switch (z.kind) {
-      case 'jaw': fangs(ctx, z, hostile, view.crowded, group); break;
+      case 'jaw': fangs(ctx, z, hostile, view, group); break;
       case 'gate': case 'ward': threshold(ctx, z, color, view); break;
       case 'dance': case 'intercept': orbit(ctx, z, color, hostile, view, faint); break;
       default: warning(ctx, z, color, hostile, view.crowded || group?.length > 1, group, fronts.get(z.team)?.heading);

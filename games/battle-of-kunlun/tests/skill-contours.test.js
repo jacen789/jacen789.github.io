@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERO_ROSTER } from '../js/core/constants.js';
+import { HERO_KITS, HERO_ROSTER, LENGTH_TIERS } from '../js/core/constants.js';
+import { artContacts } from '../js/core/art-targets.js';
+import { evolvedArt } from '../js/core/beast-arts.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
 import { visitWeather } from '../js/engine/roaming.js';
+import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { drawValleyLife } from '../js/render/phenology.js';
 import { drawShockwaves } from '../js/render/impacts.js';
 import { drawStreams } from '../js/render/ground-effects.js';
 import { outlineEchoes } from '../js/render/aim-marks.js';
 import { drawChangedGround, drawFieldWarnings } from '../js/render/spell-fields.js';
-import { telegraph, TAU, ENEMY } from '../js/render/space.js';
+import { exposedArcs, telegraph, TAU, ENEMY } from '../js/render/space.js';
 
 // The small halo texture also needs a canvas, in an isolated Node worker.
 test.before(() => { globalThis.document = { createElement: () => ({ getContext: recorder }) }; });
@@ -106,6 +109,29 @@ test('the three snow beats show four wings without a stationary rim and fall qui
   }
 });
 
+test('spring and grass keep precise local tips without repeated rings, and the enemy spring warns from inside', () => {
+  const pilot = { x: 0, y: 0, hp: 90, maxHp: 180 };
+  const view = { time: 2, team: 0, local: pilot, inView: () => true, visible: [pilot] };
+  const spring = { x: 0, y: 0, r: 140, team: 0 };
+  const field = { fountains: [spring], bushes: [], portals: [], weather: {} };
+  const read = x => {
+    pilot.x = x;
+    const ctx = recorder();
+    drawFieldObjects(ctx, field, view);
+    assert.equal(ctx.arcs.length, 0);
+    ctx.verify();
+    return ctx;
+  };
+  assert.ok(!read(0).fills.includes(ENEMY));
+  assert.equal(read(136).points.filter(([x, y]) => x === spring.r && y === 0).length, 2);
+  spring.team = 1;
+  assert.ok(read(0).fills.includes(ENEMY));
+  field.fountains = [];
+  field.bushes = [{ x: 0, y: 0, r: 78, id: 0 }];
+  assert.equal(read(74).fills.filter(c => c === '#ddff9d').length, 2);
+  assert.ok(!read(230).fills.includes('#ddff9d'));
+});
+
 test('aim marks stay at the measured radius and omit the seams of a double hit', () => {
   const ctx = recorder();
   const points = [{ x: -60, y: 12 }, { x: 60, y: 12 }];
@@ -120,6 +146,47 @@ test('aim marks stay at the measured radius and omit the seams of a double hit',
     assert.equal(y, 12);
   }
   ctx.verify();
+});
+
+test('the tiny safe gaps between nine bites close only when the actual contact footprints overlap', () => {
+  const w = createPracticeWorld({ heroIdx: 12, coreMod: 0, team: 0 });
+  assert.ok(castPracticeSkill(w, 2, 0));
+  const jaws = w.zones.filter(z => z.kind === 'jaw');
+  assert.equal(jaws.length, 9);
+  const gap = { x: (jaws[0].x + jaws[3].x) / 2, y: (jaws[0].y + jaws[1].y) / 2 };
+  for (const tier of [0, 5, 10]) {
+    const { radius } = evolvedArt(HERO_KITS.venom[2], LENGTH_TIERS[tier]);
+    const edges = exposedArcs(jaws, 3, radius);
+    const safe = jaws.every(z => !artContacts(gap, radius, z));
+    assert.equal(safe, tier < 10);
+    assert.equal(edges.length, safe ? 4 : 0);
+    for (const [a, b] of edges) assert.ok(radius * (b - a) < 17);
+  }
+});
+
+test('each visible row rises on cue, drops its warning on contact and needs no caster data on a guest', () => {
+  const w = createPracticeWorld({ heroIdx: 12, coreMod: 0, team: 0 });
+  assert.ok(castPracticeSkill(w, 2, 0));
+  let frame = 0;
+  for (const [at, heads, pending] of [[0, 0, 9], [5, 3, 9], [13, 6, 9], [25, 9, 6],
+    [34, 6, 3], [46, 3, 0], [58, 0, 0]]) {
+    for (; frame < at; frame++) w.advanceFrame(1 / 60);
+    const rows = w.zones.filter(z => z.kind === 'jaw');
+    const guest = rows.map(({ artId, kind, team, x, y, radius, delay, life, maxLife }) =>
+      ({ artId, kind, team, x, y, radius, delay, life, maxLife }));
+    assert.equal(guest.filter(z => z.delay > 0).length, pending);
+    for (const team of [0, 1]) for (const reduced of [true, false]) {
+      const view = { team, reduced, crowded: reduced, inView: () => true };
+      const host = recorder(), ctx = recorder();
+      drawFieldWarnings(host, rows, view);
+      drawFieldWarnings(ctx, guest, view);
+      assert.deepEqual(ctx.points, host.points);
+      assert.equal(ctx.fills.filter(c => c === '#fff7c1').length, heads);
+      assert.equal(ctx.fills.includes(ENEMY), !!(team && pending));
+      assert.equal(ctx.arcs.length, 0);
+      ctx.verify();
+    }
+  }
 });
 
 test('the last wave keeps its bearing after the earlier impact, without consulting a hidden caster', () => {

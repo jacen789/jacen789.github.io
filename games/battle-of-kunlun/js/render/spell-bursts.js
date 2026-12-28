@@ -1,3 +1,4 @@
+import { serpent } from './serpent.js';
 import { TAU, disk, gem, halo, polygon, stand } from './space.js';
 import { pebble, tigerTail } from './spell-fields.js';
 
@@ -62,34 +63,6 @@ function lash(ctx, sw, t, quiet) {
   if (quiet) return;
   ctx.translate(r, -r * .22);
   polygon(ctx, [-9, 16, -6, 1, 9, -20, 8, -5, 13, -9, 6, 7], '#ffe59d', '#7c447d', 2);
-}
-
-function serpent(ctx, x, y, side, scale, reach, quiet) {
-  ctx.save();
-  stand(ctx, x, y);
-  ctx.scale(side * scale, scale);
-  const u = 17 + 22 * reach;
-  const v = -54 + reach * 21;
-  ctx.beginPath();
-  ctx.moveTo(-43, 6);
-  ctx.bezierCurveTo(31, -15, -53, -43, u, v - 6);
-  ctx.lineTo(u, v + 8);
-  ctx.bezierCurveTo(-26, -42, 37, -6, -43, 6);
-  ctx.fillStyle = '#74d766';
-  ctx.fill();
-  ctx.strokeStyle = '#235046';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.translate(u, v);
-  polygon(ctx, [-16, -4, 4, -12, 18, -3, 25, 7, 9, 6, -11, 9, -3, 2],
-    '#7cd857', '#c7ff9f', 2.5);
-  polygon(ctx, [8, 6, 19, 6, 10, 20], '#fff7c1');
-  if (!quiet) {
-    polygon(ctx, [-1, -7, 11, -3, 5, 1], '#203f34');
-    disk(ctx, 4, -3, 1.7, '#ffffa0');
-    polygon(ctx, [-23, -4, -9, 4, -22, 2], '#dcffa1');
-  }
-  ctx.restore();
 }
 
 function venom(ctx, { style, radius, maxRadius }, t, quiet) {
