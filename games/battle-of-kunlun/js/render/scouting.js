@@ -40,6 +40,7 @@ export function observedField(world, team) {
       pointToSegmentDistSq(m.x, m.y, s.x1, s.y1, s.x2, s.y2) < 200 ** 2);
   const out = {
     ...world,
+    teamSignals: undefined,
     mechs: world.mechs.filter(m => m.team === team || (!m.dead && !hiddenFrom(world, m, team))),
     minions: world.minions.filter(known),
     structures: world.structures.map(s => s.destroyed || s.kind === 'base' || known(s) ? s : obscuredTower(s)),
@@ -49,7 +50,7 @@ export function observedField(world, team) {
   };
   for (const key of ['decoys', 'afterimages', 'groundDecals', 'particles', 'popups', 'minimapPings',
                      'shockwaves', 'slashArcs']) {
-    if (world[key]?.length) out[key] = world[key].filter(known);
+    if (world[key]?.length) out[key] = world[key].filter(key === 'minimapPings' ? p => p.signal ? p.team === team : known(p) : known);
   }
   for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'groundMarks']) {
     if (world[key]?.length) out[key] = world[key].filter(warning);

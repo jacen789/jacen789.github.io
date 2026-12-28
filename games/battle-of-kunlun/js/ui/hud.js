@@ -464,6 +464,7 @@ export class HudView {
     if (!world) return;
     const c = this._cache;
     const local = world.getLocalMech?.();
+    this.signals?.refresh(world, local);
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const len = local ? Math.max(getMechLength(local), local.netLen || 0) : 5;
@@ -715,6 +716,7 @@ export class HudView {
   }
 
   showTacticalMap(show) {
+    this.signals?.clear();
     this.battleLog?.closeLive();
     if (!this.elMapToggle) return;
     this.elLeaderboard.classList.toggle('show-map', show);

@@ -1,5 +1,6 @@
 import { SOLO_LEVELS } from './core/battle-guide.js';
 import { bindPreparation } from './ui/preparation.js';
+import { bindSignals } from './ui/signals.js';
 import { bindBattleLog } from './ui/battle-log.js';
 import {
   AI_STANCES,
@@ -208,6 +209,7 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   }
 
+  app.hud.signals = bindSignals(app);
   app.hud.battleLog = bindBattleLog(app, ({ scene, campKind, lessonMode, heroIdx }) => {
     app.sound.unlock();
     openAppPractice(app, scene, campKind, lessonMode, heroIdx);

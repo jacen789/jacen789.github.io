@@ -156,6 +156,7 @@ export class BattleOfKunlunApp {
       onCycleAiStance: () => this.cycleAiStance(),
       onCycleSpeed: () => this.cycleSpeed(),
       onToggleLeaderboard: () => this.toggleLeaderboard(),
+      onSignal: (kind, point) => this.hud.signals?.send(kind, this.hud.leaderboardExpanded ? null : point),
       onClosePopovers: () => this._closeOpenPopovers(),
       onConfirmOverlay: () => {
         if (this.multiplayer.active) return;

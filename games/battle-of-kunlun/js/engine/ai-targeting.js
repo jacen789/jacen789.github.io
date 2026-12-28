@@ -1,3 +1,4 @@
+import { onMark, respondToSignal, signalFor } from './team-signals.js';
 import { stubbleAt } from '../core/reeds.js';
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { clearStructureShot, hasSiegeWave, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
@@ -141,7 +142,14 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   let canShootStructure = false;
   let passingShot = null;
 
+  const signal = signalFor(snapshot, self);
   const consider = (item, rawScore) => {
+    if (signal?.kind === 'attack') {
+      const objective = item.foe || item.campObj || (item.kind === 'drop' ? item : null);
+      if (onMark(signal, objective) || (onMark(signal, item.structObj) && hasSiegeWave(snapshot, item.structObj))) {
+        rawScore = Math.max(rawScore, 1870 - Math.min(item.dist || 0, 1200) * .04);
+      }
+    }
     if (rawScore > bestScore) {
       bestScore = rawScore;
       best = item;
@@ -191,7 +199,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const breached = breachedLane(snapshot.structures, enemyTeam);
   const enemyBase = getTeamBase(snapshot, enemyTeam);
   const escort = selfHpPct > retreatHp ? escortSoldier(snapshot, self) : null;
-  const lane = escort?.lane || activeLane(snapshot, self);
+  const markedTower = signal?.kind === 'attack' && snapshot.structures?.find(s =>
+    !s.destroyed && s.kind === 'turret' && s.team === enemyTeam && onMark(signal, s));
+  const lane = markedTower?.lane || escort?.lane || activeLane(snapshot, self);
   const pressure = lanePressure(snapshot, self, lane);
   const healthy = selfHpPct >= retreatHp && !self.returningToSpring;
   const hunter = role === 'assassin';
@@ -358,7 +368,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     // Only public boss landmarks and the assigned opening camp can
     // generate a distant scouting order. Everything else needs to
     // be in reach before we pay for the team-wide visibility check.
-    if (!firstHunt && !isBoss) {
+    if (!firstHunt && !isBoss && !onMark(signal, camp)) {
       if (!camp.alive || (camp.parentId && !hunter)) continue;
       const dx = camp.x - hx, dy = camp.y - hy;
       if (dx * dx + dy * dy > huntRange * huntRange) continue;
@@ -379,6 +389,12 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
     if (!camp.alive) continue;
     const dc = Math.hypot(camp.x - hx, camp.y - hy);
+    if (onMark(signal, camp) && !camp.parentId && (!isBoss || selfHpPct >= .45)) {
+      const stand = campStandPoint(camp, dc, isBoss);
+      consider({ ...stand, campObj: camp, dist: dc, kind: isBoss ? 'neutral_boss' : 'neutral_buff',
+        label: stand.escaping ? '避开震地' : '合击' + camp.name }, 1600);
+      continue;
+    }
     if (isBoss) {
       if (selfHpPct < 0.45 && camp.aggroTargetId !== self.id) continue;
       const alliesNear = threats.allies.filter((a) => Math.hypot(a.x - camp.x, a.y - camp.y) < 520).length;
@@ -443,6 +459,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     contestLane(snapshot, self, threats, aaCfg, aaWallPierce, selfHpPct, pressure, chaseBias, consider);
   }
 
+  if (signal && !assigned.includes(self) && !self.returningToSpring) respondToSignal(snapshot, self, signal, consider);
+
   const bushes = snapshot.bushes;
   if (bushes && selfHpPct < retreatHp + 0.08 && !((self.shieldTimer || 0) > 0 || (self.ghostTimer || 0) > 0)) {
     let bestBush = null;
@@ -466,7 +484,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   let roleDesiredAngle = null;
   let roleLabel = '';
   let kiting = false;
-  if (nearestOpp && best?.kind !== 'drop' && best?.kind !== 'defend_base' && best?.kind !== 'fountain') {
+  if (nearestOpp && best?.kind !== 'withdraw' && best?.kind !== 'drop' && best?.kind !== 'defend_base' && best?.kind !== 'fountain') {
     const toOppAngle = Math.atan2(nearestOpp.y - hy, nearestOpp.x - hx);
     const oppDist = nearestOpp.dist;
     const strafeDir = ((String(self.id || '').charCodeAt(0) || 1) & 1) === 0 ? 1 : -1;

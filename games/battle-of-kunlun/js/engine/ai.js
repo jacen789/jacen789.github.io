@@ -192,7 +192,7 @@ export class ArenaAI {
       recomputeSteer = true;
     }
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
-    const retreat = strat.target?.kind === 'fountain';
+    const retreat = strat.target?.kind === 'fountain' || strat.target?.kind === 'withdraw';
     threats.home = retreat && strat.target.dist < 490 ? strat.target : null;
     if (retreat) {
       const rest = restPlan(world, mech, strat, threats);
@@ -357,6 +357,10 @@ export class ArenaAI {
         !steerInfo.danger && !threats.sniperRays.length && !threats.bossAoes.length) {
       wait = { angle: attackAim, throttle: 0 };
       reason = strat.reason;
+    }
+    if (!wait && goal?.kind === 'rally' && goal.inPosition && !steerInfo.danger &&
+        !strat.kiting && !threats.bossAoes.length && !threats.sniperRays.length) {
+      wait = { angle: attackAim ?? mech.angle, throttle: 0 };
     }
     // Bots move along the actual turn, so brake on a sharp bend before
     // taking the next safe segment. Player controls never wait to turn.

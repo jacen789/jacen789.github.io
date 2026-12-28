@@ -905,3 +905,63 @@
     .lb-hero { max-height: 23px }
   }
 }
+
+#map-target {
+  display: block;
+  width: 100%; max-height: 100%; min-height: 0;
+  aspect-ratio: 1;
+  padding: 0; border: none; border-radius: 10px;
+  position: relative; background: transparent;
+  line-height: 0; cursor: crosshair;
+  touch-action: manipulation;
+  overflow: hidden;
+  &:focus-visible { outline: 2px solid #ffde9b; outline-offset: -3px }
+  &[data-marked]::after {
+    content: "";
+    position: absolute;
+    left: var(--signal-x);
+    top: var(--signal-y);
+    width: 10px; height: 10px;
+    background: #ffdf8a;
+    box-shadow: 0 0 0 2px #0c151f, 0 0 0 3px #fff4cc;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+}
+#tactical-map { display: block }
+#signal-choices:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  gap: 5px;
+  min-height: 52px;
+  & button {
+    min-width: 0; min-height: 44px;
+    padding: 4px 2px; font-size: 13px;
+    color: #83f2e3; background: #102328; border: 1px solid #70c4b8;
+    cursor: pointer; border-radius: 8px; white-space: nowrap;
+  }
+  & button[data-signal=attack] { color: #ffdb82; background: #29251f; border-color: #ffd47b }
+  & button[data-signal=retreat] { color: #ffb194; background: #302225; border-color: #ff9988 }
+  & button:is(:hover, :focus-visible) { outline: 1px solid white; outline-offset: 1px }
+  & kbd { color: inherit; padding-left: 4px; font-size: 11px; opacity: .8 }
+}
+@container arena (width < 810px) or (height < 368px) {
+  #signal-choices:not([hidden]) { grid-template-columns: 1fr; align-self: center; gap: 4px }
+}
+@media (pointer: coarse) {
+  #signal-choices kbd { display: none }
+}
+#lb-map .map-key[hidden] { display: none }
+.signal-hint { color: #ffdb82; white-space: nowrap; font-size: 11px }
+#minimap-space { position: relative }
+#signal-caption:not([hidden]) {
+  position: absolute;
+  bottom: -1px;
+  width: 100%;
+  font-size: clamp(10px, 1.45cqh, 13px);
+  line-height: 1.5; padding: 0 1px;
+  font-weight: 800; text-align: center;
+  background: #081624f2;
+  border-radius: 4px; pointer-events: none; white-space: nowrap;
+}
+#signal-caption.north:not([hidden]) { top: 0; bottom: auto }

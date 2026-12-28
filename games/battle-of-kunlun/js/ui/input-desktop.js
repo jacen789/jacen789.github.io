@@ -251,6 +251,17 @@ export function bindDesktopInput(ctrl) {
 
     if (st !== 'playing') return;
 
+    if (!ctrl.isPractice() && (/^Digit[567]$/.test(code) || /^[567]$/.test(key))) {
+      e.preventDefault();
+      if (e.repeat || ctrl._keyAimSlot !== null || !ctrl.onSignal) return;
+      const digit = /^Digit/.test(code) ? code.slice(-1) : key;
+      const cursor = ctrl._cursorClient;
+      const pt = cursor?.active && canvasPoint(ctrl, cursor.x, cursor.y);
+      const ground = pt && pickGround(pt.screenX, pt.screenY, ctrl.getCamera(), pt.lw, pt.lh);
+      ctrl.onSignal(({ 5: 'rally', 6: 'attack', 7: 'retreat' })[digit], ground);
+      return;
+    }
+
     const triggerOrBeginKeyAim = (slot, keyTag) => {
       e.preventDefault();
       ctrl.onUnlockAudio();

@@ -1,3 +1,4 @@
+import { receiveSignal } from './team-signals.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { receiveBattleUpdates } from './events.js';
 import {
@@ -231,6 +232,10 @@ export function handleNetMessage(ctrl, m) {
     return;
   }
 
+  if (m.type === 'signal') {
+    receiveSignal(ctrl, m);
+    return;
+  }
   if (m.type === 'emote') {
     const sender = ctrl.host ? fromId : (Number.isInteger(m.from) ? m.from : fromId);
     const maxIdx = Math.max(0, DUEL_EMOTES.length - 1);

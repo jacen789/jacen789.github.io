@@ -69,6 +69,7 @@ import {
 } from './room-view.js';
 import { GuestSyncState } from './sync.js';
 import { PeerTransport } from './transport.js';
+import { requestSignal } from './team-signals.js';
 
 export { buildRoomInviteUrl };
 
@@ -387,6 +388,8 @@ export class MultiplayerController {
   _syncRoomProfiles() { syncRoomProfiles(this); }
   _hostBroadcastLobby() { hostBroadcastLobbyState(this); }
   _syncRoomRulesUI() { syncRoomRulesView(this); }
+
+  signal(command) { return requestSignal(this, command); }
 
   sendEmote(idx) {
     if (!this.active || !this.connected) return;

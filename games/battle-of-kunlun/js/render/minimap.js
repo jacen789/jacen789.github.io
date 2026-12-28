@@ -378,6 +378,25 @@ function drawContacts(ctx, world, myTeam, size, frame, peek, detail) {
     ctx.lineWidth = 3;
     ctx.stroke();
   }
+  for (const mp of world.minimapPings || []) {
+    if (!mp?.signal || mp.life <= 0) continue;
+    const r = detail ? 15 : 9;
+    const x = Math.min(size - r, Math.max(r, mp.x * sx));
+    const y = Math.min(size - r, Math.max(r, mp.y * sy - r));
+    ctx.globalAlpha = Math.min(1, mp.life * 3);
+    ctx.fillStyle = '#061619';
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.fillStyle = mp.color;
+    ctx.font = 'bold ' + (detail ? 24 : 15) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(mp.signal, x, y);
+    ctx.beginPath();
+    ctx.moveTo(x - r * .5, y + r);
+    ctx.lineTo(x + r * .5, y + r);
+    ctx.lineTo(x, y + r * 1.5);
+    ctx.fill();
+  }
   ctx.restore();
 }
 

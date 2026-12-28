@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=3');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v254`;
+const CACHE_NAME = `${CACHE_PREFIX}v255`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -142,6 +142,7 @@ const APP_SHELL = [
   './js/engine/ai-targeting.js',
   './js/engine/team-play.js',
   './js/engine/ai.js',
+  './js/engine/team-signals.js',
   './js/engine/world-events.js',
   './js/engine/basic-attack.js',
   './js/engine/melee.js',
@@ -195,6 +196,7 @@ const APP_SHELL = [
   './js/net/snapshot-decode.js',
   './js/net/snapshot-encode.js',
   './js/net/sync.js',
+  './js/net/team-signals.js',
   './js/net/transport.js',
   './js/platform/career.js',
   './js/platform/poster.js',
@@ -257,6 +259,7 @@ const APP_SHELL = [
   './js/ui/atlas.js',
   './js/ui/preparation.js',
   './js/ui/scoreboard-view.js',
+  './js/ui/signals.js',
   './js/ui/touch-aim.js',
   '../../shared/app-kit.js',
   '../../shared/game-storage.js',

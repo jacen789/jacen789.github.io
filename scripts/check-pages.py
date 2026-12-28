@@ -1158,6 +1158,9 @@ def check_tactical_map(page):
         assert page.locator('#lb-body').is_hidden()
         loaded()
         assert before == visible_box(page, '#btn-lb-map')
+        page.locator('#map-target').tap()
+        for kind in ('rally', 'attack', 'retreat'):
+            check_hit(page, f'[data-signal={kind}]')
         if width == 568:
             toggle.tap()
             assert toggle.get_attribute('aria-expanded') == 'false'

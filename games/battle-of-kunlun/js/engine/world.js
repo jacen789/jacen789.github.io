@@ -428,6 +428,7 @@ export class SimulationWorld {
     this.castFlares = [];
     this.groundDecals = [];
     this.minimapPings = [];
+    this.teamSignals = [null, null];
     this.popups = [];
     this.banner = null;
     this.shakeMag = 0;

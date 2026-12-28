@@ -33,6 +33,7 @@ export class InputController {
     this.getMinimapRect = opts.getMinimapRect || (() => null);
     this.getLogicalSize = opts.getLogicalSize || (() => ({ w: CANVAS_W, h: CANVAS_H }));
 
+    this.onSignal = opts.onSignal;
     this.onManualTakeover = opts.onManualTakeover || (() => {});
     this.onSteerAngle = opts.onSteerAngle || (() => {});
     this.onMoveStop = opts.onMoveStop || (() => {});
