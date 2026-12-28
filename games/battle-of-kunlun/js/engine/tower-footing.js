@@ -146,6 +146,24 @@ function skirtGun(world, unit, state, threats, gun, inward, bend, across, danger
   }
 }
 
+// The tree remembers who took the last shot, even after the lock
+// drops. Hand the next one to a fresh wave instead of stepping back in.
+function relayAtTree(world, unit, goal, attackAim, canFire) {
+  const tree = goal.structObj;
+  if (tree.lastTargetId !== unit.id || !(tree.heatResetTimer > 0)) return;
+  const angle = Math.atan2(tree.y - unit.y, tree.x - unit.x);
+  if (tree.targetHeatStacks || unit.hp < unit.maxHp * .58) {
+    if (goal.dist < tree.attackRange + HEAD_R) {
+      return { angle: retreatBearing(world, tree, unit, angle + Math.PI), throttle: 1, reason: '退出射程' };
+    }
+    if (goal.dist < tree.attackRange + 2 * HEAD_R) {
+      return { angle: attackAim ?? angle, throttle: 0, reason: '避开木禾连击' };
+    }
+  } else if (canFire && Number.isFinite(attackAim)) {
+    return { angle: attackAim, throttle: 0 };
+  }
+}
+
 export function towerFooting(world, unit, state, strat, steering, threats, attackAim, inReach, dangerAt) {
   const warning = Boolean(dangerAt);
   const goal = strat.target;
@@ -196,6 +214,16 @@ export function towerFooting(world, unit, state, strat, steering, threats, attac
         const angle = retreatBearing(world, gun, unit, inward + Math.PI, gap + 42);
         return { angle, throttle: 1, reason: '退出射程' };
       }
+    }
+  }
+  if (!boundary && goal.kind === 'siege_base' && !warning && strat.nearestOppDist > 500 && !inReach) {
+    const step = relayAtTree(world, unit, goal, attackAim, strat.canShootStructure);
+    if (step) return step;
+    // A clear shot from the second row is better than squeezing
+    // past the frontliner to reach a theoretical firing distance.
+    if (strat.canShootStructure && goal.dist > goal.structObj.attackRange + HEAD_R &&
+        Number.isFinite(attackAim) && threats.blockers.some(b => b.team === unit.team)) {
+      return { angle: attackAim, throttle: 0 };
     }
   }
   if (!wait && target?.lane && !boundary && !warning && strat.nearestOppDist > 500 &&

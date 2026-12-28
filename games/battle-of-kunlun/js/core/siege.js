@@ -194,8 +194,9 @@ export function retreatBearing(world, tower, hero, radial, clearance = 48) {
   }
   // A knockback can wedge the hero behind a parapet in two overlapping
   // circles. Round its end toward our lane, then retry from the next step.
-  const along = laneProjection(tower, tower.lane, hero.team).along;
-  const road = lanePoint(tower.lane, hero.team, along - radius);
+  const lane = tower.lane || hero.lane || 'mid';
+  const along = laneProjection(tower, lane, hero.team).along;
+  const road = lanePoint(lane, hero.team, along - radius);
   if (pointToSegmentDistSq(tower.x, tower.y, hero.x, hero.y, road.x, road.y) <
       (tower.r + HEAD_R) ** 2) {
     // At the back of the tower, take a tangent before turning for home.

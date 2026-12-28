@@ -25,7 +25,7 @@ import {
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { activeLane, clearLane, contestLane, readWave, meetWave, supportShooter } from './team-play.js';
+import { activeLane, blocksOpenLane, clearLane, contestLane, readWave, meetWave, supportShooter } from './team-play.js';
 import { openingHunt, breachedLane, escortSoldier, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
 import { structureSight } from '../core/team-sight.js';
 import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/lanes.js';
@@ -222,9 +222,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   }
   // Keep the two core laners on the remaining roads while the other
   // three use the breach. A close or wounded jade calls them back.
-  const splitPush = breached && enemyBase && !snapshot.practice &&
+  const healthyBase = enemyBase && enemyBase.hp > enemyBase.maxHp * .30;
+  const splitPush = breached && healthyBase && !snapshot.practice &&
     (role === 'warrior' || role === 'marksman') &&
-    enemyBase.hp > enemyBase.maxHp * .30 &&
     Math.hypot(hx - enemyBase.x, hy - enemyBase.y) > 750 &&
     snapshot.minions?.some(m => m.alive && m.team === selfTeam && m.lane === lane);
   const enemyTurret = (escort || !breached || splitPush) && getTeamTurret(snapshot, enemyTeam, lane);
@@ -308,7 +308,11 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     primarySiegeStruct = siegeObj;
     // A turn carries the diver a few steps closer to the gate. That
     // distance gain cannot turn an impossible shot into a better job.
-    const clearFirst = idleTower && best?.kind === 'clear_wave' && !isTankingTower(snapshot, siegeObj);
+    const distantBase = siegeObj.kind === 'base' && healthyBase && !supported && !canShootStructure;
+    const relieving = botState?.order === 'clear_wave';
+    const clearFirst = best?.kind === 'clear_wave' &&
+      (idleTower || (distantBase && blocksOpenLane(snapshot, self, best.soldier, relieving))) &&
+      !isTankingTower(snapshot, siegeObj);
     if (!clearFirst) consider(
       {
         x: waypoint?.x ?? clamp(tx, 80, worldW - 80),

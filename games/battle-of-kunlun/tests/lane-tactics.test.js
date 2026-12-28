@@ -5,6 +5,7 @@ import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { hasSiegeWave, provokesTower } from '../js/core/siege.js';
 import { deployFormation } from '../js/engine/minions.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
+import { blocksOpenLane } from '../js/engine/team-play.js';
 import { SimulationWorld } from '../js/engine/world.js';
 
 function laneBattle(team, heroIdx, lane) {
@@ -319,5 +320,137 @@ test('two open flanks cannot make bots or a guided pilot turn in place behind th
       assert.equal(turns, 0, label);
       assert.ok(taps < 3, label);
     }
+  }
+});
+
+function openRoad(team, hero, lane, distance = 950) {
+  const setup = laneBattle(team, hero, lane);
+  const { w, me } = setup;
+  const tree = w.structures.find(s => s.team !== team && s.kind === 'base');
+  for (const gate of w.structures) {
+    if (gate.team === tree.team && gate.lane === lane) Object.assign(gate, { hp: 0, destroyed: true });
+  }
+  Object.assign(w, { elapsed: 330, simTime: 330, overdrivePhaseActive: true });
+  const end = laneProjection(tree, lane, team).along;
+  const lead = end - distance;
+  Object.assign(me, lanePoint(lane, team, lead));
+  me.angle = me.targetAngle = Math.atan2(tree.y - me.y, tree.x - me.x);
+  deployFormation(w, team, lead - 588, lane);
+  deployFormation(w, tree.team, laneLength(lane) - lead + 492, lane);
+  return { ...setup, tree, end, wave: w.minions.filter(m => m.team === tree.team) };
+}
+
+test('past a fallen high gate the open tree does not draw a pilot away from a blocked file', () => {
+  for (const team of [0, 1]) for (const lane of ['mid', 'top', 'bottom']) {
+    for (const hero of [0, 1, 3, 7, 16, 17]) {
+      const { w, me, tree, wave, plan } = openRoad(team, hero, lane, hero === 1 ? 700 : 950);
+      const label = [team, lane, hero].join('/');
+      assert.equal(plan().target.kind, 'clear_wave', label);
+      if (hero !== 3 && hero !== 1) continue;
+      let struck = false;
+      for (let i = 0; i < 450 && wave.some(u => u.alive); i++) {
+        w.simulate(1 / 60);
+        struck ||= wave.some(u => u.threatId === me.id);
+        assert.notEqual(tree.lockedTargetId, me.id, label);
+      }
+      assert.equal(w.mechs.length, 1);
+      assert.ok(struck && !wave.some(u => u.alive), label);
+      assert.equal(plan().target.kind, 'siege_base', label);
+    }
+  }
+});
+
+test('do not turn back for a lone, unseen or unrelated soldier, or give up a finishing push', () => {
+  for (const state of ['alone', 'fog', 'different lane', 'finish', 'reinforced', 'in reach']) {
+    const { w, plan, me, tree, end } = openRoad(0, 3, 'mid', state === 'in reach' ? 120 : 950);
+    const allies = w.minions.filter(m => m.team === me.team);
+    if (state === 'alone') for (const m of allies) m.alive = false;
+    if (state === 'different lane') for (const m of allies) m.lane = 'bottom';
+    if (state === 'fog') w.hasSight = () => false;
+    if (state === 'finish') tree.hp = tree.maxHp * .30;
+    if (state === 'reinforced') deployFormation(w, me.team, end - 200, 'mid');
+    assert.equal(plan().target.kind, 'siege_base', state);
+  }
+});
+
+test('the same stretch of road must be open to both the friendly file and the soldier blocking it', () => {
+  const { w, me, wave, gun } = openRoad(1, 3, 'mid');
+  const enemy = wave[0];
+  const friend = w.minions.find(m => m.team === me.team);
+  Object.assign(me, { x: 1600, y: 1920 });
+  Object.assign(friend, { x: 1720, y: 1700 });
+  Object.assign(enemy, { x: 1820, y: 1700 });
+  w.minions = [enemy, friend];
+  w.obstacles = [{ x1: 1770, y1: 1610, x2: 1770, y2: 1790, r: 18 }];
+  assert.equal(blocksOpenLane(w, me, enemy), false);
+  w.obstacles.length = 0;
+  assert.equal(blocksOpenLane(w, me, enemy), true);
+  Object.assign(me, { x: 1970, y: 1530 });
+  assert.equal(blocksOpenLane(w, me, enemy), false, 'keep shooting on the way forward');
+  Object.assign(me, { x: 1600, y: 1920 });
+  Object.assign(gun, { destroyed: false, hp: 500 });
+  assert.equal(blocksOpenLane(w, me, enemy), false);
+});
+
+test('a pilot already helping a file finishes the intercept without pulling in another pilot', () => {
+  const { w, me, ally, wave } = openRoad(0, 3, 'top');
+  const enemy = wave[0];
+  const friend = w.minions.find(m => m.team === me.team);
+  w.minions = [enemy, friend];
+  w.mechs.push(ally);
+  Object.assign(ally, { dead: false, returningToSpring: false, recallTimer: 0 });
+  Object.assign(enemy, { threatUntil: w.simTime + 1.8, threatId: ally.id });
+  assert.equal(blocksOpenLane(w, me, enemy), false);
+  assert.equal(blocksOpenLane(w, me, enemy, true), true);
+  ally.dead = true;
+  assert.equal(blocksOpenLane(w, me, enemy), true);
+  Object.assign(ally, { dead: false, returningToSpring: true });
+  assert.equal(blocksOpenLane(w, me, enemy), true);
+  ally.returningToSpring = false;
+  w.simTime = enemy.threatUntil;
+  assert.equal(blocksOpenLane(w, me, enemy), true);
+  // The ranged soldier takes a few steps to strike the pilot. That
+  // should not send the pilot back to the tree while the file is stuck.
+  Object.assign(friend, { x: enemy.x - 260, y: enemy.y });
+  assert.equal(blocksOpenLane(w, me, enemy), false);
+  assert.equal(blocksOpenLane(w, me, enemy, true), true);
+  friend.x = enemy.x - 400;
+  assert.equal(blocksOpenLane(w, me, enemy, true), false);
+});
+
+test('a tree defender on its second shot yields the ring until the heat actually changes hands', () => {
+  for (const team of [0, 1]) {
+    const { w, me, tree, plan, ally, end } = openRoad(team, 7, 'mid', 240);
+    w.minions.length = 0;
+    Object.assign(tree, { lockedTargetId: me.id, lastTargetId: me.id, targetHeatStacks: 0, heatResetTimer: 2 });
+    const first = plan();
+    assert.equal(first.target.kind, 'siege_base');
+    assert.ok(first.attack && !first.throttle);
+    tree.targetHeatStacks = 1;
+    const leave = plan();
+    assert.ok(leave.throttle && leave.attack);
+    assert.ok(Math.cos(leave.angle - Math.atan2(me.y - tree.y, me.x - tree.x)) > .8);
+    Object.assign(me, lanePoint('mid', team, end - tree.attackRange - HEAD_R - 5));
+    tree.lockedTargetId = null;
+    assert.equal(plan().throttle, 0, 'the first step out does not reset the heat');
+    tree.lockedTargetId = ally.id;
+    assert.equal(plan().throttle, 0, 'retargeting alone is not a shot');
+    tree.lastTargetId = ally.id;
+    assert.equal(plan().throttle, 1, 'a fresh target has taken a shot');
+    Object.assign(tree, { lastTargetId: me.id, lockedTargetId: null, heatResetTimer: 0 });
+    assert.equal(plan().throttle, 1);
+  }
+});
+
+test('the back row can stand and fire past a teammate from outside the tree ring', () => {
+  for (const team of [0, 1]) {
+    const { w, me, tree, ally, plan, end } = openRoad(team, 8, 'mid', 465);
+    w.minions.length = 0;
+    Object.assign(ally, lanePoint('mid', team, end - 330), { dead: false, spawnProtectTimer: 0 });
+    w.mechs.push(ally);
+    const order = plan();
+    assert.equal(order.target.kind, 'siege_base');
+    assert.ok(order.attack && !order.throttle);
+    assert.ok(Math.hypot(me.x - tree.x, me.y - tree.y) > tree.attackRange);
   }
 });

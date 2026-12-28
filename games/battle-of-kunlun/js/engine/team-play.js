@@ -1,4 +1,4 @@
-import { currentBasicAttack, meleeReach, nextBasicRange } from '../core/constants.js';
+import { currentBasicAttack, meleeReach, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, nextBasicRange } from '../core/constants.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { canTradeOutside, towerCover } from '../core/siege.js';
@@ -68,6 +68,22 @@ export function readWave(world, self, lane, attack, state) {
     state.plantedAt = target && target.distance <= target.stopAt ? target.unit.id : null;
   }
   return { pressure, shot, target };
+}
+
+// Keep advancing into a skirmish ahead. Only turn back if going for
+// the tree would leave a visible enemy blocking our file behind us.
+export function blocksOpenLane(world, self, soldier, relieving = false) {
+  if (!soldier || frontTower(world.structures, soldier.team, soldier.lane)) return false;
+  // Do not pile on a file already being shot. Once on relief duty,
+  // account for the distance an angry soldier can lunge out of line.
+  if (!relieving && soldier.threatUntil > world.simTime && world.mechs?.some(m =>
+    m.id === soldier.threatId && m.team === self.team && !m.dead && !m.returningToSpring && !m.recallTimer)) return false;
+  const limit = MINION_ALERT_RADIUS + (relieving ? MINION_INTERCEPT_LIMIT : 0);
+  const front = laneProjection(self, soldier.lane, self.team);
+  if (front.along <= laneProjection(soldier, soldier.lane, self.team).along) return false;
+  return world.minions.some(ally => ally.alive && ally.team === self.team && ally.lane === soldier.lane &&
+    gap(ally, soldier) <= limit &&
+    !lineBlockedByWalls(ally.x, ally.y, soldier.x, soldier.y, world.obstacles || []));
 }
 
 export function clearLane(self, wave, defend, consider) {

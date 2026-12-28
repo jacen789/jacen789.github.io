@@ -4,7 +4,11 @@ import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { shareExperience } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
-import { MATCH_DAY_SECONDS, COMBAT_DEPTH_CONFIG, STONE_SOURCE, STONE_SPEED, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
+import {
+  MATCH_DAY_SECONDS, COMBAT_DEPTH_CONFIG, STONE_SOURCE, STONE_SPEED, ARENA_OBSTACLES, ARENA_TURRETS,
+  HEAD_R, laneHalfWidth, LANES, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, MINION_STRIKE_SECONDS,
+  TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W,
+} from '../core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection } from '../core/lanes.js';
 import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -310,7 +314,7 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
     enterCombat(attacker);
     for (const ally of world.minions) {
       if (ally.team !== unit.team || !ally.alive || ally.lane !== unit.lane) continue;
-      if ((ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 > 230 ** 2) continue;
+      if ((ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 > MINION_ALERT_RADIUS ** 2) continue;
       ally.threatId = attacker.id;
       ally.threatUntil = world.simTime + 1.8;
     }
@@ -343,7 +347,6 @@ export function nearestMinion(world, caster, range) {
   return nearest;
 }
 
-const INTERCEPT_LIMIT = 125;
 const heroReach = unit => unit.ranged ? 234 : 84;
 
 // A recent attack on this file or a nearby ally takes priority over a
@@ -356,7 +359,7 @@ function findIntruder(world, unit, occupied) {
     if (hero.team === unit.team || isMechIntangible(hero)) continue;
     const dx = hero.x - unit.x, dy = hero.y - unit.y;
     const d2 = dx * dx + dy * dy;
-    if (d2 > (reach + INTERCEPT_LIMIT - 3) ** 2) continue;
+    if (d2 > (reach + MINION_INTERCEPT_LIMIT - 3) ** 2) continue;
     const hostile = (unit.threatId === hero.id && unit.threatUntil > world.simTime) ||
       (hero.lastHeroDmgVictimTeam === unit.team && world.simTime - hero.lastHeroDmgTime < 1.8 &&
         (hero.lastHeroDmgX - unit.x) ** 2 + (hero.lastHeroDmgY - unit.y) ** 2 < 230 ** 2);
@@ -366,14 +369,14 @@ function findIntruder(world, unit, occupied) {
         lineBlockedByWalls(unit.x, unit.y, hero.x, hero.y, world.obstacles)) continue;
     if (d2 > reach * reach) {
       if (unit.regroupUntil > world.simTime || unit.pushTime > 0) continue;
-      const limit = reach + (hostile ? INTERCEPT_LIMIT - 3 : 72);
+      const limit = reach + (hostile ? MINION_INTERCEPT_LIMIT - 3 : 72);
       if ((hero.x - from.x) ** 2 + (hero.y - from.y) ** 2 > limit ** 2) continue;
       const fraction = 1 - (reach - 3) / Math.sqrt(d2);
       const end = { x: unit.x + dx * fraction, y: unit.y + dy * fraction };
       // The wider paving at a tower is for rounding the pad. A
       // challenge from the jungle must leave both feet on the road.
       const curb = laneHalfWidth(unit.lane, end) - unit.r;
-      if ((end.x - from.x) ** 2 + (end.y - from.y) ** 2 > INTERCEPT_LIMIT ** 2 + 1e-6 ||
+      if ((end.x - from.x) ** 2 + (end.y - from.y) ** 2 > MINION_INTERCEPT_LIMIT ** 2 + 1e-6 ||
           laneProjection(end, unit.lane).offsetSq > curb * curb ||
           lineBlockedByWalls(unit.x, unit.y, end.x, end.y, world.obstacles, unit.r)) continue;
     }
@@ -476,7 +479,7 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     unit.cooldown = Math.max(0, nextAttack);
     unit.flash = Math.max(0, unit.flash - dt);
     if (unit.intercept && (world.simTime >= unit.intercept.until ||
-        (unit.x - unit.intercept.x) ** 2 + (unit.y - unit.intercept.y) ** 2 > INTERCEPT_LIMIT ** 2 + 1e-6)) {
+        (unit.x - unit.intercept.x) ** 2 + (unit.y - unit.intercept.y) ** 2 > MINION_INTERCEPT_LIMIT ** 2 + 1e-6)) {
       unit.intercept = null;
       unit.regroupUntil = world.simTime + 1;
     }
