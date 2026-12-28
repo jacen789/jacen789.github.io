@@ -1,3 +1,5 @@
+import { campAlive, ENRAGED_BOSS } from './snapshot-decode.js';
+import { setWildVitality } from '../engine/neutrals.js';
 import { WILD_ACTIONS } from '../core/wild-habits.js';
 import { settleFooting } from '../core/footing.js';
 import { minionHealth } from '../engine/minions.js';
@@ -539,7 +541,8 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       camp.respawnTimer = w.nu[i * 4 + 1] ?? 0;
       camp.aoeWindup = w.nu[i * 4 + 2] ?? 0;
       const status = w.nu[i * 4 + 3];
-      camp.alive = status === 1;
+      camp.alive = campAlive(status);
+      if (camp.isBoss) setWildVitality(camp, status === ENRAGED_BOSS);
       const hunt = camp.alive && w.hunts?.[i];
       // Only the visual hand-off needs an age on a guest. Tick it while
       // consecutive rendered snapshots show the very same meal.
@@ -553,7 +556,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       camp.pushTime = hunt?.phase === 'push' ? .2 : 0;
       camp.aoeFlashTimer = hunt?.phase === 'shock' ? .28 : 0;
       camp.strike = hunt?.phase === 'strike' ? hunt : null;
-      camp.dropTime = status > 1 ? (status - 1) / 10 : 0;
+      camp.dropTime = !camp.alive && status > 1 ? (status - 1) / 10 : 0;
       const nextX = Array.isArray(w.nuP) && i * 2 + 1 < w.nuP.length ? w.nuP[i * 2] : (camp.homeX ?? camp.x);
       const nextY = Array.isArray(w.nuP) && i * 2 + 1 < w.nuP.length ? w.nuP[i * 2 + 1] : (camp.homeY ?? camp.y);
       if (camp.x !== nextX || camp.y !== nextY) {

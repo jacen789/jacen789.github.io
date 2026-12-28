@@ -7,7 +7,7 @@ import { GROUND_SCALE } from '../core/valley.js';
 import { beaconHeight, beaconX, drawGuardLights } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, wildFrame } from './sprites.js';
-import { drawGroundLabel, fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
+import { drawGroundLabel, extendPlate, followPlate, fitLabelX, labelFits, lastPlate, placePlate, rememberPlate, roomForLabel, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, polygon, stand } from './space.js';
 
 // Leave room for the awns of the grain and the fan of faces.
@@ -323,11 +323,7 @@ export function drawWild(ctx, camp, view) {
   if (camp.hitFlashTimer > 0) halo(ctx, 0, -30, 38, 29, '#ffffbc', .9);
   if (camp.parentId) {
     if (camp.hp < camp.maxHp) {
-      const top = kind === 'fledgling' ? -62 : -72;
-      ctx.fillStyle = INK;
-      ctx.fillRect(-23, top, 46, 8);
-      ctx.fillStyle = camp.accent;
-      ctx.fillRect(-21, top + 2, Math.max(1, 42 * camp.hp / camp.maxHp), 4);
+      view.tags.push({ target: camp, young: true, color: camp.accent, y: kind === 'fledgling' ? -47 : -54 });
     }
   } else if (watching || big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
     const idle = camp.hp >= camp.maxHp;
@@ -349,126 +345,128 @@ export function drawWild(ctx, camp, view) {
 const TOWER_BAR = 96;
 const SHORT_TOWER_BAR = 52;
 
-// Keep height relative to the feet. A moving youngster or the return
-// of the tower lock should not send the caption back across the figure.
-function recentHeight(view, key) {
-  const last = key && view.objectiveTags?.get(key);
-  return last && last.team === view.team && last.width === view.width &&
-    last.height === view.height && view.now - last.now < .65 ? last.y : null;
-}
-
-function towerSlot(view, tower, x, foot, positions, gap, halfWidth, above, lastY) {
-  const scale = view.textScale;
-  const roof = positions[0];
-  const height = beaconHeight(tower);
-  const below = positions[2];
-  positions.push(below - gap * .7, tower.r * .8, -height * .44, -tower.r * .26, -height * .72);
-  if (lastY != null) positions.sort((a, b) => Math.abs(a - lastY) - Math.abs(b - lastY));
-
-  const room = (cx, y, w, top) => roomForLabel(view, cx, foot + y, w, top, 9);
-  for (const shift of [0, -tower.r * .6, tower.r * .6]) {
-    const y = positions.find(h => (!shift || (h <= tower.r && h >= roof)) && room(x + shift, h, halfWidth, above));
-    if (y != null) return { x: x + shift, y, short: false };
-  }
-
-  // The hero bars and controls have priority. Look for an unoccupied
-  // strip down the roof or at the foot before omitting tower HP.
+// With the roof under a control, inset the strip into the gate. A
+// genuine pile-up covering the whole gate can leave one slot below;
+// a gate hidden behind a thumb pad must not send a label across it.
+function insetBar(view, tower, roof, gap, foot) {
+  const prior = lastPlate(view, tower);
+  const x = fitLabelX(view, tower.x, TOWER_BAR / 2 + 2);
+  if (x == null) return;
   for (const width of [TOWER_BAR, SHORT_TOWER_BAR]) {
-    const slot = barSlot(room, tower, width, x, roof, lastY, scale, gap, positions);
-    if (slot) return slot;
-  }
-}
-
-function barSlot(room, tower, width, x, roof, lastY, scale, gap, positions) {
-  const half = width / 2 + 2;
-  for (const cx of [x, x - tower.r, x + tower.r]) {
-    if (lastY != null && room(cx, lastY, half, 4)) return { x: cx, y: lastY, short: true, width };
-    for (let h = tower.r * 1.65; h >= roof - gap * 1.8; h -= 6 * scale) {
-      if (room(cx, h, half, 4)) return { x: cx, y: h, short: true, width };
+    const half = width / 2 + 2;
+    for (const cx of [x, x - tower.r, x + tower.r]) {
+      const place = h => roomForLabel(view, cx, foot + h, half, 4, 9);
+      if (prior && place(prior.y)) return { x: cx, y: foot + prior.y, width };
+      for (let h = -3; h >= roof; h -= 5 * view.textScale) {
+        if (place(h)) return { x: cx, y: foot + h, width };
+      }
+      if (place(3)) return { x: cx, y: foot + 3, width };
+      if (!labelFits(view, cx, foot, half, 4, 9)) continue;
+      const below = tower.r + 34 * view.textScale;
+      for (const h of [tower.r * .8, below, below + gap]) {
+        if (place(h)) return { x: cx, y: foot + h, width };
+      }
     }
-    const y = positions.find(h => room(cx, h, half, 4));
-    if (y != null) return { x: cx, y, short: true, width };
   }
-  return null;
 }
 
-export function drawObjectiveTag(ctx, tag, view) {
+export function drawObjectiveTag(ctx, tag, view, queue) {
   const { textScale: scale, bars } = view;
-  const { target: s, color, title, value, large, fang } = tag;
+  const { target: s, color, title, value, large, fang, young } = tag;
   const tower = s.kind === 'turret';
-  if (tower && bars.some(mark => mark.objective === s)) return;
-  // Keep the bar steady as the tower acquires its target. On a short
-  // screen fit the lock / armour state and HP into the same row.
+  if (bars.some(mark => mark.objective === s)) return;
   const normal = fang ? 14 : 13;
   const font = fieldTextSize(view, normal * scale, fang ? 11 : 10.5) / scale;
-  const compact = tower && font > normal;
-  const label = compact ? tag.compactTitle ?? title : title;
+  const label = tower && font > normal ? tag.compactTitle ?? title : title;
   const text = value == null ? label : label + ' ' + value;
-  const span = captionWidth(ctx, text, font);
   const boost = fang ? font / normal : 1;
-  let width = fang ? Math.max(104 * boost, span + 34 * boost) : tower ? TOWER_BAR : large ? 112 : 88;
-  let halfWidth = Math.max(width / 2 + 2, span / 2 + Math.max(3, font * .2));
-  let x = fitLabelX(view, s.x, halfWidth + 2);
-  if (x === null) return;
+  const span = young ? 0 : captionWidth(ctx, text, font);
+  const captionHalf = span / 2 + Math.max(3, font * .2);
+  let width = fang ? Math.max(104 * boost, span + 34 * boost)
+    : young ? 32 : tower ? TOWER_BAR : large ? 112 : 88;
   const foot = s.y * GROUND_SCALE;
-  const below = (s.r ?? 0) + 34 * scale;
   const gap = Math.max(32 * boost, font + 16) * scale;
   const rim = FANG_TAKE_RADIUS * GROUND_SCALE + 21 * scale * boost;
-  const positions = fang ? [rim, -rim, rim + gap, -rim - gap, -rim - gap * 2]
-    : [tag.y, tag.y - gap, below, below + gap, tag.y - gap * 2];
-  let above = fang ? 13 * boost : font + 10;
+  const top = fang ? 13 * boost : font + 10;
   const lower = fang ? 13 * boost : 9;
-  const key = tower || s.hasYoung ? s.worldActor ?? s : null;
-  const lastY = recentHeight(view, key);
-  let y, short = false;
-  if (tower) {
-    const slot = towerSlot(view, s, x, foot, positions, gap, halfWidth, above, lastY);
-    if (!slot) return;
-    ({ x, y, short } = slot);
-    if (short) {
-      width = slot.width;
-      halfWidth = width / 2 + 2;
-      above = 4;
-    }
-  } else {
-    if (lastY != null) positions.sort((a, b) => Math.abs(a - lastY) - Math.abs(b - lastY));
-    y = positions.find(h => roomForLabel(view, x, foot + h, halfWidth, above, lower));
-    if (y == null) return;
-  }
-  if (key) view.objectiveTags?.set(key, { team: view.team, width: view.width, height: view.height, now: view.now, y });
-  bars.push({ objective: s, x, y: foot + y, halfWidth, above, below: lower });
-  ctx.save();
-  stand(ctx, x, s.y);
-  ctx.translate(0, y);
-  ctx.scale(scale, scale);
+  let point;
   if (fang) {
-    ctx.scale(boost, boost);
-    const half = width / (2 * boost);
-    roundRectPath(ctx, -half, -12, half * 2, 24, 12);
-    ctx.fillStyle = '#132327e8';
-    ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    drawFang(ctx, 13 - half, 0, .33);
-    caption(ctx, text, 8, 0, '#fff1ba', normal);
-    ctx.restore();
-    return;
-  }
-  const ratio = Math.max(0, Math.min(1, (tower ? Math.ceil(s.hp) : s.hp) / Math.max(1, s.maxHp)));
-  ctx.fillStyle = INK;
-  ctx.fillRect(-width / 2 - 2, -1, width + 4, 9);
-  ctx.fillStyle = color;
-  const trim = short && width === SHORT_TOWER_BAR ? 5 : 0;
-  ctx.fillRect(-width / 2 + trim, 1, (width - 2 * trim) * ratio, 5);
-  const accent = tag.exposed ? '#ffe183' : '#fff9e5';
-  if (short) {
-    // Miniature roof and pillar at each end distinguish the tower from a hero.
-    for (const x of [-width / 2 + 3, width / 2 - 3]) {
-      polygon(ctx, [x - 4, 2, x, -3, x + 4, 2, x + 2, 2, x + 2, 7, x - 2, 7, x - 2, 2], accent, INK, 1.5);
-    }
+    const x = fitLabelX(view, s.x, width / 2 + 2);
+    if (x == null) return;
+    const h = [rim, -rim, rim + gap, -rim - gap, -rim - gap * 2].find(offset =>
+      roomForLabel(view, x, foot + offset, width / 2 + 2, top, lower));
+    if (h == null) return;
+    point = { x, y: foot + h };
   } else {
-    caption(ctx, text, 0, -12 - (font - 13) / 2, accent, font);
+    const half = width / 2 + 2;
+    // Near the top of the viewport leave room for a line of text. Its
+    // measured length is irrelevant to the bar's position and width.
+    const cap = view.camera && !young ? (view.camera.camY - s.y) * GROUND_SCALE +
+      (3.1 - view.height / 2) / view.camera.camZoom + top * scale : tag.y;
+    const anchor = Math.max(tag.y, Math.min(-24, cap));
+    if (!young && !labelFits(view, s.x, foot + anchor, half, top, lower)) {
+      point = placePlate(view, s, anchor, half, top, lower, -12);
+    }
+    point ??= placePlate(view, s, anchor, half, 4, lower, -12);
+    if (!point && tower) {
+      point = insetBar(view, s, tag.y, gap, foot);
+      if (point) width = point.width;
+    }
+    if (!point) return;
+    point = followPlate(view, s, point, width / 2 + 2, 4, lower);
+    if (!point) return;
+    rememberPlate(view, s, point.x, point.y, point.pressed);
   }
-  ctx.restore();
+  const { x, y } = point;
+  const strip = { objective: s, x, y, halfWidth: width / 2 + 2, above: fang ? top : 4, below: lower };
+  bars.push(strip);
+  const paint = () => {
+    let shown = '';
+    if (!fang && !young && width !== SHORT_TOWER_BAR) {
+      if (extendPlate(view, strip, Math.max(strip.halfWidth, captionHalf), top, s)) shown = text;
+      else if (value != null && captionHalf > strip.halfWidth && extendPlate(view, strip, strip.halfWidth, top, s)) {
+        shown = String(value);
+      }
+    }
+    ctx.save();
+    stand(ctx, x, y / GROUND_SCALE);
+    if (!fang && Math.abs(x - s.x) > width * scale * .4) {
+      ctx.beginPath();
+      ctx.moveTo(Math.sign(s.x - x) * (width * .36) * scale, 3 * scale);
+      ctx.lineTo(s.x - x, foot + tag.y * .7 - y);
+      ctx.strokeStyle = '#f7f2d4a8';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.scale(scale, scale);
+    if (fang) {
+      ctx.scale(boost, boost);
+      const half = width / (2 * boost);
+      roundRectPath(ctx, -half, -12, half * 2, 24, 12);
+      ctx.fillStyle = '#132327e8';
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      drawFang(ctx, 13 - half, 0, .33);
+      caption(ctx, text, 8, 0, '#fff1ba', normal);
+    } else {
+      const ratio = Math.max(0, Math.min(1, (tower ? Math.ceil(s.hp) : s.hp) / Math.max(1, s.maxHp)));
+      ctx.fillStyle = INK;
+      ctx.fillRect(-width / 2 - 2, -1, width + 4, young ? 7 : 9);
+      ctx.fillStyle = color;
+      const trim = width === SHORT_TOWER_BAR ? 5 : 0;
+      ctx.fillRect(-width / 2 + trim, 1, (width - 2 * trim) * ratio, young ? 3 : 5);
+      const accent = tag.exposed ? '#ffe183' : '#fff9e5';
+      if (shown) caption(ctx, shown, 0, -12 - (font - 13) / 2, accent, font);
+      else if (tower) {
+        for (const end of [-width / 2 + 3, width / 2 - 3]) {
+          polygon(ctx, [end - 4, 2, end, -3, end + 4, 2, end + 2, 2, end + 2, 7, end - 2, 7, end - 2, 2], accent, INK, 1.5);
+        }
+      }
+    }
+    ctx.restore();
+  };
+  if (queue) queue.push(paint);
+  else paint();
 }

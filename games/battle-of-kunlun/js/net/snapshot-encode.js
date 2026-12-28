@@ -1,3 +1,4 @@
+import { ENRAGED_BOSS } from './snapshot-decode.js';
 import { submergedEmber } from '../core/valley.js';
 import { quietGround } from '../core/river-weather.js';
 import { visibleCastTime } from '../core/beast-motion.js';
@@ -63,12 +64,12 @@ function encodeMinions(world) {
   }));
 }
 
-// A camp is either down (0), alive (1), or carrying a drop. Pack the
-// latter's remaining tenths in the same byte on fast and full snapshots.
+// A live boss can be strengthened independently of its neighbour. Pack a
+// fallen boss’s remaining drop time in the same byte on all snapshots.
 function encodeCamps(world) {
   return (world.neutrals || []).flatMap(n => [
     displayedHp(n), Math.ceil(n.respawnTimer || 0), r2(n.aoeWindup || 0),
-    n.alive ? 1 : n.dropTime > 0 ? 1 + Math.ceil(n.dropTime * 10) : 0,
+    n.alive ? (n.overdrive ? ENRAGED_BOSS : 1) : n.dropTime > 0 ? 1 + Math.ceil(n.dropTime * 10) : 0,
   ]);
 }
 

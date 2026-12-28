@@ -24,6 +24,7 @@ import {
   BUILDINGS,
   EXT_MAGIC,
   HUNT_PHASES,
+  campAlive,
   OWNER_CODE,
   OWNER_NAME,
   PHASE_CODE,
@@ -426,7 +427,7 @@ export function encodeStateBin(m, opts = {}) {
       u8(clamp(nu[k + 1] || 0, 0, 255));
       u8(clamp(Math.round((nu[k + 2] || 0) * 10), 0, 255));
       u8(nu[k + 3] || 0);
-      if (nu[k + 3] === 1) {
+      if (campAlive(nu[k + 3])) {
         const hunt = w.hunts?.[i];
         u8(HUNT_PHASES.indexOf(hunt?.phase ?? null));
         if (hunt?.phase === 'strike') {

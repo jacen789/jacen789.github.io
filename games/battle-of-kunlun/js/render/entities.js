@@ -7,7 +7,7 @@ import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
-import { drawNameplate, fitLabelX, roomForLabel } from './nameplate.js';
+import { drawNameplate, extendPlate, followPlate, placePlate, rememberPlate } from './nameplate.js';
 import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
 import { RIDGE_PATHS } from './ridges.js';
 import { ALLY, ENEMY, INK, SELF, TAU, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
@@ -469,30 +469,6 @@ export function drawAfterimages(ctx, w, view) {
   }
 }
 
-// Only needed when several bodies line up at the same projected height.
-// Keep the health bar near the shoulders, on the side away from the pilot.
-function sidePlate(view, m, x, y, foot, size, halfWidth, above, below) {
-  const scale = view.textScale;
-  const away = x < view.local?.x ? -1 : 1;
-  const shoulder = foot - 25 * size;
-  const reach = 31 * size + (halfWidth + 3) * scale;
-  // Try the nearest column first. Work up and down from the shoulder
-  // before extending the leader, at most three more badge widths.
-  const step = 18 * scale;
-  for (let col = 0; col <= 3; col++) {
-    for (const sign of [away, -away]) {
-      const side = x + sign * (reach + col * step);
-      for (let row = 0; row <= 6; row++) {
-        const high = shoulder - row * step;
-        if (roomForLabel(view, side, high, halfWidth, above, below, m)) return { x: side, y: high };
-        const low = shoulder + row * step;
-        if (row && roomForLabel(view, side, low, halfWidth, above, below, m)) return { x: side, y: low };
-      }
-    }
-  }
-  return null;
-}
-
 // The scoreboard carries player names. Keep labels stable while targeting
 // a beast, including when a long player handle or takeover status changes.
 export function combatLabel(actor, view) {
@@ -519,116 +495,91 @@ function drawEffectTab(ctx, m, effect, boost, enemy) {
   ctx.restore();
 }
 
-export function drawHeroTags(ctx, actors, view) {
-  const placed = [];
-  view.bars = placed;
+export function drawHeroTags(ctx, actors, view, queue) {
+  const bodies = [], plates = queue || [];
+  const placed = view.bars = [];
   const scale = view.textScale;
-  // Only lift the type and level badge on small landscape viewports.
-  // Expanding the entire HP bar would hide enemies in a five-on-five.
   const nameBoost = Math.max(1, Math.min(2.4, .9 / ((view.cssScale || 1) * scale)));
   const boost = Math.min(nameBoost, 1.95);
   const pilotTop = Math.max(42, Math.ceil((view.localInBrush ? 16 : 13) * nameBoost) + 16);
   const extra = Math.ceil(7.2 * (boost - 1));
   const compactTop = Math.ceil(7.2 * boost) - 2;
   const bottom = 12 + extra;
-  // Protect every body from tower tags. Give the pilot first pick,
-  // and never sacrifice their own health bar to protect another name.
-  for (const { target, height, size } of actors) {
-    const extent = size / scale;
-    placed.push({
-      x: target.x, y: target.y * GROUND_SCALE - height * RISE_SCALE - 25 * size, body: target,
-      halfWidth: 32 * extent, above: 25 * extent, below: 24 * extent,
-    });
-  }
-  // Stable within each side. Wounds and targeting never shuffle labels.
   actors.sort((a, b) => Number(b.self) - Number(a.self) || Number(b.enemy) - Number(a.enemy));
   for (const actor of actors) {
     const { target: m, self, enemy, tier, height, size, concealed } = actor;
+    const extent = size / scale;
+    const base = m.y * GROUND_SCALE;
+    const center = base - height * RISE_SCALE - 25 * size;
+    bodies.push({ x: m.x, y: center, body: m, halfWidth: 32 * extent, above: 25 * extent, below: 24 * extent });
     if (enemy && view.thumbAlerts?.some(slot => slot.single === m)) continue;
+    if (!self && view.camera && Math.abs(center - view.camera.camY * GROUND_SCALE) *
+        view.camera.camZoom > view.height / 2) continue;
+
     const name = combatLabel(actor, view);
     const mark = !self && publicMark(m);
-    const halfWidth = Math.max((self ? 46 : 42) + extra, mark ? 29 + 14 * boost : 0);
-    let x = fitLabelX(view, m.x, halfWidth);
-    if (x === null) continue;
-    const foot = m.y * GROUND_SCALE - height * RISE_SCALE;
-    if (view.camera && !self) {
-      const center = foot - 25 * size;
-      if (Math.abs(center - view.camera.camY * GROUND_SCALE) * view.camera.camZoom > view.height / 2) continue;
-    }
-    const y = foot - Math.max(56, size * 69);
-    const above = self ? pilotTop : !name ? compactTop : 4 + Math.ceil(15 * nameBoost);
-    const gap = scale * 31;
-    const below = foot + (self ? 57 : 32) * scale;
-    let labelY = y;
-    let compact = false, shifted = false;
-    if (!roomForLabel(view, x, y, halfWidth, above, bottom, m)) {
-      const options = [y - gap, below, y - gap * 2, below + gap];
-      labelY = options.find(v => roomForLabel(view, x, v, halfWidth, above, bottom, m));
-      if (labelY == null) {
-        // A contact at the edge of the HUD can squeeze a name out.
-        // Keep the pilot first, preserve health and team cues for others.
-        compact = !self;
-        options.unshift(y);
-        // A short viewport can put the whole first row behind the HUD.
-        // Leave the controls and the rest of the party where they are.
-        if (compact) options.push(below + gap * 2, y - gap * 3);
-        labelY = options.find(v => roomForLabel(view, x, v, halfWidth, compact ? compactTop : above, bottom, m, self));
-        if (labelY == null) {
-          const side = !self && sidePlate(view, m, x, y, foot, size, halfWidth, compactTop, bottom);
-          if (!side) continue;
-          x = side.x;
-          labelY = side.y;
-          shifted = true;
-        }
-      }
-    }
-    placed.push({ x, y: labelY, halfWidth, above: compact ? compactTop : above, below: bottom });
-    ctx.save();
-    stand(ctx, x, labelY / GROUND_SCALE);
-    if (shifted) {
-      const sign = Math.sign(m.x - x);
-      ctx.strokeStyle = enemy ? '#ff9f8cdb' : '#86dfecdf';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(sign * 32 * scale, 3 * scale);
-      ctx.lineTo(m.x - x - sign * 19 * size, foot - 26 * size - labelY);
-      ctx.stroke();
-    } else if (labelY > below + gap) {
-      ctx.strokeStyle = enemy ? '#ff9f8cdb' : '#86dfecdf';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(0, -4);
-      ctx.lineTo(0, foot + 5 * size - labelY);
-      ctx.stroke();
-    } else if (labelY < y && Math.abs(x - view.local?.x) > 47) {
-      ctx.strokeStyle = '#e9f0e993';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(0, 7);
-      ctx.lineTo(0, 7 + y - labelY);
-      ctx.stroke();
-    }
-    ctx.scale(scale, scale);
-    drawNameplate(ctx, 0, 38, {
-      boost, nameBoost,
-      relation: self ? 'self' : enemy ? 'enemy' : 'ally',
-      name: compact ? '' : name,
-      brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
-      level: tier.level, hp: m.hp, maxHp: m.maxHp,
-      attackCombo: self ? m.attackCombo : 0, unit: m.worldActor ?? m,
-    });
-    if (self) {
-      const pointer = labelY > foot ? [0, -41, -10, -29, 0, -32, 10, -29] : [-10, -41, 0, -29, 10, -41, 0, -38];
+    const halfWidth = (self ? 46 : 42) + extra;
+    const rise = (actor.nameHeight ?? height) * RISE_SCALE;
+    const offset = -rise - Math.max(56, size * 69);
+    const limit = -rise - 18 * size;
+    const find = (half, top, low) => {
+      const point = placePlate(view, m, offset, half, top, low, limit);
+      return followPlate(view, m, point, half, top, low);
+    };
+    const fullSlot = find(halfWidth, compactTop, bottom);
+    const narrow = self ? 31 : 27;
+    const point = fullSlot || find(narrow, 1, 11);
+    if (!point) continue;
+    const { x, y } = point;
+    rememberPlate(view, m, x, y, point.pressed);
+    const strip = { unit: m, x, y, halfWidth: fullSlot ? halfWidth : narrow,
+      above: fullSlot ? compactTop : 1, below: fullSlot ? bottom : 11 };
+    placed.push(strip);
+
+    plates.push(() => {
+      const above = self ? pilotTop : 4 + Math.ceil(15 * nameBoost);
+      const full = fullSlot && name && extendPlate(view, strip, halfWidth, above, m);
+      const status = fullSlot && mark && extendPlate(view, strip, Math.max(halfWidth, 29 + 14 * boost), strip.above, m);
       ctx.save();
-      ctx.translate(0, 42 - pilotTop);
-      polygon(ctx, pointer, SELF, '#432e18', 2);
+      stand(ctx, x, y / GROUND_SCALE);
+      // A hairline identifies a displaced bar in a pile-up, never a
+      // leader from across the screen or from below the character.
+      if (Math.hypot(x - m.x, y - base - offset) > 24 * scale) {
+        ctx.strokeStyle = enemy ? '#ff9f8cdb' : '#86dfecdb';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, 6 * scale);
+        ctx.lineTo(m.x - x, base - rise - 44 * size - y);
+        ctx.stroke();
+      }
+      ctx.scale(scale, scale);
+      drawNameplate(ctx, 0, 38, {
+        boost, nameBoost, slim: !fullSlot,
+        relation: self ? 'self' : enemy ? 'enemy' : 'ally',
+        name: full ? name : '',
+        brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
+        level: tier.level, hp: m.hp, maxHp: m.maxHp,
+        attackCombo: self ? m.attackCombo : 0, unit: m.worldActor ?? m,
+      });
+      if (self && full) {
+        ctx.save();
+        ctx.translate(0, 42 - pilotTop);
+        polygon(ctx, [-10, -41, 0, -29, 10, -41, 0, -38], SELF, '#432e18', 2);
+        ctx.restore();
+      } else if (self && fullSlot) {
+        polygon(ctx, [33, -3, 42, -3, 37.5, 5], SELF, '#432e18', 1.5);
+      } else if (status) {
+        drawEffectTab(ctx, m, mark, boost, enemy);
+      } else if (enemy && fullSlot) {
+        polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team).color, INK, 1.4);
+      }
+      if (m.woundTimer > 0 && (!status || mark?.key !== 'woundTimer')) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
       ctx.restore();
-    } else if (mark && !compact) {
-      drawEffectTab(ctx, m, mark, boost, enemy);
-    } else if (enemy) {
-      polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team).color, INK, 1.4);
-    }
-    if (m.woundTimer > 0 && (compact || mark?.key !== 'woundTimer')) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
-    ctx.restore();
+    });
   }
+  if (!queue) {
+    placed.push(...bodies);
+    for (const paint of plates) paint();
+  }
+  return bodies;
 }

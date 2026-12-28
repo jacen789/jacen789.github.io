@@ -185,7 +185,8 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
     }
   }
   const gait = (wing ? time * 9 : state?.stride ?? time * 13) + heroIdx * .63;
-  let height = wing ? 14 + (time ? 4 * Math.sin(gait * Math.PI / 3) : 0) : 0;
+  const flutter = wing && time ? 4 * Math.sin(gait * Math.PI / 3) : 0;
+  let height = wing ? 14 + flutter : 0;
   let pose = (wing || walking) && time ? 1 + (Math.floor(gait) % 6) : 0;
   if (phase > 0) {
     const short = ownSkill === 'barrage' && unit.shortGlide;
@@ -206,5 +207,5 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
     pose = attack > .055 ? 7 : walking ? pose : 11;
   }
   if (pushed && pose < 7) pose = 10;
-  return { angle, pose, height, turn, movement };
+  return { angle, pose, height, nameHeight: height - flutter, turn, movement };
 }

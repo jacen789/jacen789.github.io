@@ -102,7 +102,13 @@ function validMinion(unit) {
       (num(unit.hitX) && num(unit.hitY) && Number.isInteger(unit.strike) && unit.strike > 0 && unit.strike <= 15));
 }
 
+// The fang uses values 2..121 while down. An awakened boss is alive
+// and carries exactly the same hunt payload as its first incarnation.
+export const ENRAGED_BOSS = 128;
+export const campAlive = status => status === 1 || status === ENRAGED_BOSS;
+
 function validCampStatus(status, index) {
+  if (status === ENRAGED_BOSS) return !!ARENA_WILDLIFE[index]?.isBoss;
   if (!Number.isInteger(status) || status < 0 || status > 1 + FANG_DROP_SECONDS * 10) return false;
   return status <= 1 || ARENA_WILDLIFE[index]?.kind === 'overlord';
 }
@@ -111,7 +117,7 @@ const inArena = (x, y) => num(x) && num(y) && x >= 0 && y >= 0 && x <= WORLD_W &
 function validHunt(hunt, i, nu) {
   if (hunt === null) return true;
   const origin = ARENA_WILDLIFE[i];
-  if (!hunt || !origin || nu?.[i * 4 + 3] !== 1 || HUNT_PHASES.indexOf(hunt.phase) < 1) return false;
+  if (!hunt || !origin || !campAlive(nu?.[i * 4 + 3]) || HUNT_PHASES.indexOf(hunt.phase) < 1) return false;
   if (WILD_ACTIONS.includes(hunt.phase) && !validHabit(origin, hunt.phase)) return false;
   if (hunt.phase === 'strike') {
     return nu[i * 4 + 2] === 0 && inArena(hunt.x, hunt.y) && num(hunt.remaining) &&
@@ -456,7 +462,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           nu[k + 2] = u8() / 10;
           nu[k + 3] = u8();
           if (!validCampStatus(nu[k + 3], i)) return null;
-          const phase = nu[k + 3] === 1 ? HUNT_PHASES[u8()] : null;
+          const phase = campAlive(nu[k + 3]) ? HUNT_PHASES[u8()] : null;
           if (phase === undefined) return null;
           const hunt = phase === 'strike' ? { phase, x: u16(), y: u16(), remaining: (u8() - 32) / 100 }
             : phase ? { phase } : null;
@@ -607,6 +613,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       }
     }
 
+    if (!od && nu.some((v, i) => i % 4 === 3 && v === ENRAGED_BOSS)) return null;
     return {
       type: 'state',
       wins: [win0, win1],
@@ -852,7 +859,7 @@ export function validWorld(w) {
     (w.st === undefined || nums(w.st, 80)) &&
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
     (w.nu === undefined || (nums(w.nu, 4 * ARENA_WILDLIFE.length) && w.nu.length % 4 === 0 &&
-      w.nu.every((v, i) => i % 4 !== 3 || validCampStatus(v, (i - 3) / 4)))) &&
+      w.nu.every((v, i) => i % 4 !== 3 || (validCampStatus(v, (i - 3) / 4) && (v !== ENRAGED_BOSS || !!w.od))))) &&
     (w.hunts === undefined || (Array.isArray(w.hunts) && w.hunts.length * 4 === w.nu?.length &&
       w.hunts.every((hunt, i) => validHunt(hunt, i, w.nu)))) &&
     (w.nuP === undefined || (nums(w.nuP, 2 * ARENA_WILDLIFE.length) && w.nuP.length % 2 === 0 &&

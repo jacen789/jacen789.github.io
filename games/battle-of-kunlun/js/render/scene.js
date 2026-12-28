@@ -127,7 +127,14 @@ export function drawBattlefield(ctx, w, view) {
 }
 
 export function drawTags(ctx, view) {
-  drawHeroTags(ctx, view.heroes, view);
+  const plates = [];
+  const bodies = drawHeroTags(ctx, view.heroes, view, plates);
+  // Stable priority: patrol depth and the swing of a wing do not change
+  // whose health goes first. Labels wait until every strip is placed.
+  view.tags.sort((a, b) => Number(!!a.young) - Number(!!b.young) ||
+    Number(!!a.fang) - Number(!!b.fang) || (a.target.id < b.target.id ? -1 : a.target.id > b.target.id ? 1 : 0));
+  for (const tag of view.tags) drawObjectiveTag(ctx, tag, view, plates);
+  view.bars.push(...bodies);
   // Guard the visible young from the adult's label and damage numbers.
   // Hero health and controls still get first choice of space.
   for (const c of view.world.neutrals) {
@@ -137,5 +144,5 @@ export function drawTags(ctx, view) {
       above: (c.hp < c.maxHp ? 34 : 22) / view.textScale, below: 29 / view.textScale,
     });
   }
-  for (const tag of view.tags) drawObjectiveTag(ctx, tag, view);
+  for (const paint of plates) paint();
 }

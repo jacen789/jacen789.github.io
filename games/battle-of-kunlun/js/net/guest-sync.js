@@ -1,3 +1,4 @@
+import { campAlive } from './snapshot-decode.js';
 import { settleFooting, slideStride } from '../core/footing.js';
 import {
   ARENA_WILDLIFE,
@@ -32,7 +33,7 @@ function campPositions(a, b, t, out) {
     const x = a.nuP?.[i] ?? home.x, y = a.nuP?.[i + 1] ?? home.y;
     const nextX = b.nuP?.[i] ?? home.x, nextY = b.nuP?.[i + 1] ?? home.y;
     const status = i * 2 + 3;
-    const moving = a.nu?.[status] === 1 && b.nu?.[status] === 1 &&
+    const moving = campAlive(a.nu?.[status]) && a.nu[status] === b.nu?.[status] &&
       Math.hypot(nextX - x, nextY - y) < 180;
     out[i] = moving ? lerp(x, nextX, t) : nextX;
     out[i + 1] = moving ? lerp(y, nextY, t) : nextY;

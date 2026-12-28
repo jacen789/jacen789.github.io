@@ -27,6 +27,8 @@ import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech, handleMechDeath } from '../js/engine/combat.js';
 import { onTowerRoad } from '../js/core/lanes.js';
 import { drawObjectiveTag, drawStructure, drawTowerLock, drawTowerReach, drawWild } from '../js/render/structures.js';
+import { drawTags } from '../js/render/scene.js';
+import { beastMotion } from '../js/core/beast-motion.js';
 import { drawDomains, drawHeroTags } from '../js/render/entities.js';
 import { drawCampSigns } from '../js/render/valley-floor.js';
 import { drawWildRelease, drawWildWarning } from '../js/render/wild-strike.js';
@@ -1009,6 +1011,64 @@ function createFieldCtx(t) {
   field.ctx.drawImage = () => {};
   return field;
 }
+
+test('walking past an ally, building or beast never flips a full bar across its owner', () => {
+  const { ctx } = createFakeCtx();
+  const hero = (target, self) => ({ self, target, size: self ? 1.17 : 1.05, height: 0, tier: { level: 2 } });
+  const self = { heroIdx: 4, id: 'pilot', x: 0, y: 0, hp: 158, maxHp: 158, team: TEAM_RED };
+  for (const [kind, dy, offset] of [
+    ['friend', 90, 0], ['turret', -165, -145], ['base', -205, -199],
+    ['blue_buff', -120, -70], ['flood_ape', -120, -70], ['earth_boar', -110, -70],
+    ['tyrant', -130, -95], ['overlord', -130, -95], ['fledgling', -95, -47],
+  ]) {
+    const other = { id: kind, kind, x: 0, y: 0, r: 45, hp: 144, maxHp: 144, team: TEAM_RED };
+    if (kind === 'friend') other.heroIdx = 6;
+    const young = kind === 'fledgling';
+    const view = { team: TEAM_RED, width: 844, height: 390, world: { neutrals: [] }, objectiveTags: new WeakMap(),
+      textScale: 1.45, cssScale: .5, camera: { camX: 0, camY: 0, camZoom: .5 } };
+    for (const vertical of [false, true]) {
+      let prev;
+      for (let i = 0; i <= 120; i++) {
+        const step = (i - 60) * 4;
+        const x = vertical ? 101 : step, y = vertical ? step : dy;
+        const unit = { ...other, worldActor: other };
+        view.local = { ...self, x, y, worldActor: self };
+        view.now = (vertical ? 5 : 1) + i / 60;
+        view.heroes = [hero(view.local, true)];
+        view.tags = [];
+        if (kind === 'friend') view.heroes.push(hero(unit, false));
+        else view.tags.push({ target: unit, y: offset, young, title: i % 2 ? '外门' : '外门 · 有甲', value: 144 });
+        drawTags(ctx, view);
+        const bars = view.bars.filter(b => !b.body);
+        assert.equal(bars.length, 2, [kind, i, vertical]);
+        assert.equal(bars[0].x, x);
+        assert.ok(Math.abs(bars[0].y - y * GROUND_SCALE + 1.17 * 69) < .01);
+        const side = bars[1];
+        assert.ok(side.y < 0, kind);
+        assert.ok(roomForLabel({ ...view, bars: [bars[0]] }, side.x, side.y, side.halfWidth, side.above, side.below));
+        if (prev) assert.ok(Math.hypot(side.x - prev.x, side.y - prev.y) * view.cssScale < 4, [kind, i]);
+        prev = side;
+      }
+    }
+  }
+});
+
+test('flapping, levelling a wing and changing names leave a flying health strip steady', () => {
+  const { ctx } = createFakeCtx();
+  const bird = { heroIdx: 10, ownSkill: 'stone', x: 230, y: 268, hp: 145, maxHp: 145, angle: .1, team: TEAM_BLUE };
+  const view = { world: {}, local: bird, team: TEAM_BLUE, cssScale: .6, textScale: 1.45, objectiveTags: new WeakMap() };
+  const heights = new Set(), bars = new Set();
+  for (let i = 0; i < 40; i++) {
+    view.now = i / 60;
+    view.localInBrush = i > 20;
+    const motion = beastMotion(bird, view.now);
+    heights.add(motion.height);
+    drawHeroTags(ctx, [{ target: bird, size: 1.2, tier: { level: 1 }, self: true, ...motion }], view);
+    bars.add(view.bars.find(b => b.unit === bird).y.toFixed(3));
+  }
+  assert.ok(heights.size > 10);
+  assert.equal(bars.size, 1);
+});
 
 test('ten health bars remain separate in a tight fight below the score on a short screen', () => {
   const { ctx, fillTextCalls } = createFakeCtx();

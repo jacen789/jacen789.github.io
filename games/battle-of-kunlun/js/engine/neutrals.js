@@ -253,6 +253,15 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   return { killed: !camp.alive, dmg };
 }
 
+// Only a new life can gain the second-dawn bonus. A visitor may join
+// while the creature is already wounded, so never infer the cap from HP.
+export function setWildVitality(camp, strengthened) {
+  const origin = ARENA_WILDLIFE.find(c => c.id === camp.id);
+  const base = origin?.maxHp ?? camp.maxHp;
+  camp.overdrive = Boolean(camp.isBoss && strengthened);
+  camp.maxHp = camp.overdrive ? Math.round(base * 1.25) : base;
+}
+
 function reviveAnimal(world, camp) {
   camp.respawnTimer = 0;
   camp.hitFlashTimer = 0;
@@ -264,15 +273,7 @@ function reviveAnimal(world, camp) {
   camp.alive = true;
   camp.dropTime = 0;
   camp.hunterTeam = null;
-  const baseDef = ARENA_WILDLIFE?.find((c) => c.id === camp.id);
-  const baseMaxHp = baseDef?.maxHp || camp.maxHp;
-  if (camp.isBoss && world.overdrivePhaseActive) {
-    camp.overdrive = true;
-    camp.maxHp = Math.round(baseMaxHp * 1.25);
-  } else {
-    camp.overdrive = false;
-    camp.maxHp = baseMaxHp;
-  }
+  setWildVitality(camp, world.overdrivePhaseActive);
   camp.hp = camp.maxHp;
   camp.hunters?.clear();
   resetHunt(camp);

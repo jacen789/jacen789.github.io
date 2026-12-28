@@ -34,6 +34,7 @@ import { assignedTeam, getHeroRole, matchRows, teamPalette } from '../js/core/ro
 import { grantKillRewards } from '../js/engine/death-respawn.js';
 import { laneProjection } from '../js/core/lanes.js';
 import { deployFormation } from '../js/engine/minions.js';
+import { stepNeutrals } from '../js/engine/neutrals.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { SoundEngine } from '../js/audio/sound-engine.js';
@@ -756,6 +757,48 @@ test('the closing notice and boss pings reach a guest once, including after a mi
   apply();
   assert.equal(guest.banner, null);
   assert.equal(guest.minimapPings.length, count);
+});
+
+test('a late guest sees each boss’s birth cap even after it has fallen below the old maximum', () => {
+  const players = [{ id: 0, team: 0, heroIdx: 4 }, { id: 1, team: 1, heroIdx: 13 }];
+  const host = new SimulationWorld();
+  host.startMultiplayer({ players, localPlayerId: 0 });
+  const [first, second] = host.neutrals.filter(c => c.isBoss);
+  const oldMax = first.maxHp;
+  second.respawnTimer = .01;
+  stepNeutrals(host, .02);
+  host.overdrivePhaseActive = true;
+  first.respawnTimer = .01;
+  stepNeutrals(host, .02);
+  first.hp = Math.floor(first.maxHp / 2);
+  assert.equal(first.maxHp, Math.round(oldMax * 1.25));
+  assert.ok(second.alive && !second.overdrive);
+  for (const includeSlow of [false, true]) {
+    const sharedCtx = prepareBroadcastContext(host, { includeSlow });
+    const world = encodeWorldSnapshot(host, { includeSlow, sharedCtx }, 1);
+    const pack = w => encodeStateBin({ meta: { round: 1, tick: 4 }, world: w }, { includeSlow });
+    for (const state of [world, decodeStateBin(pack(world)).world]) {
+      assert.ok(validWorld(state));
+      const guest = new SimulationWorld();
+      guest.startMultiplayer({ players, localPlayerId: 1 });
+      new GuestSyncState().applyWorldToSimulation(guest, state, { localId: 1, dt: .05 });
+      for (const boss of [first, second]) {
+        const seen = guest.neutrals.find(n => n.id === boss.id);
+        assert.ok(seen.alive && !seen.dropTime);
+        assert.equal(seen.hp, boss.hp);
+        assert.equal(seen.maxHp, boss.maxHp);
+        assert.equal(seen.overdrive, boss.overdrive);
+      }
+    }
+    const early = { ...world, od: 0 };
+    assert.equal(validWorld(early), false);
+    assert.equal(decodeStateBin(pack(early)), null);
+    const bad = structuredClone(world);
+    const other = host.neutrals.findIndex(c => !c.isBoss);
+    bad.nu[other * 4 + 3] = bad.nu[host.neutrals.indexOf(first) * 4 + 3];
+    assert.equal(validWorld(bad), false);
+    assert.equal(decodeStateBin(pack(bad)), null);
+  }
 });
 
 test('a guest sees the last point of a tower, jade and camp until the host finishes them', () => {
