@@ -122,7 +122,7 @@ test('walking only attacks visible opponents, leaving neutral camps alone', () =
 });
 
 test('four separate hits earn one burst, and its damage cannot charge itself', () => {
-  const { w, p } = solo();
+  const { w, p } = solo({ blessing: true });
   const s = getTeamTurret(w, 1);
   Object.assign(p, { x: s.x - 132, y: s.y + 132, attackCd: 2 });
   w.minions.push({ alive: true, x: s.x - 100, y: s.y + 100, team: p.team });
@@ -147,7 +147,7 @@ test('four separate hits earn one burst, and its damage cannot charge itself', (
 });
 
 test('low health gives one protected retreat per life, interrupted by manual movement', () => {
-  const { w, p, enemy } = solo();
+  const { w, p, enemy } = solo({ blessing: true });
   p.spawnProtectTimer = 0;
   p.hp = Math.floor(p.maxHp * .36);
   damageMech(w, p, 18, enemy.id);
@@ -186,7 +186,7 @@ test('low health gives one protected retreat per life, interrupted by manual mov
 
 test('only an active local pilot benefits, never opponents, full AI, unaided pilots or online players', () => {
   for (const mode of ['opponent', 'auto', 'off', 'duel']) {
-    const { w, p, enemy } = solo({ assist: mode !== 'off', aiEnabled: mode === 'auto' });
+    const { w, p, enemy } = solo({ assist: mode !== 'off', blessing: mode !== 'off', aiEnabled: mode === 'auto' });
     if (mode === 'duel') w.startMultiplayer({ players: [{ id: 0, team: 0, heroIdx: 1 }, { id: 1, team: 1, heroIdx: 0 }] });
     const s = mode === 'opponent' ? enemy : mode === 'duel' ? w.getLocalMech() : p;
     assert.equal(assistPrompt(w, s, false), '');
@@ -554,4 +554,60 @@ test('each lineup matches the opposing roles on the same roads, including a huma
       }
     }
   }
+});
+
+test('automation and optional protection are independent, including charge, rescue and respawn', () => {
+  for (const assist of [false, true]) for (const blessing of [false, true]) {
+    const { w, p, enemy } = solo({ assist, blessing });
+    assert.equal(w.soloAssist, assist);
+    assert.equal(w.soloBlessing, blessing);
+    for (let i = 0; i < STAR_HITS; i++) {
+      w.simTime += .5;
+      w.recordPilotHit(p, getTeamTurret(w, 1));
+    }
+    assert.equal(Boolean(p.burstPoint), blessing);
+    assert.equal(Boolean(p.starCharge), false);
+    p.spawnProtectTimer = 0;
+    p.hp = p.maxHp * .25;
+    damageMech(w, p, 1, enemy.id);
+    assert.equal(Boolean(p.coverUsed), blessing);
+    assert.equal(pilotTimeScale(w), blessing ? .55 : 1);
+    markMechDeadForRespawn(w, p);
+    assert.equal(p.respawnTimer === getRespawnDelay(w.simTime), !blessing);
+    respawnHumanMech(w, p);
+    assert.equal(p.hasteTimer > 0, blessing);
+  }
+});
+
+test('opponent difficulty changes thinking time and targeting, never health or friendly stats', () => {
+  const result = {};
+  for (const difficulty of ['casual', 'standard', 'expert']) {
+    const { w, p } = solo({ rosterSeed: 12, difficulty });
+    const bot = w.mechs.find(m => m.team === 1 && m.role === 'marksman');
+    const low = w.mechs.find(m => m.team === 0 && m !== p);
+    const stats = w.mechs.map(m => [m.role, m.maxHp, m.speed, m.attackCd]);
+    w.mechs = [bot, p, low];
+    w.obstacles = [];
+    w.structures = [];
+    w.neutrals = [];
+    Object.assign(low, { x: 1510, y: 1680, hp: low.maxHp * .41, spawnProtectTimer: 0 });
+    Object.assign(bot, { x: 1510, y: 1510, angle: 0, spawnProtectTimer: 0 });
+    Object.assign(p, { x: 1550, y: 1510, hp: p.maxHp * .11, shieldTimer: 3, shieldCharges: 2, spawnProtectTimer: 0 });
+    w.simTime = 125;
+    const plan = w.ai.decideForMech(w, bot);
+    result[difficulty] = { stats, plan };
+    if (difficulty === 'casual') {
+      assert.ok(!plan.attack && !plan.skill1 && !plan.skill2 && !plan.phase);
+      w.simTime += .42;
+      assert.ok(w.ai.decideForMech(w, bot).attack);
+      assert.equal(w.ai.decideForMech(w, low).spaced, false);
+    }
+  }
+  assert.deepEqual(result.expert.stats, result.standard.stats);
+  assert.deepEqual(result.casual.stats, result.standard.stats);
+  assert.equal(result.standard.plan.attack, true);
+  assert.ok(Math.abs(result.standard.plan.attackAim) < .1);
+  assert.ok(result.expert.plan.attackAim > 1);
+  assert.equal(solo({ difficulty: '__proto__' }).w.difficulty, 'standard');
+  assert.equal(solo({ aiEnabled: true, difficulty: 'casual', blessing: true }).w.soloBlessing, false);
 });

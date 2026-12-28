@@ -6,7 +6,7 @@ import { updateMatchWeather } from '../js/core/river-weather.js';
 import { damageMech } from '../js/engine/damage.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { receiveBattleUpdates } from '../js/net/events.js';
-import { selectFieldNotes } from '../js/ui/field-notes.js';
+import { selectFieldNotes, practiceForNote } from '../js/ui/field-notes.js';
 import { matchFilter } from '../js/ui/battle-log.js';
 
 function encounter(heroIdx = 12, wet = true, team = 0) {
@@ -49,7 +49,8 @@ test('four mages read the surface on contact, reporting only this blow and the a
       assert.equal(note.event, lethal ? '击倒了鹿蜀' : '鹿蜀撑过了这一击');
       if (local === caster) assert.ok(note.idea.includes(favors ? '踏进水里' : '逼到干地'));
       else assert.ok(note.idea.includes(favors ? '往干地走' : '往有水的地方走'));
-      assert.ok(note.idea.includes('还剩 32'));
+      assert.ok(note.idea.includes('受击前还剩 32'));
+      assert.deepEqual(practiceForNote(note, local), { heroIdx: hero, scene: 'river', label: '试水陆' });
       assert.equal(note.side, local === caster ? '我' : '敌方');
     }
   }

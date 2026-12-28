@@ -208,6 +208,7 @@ def check_body_block(page, touch):
 
 def check_observation(page, touch):
     press(page, 'button.hero-card[data-hero-idx="8"]', touch)
+    press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
     press(page, '#manual-wild', touch)
     cards = page.locator('#wild-trials [data-camp]')
@@ -270,6 +271,7 @@ def check_observation(page, touch):
     page.locator('#practice').wait_for(state='hidden')
     assert page.locator('.moba-header #btn-lobby-sound').count() == 1
     assert speaker.get_attribute('aria-pressed') == str(before_sound).lower()
+    press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
     press(page, '#manual-wild', touch)
     assert page.locator('#manual-hunt').get_attribute('aria-pressed') == 'true'
@@ -285,6 +287,7 @@ def check_observation(page, touch):
 
 def check_guide(page, touch):
     seal = page.locator('.core-mod-btn[aria-checked=true]').inner_text()
+    press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
     page.locator('#controls-guide[open]').wait_for()
     assert page.locator('#manual-hero').inner_text() == '乘黄'
@@ -323,6 +326,7 @@ def check_guide(page, touch):
     page.locator('#controls-guide').wait_for(state='hidden')
     assert page.locator('.hero-card.selected strong').inner_text() == '相柳'
     assert page.locator('.core-mod-btn[aria-checked=true]').inner_text() == seal
+    press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
     check_hit(page, '#manual-try')
     assert '九首并噬' in page.locator('#manual-kit').inner_text()
@@ -336,6 +340,7 @@ def check_guide(page, touch):
     trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), ('lane', 'sight'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal'), ('terrain', 'weather')]
     for tab, key in trials:
+        press(page, '#training-menu', touch)
         press(page, '#guide-btn', touch)
         press(page, '#manual-' + tab, touch)
         scene = 'jungle' if key in camps else key
@@ -442,6 +447,7 @@ def check_guide(page, touch):
         page.locator('#practice').wait_for(state='hidden')
         assert page.locator('.core-mod-btn[aria-checked=true]').inner_text() == seal
     press(page, 'button.hero-card[data-hero-idx="17"]', touch)
+    press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
     press(page, '#manual-play', touch)
     assert page.locator('#manual-tip').inner_text() == 'Q → J → J → F → J'
@@ -505,6 +511,7 @@ def check_lesson(page, touch):
     assert page.locator('.lesson-cue').count() == 0
     press(page, '#practice-close', touch)
     assert not page.locator('#combo-coach').is_visible()
+    press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
     check_hit(page, '#manual-show')
     press(page, '#manual-show', touch)
@@ -1530,6 +1537,7 @@ def check_offline(context, page, url, touch):
         assert response.ok and response.from_service_worker
         page.wait_for_function(APP + '?.lobby')
         assert count_visible_screen_controls(page) == 1
+        press(page, '#training-menu', touch)
         press(page, '#guide-btn', touch)
         with context.expect_page() as tab:
             press(page, '.manual-credits a', touch)
@@ -1592,7 +1600,7 @@ def check(browser, base, touch):
     page.wait_for_function(APP + '?.lobby')
     for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
-        for selector in ['#btn-start', '#try-skill', '#learn-combo', '#roam-valley', '#btn-start-ai', '#btn-multiplayer', TOGGLE]:
+        for selector in ['#btn-start', '#try-skill', '#learn-combo', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE]:
             check_hit(page, selector)
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();
@@ -1609,6 +1617,16 @@ def check(browser, base, touch):
                 return document.activeElement !== button && !button.contains(top);
             })"""), size
         assert count_visible_screen_controls(page) == 1
+    press(page, '#training-menu', touch)
+    for selector in ['#roam-valley', '#btn-start-ai', '#guide-btn', '[data-drill=weather]']:
+        check_hit(page, selector)
+    press(page, '#training-dialog [data-dismiss]', touch)
+    press(page, '#solo-menu', touch)
+    assert page.locator('#solo-blessing').get_attribute('aria-pressed') == 'false'
+    for level in ('expert', 'casual', 'standard'):
+        press(page, f'#solo-dialog [data-difficulty={level}]', touch)
+        assert page.evaluate(APP + '.difficulty') == level
+    press(page, '#solo-dialog [data-dismiss]', touch)
     check_choices(page, touch)
     check_split_aim(page, touch)
     training = check_practice(page, touch)

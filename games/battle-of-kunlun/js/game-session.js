@@ -1,3 +1,5 @@
+import { SOLO_LEVELS } from './core/battle-guide.js';
+import { bindPreparation } from './ui/preparation.js';
 import { bindBattleLog } from './ui/battle-log.js';
 import {
   AI_STANCES,
@@ -35,6 +37,7 @@ export function loadAppPreferencesAndProfile(app) {
     const raw = readStorageItem(STORAGE_KEYS.prefs);
     if (raw) {
       const prefs = JSON.parse(raw);
+      if (Object.hasOwn(SOLO_LEVELS, prefs.difficulty)) app.difficulty = prefs.difficulty;
       if (typeof prefs.soloAssist === 'boolean') app.soloAssist = prefs.soloAssist;
       if (typeof prefs.speedIdx === 'number' && prefs.speedIdx >= 0 && prefs.speedIdx < SPEED_LEVELS.length) {
         app.world.speedIdx = prefs.speedIdx;
@@ -67,6 +70,7 @@ export function saveAppPreferences(app) {
     JSON.stringify({
       speedIdx: app.world.speedIdx,
       soloAssist: app.soloAssist,
+      difficulty: app.difficulty,
       soundEnabled: app.sound.enabled,
       bgmEnabled: app.sound.bgmEnabled,
       aiStance: app.world.aiStance,
@@ -76,10 +80,11 @@ export function saveAppPreferences(app) {
 }
 
 // Opening a shared lesson is not a sound-unlocking user gesture.
-export function openAppPractice(app, scene, campKind, lessonMode) {
-  if (app._screenBlocked || app.practice || app.world.state !== 'menu' || app.multiplayer.active) return;
+export function openAppPractice(app, scene, campKind, lessonMode, reviewHero) {
+  const review = app.world.state === 'gameover' && Number.isInteger(reviewHero);
+  if (app._screenBlocked || app.practice || (!review && app.world.state !== 'menu') || app.multiplayer.active) return;
   app.practice = new TrainingGround(app);
-  app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode);
+  app.practice.open(review ? reviewHero : app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode);
 }
 
 export function bindToolbarAndOverlayButtons(app) {
@@ -111,7 +116,7 @@ export function bindToolbarAndOverlayButtons(app) {
     openAppPractice(app, scene, campKind, lessonMode);
   };
   bindBtn('try-skill', startPractice);
-  bindBtn('roam-valley', () => startPractice('roam'));
+  bindPreparation(app, bindBtn, startPractice);
   bindBtn('learn-combo', () => startPractice('combo', undefined, 'watch'));
   bindPracticeButton('combo-show', () => app.practice?.showDemo());
   bindPracticeButton('combo-follow', () => app.practice?.startLesson('follow'));
@@ -130,13 +135,11 @@ export function bindToolbarAndOverlayButtons(app) {
   bindPracticeButton('practice-scene', () => app.practice?.switchScene());
   bindPracticeButton('practice-close', () => app.practice?.close());
   bindBtn('btn-start', () => app.startGame(false));
-  bindBtn('btn-start-ai', () => app.startGame(true));
   bindBtn('solo-assist', () => app._toggleAssist());
   bindBtn('pause-assist', () => app._toggleAssist());
   bindBtn('assist-hint', () => {
     if (app.world.toggleFollow()) app.hud.syncHUD(app.world, { multiplayerActive: false, bestKills: app.bestKills });
   });
-  app._syncAssist();
   bindBtn('pause-menu', () => {
     if (app.multiplayer.active) return;
     const btn = document.getElementById('pause-menu');
@@ -189,7 +192,10 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   }
 
-  app.hud.battleLog = bindBattleLog(app);
+  app.hud.battleLog = bindBattleLog(app, ({ scene, campKind, lessonMode, heroIdx }) => {
+    app.sound.unlock();
+    openAppPractice(app, scene, campKind, lessonMode, heroIdx);
+  });
   bindBtn('btn-lb-map', () => app.hud.showTacticalMap(!app.hud.elLeaderboard.classList.contains('show-map')));
 
   const lbToggle = document.getElementById('btn-lb-toggle');
@@ -515,7 +521,7 @@ export function handleSoloGameOverSession(app) {
   const local = app.world.getLocalMech();
   const kills = local?.kills || 0;
   let isNewBest = false;
-  if (kills > app.bestKills) {
+  if (!app.world.soloBlessing && kills > app.bestKills) {
     app.bestKills = kills;
     isNewBest = true;
     writeStorageItem(STORAGE_KEYS.bestKills, String(app.bestKills));
@@ -527,7 +533,7 @@ export function handleSoloGameOverSession(app) {
   const isMvp = Boolean(selfEntry && selfEntry.mvpBadge === 'MVP');
 
   const localPeakLen = Math.max(5, local?.maxLen || 5, local ? getMechLength(local) : 5);
-  const recordRes = app.career.recordMatch({
+  const recordRes = app.world.soloBlessing ? null : app.career.recordMatch({
     heroIdx: local?.heroIdx ?? app.soloHeroIdx,
     win,
     kills,

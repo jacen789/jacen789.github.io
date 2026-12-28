@@ -4,7 +4,7 @@ import { canTradeOutside, canTargetStructure, clearStructureShot, hasSiegeWave, 
 import { closestLane, laneWaypoint } from '../core/lanes.js';
 import { leaveLastHit } from './team-play.js';
 import { damageMinion, nearestMinion, pushMinion, pushNeutral } from './minions.js';
-import { battleGoal, openingHunt, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
+import { battleGoal, openingHunt, inFangRing, hasBlessing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { getHeroRole } from '../core/roster.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
@@ -20,7 +20,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // Once per life the player has time to see danger and decide where to go.
 // Only a continued, undirected press asks the pilot to retreat for them.
 export function offerCover(world, unit) {
-  if (!isAssisted(world, unit) || unit.coverUsed || unit.hp <= 0 || unit.hp > unit.maxHp * .32) return;
+  if (!hasBlessing(world, unit) || unit.coverUsed || unit.hp <= 0 || unit.hp > unit.maxHp * .32) return;
   unit.coverUsed = true;
   unit.coverUntil = world.simTime + 3.6;
   unit.slowUntil = world.simTime + .8;
@@ -35,7 +35,7 @@ export function offerCover(world, unit) {
 // Count a volley once regardless of how many projectiles or targets it hits.
 // Queue the reward until the next pilot step to avoid nested damage callbacks.
 export function recordAssistHit(world, pilot, target) {
-  if (!isAssisted(world, pilot) ||
+  if (!hasBlessing(world, pilot) ||
       pilot.dead || pilot.team === target.team || world.simTime < (pilot.chargeAfter || 0)) return;
   pilot.chargeAfter = world.simTime + .34;
   pilot.starCharge = (pilot.starCharge || 0) + 1;
@@ -144,8 +144,8 @@ function findCompanion(world, unit) {
 }
 
 export function assistPilot(world, unit, dt) {
-  if (unit.burstPoint) starburst(world, unit);
-  if (world.state !== 'playing') return null;
+  if (unit.burstPoint && hasBlessing(world, unit)) starburst(world, unit);
+  if (world.state !== 'playing' || !isAssisted(world, unit)) return null;
   const input = unit.input;
   const held = Boolean(input.attackHeld && !Number.isFinite(input.attackAimAngle));
   // A ranged pilot holding the circle must not kite out of it. A

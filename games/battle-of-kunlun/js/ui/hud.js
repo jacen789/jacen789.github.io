@@ -375,6 +375,7 @@ export class HudView {
     const card = this.elOvOver?.querySelector?.('.overlay-card');
     if (card) card.scrollTop = 0;
     renderGameOverModal(this, world, bestKills, isNewBest);
+    this.battleLog?.showHighlight?.(world);
     this._el('btn-play-again')?.focus?.({ preventScroll: true });
   }
 

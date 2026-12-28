@@ -3,7 +3,7 @@ import { fieldScoreRows, jadeResult } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
 import { HERO_ROSTER, TEAM_BLUE } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
-import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
+import { pilotSummary, formatElapsed, SOLO_LEVELS } from '../core/battle-guide.js';
 import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
 import { getMechLength } from '../engine/unit.js';
 
@@ -66,12 +66,14 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   const len = local ? Math.max(getMechLength(local), local.maxLen || 5) : 5;
 
   if (view.elOverReason) {
-    view.elOverReason.textContent = (victory ? '胜利' : '失利') + ' · ' + formatElapsed(world.simTime);
+    view.elOverReason.textContent = (victory ? '胜利' : '失利') + ' · ' + formatElapsed(world.simTime) +
+      (world.soloBlessing ? ' · 护佑局' : '');
     view.elOverReason.title = reason;
     view.elOverReason.classList.toggle('danger', !victory);
   }
   if (view.elOverEyebrow) {
-    const base = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 昆仑双阙';
+    const name = SOLO_LEVELS[world.difficulty]?.name || '标准';
+    const base = world.soloBlessing ? '新手护佑 · 不计战绩' : '5v5 · ' + name + (world.usedSoloAssist ? ' · 操作辅助' : '');
     view.elOverEyebrow.textContent = world.usedAIThisRun ? `${base} · 含 AI 托管` : base;
   }
   const beast = HERO_ROSTER[local?.heroIdx]?.name || '神兽';

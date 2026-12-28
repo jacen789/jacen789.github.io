@@ -28,7 +28,7 @@ import { computeMechSpeed, createMech } from './unit.js';
 import { healMech, syncMechMaxHp } from './combat.js';
 import { getBasicAttackConfig, performBasicAttack, selectBasicAim } from './basic-attack.js';
 import { offerCover, recordAssistHit } from './solo-assist.js';
-import { isAssisted } from '../core/battle-guide.js';
+import { isAssisted, SOLO_LEVELS } from '../core/battle-guide.js';
 import {
   destroyDecoy as destroyDecoyImpl,
   detonateBlazeMine as detonateBlazeMineImpl,
@@ -435,9 +435,11 @@ export class SimulationWorld {
     this.drainEvents();
   }
 
-  startSolo({ rosterSeed = this.random() * 4294967296, heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, waitForInput = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
+  startSolo({ rosterSeed = this.random() * 4294967296, heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, blessing = false, difficulty = 'standard', waitForInput = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
     this.duelMode = false;
     this.soloAssist = assist;
+    this.soloBlessing = !!blessing && !aiEnabled;
+    this.difficulty = !aiEnabled && Object.hasOwn(SOLO_LEVELS, difficulty) ? difficulty : 'standard';
     this.usedSoloAssist = assist && !aiEnabled;
     this.awaitingPilot = this.usedSoloAssist && waitForInput;
     this.winKills = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
@@ -483,6 +485,8 @@ export class SimulationWorld {
     this.awaitingPilot = false;
     this.duelMode = true;
     this.soloAssist = false;
+    this.soloBlessing = false;
+    this.difficulty = 'standard';
     this.usedSoloAssist = false;
     this.winKills = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
     this.speedIdx = speedIndex;

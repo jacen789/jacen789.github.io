@@ -120,7 +120,7 @@ function groundMoment(row, local) {
     ? (water ? '等对手踏进水里再出手。' : '先把对手逼到干地上。')
     : (water ? '下次躲这招，往干地走。' : '下次躲这招，往有水的地方走。');
   const shift = damage > normal ? '增至' : '降至';
-  return [result, name + '还剩 ' + hp + ' 点血。' + change + '，伤害从 ' +
+  return [result, name + '受击前还剩 ' + hp + ' 点血。' + change + '，伤害从 ' +
     normal + ' ' + shift + ' ' + damage + '。' + tactic];
 }
 
@@ -146,7 +146,7 @@ export function selectFieldNotes(log, local) {
     const { quote, tactic, gloss, chapter } = beastPassage(hero.skill);
     const [event, idea] = row.ground ? groundMoment(row, local) : moments[target] || ['使出「' + getHeroKit(actor)[2].name + '」', tactic];
     chosen.set(actor, {
-      rank, actor, team, name: hero.name, time: formatElapsed(row.at),
+      rank, actor, team, target, name: hero.name, time: formatElapsed(row.at),
       side: mine ? '我' : team === local.team ? '我方' : '敌方',
       event, idea, quote, gloss, chapter,
     });
@@ -190,4 +190,18 @@ export function renderFieldNotes(list, count, log, local) {
     item.append(fold);
     return item;
   }));
+}
+
+// Keep replay practice isolated from both the saved match and the lobby choice.
+export function practiceForNote(note, local) {
+  const heroIdx = note.actor ?? local.heroIdx;
+  const drill = (scene, label, options) => ({ scene, heroIdx, label, ...options });
+  if (note.species === 'jufu') return drill('skip', '躲水漂');
+  if (note.species === 'gui') return drill('siege', '练攻门');
+  if (note.species) return drill('jungle', '练打' + note.name, { campKind: note.species });
+  if (note.target === 'echo') return drill('weather', '试余雷');
+  if (note.target === 'mound') return drill('jungle', '借土坡', { campKind: 'earth_boar' });
+  if (note.target === 'twig' || note.target === 'shore') return drill('river', '练筑堤');
+  if (['wetted', 'dried', 'feather', 'waterCatch'].includes(note.target)) return drill('river', '试水陆');
+  return drill('combo', '看' + note.name + '连招', { lessonMode: 'watch' });
 }

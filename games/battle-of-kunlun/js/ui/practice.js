@@ -183,6 +183,7 @@ export class TrainingGround {
   constructor(app) {
     this.app = app;
     this.menu = app.world;
+    document.getElementById('practice-close').title = this.menu.state === 'gameover' ? '返回战报 (Esc)' : '返回备战 (Esc)';
     this.canvas = app.canvas;
     this.renderer = app.renderer;
     this.help = document.getElementById('practice-help');
@@ -968,7 +969,17 @@ export class TrainingGround {
 
   close() {
     this.destroy();
+    if (this.menu.state === 'gameover') {
+      // Restore the original report, without settling this match a second time.
+      const report = this.app.hud.elOvOver;
+      report.classList.add('visible');
+      report.setAttribute('aria-hidden', 'false');
+      this.app.syncPauseUI();
+      this.renderer.reset(0);
+      document.getElementById('go-note-try').focus({ preventScroll: true });
+      return;
+    }
     this.app.returnToMenu();
-    document.getElementById(this.atlas ? 'roam-valley' : this.fromLesson ? 'learn-combo' : 'try-skill').focus({ preventScroll: true });
+    document.getElementById(this.atlas ? 'training-menu' : this.fromLesson ? 'learn-combo' : 'try-skill').focus({ preventScroll: true });
   }
 }

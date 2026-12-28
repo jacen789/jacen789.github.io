@@ -84,7 +84,7 @@
     padding-block: 8px max(8px, env(safe-area-inset-bottom));
   }
   .moba-footer button { white-space: nowrap }
-  #roam-valley {
+  #roam-valley, #training-menu {
     color: #b6f3e5;
     border-color: #7cdac058;
     background: #15575654;
@@ -105,7 +105,7 @@
     #lesson-keys { display: none }
   }
   @container arena (width < 470px) {
-    #learn-combo span { display: none }
+    #learn-combo span, #training-menu span { display: none }
   }
   .start-actions { margin-left: auto }
   .start-actions button { padding: 12px 20px; font-size: 15px }
@@ -308,7 +308,7 @@
   }
   .app-shell[data-state=paused] .mobile-side { visibility: hidden }
   .app-shell[data-state=paused]:not([data-duel=true]) :is(.hud-hero-bar, .arena-leaderboard) { visibility: hidden }
-  #solo-assist[aria-pressed=true], #pause-assist[aria-pressed=true] {
+  #pause-assist[aria-pressed=true] {
     color: #94e6d1; background: #16423d; border: 1px solid #81cbb680;
   }
   #pause-assist[aria-pressed=false] { color: white; background: #203145 }
@@ -408,3 +408,136 @@
 }
 
 #btn-resume:disabled { opacity: .52; cursor: wait }
+
+@layer overlays {
+  #solo-menu {
+    padding-inline: clamp(6px, 1.3vw, 16px);
+    color: #a3e0d5;
+    border-color: #79d3c452;
+    &::after { content: "⌄"; padding-left: 7px; font: 700 14px/1 system-ui }
+    &.blessed { color: #ffe1a7; border-color: #d4a253ab; background: #332a20 }
+  }
+  @container arena (width < 570px) {
+    #solo-menu::after, #training-menu span { display: none }
+    #solo-menu { font-size: 12px; padding-inline: 5px }
+  }
+}
+
+.prep-dialog {
+  width: min(530px, 94vw);
+  margin: auto;
+  padding: clamp(10px, 2.4vh, 22px) clamp(14px, 2.8vw, 24px);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #e4f2f2;
+  border: 1px solid #87c4bd52;
+  border-radius: 15px;
+  background: linear-gradient(142deg, #12343d, #0a1a25 66%);
+  box-shadow: 0 18px 60px #02090f96;
+  font: 500 clamp(13px, 2vw, 15px)/1.45 var(--fx-font-sans);
+  &::backdrop { background: #020c14c9 }
+  & header { display: flex; align-items: center; justify-content: space-between; margin: -6px -6px 9px 0 }
+  & header button { padding: 0; width: 44px; font: 400 24px/1 var(--fx-font-sans) }
+  & h2 { font: 700 21px/1.3 var(--story-font); color: #ffe2ac }
+  & h3 { margin: 14px 0 6px; font-size: 14px; color: #bad8dc }
+  & p { margin: 0; color: #c0d9df; text-wrap: pretty }
+  & strong { color: #ffdd9d }
+  & button { min-width: 44px; min-height: 44px; padding: 8px; font-size: 14px }
+  & button[aria-pressed=true] { background: #164540; color: #b3f8e8; border-color: #81cebe }
+  & button:focus-visible { outline: 2px solid #f8d797; outline-offset: 2px }
+  & small { display: block; color: #a7c7cb; margin-top: 3px; font-size: 12px; font-weight: 500 }
+  & .training-modes, & .difficulty, & .training-trials {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  & .training-modes { grid-template-columns: 1fr 1fr }
+  & .training-modes button { padding-block: 14px; font-size: 16px }
+  & #guide-btn { width: 100%; margin-top: 10px; background: transparent; color: #bfdee1 }
+  & #difficulty-detail { padding-block: 10px }
+  & .solo-choice {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 114px 1fr;
+    gap: 14px;
+    padding-block: 11px;
+    border-top: 1px solid #b6e9e324;
+    & button::after { content: "关"; color: #afc4ce; padding-left: .6em }
+    & button[aria-pressed=true]::after { content: "开"; color: inherit }
+    & #solo-blessing[aria-pressed=true] { background: #342a1c; color: #ffe4ad; border-color: #efd08c }
+  }
+  @media (height < 340px) {
+    padding-block: 6px;
+    font-size: 12.5px;
+    & header { margin-bottom: 1px; margin-top: 0 }
+    & h2 { font-size: 18px }
+    & h3 { margin-block: 4px }
+    & #guide-btn { margin-top: 4px }
+    & #difficulty-detail, & .solo-choice { padding-block: 5px }
+    & .training-modes button { padding-block: 5px }
+    & .training-trials { row-gap: 3px }
+    & .training-modes small { display: none }
+  }
+}
+
+@media (height < 320px) {
+  #training-dialog h3 { display: none }
+  #training-dialog .training-trials { margin-top: 4px }
+}
+
+#go-note:not([hidden]) {
+  display: grid;
+  align-content: center;
+  text-align: left;
+  color: #e4f5f3;
+  margin: 10px 0;
+  padding: 14px 16px 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  background: linear-gradient(130deg, #153c3eeb, #0a2027f0);
+  border: 1px solid #74c9bc66;
+  border-radius: 12px;
+  & strong { display: block; color: #8ce4d3; font-size: .9em; font-weight: 600 }
+  & #go-note-quote { display: block; margin: .55em 0; font-family: var(--story-font); color: #ffe2a9 }
+  & #go-note-lesson { text-wrap: pretty }
+  & .note-actions { display: flex; margin-top: 9px; align-items: center; gap: 8px }
+  & button { font-size: .95em; padding: 6px 9px; min-height: 44px; white-space: nowrap }
+  & #go-note-try { background: #28574e; color: #d9fff7; border-color: #95dcce }
+  & #go-note-more { border: none; background: transparent; color: #b8dfe9 }
+  & button:focus-visible { outline: 2px solid #ffe2a9; outline-offset: 1px }
+}
+@container (min-width: 660px) {
+  #overlay-gameover .overlay-card.compact:has(#go-note:not([hidden])) {
+    display: grid;
+    grid-template-columns: 1.2fr minmax(255px, 1fr);
+    column-gap: clamp(12px, 2vw, 24px);
+    max-width: min(920px, 96%, calc(100% - var(--corner-gap, 0px)));
+    & > * { grid-column: 1 }
+    & #gameover-reason, & #btn-go-log { justify-self: center }
+    & #go-note { grid-column: 2; grid-row: 1 / 8; margin: 0 }
+    & #go-stats, & #go-awards, & #go-new-best { grid-column: 1 / -1 }
+    & .kbd-hint { display: none }
+    & .go-actions { flex-wrap: nowrap; gap: 5px }
+    & .go-actions button { padding-inline: 7px; font-size: 14px }
+  }
+  #overlay-gameover:has(> .screen-mode-btn:not([hidden])) { --corner-gap: 100px }
+}
+@container (height < 520px) {
+  #go-note:not([hidden]) {
+    font-size: 13px;
+    padding: 9px 10px 6px;
+    line-height: 1.45;
+    & .note-actions { margin-top: 4px }
+    & #go-note-quote { margin-block: 5px }
+  }
+}
+@container (width < 660px) and (height < 450px) {
+  #overlay-gameover .overlay-card.compact:has(#go-note:not([hidden])) {
+    display: flex; flex-direction: column; gap: 4px;
+    & > * { flex: none; margin-block: 0 }
+    & #gameover-reason, & #btn-go-log { align-self: center }
+    & #go-note { order: 1 }
+    & #go-pilot-summary, & #go-stats, & #go-awards, & #btn-go-log, & #go-new-best { order: 2 }
+  }
+}

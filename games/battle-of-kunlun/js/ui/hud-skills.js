@@ -3,7 +3,7 @@ import { glideSource } from '../core/valley.js';
 import { canStartRecall } from '../engine/recall.js';
 import { drawEmblem } from './emblems.js';
 import { SKILL_TIPS } from './battle-tips.js';
-import { canTravel, isAssisted, portalAt } from '../core/battle-guide.js';
+import { canTravel, hasBlessing, isAssisted, portalAt } from '../core/battle-guide.js';
 import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
@@ -246,7 +246,8 @@ export function syncHudSkillPads(hud, world) {
     const cooling = !disabled && aaCd > 0.04;
     const aaFlags = (empowered ? 1 : 0) | (cooling ? 2 : 0) | (disabled ? 4 : 0);
     const assisted = isAssisted(world, local);
-    const aaKey = `${hero.idx}:${role}:${assisted}:${world.awaitingPilot}`;
+    const blessed = hasBlessing(world, local);
+    const aaKey = `${hero.idx}:${role}:${assisted}:${blessed}:${world.awaitingPilot}`;
     const aaDash = String(Math.round(326.73 * Math.min(1, aaCd / Math.max(0.2, cfg.cd || 0.6))));
 
     if (c.attackKey !== aaKey) {
@@ -255,18 +256,18 @@ export function syncHudSkillPads(hud, world) {
       ui.btn.classList.toggle('assisted', assisted);
       ui.btn.classList.toggle('ready-to-start', Boolean(assisted && world.awaitingPilot));
       if (ui.title) ui.title.textContent = assisted ? '普攻' : cfg.name || '普攻';
-      ui.btn.setAttribute('title', assisted ? '按住普攻或 J 自动前进，松手停下。命中四次触发灵爆。'
-        : `J / 鼠标左键 · ${cfg.name}：${cfg.desc || ''}`);
-      if (ui.pips[3]) ui.pips[3].hidden = !assisted;
+      const hint = assisted ? '按住普攻或 J 自动前进，松手停下。' : `J / 鼠标左键 · ${cfg.name} · ${cfg.desc || ''}`;
+      ui.btn.setAttribute('title', hint + (blessed ? '新手护佑 · 每四击触发灵爆。' : ''));
+      if (ui.pips[3]) ui.pips[3].hidden = !blessed;
       c.attackCombo = -1;
     }
-    const count = assisted ? local.starCharge || 0 : aaCombo;
+    const count = blessed ? local.starCharge || 0 : aaCombo;
     if (c.attackCombo !== count) {
       c.attackCombo = count;
       for (let p = 0; p < ui.pips.length; p++) {
         ui.pips[p].classList.toggle('lit', p < count);
       }
-      ui.btn.setAttribute('aria-description', assisted ? '按住普攻或 J 自动前进，灵爆已蓄能 ' + count + ' 格'
+      ui.btn.setAttribute('aria-description', blessed ? '新手护佑 · 灵爆已蓄能 ' + count + ' 格'
         : `${cfg.name}（J / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
     }
     if (c.attackFlags !== aaFlags) {

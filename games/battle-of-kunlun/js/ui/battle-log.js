@@ -1,7 +1,7 @@
 import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
 import { CONDITIONS, waterEchoReach } from '../core/river-weather.js';
 import { pilotSight, waterSight } from '../core/team-sight.js';
-import { isFieldNote, renderFieldNotes } from './field-notes.js';
+import { isFieldNote, renderFieldNotes, selectFieldNotes, practiceForNote } from './field-notes.js';
 import { timeLeft, visibleStatuses } from '../core/combat-status.js';
 import { lairInscription, lairShape } from '../../../../shared/kunlun-diagram.js';
 import { bindDialogFallback, closeDialog, openDialog, svgEl } from '../../../../shared/app-kit.js';
@@ -143,7 +143,8 @@ function updateEffects(list, count, world) {
 
 // Use one scroll position and filter across the scoreboard and the result.
 // No DOM work is needed while the panel is closed.
-export function bindBattleLog(app) {
+export function bindBattleLog(app, review) {
+  let drill;
   const panel = document.getElementById('battle-log');
   if (!panel) return;
   const home = panel.parentElement;
@@ -230,21 +231,41 @@ export function bindBattleLog(app) {
     refresh(app.world);
   });
   bindDialogFallback(dialog);
-  const openReport = () => {
+  const openReport = (tab = 'all') => {
     closeLive();
     status.hidden = true;
-    if (selected === 'status') select('all');
+    current = localBattleLog(app.world);
+    select(tab);
     dialog.append(panel);
     panel.hidden = false;
     openDialog(dialog);
     refresh(app.world);
   };
-  app._listen(document.getElementById('btn-go-log'), 'click', openReport);
-  app._listen(document.getElementById('btn-duel-log'), 'click', openReport);
+  app._listen(document.getElementById('btn-go-log'), 'click', () => openReport());
+  app._listen(document.getElementById('btn-duel-log'), 'click', () => openReport());
+  app._listen(document.getElementById('go-note-more'), 'click', () => openReport('note'));
   app._listen(document.getElementById('btn-log-close'), 'click', () => closeDialog(dialog));
   app._listen(dialog, 'close', () => {
     home.append(panel);
     closeLive();
   });
-  return { closeLive, refresh };
+  app._listen(document.getElementById('go-note-try'), 'click', () => {
+    if (drill && app.world.state === 'gameover') review?.(drill);
+  });
+  function showHighlight(world) {
+    const local = world.getLocalMech();
+    const entries = local ? selectFieldNotes(localBattleLog(world) || [], local) : [];
+    const card = document.getElementById('go-note');
+    drill = null;
+    card.hidden = !entries.length;
+    if (!entries.length) return;
+    const first = entries[0];
+    document.getElementById('go-note-title').textContent = '本局见闻 · ' + first.time + '　' + first.name;
+    document.getElementById('go-note-quote').textContent = '「' + first.quote + '」《' + first.chapter + '》';
+    document.getElementById('go-note-lesson').textContent = first.event + '。' + first.idea;
+    document.getElementById('go-note-more').textContent = '全部见闻 ' + entries.length;
+    drill = practiceForNote(first, local);
+    document.getElementById('go-note-try').textContent = drill.label;
+  }
+  return { closeLive, refresh, showHighlight };
 }

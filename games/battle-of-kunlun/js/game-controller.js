@@ -22,6 +22,7 @@ import { clearGuidance, clearQueuedActions } from './engine/unit.js';
 import { canTravel, pilotTimeScale, portalAt } from './core/battle-guide.js';
 import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
+import { syncSoloOptions } from './ui/preparation.js';
 import { CareerStore } from './platform/career.js';
 import { savePlayerProfile } from './platform/profile-store.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
@@ -70,6 +71,8 @@ export class BattleOfKunlunApp {
     this.soloTeam = TEAM_BLUE;
     this.soloCoreMod = 0;
     this.soloAssist = true;
+    this.soloBlessing = false;
+    this.difficulty = 'standard';
     this._loadPreferencesAndProfile();
 
     this.fps = 60;
@@ -458,19 +461,6 @@ export class BattleOfKunlunApp {
     return ok;
   }
 
-  _syncAssist() {
-    const tip = document.getElementById('pause-tip');
-    if (tip) tip.textContent = this.soloAssist
-      ? '点「跟队」或按住普攻自动前进。三个招式由你出手。'
-      : '辅助已关闭。开启后，移动时会自动攻击，长按普攻能带路。';
-    for (const id of ['solo-assist', 'pause-assist']) {
-      const btn = document.getElementById(id);
-      if (!btn) continue;
-      btn.textContent = this.soloAssist ? '辅助开' : '辅助关';
-      btn.setAttribute('aria-pressed', String(this.soloAssist));
-    }
-  }
-
   _toggleAssist() {
     if (this.multiplayer.active) return;
     this.soloAssist = !this.soloAssist;
@@ -480,7 +470,7 @@ export class BattleOfKunlunApp {
       clearGuidance(this.world.getLocalMech());
     }
     this._savePreferences();
-    this._syncAssist();
+    syncSoloOptions(this);
   }
 
   startGame(aiEnabled = false) {
@@ -507,11 +497,14 @@ export class BattleOfKunlunApp {
       coreMod: this.soloCoreMod || 0,
       aiEnabled: Boolean(aiEnabled),
       assist: this.soloAssist,
+      blessing: this.soloBlessing,
+      difficulty: this.difficulty,
       waitForInput: true,
       name: '我',
     });
     this._clearConfirm();
     this.world.usedAIThisRun = Boolean(aiEnabled);
+    syncSoloOptions(this);
     const startedLocal = this.world.getLocalMech();
     if (startedLocal) startedLocal.aiAuto = Boolean(this.world.aiEnabled);
     this.renderer.reset(0);

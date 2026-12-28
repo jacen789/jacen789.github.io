@@ -33,9 +33,20 @@ export function isAssisted(world, pilot) {
   return Boolean(pilot && world.soloAssist && !world.duelMode && !world.aiEnabled && pilot.id === world.localMechId);
 }
 
+export function hasBlessing(world, pilot) {
+  return Boolean(pilot && world.soloBlessing && !world.duelMode && !world.practice &&
+    !world.aiEnabled && pilot.id === world.localMechId);
+}
+
+export const SOLO_LEVELS = Object.freeze({
+  casual: { name: '休闲', detail: '对手出招会多等一拍，留时间躲开。' },
+  standard: { name: '标准', detail: '与好友局的电脑相同。' },
+  expert: { name: '强敌', detail: '对手会集火视野内的残血神兽，更快调整走位。' },
+});
+
 export function pilotTimeScale(world) {
   const pilot = world.getLocalMech();
-  return isAssisted(world, pilot) && pilot.slowUntil > world.simTime ? .55 : 1;
+  return hasBlessing(world, pilot) && pilot.slowUntil > world.simTime ? .55 : 1;
 }
 
 // Bots yield an active hunt. After a boss fight a nearby player gets
@@ -304,7 +315,8 @@ export function assistPrompt(world, pilot, touch) {
   // Keep the action on the first line. Only explain the alternative until
   // the first input, then use the same space for the current state.
   if (world.awaitingPilot && world.simTime > 0) return '点此跟队\n或移动继续';
-  const meter = '灵爆 ' + (pilot.starCharge || 0) + '/' + STAR_HITS;
+  const meter = hasBlessing(world, pilot) ? '灵爆 ' + (pilot.starCharge || 0) + '/' + STAR_HITS
+    : pilot.attackCombo >= 2 ? '强化普攻' : '自动普攻';
   if (pilot.autoFollow) {
     if (pilot.coverUntil > world.simTime && !pilot.moveThrottle) return '点此停下\n正在撤回';
     return '停止跟队\n' + (pilot.moveThrottle ? '你来带路' : meter);

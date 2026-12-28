@@ -177,6 +177,9 @@ export class ArenaAI {
     const worldH = world.worldH || WORLD_H;
     const obstacles = world.obstacles || ARENA_OBSTACLES;
     const isHuman = mech.kind !== 'bot';
+    const opponentLevel = !isHuman && !world.duelMode && !world.practice && mech.team !== world.preferredTeam
+      ? world.difficulty : 'standard';
+    if (opponentLevel === 'expert') recomputeSteer = true;
     const stance = isHuman ? (world.aiStance || 'balanced') : 'balanced';
     const sensorRange = isHuman ? 340 : 320;
     const hero = HERO_ROSTER[mech.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
@@ -239,7 +242,20 @@ export class ArenaAI {
       steerInfo = botState.cachedPlan;
     }
 
-    const focus = strat.target?.foe || strat.nearestOpp;
+    const aaCfg = currentBasicAttack(mech);
+    const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
+    const heroReach = aaCfg.melee ? meleeReach(nextBasicRange(mech, aaCfg)) : aaCfg.range * .98;
+    const canReach = en => en && !en.intangible && en.dist <= heroReach &&
+      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, en.x, en.y, obstacles));
+    let focus = strat.target?.foe || strat.nearestOpp;
+    if (opponentLevel === 'expert' && !retreat) {
+      // Every ally can independently identify the same vulnerable target.
+      // Use only the filtered list and keep the original shot on a tie.
+      for (const foe of threats.enemies) {
+        if (foe.hpPct > .5 || foe.shield || !canReach(foe)) continue;
+        if (!canReach(focus) || focus.shield || foe.hpPct < focus.hpPct) focus = foe;
+      }
+    }
     const combat = focus === strat.nearestOpp ? strat : { ...strat, nearestOpp: focus, nearestOppDist: focus.dist };
     const skills = evaluateSkills(world, mech, steerInfo, threats, combat, mech.angle || 0, stance);
 
@@ -250,14 +266,9 @@ export class ArenaAI {
       reason = '开启大招';
     }
 
-    const aaCfg = currentBasicAttack(mech);
-    const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
     const hpRatio = mech.maxHp > 0 ? clamp((mech.hp ?? mech.maxHp) / mech.maxHp, 0, 1) : 1;
     const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isMechStealthedFrom?.(mech, 1 - (mech.team ?? TEAM_BLUE)));
 
-    const heroReach = aaCfg.melee ? meleeReach(nextBasicRange(mech, aaCfg)) : aaCfg.range * .98;
-    const canReach = en => en && !en.intangible && en.dist <= heroReach &&
-      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, en.x, en.y, obstacles));
     const opponent = canReach(focus) ? focus : threats.enemies.find(canReach);
     const oppVisible = Boolean(opponent);
 
@@ -368,15 +379,27 @@ export class ArenaAI {
         skill1: dash, skillAim1: angle, skill2: guard, reason: strat.reason,
         ...closeBehind(world, mech, strat.nearestOpp) };
     }
+    // In a relaxed solo match, leave a beat between offensive skills.
+    // Healing, recall, last-hitting and dodging keep their normal timing.
+    const casual = opponentLevel === 'casual' && !siegeWindow && focus?.dist <= 430;
+    if (casual) {
+      if (!(botState.lastContact >= world.simTime - .9)) botState.noticedAt = world.simTime;
+      botState.lastContact = world.simTime;
+    }
+    const reaction = casual ? world.simTime - botState.noticedAt : Infinity;
+    const hold = casual && (reaction < .6 || mech.nextTactic > world.simTime);
+    const first = !hold && skills.wantsS1;
+    const second = !hold && skills.wantsS2 && !(casual && first);
     return {
       angle: wait?.angle ?? steerInfo.angle,
       throttle: wait?.throttle ?? skills.throttle ?? 1,
       boost: false,
-      attack: wantsAttack,
+      attack: wantsAttack && (!oppVisible || reaction >= .32),
       preyId: mech.ownSkill === 'hunt' && !siegeWindow ? opponent?.id : undefined,
-      skill1: skills.wantsS1,
-      skill2: skills.wantsS2,
-      phase: skills.wantsUlt,
+      skill1: first,
+      skill2: second,
+      phase: skills.wantsUlt && (!casual || (!hold && !first && !second)),
+      spaced: casual,
       attackAim,
       skillDistance1: skills.distance,
       skillDistance2,

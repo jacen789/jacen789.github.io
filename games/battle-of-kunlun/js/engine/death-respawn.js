@@ -12,7 +12,7 @@ import {
 import { clamp } from '../core/math.js';
 import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
-import { isAssisted, streakLabel } from '../core/battle-guide.js';
+import { hasBlessing, isAssisted, streakLabel } from '../core/battle-guide.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
 import {
   clearGuidance,
@@ -285,7 +285,7 @@ export function restoreAt(world, mech, pt) {
   mech.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
   settleFooting(world, mech);
   mech.coverUsed = false;
-  if (isAssisted(world, mech)) {
+  if (hasBlessing(world, mech)) {
     mech.hasteTimer = Math.max(mech.hasteTimer || 0, 3.2);
   }
   mech.recentDamageTimer = 0;
@@ -315,7 +315,7 @@ export function restoreAt(world, mech, pt) {
 export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
   if (!world || !mech || mech.dead) return;
   const assisted = isAssisted(world, mech);
-  const delay = assisted ? Math.min(3.5, 2.3 + Math.floor(world.simTime / 60) * .4)
+  const delay = hasBlessing(world, mech) ? Math.min(3.5, 2.3 + Math.floor(world.simTime / 60) * .4)
     : getRespawnDelay(world.simTime || 0);
   const resumeFollow = assisted && Boolean(mech.autoFollow);
   clearGuidance(mech);

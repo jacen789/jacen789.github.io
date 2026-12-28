@@ -361,8 +361,11 @@ export function simulateWorldStep(world, dt, orders = null) {
           mech.targetAngle = botPlan.angle;
           desiredAngle = botPlan.angle;
         }
-        if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, botPlan.skillAim1 ?? null, botPlan.skillDistance1 ?? null);
-        if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, botPlan.skillAim2 ?? null, botPlan.skillDistance2 ?? null);
+        const first = botPlan.skill1 && mech.skillCooldowns[0] <= 0 &&
+          activateHeroSkill(world, mech, 0, botPlan.skillAim1 ?? null, botPlan.skillDistance1 ?? null);
+        const second = botPlan.skill2 && mech.skillCooldowns[1] <= 0 &&
+          activateHeroSkill(world, mech, 1, botPlan.skillAim2 ?? null, botPlan.skillDistance2 ?? null);
+        if (botPlan.spaced && (first || second)) mech.nextTactic = world.simTime + .8;
         computerAttack(world, mech, botPlan);
         const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
         const inCombat = (mech.combatDelay || 0) > 0;
@@ -385,7 +388,7 @@ export function simulateWorldStep(world, dt, orders = null) {
       }
     } else {
       moveThrottle = Number.isFinite(mech.moveThrottle) ? mech.moveThrottle : 0;
-      if (world.soloAssist && !world.duelMode && !(mech.recallTimer > 0)) {
+      if ((world.soloAssist || world.soloBlessing) && !world.duelMode && !(mech.recallTimer > 0)) {
         const guidance = assistPilot(world, mech, dt);
         if (guidance) {
           desiredAngle = guidance.angle;
