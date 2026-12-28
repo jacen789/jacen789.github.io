@@ -612,6 +612,8 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
   assert.ok(texts.indexOf('我') >= 0 && texts.indexOf('我') < texts.indexOf('敌方'));
   assert.ok(texts.includes('我方  20') && texts.includes('12  敌方'));
   assert.ok(texts.includes('我方斩断敌方木禾  ·  我方木禾剩 428 点'));
+  renderBattlePoster({ difficulty: 'expert', victory: true, usedAI: true }, { createCanvas });
+  assert.ok(texts.some(label => label.startsWith('强敌  ·  ') && label.endsWith('含 AI 托管')));
   const joined = texts.join('\n');
   assert.equal(joined.includes('昆仑对战'), true);
   assert.equal(joined.includes('磐石灵印'), true);

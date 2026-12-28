@@ -115,6 +115,17 @@ export function findFreeHeroForTeam(team, players = [], excludePlayerId = null, 
   return { heroIdx: pref !== null ? pref : DEFAULT_HERO_IDX, switched: false };
 }
 
+// This draw is independent of team, difficulty and spawn order. Rebuilding a
+// seat cannot reroll its seal or advance the roster / simulation generators.
+export function botCoreMod(heroIdx, seed = 0) {
+  const hero = HERO_ROSTER[heroIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
+  const roll = createMulberry32('seal/' + seed + '/' + hero.skill)();
+  const id = hero.role === 'warrior' ? 'aegis'
+    : hero.role === 'support' ? (roll < .75 ? 'velocity' : 'aegis')
+    : roll < (hero.role === 'marksman' ? .8 : .6) ? 'assault' : 'velocity';
+  return CORE_MODULES.findIndex(mod => mod.id === id);
+}
+
 // The room and its two views share a draw, independent of animation and AI.
 // A match keeps the resulting list across deaths and substitutions.
 export function buildBalanced5v5Roster(humans = [], seed = 0) {
@@ -158,7 +169,7 @@ export function buildBalanced5v5Roster(humans = [], seed = 0) {
       usedHeroes.add(picked.idx);
       teamHeroSets[t].add(picked.idx);
       teamRoles[t].add(picked.role);
-      botsByTeam[t].push({ heroIdx: picked.idx, team: t, role: picked.role });
+      botsByTeam[t].push({ heroIdx: picked.idx, team: t, role: picked.role, coreMod: botCoreMod(picked.idx, seed) });
     }
   }
 

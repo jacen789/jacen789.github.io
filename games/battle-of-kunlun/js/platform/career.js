@@ -1,3 +1,4 @@
+import { SOLO_LEVELS } from '../core/battle-guide.js';
 import { HERO_ROSTER, STORAGE_KEYS } from '../core/constants.js';
 import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
 
@@ -5,6 +6,7 @@ export const CAREER_STORAGE_KEY = STORAGE_KEYS.career;
 
 export const ACHIEVEMENTS = Object.freeze([
   Object.freeze({ id: 'first_win', icon: '🏆', name: '昆仑首胜', desc: '赢下第 1 场 5v5 对局', check: (s) => s.wins >= 1 }),
+  Object.freeze({ id: 'expert_win', icon: '⛰️', name: '力克强敌', desc: '亲自赢下 1 场单人强敌局，全程未托管', check: (s) => s.soloLevels.expert.wins >= 1 }),
   Object.freeze({ id: 'triple_kill', icon: '🔥', name: '三连决胜', desc: '单局最高达成 3 连杀', check: (s) => s.bestCombo >= 3 }),
   Object.freeze({ id: 'penta_kill', icon: '👑', name: '五连绝世', desc: '单局最高达成 5 连杀', check: (s) => s.bestCombo >= 5 }),
   Object.freeze({ id: 'slayer_100', icon: '⚔️', name: '百杀战神', desc: '生涯累计击杀达到 100', check: (s) => s.totalKills >= 100 }),
@@ -26,12 +28,24 @@ const MASTERY_LEVELS = [
   { lv: 5, minExp: 350, title: '宗师' },
 ];
 
+// Earlier records have no difficulty. Preserve the totals without
+// guessing the level of those matches from the current preferences.
+function levelRecords(levels) {
+  const count = n => Number.isSafeInteger(n) && n > 0 ? n : 0;
+  return Object.fromEntries(Object.keys(SOLO_LEVELS).map(id => {
+    const record = levels?.[id];
+    const matches = count(record?.matches);
+    return [id, { matches, wins: Math.min(matches, count(record?.wins)) }];
+  }));
+}
+
 function emptyCareerState() {
   return {
     v: 1,
     matches: 0,
     wins: 0,
     mpMatches: 0,
+    soloLevels: levelRecords(),
     aiWins: 0,
     flawlessWins: 0,
     totalKills: 0,
@@ -66,6 +80,7 @@ export class CareerStore {
         ...base,
         matches: Math.max(0, Number(parsed.matches) || 0),
         wins: Math.max(0, Number(parsed.wins) || 0),
+        soloLevels: levelRecords(parsed.soloLevels),
         mpMatches: Math.max(0, Number(parsed.mpMatches) || 0),
         aiWins: Math.max(0, Number(parsed.aiWins) || 0),
         flawlessWins: Math.max(0, Number(parsed.flawlessWins) || 0),
@@ -123,6 +138,7 @@ export class CareerStore {
     maxCombo = 0,
     maxLen = 5,
     isMultiplayer = false,
+    difficulty,
     usedAI = false,
     isMvp = false,
   } = {}) {
@@ -131,6 +147,11 @@ export class CareerStore {
     d.matches += 1;
     if (win) d.wins += 1;
     if (isMultiplayer) d.mpMatches += 1;
+    if (!isMultiplayer && !usedAI && Object.hasOwn(SOLO_LEVELS, difficulty)) {
+      const level = d.soloLevels[difficulty];
+      level.matches += 1;
+      if (win) level.wins += 1;
+    }
     if (win && usedAI) d.aiWins += 1;
     if (win && deaths === 0) d.flawlessWins += 1;
     d.totalKills += Math.max(0, Math.round(kills));
@@ -166,6 +187,7 @@ export class CareerStore {
     const unlockedSet = new Set(d.unlocked);
     return {
       ...d,
+      soloLevels: levelRecords(d.soloLevels),
       winRate,
       unlockedCount: unlockedSet.size,
       totalAchievements: ACHIEVEMENTS.length,

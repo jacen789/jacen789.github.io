@@ -30,15 +30,21 @@ function routeSaving(unit, pass, goal) {
 
 const GUARD_SAVING = 56;
 
+function flank(goal, threats) {
+  return threats.expert && (goal.kind === 'drop' || goal.kind === 'neutral_boss' ||
+    (goal.kind === 'intercept' && goal.foe && threats.allies.some(a => distance(a, goal.foe) < 340)));
+}
+
 // Look ahead before a returning guard turns towards the old end of the
 // ridge. A routine rotation still requires a much shorter detour.
 function usefulCut(world, unit, goal, pass, threats) {
   const defence = goal.kind === 'defend_tower' || goal.kind === 'defend_base';
+  const urgent = defence || flank(goal, threats);
   const gap = distance(unit, pass);
-  if (world.obstacles?.[pass.wall.id] !== pass.wall || gap > (defence ? 420 : 270)) return false;
+  if (world.obstacles?.[pass.wall.id] !== pass.wall || gap > (urgent ? 420 : 270)) return false;
   const near = passSide(pass, unit), far = passSide(pass, goal);
   if (near * far >= 0 || Math.abs(far) < 90 || Math.abs(near) < 48) return false;
-  if (routeSaving(unit, pass, goal) <= (defence ? GUARD_SAVING : 82)) return false;
+  if (routeSaving(unit, pass, goal) <= (urgent ? GUARD_SAVING : 82)) return false;
   const lip = acrossPass(pass, Math.sign(near) * 56);
   const exit = acrossPass(pass, Math.sign(far) * 96);
   if (lineBlockedByWalls(unit.x, unit.y, lip.x, lip.y, world.obstacles, HEAD_R)) return false;
@@ -67,7 +73,7 @@ export function openShortcut(world, unit, strategy, threats) {
     }
     return;
   }
-  if (drum ? q > 0 || e > 0 : goal.kind !== 'defend_tower' && goal.kind !== 'defend_base') return;
+  if (drum ? q > 0 || e > 0 : goal.kind !== 'defend_tower' && goal.kind !== 'defend_base' && !flank(goal, threats)) return;
   if (drum && unit.combatDelay > 0) return;
   const pass = MOUNTAIN_PASSES.find(p => usefulCut(world, unit, goal, p, threats));
   if (!pass) return;
@@ -85,7 +91,7 @@ export function openShortcut(world, unit, strategy, threats) {
     }
     return { ...plan, skill2: true, skillAim2: angle, skillDistance2: reach, reason: '跃向石脉' };
   }
-  // Only spend the stag's long cooldown for an urgent defence. A spring
+  // Only spend the stag's long cooldown for urgent defence or a contested objective. A spring
   // needs to hit the bank first. Recheck the water before starting F.
   const spring = world.zones.find(z => z.caster === unit && z.artId === 'flood_e' && distance(z, pass) < 68);
   // E itself starts the combat clock. Don't mistake the spring just

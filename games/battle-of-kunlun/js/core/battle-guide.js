@@ -41,7 +41,7 @@ export function hasBlessing(world, pilot) {
 export const SOLO_LEVELS = Object.freeze({
   casual: { name: '休闲', detail: '对手出招会多等一拍，留时间躲开。' },
   standard: { name: '标准', detail: '与好友局的电脑相同。' },
-  expert: { name: '强敌', detail: '对手会集火视野内的残血神兽，更快调整走位。' },
+  expert: { name: '强敌', detail: '对手会集火、争牙夺龙、破山支援，留招躲大招。' },
 });
 
 export function pilotTimeScale(world) {

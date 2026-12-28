@@ -3,7 +3,7 @@ import { FORD, exposedPieces } from '../core/stone-ford.js';
 import { publicMark } from '../core/combat-status.js';
 import { RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
 import { beastMotion, foxMotion, isAirborne, spriteBearing, visibleCastTime } from '../core/beast-motion.js';
-import { getSkillAimSpec } from '../core/skill-targeting.js';
+import { blastWarning } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
@@ -191,12 +191,8 @@ export function drawWarnings(ctx, m, view) {
     telegraph(ctx, x, y, radius, enemy, 1 - m.dashTimer / m.dashMaxTimer, m === view.local, m.landing.charged);
   }
   if (!enemy) return;
-  const repeat = m.pulseCd > 0 && m.pulseTimer >= m.pulseCd && m.pulseCd <= ENEMY_ABILITY_TIMING.windup;
-  const warning = m.abilityWindup > 0 ? m.abilityWindup : repeat ? m.pulseCd : 0;
-  if (warning > 0 && ['pulse', 'frost', 'blaze'].includes(m.ownSkill)) {
-    const radius = getSkillAimSpec(m, 2).blastRadius;
-    telegraph(ctx, m.x, m.y, radius, true, 1 - warning / ENEMY_ABILITY_TIMING.windup);
-  }
+  const warning = blastWarning(m);
+  if (warning) telegraph(ctx, m.x, m.y, warning.radius, true, 1 - warning.time / ENEMY_ABILITY_TIMING.windup);
 }
 
 export function drawFootprint(ctx, actor, view) {

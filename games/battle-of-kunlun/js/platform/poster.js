@@ -1,5 +1,6 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, TEAM_META } from '../core/constants.js';
+import { SOLO_LEVELS } from '../core/battle-guide.js';
 import { jadeResult } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamRows } from '../core/roster.js';
 import { drawBeast } from '../render/sprites.js';
@@ -79,7 +80,8 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ? (draw ? '双方木禾同时倒下' : victory ? '我方斩断敌方木禾' : '我方木禾失守')
     : matchData.reason || '5v5 昆仑双阙';
   const jade = draw ? '' : jadeResult(matchData.remainingJadeHp, victory);
-  const subtitle = [result, jade, matchData.usedAI && '含 AI 托管'].filter(Boolean).join('  ·  ');
+  const level = SOLO_LEVELS[matchData.difficulty]?.name;
+  const subtitle = [level, matchData.blessing && '护佑局', result, jade, matchData.usedAI && '含 AI 托管'].filter(Boolean).join('  ·  ');
   ctx.fillText(subtitle, W * 0.5, 138, W - 112);
 
   // Team score pill

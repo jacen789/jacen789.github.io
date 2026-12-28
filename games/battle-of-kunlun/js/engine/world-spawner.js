@@ -7,11 +7,11 @@ import {
 } from '../core/constants.js';
 import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
-import { buildBalanced5v5Roster } from '../core/roster.js';
+import { botCoreMod, buildBalanced5v5Roster } from '../core/roster.js';
 import { createMech } from './unit.js';
 import { syncMechMaxHp } from './combat.js';
 
-export function createBotUnit(world, x, y, heroIdx, team, length = 5) {
+export function createBotUnit(world, x, y, heroIdx, team, length = 5, coreMod) {
   const local = world.getLocalMech();
   const angle = local ? Math.atan2(local.y - y, local.x - x) : 0;
   const hIdx = ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length;
@@ -22,6 +22,7 @@ export function createBotUnit(world, x, y, heroIdx, team, length = 5) {
     playerId: -1,
     team,
     heroIdx: hIdx,
+    coreMod: coreMod ?? botCoreMod(hIdx, world.rosterSeed),
     x,
     y,
     angle,
@@ -83,7 +84,7 @@ export function convertRemoteHumanToBot(world, playerId) {
   sn.abilityCooldown = sn.skillCooldowns[2];
   sn.abilityWindup = 0;
   if (Array.isArray(world.activeBotSpecs)) {
-    world.activeBotSpecs.push({ team: sn.team, heroIdx: sn.heroIdx, role: sn.role });
+    world.activeBotSpecs.push({ team: sn.team, heroIdx: sn.heroIdx, role: sn.role, coreMod: sn.coreMod });
   }
   world.showBanner(`${oldName} 离线 · AI 接管${hero.name}`, '#94a3b8', 2.4);
   world.leaderboardDirty = true;
@@ -136,7 +137,7 @@ export function syncArenaRoster(world) {
     const tIdx = b.team === 1 ? 1 : 0;
     const slotIdx = teamSlotCount[tIdx]++;
     const pt = getFountainSpawnPoint(b.team, slotIdx, world.mechs);
-    const bot = createBotUnit(world, pt.x, pt.y, b.heroIdx, b.team);
+    const bot = createBotUnit(world, pt.x, pt.y, b.heroIdx, b.team, 5, b.coreMod);
     bot.angle = pt.angle;
     bot.targetAngle = pt.angle;
     bot.dirX = Math.cos(pt.angle);
@@ -148,10 +149,13 @@ export function syncArenaRoster(world) {
 
 export function queueBotRespawn(world, heroIdx, team, delaySec = 4.5, retainLen = 5) {
   const pt = getFountainSpawnPoint(team, 0, [...world.mechs, ...world.pendingSpawns]);
+  const index = ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length;
+  const slot = world.activeBotSpecs?.find(s => s.heroIdx === index && s.team === team);
   world.pendingSpawns.push({
     x: pt.x,
     y: pt.y,
-    heroIdx: ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length,
+    heroIdx: index,
+    coreMod: slot?.coreMod ?? botCoreMod(index, world.rosterSeed),
     team: team === 1 ? 1 : 0,
     timer: delaySec,
     retainLen: Math.max(5, Math.min(MAX_MECH_LENGTH, retainLen || 5)),
@@ -205,7 +209,7 @@ export function stepPendingSpawns(world, dt) {
       const occupied = world.mechs.some(m => !m.dead && Math.hypot(m.x - pgh.x, m.y - pgh.y) < BEAST_SPACING);
       const pt = occupied ? getFountainSpawnPoint(pgh.team, 0, world.mechs) : pgh;
       const spawnLen = pgh.retainLen || 5;
-      const bot = createBotUnit(world, pt.x, pt.y, pgh.heroIdx, pgh.team, spawnLen);
+      const bot = createBotUnit(world, pt.x, pt.y, pgh.heroIdx, pgh.team, spawnLen, pgh.coreMod);
       settleFooting(world, bot);
       world.mechs.push(bot);
       world.pendingSpawns.splice(i, 1);

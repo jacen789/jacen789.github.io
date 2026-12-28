@@ -1850,7 +1850,7 @@ def check_preferences(page, base):
       localStorage.setItem('unrelated_data', 'private');
       localStorage.setItem('battle_of_kunlun_best_kills', '7');
       localStorage.setItem('battle_of_kunlun_career_v1', JSON.stringify({
-        v: 1, matches: 3, wins: 2, heroExp: {'4': 50, '19': 105},
+        v: 1, matches: 3, wins: 2, soloLevels: {expert: {matches: 2, wins: 1}}, heroExp: {'4': 50, '19': 105},
         heroMatches: {'4': 1, '19': 2}, heroWins: {'4': 1, '19': 1}, unlocked: ['first_win']
       }));
     """)
@@ -1875,6 +1875,8 @@ def check_preferences(page, base):
     page.locator('.core-mod-btn[data-mod="1"]').tap()
     page.locator('#btn-career').tap()
     page.locator('.career-pilot').first.wait_for()
+    expert = page.locator('.career-stat-box').filter(has_text='强敌')
+    assert '强敌 · 50%' in expert.inner_text() and '1 胜 / 2 场' in expert.inner_text()
     assert page.locator('.career-pilot strong').all_text_contents() == ['乘黄', '应龙']
     assert '2 场 1 胜' in page.locator('.career-pilot').first.inner_text()
     assert '熟练度 105' in page.locator('.career-pilot').first.inner_text()

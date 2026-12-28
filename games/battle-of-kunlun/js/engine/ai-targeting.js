@@ -117,6 +117,11 @@ function defendNextTower(world, self, enemies, assigned, consider) {
   }
 }
 
+function nearerHelper(ally, camp, gap, self) {
+  const d = Math.hypot(ally.x - camp.x, ally.y - camp.y);
+  return d >= 520 && (d < gap || (d === gap && ally.id < self.id));
+}
+
 export function selectStrategicTarget(snapshot, self, threats, botState, findWallDetour, allowNavCache = false) {
   const hx = self.x;
   const hy = self.y;
@@ -192,8 +197,11 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     if (!(camp.dropTime > 0) || camp.kind !== 'overlord' ||
         leaveCampToAlly(camp, self, snapshot.mechs)) continue;
     const d = Math.hypot(camp.x - hx, camp.y - hy);
-    if (d > 840 || d > camp.dropTime * 150) continue;
-    consider({ x: camp.x, y: camp.y, dist: d, kind: 'drop', label: '抢夺穷奇牙' }, 1860 - d * .72);
+    const race = threats.expert && !assigned.includes(self) && selfHpPct >= .5 &&
+      (nearestOppDist > 320 || d < 230);
+    if (d > (race ? 1120 : 840) || d > camp.dropTime * 150) continue;
+    consider({ x: camp.x, y: camp.y, dist: d, kind: 'drop', label: '抢夺穷奇牙' },
+      race ? 1920 - d * .26 : 1860 - d * .72);
   }
 
   const breached = breachedLane(snapshot.structures, enemyTeam);
@@ -415,9 +423,17 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       if (selfHpPct < 0.45 && camp.aggroTargetId !== self.id) continue;
       const alliesNear = threats.allies.filter((a) => Math.hypot(a.x - camp.x, a.y - camp.y) < 520).length;
       const engaged = camp.aggroTargetId != null ? 240 : 0;
-      if (!snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
+      // Send one nearby helper. Keep a defender on a threatened lane,
+      // and never converge on a monster we cannot currently see.
+      const contest = threats.expert && alliesNear > 0 && alliesNear < 3 && !pressure &&
+        !assigned.includes(self) && selfHpPct >= .56 && dc < 1110 &&
+        !threats.allies.some(a => a.hpPct >= .56 && a.dist < 1200 &&
+          nearerHelper(a, camp, dc, self)) &&
+        enemies.filter(e => !e.intangible && Math.hypot(e.x - camp.x, e.y - camp.y) < 520).length <= alliesNear + 1;
+      if (!contest && !snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
           (pressure || dc > 830 || !(engaged || alliesNear && dc < 520))) continue;
-      const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26;
+      const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26 +
+        (contest ? (camp.hp < camp.maxHp * .4 ? 380 : 220) : 0);
       const stand = campStandPoint(camp, dc, true);
       consider(
         {

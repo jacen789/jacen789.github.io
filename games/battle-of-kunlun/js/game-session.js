@@ -601,6 +601,7 @@ export function handleSoloGameOverSession(app) {
     maxCombo: app.world.maxCombo || 0,
     maxLen: localPeakLen,
     isMultiplayer: false,
+    difficulty: app.world.difficulty,
     usedAI: Boolean(app.world.usedAIThisRun || app.world.aiEnabled),
     isMvp,
   });

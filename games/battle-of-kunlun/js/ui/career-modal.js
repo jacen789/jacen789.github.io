@@ -1,3 +1,4 @@
+import { SOLO_LEVELS } from '../core/battle-guide.js';
 import { HERO_ROSTER, portraitPosition } from '../core/heroes.js';
 import { getLengthTier, matchRows } from '../core/roster.js';
 import { computeMatchScore, fieldScoreRows } from '../core/match-score.js';
@@ -57,6 +58,8 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   const myRow = players.find((p) => p.isSelf);
   return savePoster({
     victory: win,
+    difficulty: world.difficulty,
+    blessing: Boolean(world.soloBlessing),
     remainingJadeHp: remainingJadeHp(world, win ? myTeam : 1 - myTeam),
     usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),
     heroIdx: local?.heroIdx ?? soloHeroIdx,
@@ -168,6 +171,14 @@ function renderCareerModal(careerStore, selectHero) {
       ['联机对局', `${s.mpMatches}`],
       ['解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
     ];
+    if (s.soloLevels) {
+      cards.push(['单人分档', '无托管']);
+      for (const [id, level] of Object.entries(SOLO_LEVELS)) {
+        const { wins, matches } = s.soloLevels[id];
+        const rate = matches ? ' · ' + Math.round(wins * 100 / matches) + '%' : '';
+        cards.push([level.name + rate, wins + ' 胜 / ' + matches + ' 场']);
+      }
+    }
     const statNodes = cards.map(([label, val]) => {
       const box = document.createElement('div');
       box.className = 'career-stat-box';

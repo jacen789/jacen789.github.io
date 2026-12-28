@@ -2,6 +2,7 @@ import { hiddenFrom } from './team-sight.js';
 import { evolvedArt } from './beast-arts.js';
 import {
   ARENA_OBSTACLES,
+  ENEMY_ABILITY_TIMING,
   BEAST_SPACING,
   CONTROL_TUNING,
   DEFAULT_HERO_IDX,
@@ -301,6 +302,15 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
   }
   const auraR = Math.round((sk.pulseRadius || sk.radius || sk.teamRadius || 240) * scale);
   return { shape: 'aura', range: auraR, spread: 0, color, directional: sk.kind === 'chorus', projSpeed: 0, blastRadius, teamRadius, wallPierce: false, kind: sk.kind, id: sk.id };
+}
+
+// The countdown and footprint are shared by both the screen and observers.
+export function blastWarning(unit) {
+  if (unit.ownSkill !== 'pulse' && unit.ownSkill !== 'blaze' && unit.ownSkill !== 'frost') return;
+  const time = unit.abilityWindup > 0 ? unit.abilityWindup
+    : unit.pulseCd > 0 && unit.pulseTimer >= unit.pulseCd ? unit.pulseCd : 0;
+  if (!(time > 0 && time <= ENEMY_ABILITY_TIMING.windup)) return;
+  return { x: unit.x, y: unit.y, radius: getSkillAimSpec(unit, 2).blastRadius, time };
 }
 
 // Both the preview and the cast use this bearing. Targeted skills

@@ -9,7 +9,7 @@ import {
   SKILL_CONFIG,
 } from '../core/constants.js';
 import { clamp, pointToSegmentDistSq } from '../core/math.js';
-import { getSkillAimSpec, isMechIntangible, shotEnd, swoopProgress } from '../core/skill-targeting.js';
+import { blastWarning, getSkillAimSpec, isMechIntangible, shotEnd, swoopProgress } from '../core/skill-targeting.js';
 import { getMechLength, getMechTier } from './unit.js';
 
 // Read the same marker as a player. Do not take the first dodge
@@ -51,7 +51,8 @@ export function createThreatScratch() {
   };
 }
 
-export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
+export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, expert = false) {
+  out.expert = expert;
   const selfTeam = self.team;
   const selfId = self.id;
   const enemies = out.enemies; enemies.length = 0;
@@ -127,6 +128,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
       len,
       hpPct,
       intangible,
+      blast: expert && dHead < 580 ? blastWarning(sn) : null,
       hook: intangible ? 0 : hookReach(snapshot, sn, hx, hy, dHead),
       shield: (sn.shieldTimer || 0) > 0,
       frenzy: recFrenzy,
@@ -343,6 +345,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     if (pointToSegmentDistSq(hx, hy, startX, startY, endX, endY) > (width + maxRange) ** 2) continue;
     sniperRays.push({
       x1: startX, y1: startY, x2: endX, y2: endY,
+      owner: attack.owner, time: attack.windup,
       w: width, active: true, locked: attack.fired || attack.windup <= SKILL_CONFIG.sniperLockTail,
     });
   }

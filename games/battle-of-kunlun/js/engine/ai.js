@@ -1,3 +1,4 @@
+import { readCounter } from './expert-counter.js';
 import { drawPursuit } from './counterplay.js';
 import { openShortcut, closeBehind } from './pass-tactics.js';
 import { drumReach, escapeGlide, riskyLanding, waveCast } from './ai-skills.js';
@@ -197,8 +198,8 @@ export class ArenaAI {
     return findNavNextWaypoint(hx, hy, tx, ty, obstacles, HEAD_R + 6);
   }
 
-  _collectLocalThreats(snapshot, self, hx, hy, maxRange) {
-    return collectLocalThreats(this._threatScratch, snapshot, self, hx, hy, maxRange);
+  _collectLocalThreats(snapshot, self, hx, hy, maxRange, expert) {
+    return collectLocalThreats(this._threatScratch, snapshot, self, hx, hy, maxRange, expert);
   }
 
   _pointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats) {
@@ -247,7 +248,7 @@ export class ArenaAI {
     const sensorRange = isHuman ? 340 : 320;
     const hero = HERO_ROSTER[mech.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
     const role = mech.role || hero?.role || 'mage';
-    const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange);
+    const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange, opponentLevel === 'expert');
     const botState = this._getMechState(mech.id);
     if (botState.obstacles !== obstacles) {
       botState.obstacles = obstacles;
@@ -279,8 +280,10 @@ export class ArenaAI {
       const rest = restPlan(world, mech, strat, threats);
       if (rest) return rest;
     }
+    const counter = threats.expert && readCounter(world, mech, threats, botState, warned);
+    if (counter?.reason) return { ...counter, target: strat.target };
     const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
-    const shortcut = !crossing && openShortcut(world, mech, strat, threats);
+    const shortcut = !counter && !crossing && openShortcut(world, mech, strat, threats);
     if (shortcut) return shortcut;
     const ignoreHazards = isMechIntangible(mech);
     const goal = strat.target;
@@ -504,7 +507,7 @@ export class ArenaAI {
       const angle = wait?.angle ?? steerInfo.angle;
       const hunter = mech.ownSkill === 'hunt' && !hidingLowHp;
       const guard = hunter && skills.wantsS2 && threats.arrows.some(a => a.blockable);
-      const dash = hunter && !guard && retreatPounce(world, mech, strat, threats, angle);
+      const dash = hunter && counter?.reserve !== 0 && !guard && retreatPounce(world, mech, strat, threats, angle);
       return { angle, throttle: wait?.throttle ?? 1, boost: false, target: strat.target,
         attack, attackAim: attack ? this._computePredictiveAim(mech, rear, aaCfg.melee ? 0 : aaCfg.speed, aaPierceWalls, obstacles) : null,
         phase: skills.wantsUlt && ['ghost', 'shield', 'decoy'].includes(mech.ownSkill),
@@ -524,9 +527,9 @@ export class ArenaAI {
     const qAim = sweep?.angle ?? skills.aim ?? skillAim1;
     const qDistance = sweep?.distance ?? skills.distance;
     const eAim = skills.sk1.aim ? skills.aim : skillAim2;
-    const first = !hold && (skills.wantsS1 || Boolean(sweep)) &&
+    const first = counter?.reserve !== 0 && !hold && (skills.wantsS1 || Boolean(sweep)) &&
       !riskyLanding(world, mech, 0, skills.sk0, qAim, qDistance);
-    const second = !hold && skills.wantsS2 && !(casual && first) &&
+    const second = counter?.reserve !== 1 && !hold && skills.wantsS2 && !(casual && first) &&
       !riskyLanding(world, mech, 1, skills.sk1, eAim, skillDistance2);
     return {
       angle: wait?.angle ?? steerInfo.angle,

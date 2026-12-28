@@ -167,6 +167,28 @@ test('CareerStore persists match progress', () => {
   assert.equal(new CareerStore(mem).data.totalKills, 19);
 });
 
+test('career keeps older totals separate and grants expert victory only to an pilot who never used AI takeover', () => {
+  const mem = createMemoryStorage({
+    [CAREER_STORAGE_KEY]: JSON.stringify({ v: 1, matches: 5, wins: 3 }),
+  });
+  const store = new CareerStore(mem);
+  assert.equal(store.getSummary().soloLevels.standard.matches, 0);
+  for (const opts of [{ usedAI: true }, { isMultiplayer: true }, { difficulty: 'casual' }, { win: false }]) {
+    const rec = store.recordMatch({ difficulty: 'expert', win: true, ...opts });
+    assert.ok(!rec.newlyUnlocked.some(ach => ach.id === 'expert_win'));
+  }
+  for (const first of [true, false]) {
+    const rec = store.recordMatch({ difficulty: 'expert', win: true });
+    assert.equal(rec.newlyUnlocked.some(a => a.id === 'expert_win'), first);
+  }
+  const summary = new CareerStore(mem).getSummary();
+  assert.equal(summary.matches, 11);
+  assert.equal(summary.wins, 8);
+  assert.deepEqual(summary.soloLevels.expert, { matches: 3, wins: 2 });
+  assert.deepEqual(summary.soloLevels.casual, { matches: 1, wins: 1 });
+  assert.deepEqual(summary.soloLevels.standard, { matches: 0, wins: 0 });
+});
+
 test('InputController handles hold-to-move, release-to-stop, mouse aim-attack, and skips idle DOM queries', () => {
   let state = 'playing';
   let qsaCalls = 0;
