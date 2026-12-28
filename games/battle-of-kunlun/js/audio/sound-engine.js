@@ -1,4 +1,5 @@
-import { ValleyRecordings } from './valley-recordings.js';
+import { projectGround } from '../core/valley.js';
+import { ValleyRecordings, routeEffect } from './valley-recordings.js';
 import { ValleySound } from './valley-sound.js';
 import { Synth } from '../../../../shared/synth.js';
 import { clamp } from '../../../../shared/app-kit.js';
@@ -57,6 +58,25 @@ function disconnectNodes(nodes) {
       node?.disconnect?.();
     } catch (_) {}
   }
+}
+
+// Mirror the rendered ground, including camera pan. Sight is resolved by the
+// simulation, never inferred from the size of a player's screen.
+export function battleMix(kind, origin, renderer) {
+  const { camera, logicalW: w, logicalH: h } = renderer || {};
+  const lock = kind === 'turretLock';
+  const level = lock ? 1 : kind === 'mountainBreak' ? .88 : .73;
+  if (!camera || !(w > 0 && h > 0) || !Number.isFinite(origin?.x) || !Number.isFinite(origin.y)) {
+    return { kind, side: 0, level };
+  }
+  const p = projectGround(origin.x, origin.y, 0, camera, w, h);
+  const dx = p.x * 2 / w - 1;
+  const dy = p.y * 2 / h - 1;
+  const outside = Math.max(0, Math.abs(dx) - 1, Math.abs(dy) - 1);
+  return {
+    kind, side: clamp(dx, -1, 1) * .78,
+    level: level * Math.max(lock ? .65 : 0, 1 - outside * .8),
+  };
 }
 
 export class SoundEngine extends Synth {
@@ -384,13 +404,13 @@ export class SoundEngine extends Synth {
     } catch (_) {}
   }
 
-  playTone(freq, duration = 0.12, type = 'sine', volume = 0.12, slideTo = null, delay = 0, hold = 0) {
+  playTone(freq, duration = 0.12, type = 'sine', volume = 0.12, slideTo = null, delay = 0, hold = 0, mix) {
     if (!this._canPlaySfx()) return;
     try {
       const dest = this._getSfxDestination();
       const safeFreq = Number.isFinite(freq) ? Math.max(20, freq) : 440;
       const safeDur = Number.isFinite(duration) ? Math.max(0.02, duration) : 0.12;
-      const safeVol = Number.isFinite(volume) ? Math.max(0.0002, volume) : 0.0002;
+      const safeVol = Number.isFinite(volume) ? Math.max(0.0002, volume * (mix?.level ?? 1)) : 0.0002;
       const safeSlide = slideTo && Number.isFinite(slideTo) ? Math.max(20, slideTo) : null;
       const safeDelay = Number.isFinite(delay) ? Math.max(0, delay) : 0;
       const now = this.ctx.currentTime + safeDelay;
@@ -405,14 +425,14 @@ export class SoundEngine extends Synth {
       if (hold > 0) gain.gain.setValueAtTime(safeVol, Math.min(now + safeDur, attackEnd + hold));
       gain.gain.exponentialRampToValueAtTime(0.0001, now + safeDur);
       osc.connect(gain);
-      gain.connect(dest);
-      osc.onended = () => disconnectNodes([osc, gain]);
+      const pan = routeEffect(this.ctx, gain, dest, mix?.side);
+      osc.onended = () => disconnectNodes([osc, gain, pan]);
       osc.start(now);
       osc.stop(now + safeDur + 0.02);
     } catch (_) {}
   }
 
-  _playRecipe(name) {
+  _playRecipe(name, mix) {
     const notes = SFX_RECIPES[name];
     if (!notes || !this._canPlaySfx()) return;
     const minMs = RECIPE_THROTTLE_MS[name];
@@ -421,7 +441,9 @@ export class SoundEngine extends Synth {
       this.recordings.warn();
       this._tickBGM();
     }
-    for (const args of notes) this.playTone(...args);
+    for (const [hz, time, type, gain, end, delay, hold] of notes) {
+      this.playTone(hz, time, type, gain, end, delay, hold, mix);
+    }
   }
 
   playExplosion(intensity = 1) {
@@ -498,8 +520,19 @@ export class SoundEngine extends Synth {
     }
   }
 
-  playEvent(ev, arg) {
+  playEvent(ev, arg, renderer) {
     if (!ev || !this._canPlaySfx()) return;
+    if (ev === 'enemyUlt' || ev === 'mountainBreak' || ev === 'turretLock') {
+      const mix = battleMix(ev, arg, renderer);
+      if (!mix.level) return;
+      if (ev === 'turretLock') return this._playRecipe(ev, mix);
+      if (ev === 'enemyUlt') {
+        if (!this.recordings?.cast(arg?.skill, 2, mix)) this._playRecipe('spellblade', mix);
+      } else if (!this.recordings?.strike('drum', .7, 1, 0, false, mix)) {
+        this.playTone(160, .21, 'triangle', .082, 57, 0, 0, mix);
+      }
+      return;
+    }
     if (ev === 'danceStep') {
       if (!this.recordings?.strike('drum', 1.16, .79)) this.playTone(204, .18, 'triangle', .066, 118);
       return;

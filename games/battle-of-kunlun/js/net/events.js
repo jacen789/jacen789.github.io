@@ -204,6 +204,10 @@ export function processNetEvents(ctrl, events) {
           w.spawnBurst(ev.x, ev.y, RAINBOW, 12);
           w.addPopup(ev.x, ev.y, '乘风', '#7dd3fc', 1.18, 1.2);
         }
+      } else if (ev.fx === 'ultCue') {
+        if (local && local.team !== ev.c.team) {
+          ctrl.onSound('enemyUlt', { skill: HERO_ROSTER[ev.c.heroIdx].skill, x: ev.x, y: ev.y });
+        }
       } else if (ev.fx === 'skill') {
         const skId = PICK_KEYS[ev.c] || 'shield';
         const meta = SKILL_TYPES[skId];

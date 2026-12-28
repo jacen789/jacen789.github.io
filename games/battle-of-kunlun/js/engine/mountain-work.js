@@ -24,6 +24,7 @@ export function updatePasses(world, mask, live = true) {
   const team = live && world.state === 'playing' ? world.getLocalMech?.()?.team : null;
   const announce = (pass, open) => {
     if (team == null || !world.hasSight?.(team, pass)) return;
+    if (open) world.pushSound?.('mountainBreak', { x: pass.x, y: pass.y });
     const color = open ? '#ffcd71' : '#9be3ed';
     world.addMinimapPing?.(pass.x, pass.y, color, 14, .85);
     const normal = Math.atan2(pass.dy, pass.dx) + Math.PI / 2;

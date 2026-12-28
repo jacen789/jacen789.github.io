@@ -85,6 +85,14 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
     recordNote(world, mech, 'ultimate');
     mech.recallTimer = 0;
     enterCombat(mech);
+    // Use sight at the committed cast origin, before a dash or a displacement.
+    const observer = world.getLocalMech?.();
+    const enemy = 1 - mech.team;
+    if ((world.duelMode || observer?.team === enemy) && !hiddenFrom(world, mech, enemy)) {
+      const { x, y, team, heroIdx } = mech;
+      if (observer?.team === enemy) world.pushSound?.('enemyUlt', { skill: skillId, x, y });
+      if (world.duelMode) world.pushNetFx('ultCue', -1, x, y, { team, heroIdx });
+    }
     applySkillToMech(world, mech, skillId, aimAngle, aimDistance);
     recordCast(world, mech, s);
     mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;

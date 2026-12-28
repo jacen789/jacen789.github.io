@@ -59,10 +59,23 @@ export function birdsByDay(world, me) {
   return .19 * clamp(1 - gap / 280, 0, 1) * (1 - (night || 0) / .71) * (1 - (rain || 0) / .7);
 }
 
+// One optional node per audible cut. Older WebKit keeps the same gain envelope.
+export function routeEffect(ctx, gain, destination, side) {
+  if (side && ctx.createStereoPanner) {
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = side;
+    gain.connect(pan);
+    pan.connect(destination);
+    return pan;
+  }
+  gain.connect(destination);
+}
+
 function release(voice) {
   voice.source.onended = null;
   voice.source.disconnect();
   voice.gain.disconnect();
+  voice.pan?.disconnect();
 }
 
 function fadeOut(ctx, voice, seconds) {
@@ -118,22 +131,24 @@ export class ValleyRecordings {
   }
 
   // Never schedule a late sound from the download callback.
-  strike(key, speed = 1, gain = 1, delay = 0, reverberate = false) {
+  strike(key, speed = 1, gain = 1, delay = 0, reverberate = false, mix) {
     const data = this.buffers.get('cuts');
     if (this.closed || !cuts[key] || !data) return false;
     const now = this.ctx.currentTime;
-    if (this.active.size >= 5 || now - (this.last.get(key) ?? -1) < .095) return true;
-    this.last.set(key, now);
-    this.playCut(data, key, speed, gain, now, delay);
-    if (reverberate && this.active.size < 5) this.playCut(data, key, 1.1, .43, now, .17);
+    // Nearby combat may fill three voices. Keep two for the player's own cast.
+    const tag = mix ? mix.kind + ':' + key : key;
+    if (this.active.size >= (mix ? 3 : 5) || now - (this.last.get(tag) ?? -1) < .095) return true;
+    this.last.set(tag, now);
+    this.playCut(data, key, speed, gain, now, delay, mix);
+    if (reverberate && this.active.size < 5) this.playCut(data, key, 1.1, .43, now, .17, mix);
     return true;
   }
 
-  playCut(data, key, speed, gain, now, delay) {
-    const voice = this.connect(data, this.effects);
+  playCut(data, key, speed, gain, now, delay, mix) {
+    const voice = this.connect(data, this.effects, mix?.side);
     const { source } = voice;
     source.playbackRate.value = speed;
-    voice.gain.gain.value = levels[key] * gain * (now < this.duckUntil ? .18 : 1);
+    voice.gain.gain.value = levels[key] * gain * (mix?.level ?? 1) * (now < this.duckUntil ? .18 : 1);
     this.active.add(voice);
     source.onended = () => { this.active.delete(voice); release(voice); };
     source.start(now + delay, ...cuts[key]);
@@ -148,10 +163,10 @@ export class ValleyRecordings {
     }
   }
 
-  cast(skill, slot) {
+  cast(skill, slot, mix) {
     const key = CALLS[skill]?.[slot];
     if (!key) return skill === 'hunt' && slot === 0;
-    if (skill === 'ghost' && key === 'fall') return this.strike(key, 1.67, .74, 0, this.crag);
+    if (skill === 'ghost' && key === 'fall') return this.strike(key, 1.67, .74, 0, this.crag && !mix, mix);
     if (skill === 'shield' && slot === 1) {
       if (!this.strike('fall', .68, .67)) return false;
       this.strike('drum', 1.62, .58, .04);
@@ -161,19 +176,20 @@ export class ValleyRecordings {
       skill === 'decoy' ? 1.21 : key === 'snarl' ? .74 : key === 'bell' ? .86 :
         skill === 'frost' ? .97 : [1.06, 1.18, .87][slot];
     const impact = skill === 'stone' && slot !== 1;
-    if (!this.strike(key, rate, slot === 2 ? 1.16 : .94, impact ? .18 : 0)) return false;
+    if (!this.strike(key, rate, slot === 2 ? 1.16 : .94, impact ? .18 : 0, false, mix)) return false;
+    if (mix) return true;
     if (impact) this.strike('wing', 1.32, .58);
     if (skill === 'drought' && slot === 2) this.strike('spark', .7, .68, .2);
     return true;
   }
 
-  connect(buffer, destination) {
+  connect(buffer, destination, side) {
     const source = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
     source.buffer = buffer;
     source.connect(gain);
-    gain.connect(destination);
-    return { source, gain };
+    const pan = routeEffect(this.ctx, gain, destination, side);
+    return { source, gain, pan };
   }
 
   layer(key, level, seconds, bus) {

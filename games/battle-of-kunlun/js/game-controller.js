@@ -251,7 +251,7 @@ export class BattleOfKunlunApp {
     else if (type === 'explosion') this.sound.playExplosion(arg ?? 1);
     else if (type === 'streak') this.sound.playStreak(arg ?? 3);
     else if (type === 'phaseShift') this.sound.playPhaseShift();
-    else this.sound.playEvent(type, arg);
+    else this.sound.playEvent(type, arg, this.renderer);
   }
 
   vibrate(pattern) {

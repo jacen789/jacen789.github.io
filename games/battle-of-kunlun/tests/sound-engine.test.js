@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { fieldMix, hearsCall } from '../js/audio/valley-sound.js';
 import { fieldSamples } from '../js/audio/field-samples.js';
-import { SoundEngine } from '../js/audio/sound-engine.js';
+import { SoundEngine, battleMix } from '../js/audio/sound-engine.js';
 import { HudView } from '../js/ui/hud.js';
 
 function createStrictAudioContext() {
@@ -624,4 +624,58 @@ test('a new stone landing underfoot replaces splashes, and a breach brings back 
   for (let i = 0; i < 12; i++) { me.x -= 6; step(); }
   assert.ok(voices.has('splash'));
   engine.dispose();
+});
+
+test('lock, mountain and enemy cues follow the projected ground and fade beyond each edge', () => {
+  const camera = { camX: 2100, camY: 980, camZoom: 1, team: 0 };
+  const view = { camera, logicalW: 1000, logicalH: 500 };
+  const mix = (x, y = 980, kind = 'enemyUlt') => battleMix(kind, { x, y }, view);
+  assert.equal(mix(2100).side, 0);
+  assert.ok(mix(2500).side > 0 && mix(1800).side < 0);
+  camera.team = 1;
+  assert.ok(mix(2500).side < 0 && mix(1800).side > 0);
+  camera.camZoom = 1.5;
+  assert.ok(mix(2500).level < mix(2100).level);
+  assert.ok(mix(2100, 1280).level < mix(2100).level);
+  assert.equal(mix(3500, 980, 'mountainBreak').level, 0);
+  assert.ok(mix(3500, 980, 'turretLock').level > .6);
+  const { ctx, sources } = createStrictAudioContext();
+  const pans = [];
+  ctx.createStereoPanner = () => {
+    const node = { pan: {}, connect() {}, disconnect() { this.done = true; } };
+    pans.push(node);
+    return node;
+  };
+  ctx.decodeAudioData = () => {};
+  const engine = new SoundEngine();
+  engine.ctx = ctx;
+  engine._ensureGraph();
+  engine.recordings.buffers.set('cuts', {});
+  engine.playEvent('enemyUlt', { x: 3500, y: 980, skill: 'pulse' }, view);
+  assert.equal(sources.length, 0);
+  engine.playEvent('enemyUlt', { x: 2300, y: 980, skill: 'pulse' }, view);
+  engine.playEvent('mountainBreak', { x: 1900, y: 980 }, view);
+  engine.playEvent('spellblade', { skill: 'pulse', slot: 2 }, view);
+  assert.equal(sources.length, 3, 'a remote drum cannot silence our own strike');
+  assert.ok(pans[0].pan.value < 0 && pans[1].pan.value > 0);
+  assert.equal(pans.length, 2);
+  engine.playEvent('turretLock', { x: 2300, y: 980 }, view);
+  assert.equal(pans.length, 4);
+  assert.ok(pans.slice(2).every(p => p.pan.value < 0));
+  for (const s of sources) s.onended();
+  assert.ok(pans.every(p => p.done));
+  assert.equal(engine.recordings.active.size, 0);
+});
+
+test('without a panner or samples, the mono fallback still softens an offscreen break', () => {
+  const { ctx, sources, expCalls } = createStrictAudioContext();
+  const engine = new SoundEngine();
+  engine.ctx = ctx;
+  engine._ensureGraph();
+  const view = { camera: { camX: 1000, camY: 900, camZoom: 1, team: 0 }, logicalW: 800, logicalH: 450 };
+  for (const x of [1300, 1600, 2500]) engine.playEvent('mountainBreak', { x, y: 900 }, view);
+  assert.equal(sources.length, 2);
+  const peaks = expCalls.map(c => c.val).filter(x => x > .001 && x < 1);
+  assert.equal(peaks.length, 2);
+  assert.ok(peaks[0] > peaks[1] && peaks[1] > 0);
 });

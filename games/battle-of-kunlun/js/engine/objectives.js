@@ -110,13 +110,13 @@ export function showStructureBeam(structure, x, y) {
 // Two ranges can overlap at the gate. Keep both targeting lines and
 // damage sources, but only play one warning for simultaneous locks.
 export function syncLockWarning(world) {
-  let warn = false;
+  let warn;
   for (const s of world.structures) {
     const onMe = !s.destroyed && s.lockedTargetId != null && s.lockedTargetId === world.localMechId;
-    if (onMe && !s.prevLockedLocal) warn = true;
+    if (onMe && !s.prevLockedLocal) warn ??= s;
     s.prevLockedLocal = onMe;
   }
-  if (warn) world.pushSound?.('turretLock');
+  if (warn) world.pushSound?.('turretLock', { x: warn.x, y: warn.y });
 }
 
 // Reliable cues carry a world index, never the host's colour or wording.

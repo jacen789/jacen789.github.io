@@ -5,6 +5,10 @@ import { updateMatchWeather } from '../js/core/river-weather.js';
 import { MOUNTAIN_PASSES, acrossPass } from '../js/core/mountain-passes.js';
 import { updatePasses } from '../js/engine/mountain-work.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { activateHeroSkill } from '../js/engine/skills.js';
+import { syncLockWarning } from '../js/engine/objectives.js';
+import { validEvent } from '../js/net/snapshot-decode.js';
+import { processNetEvents } from '../js/net/events.js';
 import { HudView } from '../js/ui/hud.js';
 import { skyCue } from '../js/ui/hud-skills.js';
 
@@ -96,4 +100,46 @@ test('a live mountain change ripples once on the visible side, never on initial 
   assert.equal(cue(0), '');
   updatePasses(w, far.bit);
   assert.equal(w.minimapPings.length, 2);
+  assert.deepEqual(w.soundEvents.filter(e => e.type === 'mountainBreak'),
+    [{ type: 'mountainBreak', arg: { x: pass.x, y: pass.y } }]);
+});
+
+test('only the team that sees a committed enemy ultimate hears it, including guests hearing a bot', () => {
+  for (const visible of [true, false]) {
+    const { w, me, enemy } = setup('flood');
+    enemy.skillCooldowns[2] = 0;
+    w.duelMode = true;
+    w.hasSight = team => team === me.team && visible;
+    const origin = { skill: enemy.ownSkill, x: enemy.x, y: enemy.y };
+    assert.ok(activateHeroSkill(w, enemy, 2));
+    assert.ok(!activateHeroSkill(w, enemy, 2));
+    const audio = w.soundEvents.filter(s => s.type === 'enemyUlt');
+    const cues = w.netEvents.filter(s => s.fx === 'ultCue');
+    assert.equal(audio.length, +visible);
+    assert.equal(cues.length, +visible);
+    if (!visible) continue;
+    assert.deepEqual(audio[0].arg, origin);
+    const { fx, pid, x, y, val } = cues[0];
+    const cue = { id: 1, k: 'fx', fx, who: pid, x, y, c: val };
+    assert.ok(validEvent(cue));
+    assert.ok(!validEvent({ ...cue, c: { ...val, heroIdx: 99 } }));
+    assert.ok(!validEvent({ ...cue, c: { ...val, team: 2 } }));
+    const heard = [];
+    const ctrl = { world: w, seenEventId: 0, onSound: (...args) => heard.push(args) };
+    processNetEvents(ctrl, [cue, cue]);
+    processNetEvents(ctrl, [{ ...cue, id: 2, c: { ...val, team: me.team } }]);
+    assert.deepEqual(heard, [['enemyUlt', origin]]);
+  }
+});
+
+test('a new lock sounds once at the gate that acquired the local hero', () => {
+  const { w, me, enemy } = setup('frost');
+  const gate = { x: 400, y: 590, lockedTargetId: enemy.id };
+  w.structures = [gate];
+  syncLockWarning(w);
+  gate.lockedTargetId = me.id;
+  syncLockWarning(w);
+  syncLockWarning(w);
+  assert.deepEqual(w.soundEvents.filter(e => e.type === 'turretLock'),
+    [{ type: 'turretLock', arg: { x: 400, y: 590 } }]);
 });
