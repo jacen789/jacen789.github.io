@@ -1,4 +1,4 @@
-import { currentBasicAttack } from '../core/constants.js';
+import { currentBasicAttack, meleeReach, nextBasicRange } from '../core/constants.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { canTradeOutside, towerCover } from '../core/siege.js';
@@ -29,27 +29,97 @@ export function leaveLastHit(world, self, soldier) {
     !lineBlockedByWalls(m.x, m.y, soldier.x, soldier.y, world.obstacles || []));
 }
 
-export function lanePressure(world, self, lane) {
-  return world.minions?.some(m => m.alive && m.team !== self.team && m.lane === lane &&
-    gap(self, m) < 640 && world.hasSight?.(self.team, m) !== false);
+// Pick the shot and the destination separately. A visible pair blocking
+// our own file can be behind us and outside striking distance. Inside
+// reach, finish one soldier before changing file. Don't chase through a wall.
+export function readWave(world, self, lane, attack, state) {
+  const reach = attack.melee ? meleeReach(nextBasicRange(self, attack)) : attack.range;
+  let shot = null, target = null, pressure = false;
+  let best = Infinity, closest = Infinity;
+  for (const unit of world.minions || []) {
+    if (!unit.alive || unit.team === self.team) continue;
+    const sameLane = unit.lane === lane;
+    const limit = sameLane ? 800 : reach;
+    const dx = unit.x - self.x, dy = unit.y - self.y;
+    const gapSq = dx * dx + dy * dy;
+    if (gapSq > limit * limit || world.hasSight?.(self.team, unit) === false) continue;
+    if (sameLane && gapSq < 640 ** 2) pressure = true;
+    if (leaveLastHit(world, self, unit) || lineBlockedByWalls(self.x, self.y, unit.x, unit.y, world.obstacles || [])) continue;
+    const distance = Math.sqrt(gapSq);
+    const rank = distance - (unit.hp <= attack.dmg ? 180 : 0) - (unit.id && unit.id === state?.soldierId ? 72 : 0);
+    if (distance <= reach && rank < best) {
+      best = rank;
+      shot = unit;
+    }
+    if (!sameLane || rank >= closest) continue;
+    // A defender may be in reach from the safe side of the stone.
+    // Never walk into the gun to finish a soldier.
+    const settled = unit.id && unit.id === state?.plantedAt;
+    let stopAt = reach - (settled ? 0 : Math.min(42, reach * .17));
+    if (!canTradeOutside(world, self, unit, stopAt)) {
+      if (distance > reach || !canTradeOutside(world, self, unit, reach)) continue;
+      stopAt = reach;
+    }
+    closest = rank;
+    target = { unit, distance, stopAt };
+  }
+  if (state) {
+    state.soldierId = shot?.id ?? target?.unit.id;
+    state.plantedAt = target && target.distance <= target.stopAt ? target.unit.id : null;
+  }
+  return { pressure, shot, target };
 }
 
-// Reach the head of a friendly wave, rather than pacing at a closed gate.
-// Don't leave a tower just as the screen of soldiers is about to arrive.
-export function meetWave(world, self, tower, distance, consider) {
-  if (distance > tower.attackRange + 265 || towerCover(world, tower)) return;
+export function clearLane(self, wave, defend, consider) {
+  if (!wave.target) return;
+  const { unit, distance, stopAt } = wave.target;
+  const step = Math.max(0, distance - stopAt);
+  const scale = step / Math.max(distance, 1);
+  const threatened = defend && gap(defend, unit) < defend.attackRange + 165;
+  const intercept = threatened && (defend.underAttackCd > 0 || gap(defend, unit) < defend.attackRange);
+  // A frontliner returning through a pass should complete the defence,
+  // not plant at maximum reach behind the thrower and leave the gate open.
+  if (intercept && defend.underAttackCd > 0 && currentBasicAttack(self).melee && gap(defend, self) > 145) return;
+  const score = intercept ? 1610 : threatened ? 1390 : self.role === 'assassin' ? 1140 : 1280;
+  consider({
+    x: self.x + (unit.x - self.x) * scale,
+    y: self.y + (unit.y - self.y) * scale,
+    dist: step, soldier: unit, inPosition: !step,
+    kind: 'clear_wave', label: threatened ? '清兵守门' : '清理兵线',
+  }, score - step * .21);
+}
+
+// A long gap is time to meet the next file or help it win a fight.
+// Commit to one meeting point. Recomputing it from the hero's position
+// each step flips the order as soon as the hero turns away from the gate.
+export function meetWave(world, self, tower, distance, state, consider) {
   const { lane } = tower;
+  const edge = laneProjection(tower, lane, self.team).along - tower.attackRange;
   let front = -Infinity;
   for (const m of world.minions || []) {
-    if (!m.alive || m.team !== self.team || m.lane !== lane || gap(m, tower) > 1420) continue;
+    if (!m.alive || m.team !== self.team || m.lane !== lane) continue;
     front = Math.max(front, laneProjection(m, lane, self.team).along);
   }
-  if (!Number.isFinite(front)) return;
-  const edge = laneProjection(tower, lane, self.team).along - tower.attackRange;
-  if (front > edge - 360) return;
-  const point = lanePoint(lane, self.team, front + 160);
-  if (gap(self, point) <= 130) return;
-  consider({ ...point, dist: gap(self, point), kind: 'escort', label: '接应兵线' }, 1190);
+  const prior = state?.meeting;
+  const ready = prior?.tower === tower.id && prior.until > world.simTime;
+  if (front > edge - 340 || towerCover(world, tower) ||
+      (!Number.isFinite(front) && !(world.wave > 0))) {
+    if (state) state.meeting = null;
+    return;
+  }
+  if (!ready && distance > tower.attackRange + 230) return;
+  const at = ready ? prior : {
+    tower: tower.id, until: world.simTime + 16,
+    along: edge - Math.min(760, (edge - front) * .48),
+  };
+  if (front >= at.along - 65) return;
+  if (state) state.meeting = at;
+  const point = lanePoint(lane, self.team, at.along);
+  const d = gap(self, point);
+  const toward = lanePoint(lane, self.team, at.along + 145);
+  consider({ ...point, dist: d, kind: 'escort', label: '接应兵线',
+    guardAngle: d < 48 ? Math.atan2(toward.y - self.y, toward.x - self.x) : null,
+  }, 1160);
 }
 
 export function supportShooter(world, self, allies, consider) {
@@ -82,7 +152,7 @@ export function contestLane(world, self, threats, attack, pierce, health, pressu
     if (!canTradeOutside(world, self, foe, reach)) continue;
     // A melee attacker and a unit routing past a ridge both run towards
     // the target. A clear ranged approach stops one stride inside reach.
-    const step = clear ? 1 - reach / Math.max(1, foe.dist) : 1;
+    const step = clear ? Math.max(0, 1 - reach / Math.max(1, foe.dist)) : 1;
     const x = self.x + (foe.x - self.x) * step;
     const y = self.y + (foe.y - self.y) * step;
     const finish = foe.hpPct < .3;
@@ -91,6 +161,6 @@ export function contestLane(world, self, threats, attack, pierce, health, pressu
       - Math.max(0, foe.dist - reach) * .24 - (clear ? 0 : 80) - (health < .45 ? 130 : 0);
     const label = protect ? '保护射手' : finish ? '追击残敌' : back ? '切入后排' :
       aid && foe.dist > 580 ? '支援队友' : '迎击敌人';
-    consider({ x, y, dist: Math.abs(step * foe.dist), kind: 'intercept', label, foe }, score);
+    consider({ x, y, dist: Math.abs(step * foe.dist), kind: 'intercept', label, foe, inPosition: step <= .035 }, score);
   }
 }

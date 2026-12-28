@@ -25,7 +25,7 @@ import {
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { activeLane, contestLane, lanePressure, meetWave, supportShooter } from './team-play.js';
+import { activeLane, clearLane, contestLane, readWave, meetWave, supportShooter } from './team-play.js';
 import { openingHunt, breachedLane, escortSoldier, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
 import { structureSight } from '../core/team-sight.js';
 import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/lanes.js';
@@ -202,7 +202,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const markedTower = signal?.kind === 'attack' && snapshot.structures?.find(s =>
     !s.destroyed && s.kind === 'turret' && s.team === enemyTeam && onMark(signal, s));
   const lane = markedTower?.lane || escort?.lane || activeLane(snapshot, self);
-  const pressure = lanePressure(snapshot, self, lane);
+  const wave = readWave(snapshot, self, lane, aaCfg, botState);
+  const pressure = wave.pressure;
   const healthy = selfHpPct >= retreatHp && !self.returningToSpring;
   const hunter = role === 'assassin';
   const homeCamp = openingHunt(self);
@@ -211,6 +212,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     supportShooter(snapshot, self, threats.allies, consider);
   }
   const defend = getTeamTurret(snapshot, selfTeam, lane);
+  if (healthy && !opening && !snapshot.practice && !assigned.includes(self)) {
+    clearLane(self, wave, defend, consider);
+  }
   if (defend?.underAttackCd > 0 && (snapshot.practice || defend.role === 'outer') && selfHpPct > .28) {
     const gap = Math.hypot(hx - defend.x, hy - defend.y);
     consider({ x: defend.x, y: defend.y, dist: gap, kind: 'defend_tower', label: '回防' + laneName(lane, selfTeam) },
@@ -276,7 +280,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     const idleTower = siegeObj.kind === 'turret' && !supported && !escort;
     const siegeScore = (idleTower ? Math.min(pushBonus, 1160) : pushBonus) -
       Math.min(ds, 1050) * .22 + (supported ? 260 : 0);
-    if (idleTower && healthy && !pressure && !snapshot.practice) meetWave(snapshot, self, siegeObj, ds, consider);
+    if (idleTower && healthy && !wave.target && !snapshot.practice && !opening) {
+      meetWave(snapshot, self, siegeObj, ds, botState, consider);
+    } else if (botState) botState.meeting = null;
     // A side-lane spawn can be a few steps outside the road. Guide the
     // first bend via the friendly line before routing across the jungle.
     const leavingHome = lane !== 'mid' && siegeObj.lane && !snapshot.practice && myFountain &&
@@ -526,6 +532,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       kind: 'lane_push', label: '兵线推进' };
   }
 
+  if (best?.inPosition && best.foe && roleDesiredAngle == null) {
+    roleDesiredAngle = Math.atan2(best.foe.y - hy, best.foe.x - hx);
+  }
   const ghostActive = (self.ghostTimer || 0) > 0;
   let routed = { angle: roleDesiredAngle ?? Math.atan2(best.y - hy, best.x - hx), blockedByWall: false, wallDist: Infinity };
   if (roleDesiredAngle === null) {
@@ -567,6 +576,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     primarySiegeStruct,
     canShootStructure,
     passingShot,
+    soldier: wave.shot,
     kiting,
     reason: roleLabel || best.label,
   };

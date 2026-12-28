@@ -17,6 +17,17 @@ export function bracedSiege(world, target, stone) {
     u.team === ownerTeam && u.team !== target.team && inTowerFire(target, u, world.obstacles)) ?? false;
 }
 
+// Striking a protected defender overrides a soldier lock. The same
+// window informs the next shot and the decision to step across the rim.
+export function provokesTower(world, tower, attacker) {
+  if (attacker.lastHeroDmgVictimTeam !== tower.team ||
+      (world.simTime || 0) - (attacker.lastHeroDmgTime ?? -999) > TURRET_HEAT_CONFIG.championAggroWindow) return false;
+  const dx = (attacker.lastHeroDmgX ?? attacker.x) - tower.x;
+  const dy = (attacker.lastHeroDmgY ?? attacker.y) - tower.y;
+  const reach = tower.attackRange || (tower.kind === 'base' ? 310 : 270);
+  return dx * dx + dy * dy <= (reach + TURRET_HEAT_CONFIG.allyProtectPad) ** 2;
+}
+
 // A soldier breaks armour even if the tower has turned on a diver.
 export function hasSiegeWave(world, tower) {
   // Guests draw interpolated, rounded soldiers. A fraction at the rim
@@ -115,7 +126,7 @@ export function canTradeOutside(world, unit, target, reach) {
     if (s.kind !== 'turret' || s.destroyed || s.team === unit.team) continue;
     const limit = s.attackRange + HEAD_R;
     if (pointToSegmentDistSq(s.x, s.y, unit.x, unit.y, x, y) > limit * limit) continue;
-    if (s.lockedTargetId === unit.id || !towerCover(world, s)) return false;
+    if (s.lockedTargetId === unit.id || provokesTower(world, s, unit) || !towerCover(world, s)) return false;
   }
   return true;
 }
@@ -144,7 +155,7 @@ export function towerApproach(world, tower, pilot) {
 
 // The next gun or the edge of the map can cut off a retreat. Try a
 // short radial exit first and fan out if it would enter another ring.
-function retreatBearing(world, tower, hero, radial) {
+export function retreatBearing(world, tower, hero, radial) {
   const edge = HEAD_R + 9;
   const radius = tower.attackRange + 48;
   const walls = world.obstacles || ARENA_OBSTACLES;
@@ -218,12 +229,12 @@ export function waitForCover(world, tower, pilot, { lead = false, rejoining = fa
   const edge = Math.hypot(dx, dy) - tower.attackRange;
   if (edge > WAIT_MARGIN + BEAST_SPACING) return null;
   if (edge > WAIT_MARGIN && (rejoining || !behindAlly(world, tower, pilot))) return null;
-  const locked = tower.lockedTargetId === pilot.id;
+  const locked = tower.lockedTargetId === pilot.id || provokesTower(world, tower, pilot);
   const wave = hasSiegeWave(world, tower);
   if (!locked && (wave || isTankingTower(world, tower))) return null;
   // Only volunteer an AI frontliner when allies can take advantage of
   // the opening. Don't rush ahead of a soldier already on its way.
-  if (lead && pilot.hp > pilot.maxHp * .62 && !lockHeat(tower) &&
+  if (lead && !provokesTower(world, tower, pilot) && pilot.hp > pilot.maxHp * .62 && !lockHeat(tower) &&
       !wave && !world.minions?.some(u => u.team === pilot.team && u.alive && u.lane === tower.lane &&
         Math.hypot(tower.x - u.x, tower.y - u.y) <= tower.attackRange + 330)) return null;
   const inOtherRing = world.structures.some(s =>

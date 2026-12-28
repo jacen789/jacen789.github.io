@@ -1,5 +1,6 @@
 import { canFlyOverWall, planCast } from '../core/skill-targeting.js';
-import { canTargetStructure, hasSiegeWave, needsTowerShield } from '../core/siege.js';
+import { canTargetStructure, hasSiegeWave, needsTowerShield, provokesTower, towerCover } from '../core/siege.js';
+import { planArt } from '../core/art-targets.js';
 import { chooseBeastArt } from './beast-tactics.js';
 import {
   ARENA_FOUNTAINS,
@@ -19,6 +20,55 @@ import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { inTowerRing } from '../core/lanes.js';
 import { getMechTier } from '../core/roster.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
+
+// Only spend an opening area or line attack on a group. Reserve leaps,
+// heals, escapes and ultimates for the next contest. Spots take a real
+// distance so the skill lands among the soldiers, not at maximum range.
+export function waveCast(world, self, strat, skills) {
+  const first = strat.target?.soldier;
+  const q = skills.sk0;
+  if (!first || strat.nearestOppDist < 570 || skills.wantsS1 || skills.wantsS2 || skills.wantsUlt ||
+      self.skillCooldowns?.[0] > 0 || self.dashTimer > 0 || self.castAnimTimer > 0 ||
+      self.abilityWindup > 0 || self.landing || !(q.dmg > 0)) return;
+  const radial = q.kind === 'pulse_slam';
+  if (!radial && q.kind !== 'volley' && q.kind !== 'current' &&
+      !['spot', 'fork', 'fan', 'line'].includes(q.aim)) return;
+  const reach = (radial ? q.radius : q.range) - 8;
+  if (!(Math.hypot(first.x - self.x, first.y - self.y) <= reach)) return;
+  for (const other of world.minions || []) {
+    if (other === first || other.team === self.team || !other.alive || other.lane !== first.lane ||
+        Math.hypot(other.x - first.x, other.y - first.y) > 155 ||
+        Math.hypot(other.x - self.x, other.y - self.y) > reach ||
+        first.hp + other.hp < q.dmg * 1.5 || world.hasSight?.(self.team, other) === false ||
+        lineBlockedByWalls(self.x, self.y, other.x, other.y, world.obstacles || [])) continue;
+    const center = q.aim === 'spot' || q.aim === 'fan' || q.aim === 'fork' || q.count > 1;
+    const dx = (center ? (first.x + other.x) / 2 : first.x) - self.x;
+    const dy = (center ? (first.y + other.y) / 2 : first.y) - self.y;
+    return { angle: Math.atan2(dy, dx), distance: q.aim === 'spot' ? Math.hypot(dx, dy) : null };
+  }
+}
+
+// Check the actual landing after aim and distance have been chosen.
+// A leap that gets a trapped ally out of range stays available.
+export function riskyLanding(world, unit, slot, skill, aim, distance) {
+  if (!skill?.dashDist) return false;
+  let end;
+  for (const gun of world.structures || []) {
+    if (gun.destroyed || gun.team === unit.team || gun.kind !== 'turret') continue;
+    const start = Math.hypot(gun.x - unit.x, gun.y - unit.y);
+    if (start > gun.attackRange + dashRange(world, unit, skill) + 36) continue;
+    if (gun.lockedTargetId !== unit.id && !provokesTower(world, gun, unit) && towerCover(world, gun)) continue;
+    if (!end) {
+      if (skill.aim) end = planArt(world, unit, slot, aim, true, distance).end;
+      else {
+        const cast = planCast(world, unit, skill, aim, distance);
+        end = dashEnd(world, unit, cast.angle, cast.reach, skill, true);
+      }
+    }
+    if (end && inTowerRing(gun, end)) return true;
+  }
+  return false;
+}
 
 function guardingTower(world, self, point) {
   return world.structures?.find(s => s.team !== self.team && !s.destroyed && inTowerRing(s, point));

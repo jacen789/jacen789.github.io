@@ -1,7 +1,7 @@
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
-import { defenseDamage, towerCover, isTankingTower } from '../core/siege.js';
+import { defenseDamage, towerCover, isTankingTower, provokesTower } from '../core/siege.js';
 import { canSiegeFrom } from '../core/lanes.js';
 import { teamPalette } from '../core/roster.js';
 import { frontTower, protectsJade } from '../core/battle-guide.js';
@@ -334,11 +334,8 @@ export function stepStructuresAndNeutrals(world, dt) {
   if (world.state !== 'playing') return;
 
   // 2. Turrets & Bases: MOBA champion-aggro priority + consecutive laser heat ramp-up + live lock-on telegraph
-  const aggroWin = TURRET_HEAT_CONFIG?.championAggroWindow ?? 1.2;
-  const protectPad = TURRET_HEAT_CONFIG?.allyProtectPad ?? 110;
   const maxHeat = TURRET_HEAT_CONFIG?.maxStacks ?? 3;
   const heatReset = TURRET_HEAT_CONFIG?.resetSec ?? 2.5;
-  const nowSim = world.simTime || 0;
 
   if (Array.isArray(world.structures)) {
     for (let i = 0; i < world.structures.length; i++) {
@@ -369,7 +366,6 @@ export function stepStructuresAndNeutrals(world, dt) {
       if (s.tankId != null && !isTankingTower(world, s)) s.tankId = null;
       const range = s.attackRange || (s.kind === 'base' ? 310 : 270);
       const r2 = range * range;
-      const protectR2 = (range + protectPad) * (range + protectPad);
       let target = null;
       let bestScore = Infinity;
 
@@ -382,11 +378,7 @@ export function stepStructuresAndNeutrals(world, dt) {
         // Shared sight can reveal a flanker, but the gun still needs a clear shot.
         if (lineBlockedByWalls(s.x, s.y, e.x, e.y, world.obstacles)) continue;
 
-        // MOBA Champion-Aggro: enemy hero who recently hit an ally protected under turret gets top priority
-        const recentHeroHit = (nowSim - (e.lastHeroDmgTime ?? -999)) <= aggroWin && e.lastHeroDmgVictimTeam === s.team;
-        const vdx = (e.lastHeroDmgX ?? e.x) - s.x;
-        const vdy = (e.lastHeroDmgY ?? e.y) - s.y;
-        const isDivingAlly = recentHeroHit && (vdx * vdx + vdy * vdy <= protectR2);
+        const isDivingAlly = provokesTower(world, s, e);
 
         const aggroMult = isDivingAlly ? 0.12 : (e.id === s.lastTargetId ? 0.62 : 1.0);
         const score = d2 * aggroMult - (isDivingAlly ? r2 : 0);

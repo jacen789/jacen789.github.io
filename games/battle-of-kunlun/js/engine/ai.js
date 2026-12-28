@@ -1,14 +1,15 @@
 import { openShortcut, closeBehind } from './pass-tactics.js';
-import { drumReach, escapeGlide } from './ai-skills.js';
+import { drumReach, escapeGlide, riskyLanding, waveCast } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
-import { canTargetStructure, hasSiegeWave, waitForCover } from '../core/siege.js';
-import { leaveLastHit } from './team-play.js';
+import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
+import { towerFooting } from './tower-footing.js';
 import { nearestMinion } from './minions.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import {
   ARENA_OBSTACLES,
+  BEAST_SPACING,
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_ROSTER,
@@ -55,6 +56,39 @@ export function planCrossing(world, mech, target, nearestOppDist = Infinity) {
   return { angle: Math.atan2(entry.y - mech.y, entry.x - mech.x) };
 }
 
+function inLineOfFire({ x, y }, threats, trading = false) {
+  return threats.arrows.some(a => !(trading && a.stone) && pointToSegmentDistSq(x, y, a.x, a.y, a.nx2, a.ny2) < a.r ** 2) ||
+    threats.sniperRays.some(r => pointToSegmentDistSq(x, y, r.x1, r.y1, r.x2, r.y2) < r.w ** 2);
+}
+
+function warned(point, threats, trading) {
+  const covers = z => (point.x - z.x) ** 2 + (point.y - z.y) ** 2 < (z.r + HEAD_R + 18) ** 2;
+  return inLineOfFire(point, threats, trading) || threats.bossAoes.some(covers) ||
+    threats.mineZones.some(covers) || threats.frostZones.some(covers);
+}
+
+// Commit to one short sidestep. Don't alternate left and right when
+// consecutive arrows disagree on the best way around a stationary ally.
+// A new obstacle or a safer exit cancels the step immediately.
+function dodgeStep(world, unit, state, threats, steering, trading) {
+  const warning = warned(unit, threats, trading);
+  const now = world.simTime || 0;
+  if (!warning && !(state.stepUntil > now)) return null;
+  const step = angle => ({ x: unit.x + Math.cos(angle) * 38, y: unit.y + Math.sin(angle) * 38 });
+  if (state.stepUntil > now && now > state.steppedAt) {
+    const next = step(state.stepAngle);
+    if (!lineBlockedByWalls(unit.x, unit.y, next.x, next.y, world.obstacles || [], HEAD_R - .01) &&
+        !threats.blockers.some(b => (b.x - next.x) ** 2 + (b.y - next.y) ** 2 < BEAST_SPACING ** 2) &&
+        (!warned(next, threats, trading) || (warning && warned(step(steering.angle), threats, trading)))) {
+      return state.stepAngle;
+    }
+  }
+  state.steppedAt = now;
+  state.stepUntil = warning ? now + .16 : 0;
+  state.stepAngle = steering.angle;
+  return warning ? steering.angle : null;
+}
+
 // A clear bend is enough. Never stop for a channel under a tower,
 // beside a hunting pack, or on an incoming line of fire.
 function restPlan(world, unit, strat, threats) {
@@ -62,20 +96,17 @@ function restPlan(world, unit, strat, threats) {
   if (target?.kind !== 'fountain') return null;
   const { x, y } = unit;
   const channel = unit.recallTimer > 0;
-  const inLineOfFire = () =>
-    threats.arrows.some(a => pointToSegmentDistSq(x, y, a.x, a.y, a.nx2, a.ny2) < a.r ** 2) ||
-    threats.sniperRays.some(r => pointToSegmentDistSq(x, y, r.x1, r.y1, r.x2, r.y2) < r.w ** 2);
   // Step away from a newly visible threat, without dropping the spring
   // as our destination. Finish a recall already inside its last beat.
   if (channel && unit.recallTimer > .18 && (
     threats.enemies.some(e => e.dist < 420 && !lineBlockedByWalls(x, y, e.x, e.y, world.obstacles)) ||
-    threats.bossAoes.some(a => Math.hypot(a.x - x, a.y - y) < a.r + HEAD_R) || inLineOfFire()
+    threats.bossAoes.some(a => Math.hypot(a.x - x, a.y - y) < a.r + HEAD_R) || inLineOfFire(unit, threats)
   )) return null;
   if (!target.home && !channel) {
     if (target.dist < 760 || !canStartRecall(unit) || unit.attackAnimTimer > 0 ||
         unit.combatDelay > 1.8 || strat.nearestOppDist < 450 || strat.passingShot ||
         threats.bossAoes.length || threats.mineZones.some(m => Math.hypot(m.x - x, m.y - y) < m.r + HEAD_R) ||
-        inLineOfFire() || nearestMinion(world, unit, 265) ||
+        inLineOfFire(unit, threats) || nearestMinion(world, unit, 265) ||
         world.structures?.some(s => s.team !== unit.team && !s.destroyed && Math.hypot(s.x - x, s.y - y) <= s.attackRange) ||
         world.neutrals?.some(c => c.alive && Math.hypot(c.x - x, c.y - y) < 255 &&
           !lineBlockedByWalls(x, y, c.x, c.y, world.obstacles))) return null;
@@ -208,8 +239,10 @@ export class ArenaAI {
       (retreat || strat.nearestOppDist > 360) && !world.isMechStealthedFrom?.(mech, -1) &&
       !threats.nests.some(n => Math.hypot(goal.x - n.x, goal.y - n.y) < n.r));
 
+    const changedOrder = botState.order !== goal?.kind;
+    botState.order = goal?.kind;
     const urgent =
-      isHuman || retreat ||
+      changedOrder || isHuman || retreat ||
       mech.x < 130 ||
       mech.x > worldW - 130 ||
       mech.y < 130 ||
@@ -286,12 +319,14 @@ export class ArenaAI {
       (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, camp.x, camp.y, obstacles))
     );
 
-    const minion = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
-    const soldier = minion && !leaveLastHit(world, mech, minion) && minion;
+    const soldier = strat.soldier;
     const wantsAttack = !hidingLowHp && Boolean(oppVisible || structInRange || campInRange || soldier);
     const siegeWindow = structInRange && hasSiegeWave(world, strat.primarySiegeStruct) &&
       (!oppVisible || opponent.hpPct > .28);
-    const primaryTarget = oppVisible && !siegeWindow
+    const clearing = soldier && !siegeWindow && (goal?.kind === 'clear_wave' ||
+      goal?.kind === 'defend_tower' || goal?.kind === 'defend_base') &&
+      (!opponent || (opponent.hpPct > .32 && opponent.dist > 210 && soldier.hp <= aaCfg.dmg));
+    const primaryTarget = clearing ? soldier : oppVisible && !siegeWindow
       ? opponent
       : (structInRange ? strat.primarySiegeStruct : soldier || (campInRange ? camp : strat.nearestOpp));
 
@@ -324,30 +359,36 @@ export class ArenaAI {
     const uncontested = strat.nearestOppDist > 500 && !threats.arrows.length &&
       !threats.sniperRays.length && !threats.bossAoes.length &&
       !threats.mineZones.length && !threats.frostZones.length;
+    // A healthy pilot can trade a small stone for a confirmed shot.
+    // Shielding, recall, larger projectiles and low health still react.
+    const trading = hpRatio >= .62 && wantsAttack && !oppVisible;
+    const sidestep = retreat || crossing || goal?.campObj ? null : dodgeStep(world, mech, botState, threats, steerInfo, trading);
+    const warning = sidestep != null;
+    if (warning && sidestep !== steerInfo.angle) steerInfo = { ...steerInfo, angle: sidestep };
     let wait = null;
-    if (Number.isFinite(strat.target?.guardAngle) && uncontested && !steerInfo.danger) {
+    if (Number.isFinite(strat.target?.guardAngle) && uncontested && !warning && !steerInfo.danger) {
       wait = { angle: strat.target.guardAngle, throttle: 0 };
     }
-    if (strat.target?.kind === 'siege_turret' && !crossing && (!steerInfo.danger || uncontested)) {
-      const tower = strat.primarySiegeStruct;
-      const lead = role === 'warrior' && threats.allies.some(a => a.dist < 280);
-      wait = waitForCover(world, tower, mech, { lead, rejoining: strat.target.rejoining });
-      if (wait && strat.kiting && !wait.throttle) wait = null;
-      if (wait) reason = wait.throttle ? '退出射程' : '等兵进圈';
-    }
-    if (!wait && strat.target?.kind !== 'siege_turret' && !crossing) {
-      const gun = world.structures?.find(s => !s.destroyed && s.kind === 'turret' &&
-        s.team !== mech.team && s.lockedTargetId === mech.id);
-      if (gun) {
-        wait = waitForCover(world, gun, mech);
-        if (wait) reason = '退出射程';
+    if (!crossing && !retreat) {
+      const footing = towerFooting(world, mech, botState, strat, steerInfo, threats, attackAim,
+        oppVisible || Boolean(soldier), warning);
+      if (footing) {
+        wait = footing;
+        if (footing.reason) reason = footing.reason;
       }
+    }
+
+    const canPlant = !strat.kiting && !warning;
+    const holdDuel = aaCfg.melee || role === 'support' || role === 'assassin';
+    if (!wait && goal?.kind === 'intercept' && holdDuel && !ignoreHazards && canPlant &&
+        opponent && (goal.inPosition || opponent.dist < heroReach - 18) && Number.isFinite(attackAim)) {
+      wait = { angle: attackAim, throttle: 0 };
     }
     // Once the feet are in place, don't step back and forth across a
     // computed firing point. A defender, warning or loss of cover breaks
     // the stance immediately. Re-evaluate the lock even between shots.
     if (!wait && structInRange && strat.target?.inPosition && primaryTarget === strat.target.structObj &&
-        Number.isFinite(attackAim) && uncontested && !steerInfo.danger &&
+        Number.isFinite(attackAim) && canPlant && strat.nearestOppDist > 285 && !steerInfo.danger &&
         !world.structures.some(s => !s.destroyed && s.lockedTargetId === mech.id)) {
       wait = { angle: attackAim, throttle: 0 };
       reason = strat.reason;
@@ -358,7 +399,10 @@ export class ArenaAI {
       wait = { angle: attackAim, throttle: 0 };
       reason = strat.reason;
     }
-    if (!wait && goal?.kind === 'rally' && goal.inPosition && !steerInfo.danger &&
+    if (!wait && goal?.kind === 'clear_wave' && goal.inPosition && soldier && canPlant && !opponent) {
+      wait = { angle: attackAim ?? mech.angle, throttle: 0 };
+    }
+    if (!wait && goal?.kind === 'rally' && goal.inPosition && !warning && !steerInfo.danger &&
         !strat.kiting && !threats.bossAoes.length && !threats.sniperRays.length) {
       wait = { angle: attackAim ?? mech.angle, throttle: 0 };
     }
@@ -392,23 +436,29 @@ export class ArenaAI {
     }
     const reaction = casual ? world.simTime - botState.noticedAt : Infinity;
     const hold = casual && (reaction < .6 || mech.nextTactic > world.simTime);
-    const first = !hold && skills.wantsS1;
-    const second = !hold && skills.wantsS2 && !(casual && first);
+    const sweep = !warning && !siegeWindow && waveCast(world, mech, strat, skills);
+    const qAim = sweep?.angle ?? (skills.sk0.aim ? skills.aim : skillAim1);
+    const qDistance = sweep?.distance ?? skills.distance;
+    const eAim = skills.sk1.aim ? skills.aim : skillAim2;
+    const first = !hold && (skills.wantsS1 || Boolean(sweep)) &&
+      !riskyLanding(world, mech, 0, skills.sk0, qAim, qDistance);
+    const second = !hold && skills.wantsS2 && !(casual && first) &&
+      !riskyLanding(world, mech, 1, skills.sk1, eAim, skillDistance2);
     return {
       angle: wait?.angle ?? steerInfo.angle,
       throttle: wait?.throttle ?? skills.throttle ?? 1,
       boost: false,
       attack: wantsAttack && (!oppVisible || reaction >= .32),
-      preyId: mech.ownSkill === 'hunt' && !siegeWindow ? opponent?.id : undefined,
+      preyId: mech.ownSkill === 'hunt' && !siegeWindow && !clearing ? opponent?.id : undefined,
       skill1: first,
       skill2: second,
       phase: skills.wantsUlt && (!casual || (!hold && !first && !second)),
       spaced: casual,
       attackAim,
-      skillDistance1: skills.distance,
+      skillDistance1: qDistance,
       skillDistance2,
-      skillAim1: skills.sk0.aim ? skills.aim : skillAim1,
-      skillAim2: skills.sk1.aim ? skills.aim : skillAim2,
+      skillAim1: qAim,
+      skillAim2: eAim,
       ultAim: skills.sk0.aim ? skills.aim : ultAim,
       portal: crossing?.portal,
       target: strat.target,
