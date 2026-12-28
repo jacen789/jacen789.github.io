@@ -101,10 +101,16 @@ export class ComboAttempt {
     this.started = true;
     if (slot !== this.steps[this.index]?.slot) this.index = 0;
     if (!this.index) {
-      this.fan = this.jump = null;
+      this.fan = this.jump = this.aimHint = null;
       if (!first) return;
       this.firstAt = world.simTime;
       this.echoes = world.practice.echoHits || 0;
+    }
+    const step = this.steps[this.index];
+    if (step.back && Number.isFinite(pilot.castAimAngle)) {
+      const { rival } = world.practice.exchange;
+      const towards = Math.atan2(rival.y - pilot.y, rival.x - pilot.x);
+      if (Math.cos(pilot.castAimAngle - towards) >= 0) this.aimHint = step.key + ' 要背向对手';
     }
     if (pilot.ownSkill === 'pulse' && slot === 1 && this.steps[this.index + 1]?.key === 'Q') {
       this.jump = pilot.landing;

@@ -494,6 +494,33 @@
     .loadout { overflow: visible }
     .loadout:has(.growth[open]) { min-height: 206px }
   }
+  @container arena (width >= 440px) and (height < 305px) {
+    /* Keep all four rows, all four buttons and all three seals reachable
+       without scrolling one of the controls behind the launch bar. */
+    #hero-roster-grid > span { display: none }
+    #hero-roster-grid { grid-template-rows: repeat(4, minmax(38px, 1fr)); gap: 2px 3px }
+    .launch-card #hero-roster-grid .hero-card { min-height: 0 }
+    .hangar { padding-block: 0 1px }
+    .moba-stage { height: calc(100% - 4px) }
+    .setup h3 { display: none }
+    .setup:has(#core-mod-bar) > .skill-notes:not(:has([open])) { grid-column: 1; width: 49px; height: 44px }
+    .setup > .skill-notes .hero-kit-list { display: none }
+    .setup > .skill-notes .growth:not([open]) summary { right: auto; left: 0 }
+    .setup #core-mod-bar { grid-column: 2 }
+    .setup #core-desc { font-size: 11px; line-height: 1.15; margin-top: 2px }
+    /* Borrow the portrait row for reading. Keep the trial button beside
+       the fold control so one can still practise the selected skill. */
+    .hero-brief:has(.growth[open]) { position: relative; display: flex; flex-direction: column }
+    .hero-brief:has(.growth[open]) .hero-stage-banner { display: contents }
+    .hero-brief:has(.growth[open]) :is(.hero-stage-info, .portrait, #try-skill svg) { display: none }
+    .hero-brief:has(.growth[open]) #try-skill {
+      top: 45px; right: 49px; bottom: auto; width: 44px; height: 44px; padding: 0; z-index: 1;
+    }
+    .hero-brief:has(.growth[open]) .loadout { flex: 1 }
+    .setup .skill-notes:has(.growth[open]) #hero-spot-stats {
+      padding-right: 94px; font-size: 11px; line-height: 1.25; flex-wrap: wrap;
+    }
+  }
   @container arena (height < 305px) {
     .hangar { justify-content: start }
     .hero-brief { grid-template-rows: 54px minmax(0, 1fr) }

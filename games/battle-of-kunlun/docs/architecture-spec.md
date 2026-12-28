@@ -56,7 +56,8 @@
 | 文件 | 职责 |
 | --- | --- |
 | `engine/practice.js`、`combo-lesson.js` | 摆放实战单位，三类示范共用出招和冷却，记录按键、时刻、命中与救助 |
-| `ui/lesson-library.js` · `ui/lesson-result.js` | 切换当前教学，读出实际这一轮与上次的对照。切课或关窗后已过期的加载不能控制新场景。 |
+| `ui/overview.js`、`ui/guide.js` | 总览、操作说明和图鉴共用同一对话框。路线取自战场坐标。外借一只神兽进入演示时只改变临时场景，退出恢复入口、标签页和滚动位置。 |
+| `ui/lesson-library.js` · `ui/lesson-result.js` | 备战选课与教学换课共用一个选择器。备战取消不加载战场，换课取消仅恢复原先播放中的示范。读出本次位移、实际治疗与命中结果，特性保留上次读数对照。切课或关窗后已过期的加载不能控制新场景。 |
 | `engine/combo-routes.js` | 以所选神兽和打法决定布场、按键、时机和教学目的。教学控制器负责走位及按键，不改技能结算。普通交锋保留自由尝试。 |
 | `engine/lesson-scenes.js` | 为普攻、单招、特性提供交锋条件，切换对照时重建同一场景，读真实结算 |
 | `engine/roaming.js`、`observation.js`、`weather-trial.js` | 漫游、观兽、河湾的时间、地表和可控对照条件 |

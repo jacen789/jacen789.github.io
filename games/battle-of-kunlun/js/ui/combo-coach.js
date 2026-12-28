@@ -16,6 +16,7 @@ const finishTips = {
 export function attemptHint(world, pilot) {
   const { attempt, exchange: round, echoHits } = world.practice;
   const { index, steps, fan, jump } = attempt;
+  if (attempt.aimHint && index) return attempt.aimHint;
   if (!index && attempt.started) return '试从 ' + steps[0].key + ' 起手';
   if (round.lesson?.subject?.length === 1) {
     const { slot, key, hint } = steps[0];
@@ -35,7 +36,7 @@ export function attemptHint(world, pilot) {
     const hits = fan.get(round.rival.id) || 0;
     if (hits) {
       const next = steps[index];
-      return 'Q 射中 ' + hits + ' 箭' + (next ? ' · 按 ' + next.key : '');
+      return 'Q 射中 ' + hits + ' 箭' + (next ? ' · ' + (next.back ? '向后拖 ' : '按 ') + next.key : '');
     }
     if (!world.barrageArrows.some(a => a.volley === fan)) return 'Q 落空 · 贴近再试';
   }
@@ -56,6 +57,7 @@ export function fanTip(world, pilot) {
   if (!fan) return '';
   const hits = fan.get(exchange.rival.id);
   if (!hits || hits >= 3 || world.barrageArrows.some(a => a.volley === fan)) return '';
+  if (attempt.steps[0].key === 'Q') return '贴近对手再按 Q';
   if (!attempt.firedInAir) return 'Q 晚了 · 落地会推远';
   if (pilot.shortGlide) return '岸上短跃 · 试入夜';
   return attempt.index < attempt.steps.length ? '出箭时还没飞近' : '下次飞近再按 Q';

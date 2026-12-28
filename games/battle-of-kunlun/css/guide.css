@@ -554,3 +554,91 @@
   #valley-atlas button, #valley-atlas #atlas-spots button { padding-inline: 5px }
   #valley-atlas #atlas-spots button { min-height: 28px; letter-spacing: 0 }
 }
+
+/* The first reading has one goal, the current beast and three trials.
+   More detail lives in the other tabs. */
+.first-goal, .first-beast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding-bottom: clamp(8px, 1.7vh, 15px);
+  border-bottom: 1px solid var(--guide-line);
+  margin-bottom: clamp(8px, 1.7vh, 15px);
+}
+#reading-overview p { line-height: 1.6; margin-top: 5px }
+.first-goal button { grid-column: 2; grid-row: 1 / 3 }
+.first-beast h3 { color: #aff4dc }
+#reading-overview button {
+  min-height: 44px;
+  min-width: 46px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  color: #aff4dc;
+  border: 1px solid #7ac3ae5e;
+  background-color: #12434285;
+  font: 600 14px/1.4 var(--fx-font-sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#reading-overview button:is(:hover, :focus-visible), #beast-index button[data-tour]:is(:hover, :focus-visible) {
+  border-color: var(--guide-title);
+  color: var(--guide-title);
+}
+#field-lessons {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+#field-lessons button {
+  padding-inline: 6px;
+  background-color: #192f3d;
+  border-color: var(--guide-line);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #ffdfa4;
+  text-align: left;
+}
+#field-lessons span { white-space: nowrap }
+#field-lessons small { color: var(--paper); display: block; font-size: 12px; font-weight: 400 }
+#field-lessons .manual-portrait {
+  display: block;
+  width: clamp(29px, 4.1vw, 38px);
+  aspect-ratio: 1;
+  border-radius: 50% 12px 50% 12px;
+}
+#reading-overview .first-keys { margin-top: 9px; color: #c0d2d9; font-size: 13px }
+.first-keys b { color: #9edacc; font-weight: 600 }
+.beast-actions { display: flex; flex-direction: row-reverse; gap: 6px }
+#beast-index button[data-tour] { color: var(--guide-title); border-color: #f6da9d63; background-color: #413624ad }
+#quick-guide { min-height: 44px; min-width: 44px; background: #16625d40; border-color: #81dcc549; color: #adf1df }
+@media (max-height: 450px), (max-width: 740px) {
+  .manual-body #reading-overview { padding-block: 10px }
+  #reading-overview h3 { font-size: 16px }
+  #reading-overview p { font-size: 13px; line-height: 1.47; margin-top: 4px }
+  #reading-overview button { padding: 4px 7px; font-size: 13px }
+  #field-lessons button { gap: 4px; font-size: 12px }
+  #beast-index h3 { font-size: 16px }
+  #beast-index p { font-size: 13px }
+}
+@media (max-width: 723px) {
+  #field-lessons button { justify-content: center; text-align: center; padding-inline: 1px }
+  #field-lessons .manual-portrait { display: none }
+  .beast-actions { flex-direction: column-reverse }
+  #beast-index button { font-size: 13px }
+}
+@media (max-width: 570px), (max-height: 310px) {
+  .manual-body #reading-overview { padding-block: 7px }
+  #reading-overview h3 { font-size: 14px }
+  #reading-overview p { font-size: 12px; line-height: 1.42 }
+  #reading-overview button { padding-inline: 5px; font-size: 12px }
+  #manual-map:has(~ #reading-overview:not([hidden])) { flex-basis: 33% }
+  #field-lessons { gap: 3px }
+  #field-lessons button { padding-inline: 1px }
+  .first-goal, .first-beast { gap: 1px 6px; margin-bottom: 6px; padding-bottom: 6px }
+  .first-goal h3 { grid-column: 1 / -1 }
+  .first-goal button { grid-row: 2 }
+  #manual-map:has(~ #reading-overview:not([hidden])) figcaption { font-size: 11px }
+}

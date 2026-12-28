@@ -1,4 +1,4 @@
-import { chooseLesson, closeLessons } from './lesson-library.js';
+import { closeLessons } from './lesson-library.js';
 import { castPracticeSkill, createPracticeWorld } from '../engine/practice.js';
 import { ValleyAtlas } from './atlas.js';
 import { ComboAttempt, ComboLesson } from '../engine/combo-lesson.js';
@@ -51,10 +51,6 @@ export class TrainingGround {
     const btn = lessonMode ? this.coach.show : scene === 'portal' ? document.getElementById('btn-portal') :
       slot === 'aa' ? this.app.input.attackButton : this.app.input.skillButtons[slot];
     btn?.focus({ preventScroll: true });
-  }
-
-  chooseLesson() {
-    chooseLesson(this);
   }
 
   startLesson(mode) {
@@ -287,6 +283,7 @@ export class TrainingGround {
       return;
     }
     this.app.returnToMenu();
+    if (this.resumeGuide) return this.resumeGuide();
     document.getElementById(this.atlas ? 'training-menu' : this.opener).focus({ preventScroll: true });
   }
 }

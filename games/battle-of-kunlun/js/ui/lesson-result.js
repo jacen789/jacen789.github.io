@@ -33,6 +33,33 @@ export function lessonResult(demo) {
       default: return hurt;
     }
   }
+  // The payoff can be room to escape or a friend still standing. A
+  // damage total alone can't tell whether a disengage actually worked.
+  if (subject === 'counter' || subject === 'special') {
+    const beforeGap = Math.hypot(before.x - before.foeX, before.y - before.foeY);
+    const gap = Math.hypot(pilot.x - rival.x, pilot.y - rival.y);
+    const space = Math.round(gap - beforeGap);
+    if (skill === 'barrage' && fan) {
+      const travel = space > 0 ? '拉开 ' + space : '飞出 ' + moved;
+      return travel + ' · Q 中 ' + (fan.get(rival.id) || 0) + ' 箭';
+    }
+    if (skill === 'stone' && moved && pilot.featHits) return '撤出 ' + moved + ' · 取盾';
+    if (skill === 'ghost' && subject === 'counter') return '退 ' + moved + ' · 中 ' + hits + ' 刃';
+    if (skill === 'decoy' && subject === 'counter' && enemy &&
+        (rival.x - before.foeX) * (pilot.team ? -1 : 1) < 0) return '绕后推回 ' + enemy + ' 步';
+    if (skill === 'hunt') {
+      if (subject === 'counter' && pilot.featHits) return '截箭 · ' + hurt;
+      if (subject === 'special' && hp > 0) return '回血 ' + hp + ' · ' + hurt;
+    }
+    if (skill === 'shield' && patient?.shieldTimer > 0 && patient.hp > before.allyHp) {
+      return '同伴回血 ' + Math.round(patient.hp - before.allyHp) + ' · 有盾';
+    }
+    if (skill === 'flood' && hp > 0) return '回血 ' + hp + ' · ' + hurt;
+    if (skill === 'quill' && space > 0) return '拉开 ' + space + ' · ' + hits + ' 击';
+    if (skill === 'blaze' && pilot.featHits) return '足火爆开 · ' + hurt;
+    if (enemy && !pilot.allyHealing && ['sniper', 'frost', 'venom', 'coil', 'warden', 'pulse'].includes(skill)) return push;
+  }
+  if (skill === 'shield' && subject === 'E' && pilot.featHits) return '反箭 · ' + hurt;
   if (skill === 'longevity' && subject === 'E') return saved;
   if (skill === 'longevity' && patient?.graceTimer > 0) return healed + ' · 仍有延年';
   if (skill === 'frost' && subject === 'F') return isOnWater(world, pilot) ? '脚下已有积水' : '脚下是干地';

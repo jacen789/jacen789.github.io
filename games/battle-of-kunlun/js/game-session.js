@@ -1,18 +1,20 @@
 import { LESSON_KEYS } from './engine/lesson-scenes.js';
 import { SOLO_LEVELS } from './core/battle-guide.js';
+import { bindLessonLibrary } from './ui/lesson-library.js';
 import { bindPreparation } from './ui/preparation.js';
 import { bindSignals } from './ui/signals.js';
 import { bindBattleLog } from './ui/battle-log.js';
 import {
   AI_STANCES,
   CAMERA_VIEW_MODES,
+  HERO_ROSTER,
   SPEED_LEVELS,
   STORAGE_KEYS,
   TEAM_BLUE,
 } from './core/constants.js';
 import { getMechLength } from './engine/unit.js';
 import { loadPlayerProfile } from './platform/profile-store.js';
-import { closeDialog } from '../../../shared/app-kit.js';
+import { closeDialog, openDialog } from '../../../shared/app-kit.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import {
   closeCareerModal,
@@ -88,7 +90,8 @@ export function openAppPractice(app, scene, campKind, lessonMode, reviewHero, su
   const review = app.world.state === 'gameover' && Number.isInteger(reviewHero);
   if (app._screenBlocked || app.practice || (!review && app.world.state !== 'menu') || app.multiplayer.active) return;
   app.practice = new TrainingGround(app);
-  app.practice.open(review ? reviewHero : app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode, subject);
+  const actor = Number.isInteger(reviewHero) && HERO_ROSTER[reviewHero] ? reviewHero : app.soloHeroIdx;
+  app.practice.open(actor, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode, subject);
 }
 
 export function bindToolbarAndOverlayButtons(app) {
@@ -126,12 +129,29 @@ export function bindToolbarAndOverlayButtons(app) {
     startPractice('combo', undefined, 'watch', slot === 'aa' ? 'J' : LESSON_KEYS[slot + 1]);
   });
   bindBtn('learn-trait', () => startPractice('combo', undefined, 'watch', 'trait'));
-  bindPracticeButton('lesson-change', () => app.practice?.chooseLesson());
-  bindBtn('learn-combo', () => startPractice('combo', undefined, 'watch'));
+  const showLibrary = bindLessonLibrary(app, subject => startPractice('combo', undefined, 'watch', subject));
+  bindPracticeButton('lesson-change', showLibrary);
+  bindBtn('learn-combo', showLibrary);
   bindPracticeButton('combo-show', () => app.practice?.showDemo());
   bindPracticeButton('combo-follow', () => app.practice?.startLesson('follow'));
   const guide = document.getElementById('controls-guide');
   app._listen(guide, 'click', (e) => {
+    const tour = e.target.closest('[data-tour]');
+    if (tour) {
+      const { tour: scene, actor } = tour.dataset;
+      const demo = scene === 'combo';
+      const panel = tour.closest('[role=tabpanel]');
+      const scroll = panel.scrollTop;
+      closeDialog(guide);
+      app.sound.unlock();
+      openAppPractice(app, scene, undefined, demo ? 'watch' : undefined, Number(actor), demo ? 'trait' : undefined);
+      if (app.practice) app.practice.resumeGuide = () => {
+        openDialog(guide);
+        panel.scrollTop = scroll;
+        tour.focus({ preventScroll: true });
+      };
+      return;
+    }
     const button = e.target.closest('[data-trial]');
     if (!button) return;
     closeDialog(guide);

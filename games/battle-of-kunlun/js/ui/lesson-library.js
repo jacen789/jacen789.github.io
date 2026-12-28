@@ -10,8 +10,7 @@ function label(tag, text) {
   return el;
 }
 
-function populate(ground, dialog) {
-  const { heroIdx, subject = 'combo' } = ground.settings;
+function populate(dialog, heroIdx, subject) {
   const { skill, name } = HERO_ROSTER[heroIdx];
   const button = value => {
     const el = document.createElement('button');
@@ -24,7 +23,7 @@ function populate(ground, dialog) {
   const routes = Object.entries(ROUTES[skill]).map(([value, plan]) => {
     const el = button(value);
     const keys = plan.steps || comboSteps(skill);
-    const keysLabel = keys.map(step => step.key + (step.back ? '向后' : '')).join(' ');
+    const keysLabel = keys.map(step => step.key + (step.back ? '向后' : '')).join(' → ');
     el.append(label('strong', plan.title), label('kbd', keysLabel), label('small', plan.when));
     return el;
   });
@@ -42,40 +41,52 @@ function populate(ground, dialog) {
   dialog.querySelector('#lesson-feature').replaceChildren(feature);
 }
 
-export function chooseLesson(ground) {
+// Delay staging a battle until a route is chosen. The same dialog can
+// temporarily pause a running example without restarting it on cancel.
+export function bindLessonLibrary(app, start) {
   const dialog = document.getElementById('lesson-library');
-  if (dialog.open) return;
-  if (!ground.libraryBound) {
-    const { signal } = ground.abort;
-    bindDialogFallback(dialog, null, signal);
-    dialog.addEventListener('click', event => {
-      const target = event.target.closest('button');
-      if (!target) return;
-      closeDialog(dialog, target.dataset.subject ?? '');
-    }, { signal });
-    dialog.addEventListener('close', () => {
-      const { returnValue } = dialog;
-      dialog.returnValue = '';
-      if (returnValue) {
-        const { settings } = ground;
-        settings.subject = lessonSubject(HERO_ROSTER[settings.heroIdx].skill, returnValue);
-        settings.skyIndex = undefined;
-        settings.cover = 'open';
-        settings.frontline = false;
-        ground.lessonMode = 'watch';
-        ground.reset();
-        ground.coach.show.focus({ preventScroll: true });
-      } else if (ground.resumeLesson && !ground.app._screenBlocked && !document.hidden) {
-        ground.resume();
-      }
-    }, { signal });
-    ground.libraryBound = true;
-  }
-  ground.resumeLesson = !ground.suspended && !ground.finished;
-  if (ground.resumeLesson) ground.suspend();
-  populate(ground, dialog);
-  openDialog(dialog);
-  dialog.querySelector('[aria-current]')?.focus({ preventScroll: true });
+  if (!dialog) return () => {};
+  const abort = new AbortController();
+  app._cleanups.push(() => abort.abort());
+  bindDialogFallback(dialog, null, abort.signal);
+  let session;
+  app._listen(dialog, 'click', event => {
+    const target = event.target.closest('button');
+    if (target) closeDialog(dialog, target.dataset.subject ?? '');
+  });
+  app._listen(dialog, 'close', () => {
+    const value = dialog.returnValue;
+    dialog.returnValue = '';
+    const previous = session;
+    session = null;
+    if (!previous || previous.ground !== app.practice) return;
+    const { ground, resume, heroIdx } = previous;
+    if (!value) {
+      if (resume && !app._screenBlocked && !document.hidden) ground.resume();
+      const trigger = document.getElementById(ground ? 'lesson-change' : 'learn-combo');
+      trigger?.focus({ preventScroll: true });
+      return;
+    }
+    const subject = lessonSubject(HERO_ROSTER[heroIdx].skill, value);
+    if (!ground) return start(subject);
+    Object.assign(ground.settings, { subject, skyIndex: undefined, cover: 'open', frontline: false });
+    ground.lessonMode = 'watch';
+    ground.reset();
+    ground.coach.show.focus({ preventScroll: true });
+  });
+  return () => {
+    if (session || dialog.open) return;
+    const ground = app.practice;
+    const heroIdx = ground?.settings.heroIdx ?? app.soloHeroIdx;
+    const resume = ground && !ground.suspended && !ground.finished;
+    if (resume) ground.suspend();
+    session = { ground, heroIdx, resume };
+    populate(dialog, heroIdx, ground && (ground.settings.subject || 'combo'));
+    openDialog(dialog);
+    dialog.scrollTop = 0;
+    const current = dialog.querySelector('[aria-current]') || dialog.querySelector('#lesson-routes button');
+    current?.focus({ preventScroll: true });
+  };
 }
 
 export function closeLessons() {

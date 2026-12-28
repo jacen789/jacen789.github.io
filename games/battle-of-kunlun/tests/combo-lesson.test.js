@@ -190,6 +190,29 @@ test('a self-directed volley and care for a wounded ally read the resulting hits
   assert.ok(singer.hint().includes(String(Math.round(singer.pilot.allyHealing))));
 });
 
+test('the close-range opener teaches stand-off distance and a real backward cast, without controlling the player', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const towards = team === TEAM_BLUE ? 0 : Math.PI;
+    const opening = manual('barrage', { subject: 'counter', team });
+    opening.world.practice.exchange.rival.x += Math.cos(towards) * 185;
+    opening.cast(0, towards);
+    opening.wait(44);
+    assert.equal(opening.attempt.fan.get(opening.world.practice.exchange.rival.id), 1);
+    assert.match(fanTip(opening.world, opening.pilot), /贴近/);
+    assert.match(opening.hint(), /向后拖 E/);
+    for (const correct of [true, false]) {
+      const { cast, pilot, wait, hint } = manual('barrage', { subject: 'counter', team });
+      const start = pilot.x;
+      cast(0, towards);
+      wait(16);
+      cast(1, towards + (correct ? Math.PI : 0));
+      wait(32);
+      assert.equal(/背向/.test(hint()), !correct);
+      assert.equal((pilot.x - start) * Math.cos(towards) < 0, correct);
+    }
+  }
+});
+
 test('the night fan can be too early or too late and the feedback distinguishes them', () => {
   for (const [delay, skyIndex, count, tip] of [[6, 1, 1, /飞近/], [17, 1, 3, /^$/],
     [27, 1, 1, /落地/], [16, 0, 1, /入夜/]]) {

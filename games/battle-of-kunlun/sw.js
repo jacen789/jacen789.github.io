@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=7b97704e74a4c8d6');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v276`;
+const CACHE_NAME = `${CACHE_PREFIX}v277`;
 const APP_SHELL = [
   './',
   './index.html',

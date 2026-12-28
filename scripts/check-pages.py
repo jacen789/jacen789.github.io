@@ -285,7 +285,33 @@ def check_observation(page, touch):
     page.locator('#practice').wait_for(state='hidden')
 
 
+def check_overview(page, touch):
+    press(page, '#quick-guide', touch)
+    assert page.locator('#manual-overview').get_attribute('aria-selected') == 'true'
+    assert '乘黄' in page.locator('#first-pick').inner_text()
+    assert page.locator('#manual-map [data-breach]').count() == 3
+    press(page, '#field-lessons [data-actor="6"]', touch)
+    page.wait_for_function(APP + '.practice?.lesson?.round.lesson?.subject === "trait"')
+    assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == 6
+    press(page, '#practice-close', touch)
+    assert page.locator('#reading-overview').is_visible()
+    assert page.evaluate(APP + '.soloHeroIdx') == 19
+    press(page, '#manual-annals', touch)
+    assert page.locator('#beast-index [data-tour]').count() == 20
+    button = '#beast-index [data-actor="17"]'
+    page.locator(button).scroll_into_view_if_needed()
+    y = page.locator('#reading-annals').evaluate('panel => panel.scrollTop')
+    press(page, button, touch)
+    assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == 17
+    press(page, '#practice-close', touch)
+    assert page.locator('#reading-annals').is_visible()
+    assert abs(page.locator('#reading-annals').evaluate('panel => panel.scrollTop') - y) < 2
+    assert page.evaluate(APP + '.soloHeroIdx') == 19
+    press(page, '#manual-close', touch)
+
+
 def check_guide(page, touch):
+    check_overview(page, touch)
     seal = page.locator('.core-mod-btn[aria-checked=true]').inner_text()
     press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
@@ -321,7 +347,9 @@ def check_guide(page, touch):
             assert page.locator('#manual-map [data-bush]').count() == 16
             assert page.locator('#manual-map [data-wall]').count() == 48
             assert '不会传送' in page.locator('#reading-terrain').inner_text()
-    assert page.locator('#beast-index li:first-child button').get_attribute('data-choose') == '19'
+    first_entry = page.locator('#beast-index li:first-child')
+    assert first_entry.locator('[data-choose]').get_attribute('data-choose') == '19'
+    assert first_entry.locator('[data-tour]').get_attribute('data-actor') == '19'
     press(page, '#beast-index [data-choose="12"]', touch)
     page.locator('#controls-guide').wait_for(state='hidden')
     assert page.locator('.hero-card.selected strong').inner_text() == '相柳'
@@ -498,6 +526,15 @@ def follow_keys(page, touch, keys):
 def check_lesson(page, touch):
     lesson = APP + '.practice.lesson'
     press(page, '#learn-combo', touch)
+    assert page.locator('#lesson-routes button').count() == 3
+    assert page.locator('#lesson-routes kbd').first.text_content() == 'Q → J → J → F → J'
+    assert not page.evaluate(APP + '.practice')
+    assert not page.locator('#lesson-library [aria-current]').count()
+    press(page, '#lesson-dismiss', touch)
+    page.wait_for_function("document.activeElement.id === 'learn-combo'")
+    assert not page.evaluate(APP + '.practice')
+    press(page, '#learn-combo', touch)
+    press(page, '#lesson-routes [data-subject="combo"]', touch)
     assert page.locator('#combo-keys kbd').all_text_contents() == list('QJJFJ')
     page.wait_for_function(lesson + '.index >= 1')
     press(page, '#combo-show', touch)
@@ -585,6 +622,7 @@ def check_weather_lesson(page, touch):
     for hero, action, keys, outcome in [(6, '雨中练', 'EQF', '余雷传到后排'), (8, '入夜', 'EQJF', 'Q 射中 3 箭')]:
         press(page, f'button.hero-card[data-hero-idx="{hero}"]', touch)
         press(page, '#learn-combo', touch)
+        press(page, '#lesson-routes [data-subject="combo"]', touch)
         press(page, '#combo-follow', touch)
         assert page.locator('#practice-tide').inner_text() == action
         check_hit(page, '#practice-tide')
@@ -1654,7 +1692,7 @@ def check(browser, base, touch):
     page.wait_for_function(APP + '?.lobby')
     for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
-        for selector in ['#btn-start', '#try-skill', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE]:
+        for selector in ['#btn-start', '#try-skill', '#quick-guide', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE]:
             check_hit(page, selector)
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();

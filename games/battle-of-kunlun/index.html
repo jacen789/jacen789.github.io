@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="276" />
+  <meta name="application-version" content="277" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,11 +13,11 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=276" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=277" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=276" />
+  <link rel="manifest" href="manifest.webmanifest?v=277" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=276" />
+  <link rel="stylesheet" href="./dist/app.css?v=277" />
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
 </head>
 <body>
@@ -169,7 +169,8 @@
                   <a href="../../index.html" id="back-to-library" title="返回首页" aria-label="返回首页"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
                   <h1><svg aria-hidden="true" viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8c5 0 8-3 10-6 2 3 5 6 10 6M4 9v11M20 9v11M2 21h20M2 13h20M8 21v-5h8v5M9 9h6"/></svg>昆仑对战</h1>
                   <div class="mission">
-                    <strong>5v5</strong><span>昆仑双阙</span>
+                    <strong>5v5</strong>
+                    <button id="quick-guide" type="button" aria-controls="controls-guide" aria-haspopup="dialog">玩法<span>总览</span></button>
                     <p>一路破三门，斩断木禾</p>
                   </div>
                   <button class="lobby-audio-btn" id="btn-lobby-sound" type="button" aria-keyshortcuts="M" aria-pressed="true" aria-label="关闭音效" title="切换音效 (M)"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9H3v6h3l5 5z M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14"/></svg></button>
@@ -259,7 +260,7 @@
                   <div class="lesson-launch" role="group" aria-label="AI 演示">
                     <strong aria-hidden="true">AI <span>演示</span></strong>
                     <button id="learn-skill" aria-controls="combo-coach">单招 <small id="lesson-letter">Q</small></button>
-                    <button id="learn-combo" aria-controls="combo-coach">连招<small id="lesson-count">3 套</small><small id="lesson-keys"></small></button>
+                    <button id="learn-combo" aria-haspopup="dialog" aria-controls="lesson-library">连招<small id="lesson-count">3 套</small><small id="lesson-keys"></small></button>
                     <button id="learn-trait" aria-controls="combo-coach">特性</button>
                   </div>
                   <button id="training-menu" aria-controls="training-dialog" aria-haspopup="dialog">演武<span>·游历</span></button>
@@ -314,6 +315,7 @@
                     <header class="manual-bar" data-screen-slot="overlay">
                       <h2 id="guide-heading">操作说明</h2>
                       <div role="tablist" aria-label="战场指南">
+                        <button type="button" role="tab" id="manual-overview" aria-controls="reading-overview" aria-selected="false" tabindex="-1">总览</button>
                         <button type="button" role="tab" id="manual-play" aria-controls="reading-play" aria-selected="true">出招</button>
                         <button type="button" role="tab" id="manual-lane" aria-controls="reading-lane" aria-selected="false" tabindex="-1">攻门</button>
                         <button type="button" role="tab" id="manual-terrain" aria-controls="reading-terrain" aria-selected="false" tabindex="-1">地形</button>
@@ -328,6 +330,25 @@
                         <svg></svg>
                         <figcaption></figcaption>
                       </figure>
+                      <section id="reading-overview" role="tabpanel" aria-labelledby="manual-overview" tabindex="0" hidden>
+                        <div class="first-goal">
+                          <h3>带兵破三门，斩断木禾</h3>
+                          <p>五对五，你在左下。选一路清兵，等开明兽盯上我方白甲蛫再攻门。这一路三门全破，敌方木禾就会失去保护。</p>
+                          <button type="button" data-tour="siege">练攻门</button>
+                        </div>
+                        <div class="first-beast">
+                          <div>
+                            <h3 id="first-pick"></h3>
+                            <p id="first-style"></p>
+                          </div>
+                          <button type="button" id="first-feature" data-tour="combo">看特性</button>
+                        </div>
+                        <div class="first-weather">
+                          <h3>借天时与地利 · 看 AI 演示</h3>
+                          <div id="field-lessons"></div>
+                        </div>
+                        <p class="first-keys"><b>触屏</b> 左手移动，右手点招或拖动瞄准。<br><b>键鼠</b> WASD 移动，J 普攻，Q、E、F 放招。</p>
+                      </section>
                       <section id="reading-play" role="tabpanel" aria-labelledby="manual-play" tabindex="0">
                         <div class="manual-trial">
                           <span class="manual-portrait" aria-hidden="true"></span>
@@ -349,7 +370,7 @@
                         </div>
                         <div>
                           <h3>连招与反制</h3>
-                          <p>看完「AI 示范」可点「看原速」。想自己试就点「跟练」。按左侧亮起的键，手机点右侧亮起的招式。J 是普攻，按错会等你。</p>
+                          <p>点「AI 示范」，用「换课」选单招、三套连招或特性。看完可点「看原速」。点「跟练」自动帮你瞄准。按左侧亮起的键，手机点右侧亮起的招式。J 是普攻，按错会等你。</p>
                           <p id="manual-role"></p>
                           <p>施法后 3 秒内的下一次普攻会强化。同一人接招能打足伤害。同轮齐射的后几发和多人集火超出阈值的部分会减伤，单次命中神兽最多造成其三成生命的伤害。</p>
                           <p>示范中点「自由练」，在原场景自己打。点「练单挑」切回满血对手，对手受伤后会还击。</p>
@@ -489,7 +510,7 @@
                         <p class="manual-note">《南山经》记载，招摇山的狌狌白耳，食之善走。青丘山的灌灌形似鸠，佩之不惑。昼夜作息是游戏设计。长右「其状如禺而四耳」，出现便有大水。狸力「其状如豚，有距」，出现则有土功。《大荒北经》写烛龙「其暝乃晦，其视乃明」，《海内北经》写穷奇「状如虎，有翼」。疾行、回气和夺牙领兵是游戏中的演绎。</p>
                       </section>
                       <section id="reading-annals" role="tabpanel" aria-labelledby="manual-annals" tabindex="0" hidden>
-                        <p class="manual-note">二十只神兽取材自《山海经》，招式为本作新编。选用后回到备战，可直接试招。</p>
+                        <p class="manual-note">上行是《山海经》梗概，青字是本作招式。「看演示」试用神兽，「选用」带它回备战。</p>
                         <ul id="beast-index"></ul>
                       </section>
                     </div>
@@ -868,6 +889,6 @@
     </main>
   </div>
 
-  <script type="module" src="./dist/js/app.js?v=276"></script>
+  <script type="module" src="./dist/js/app.js?v=277"></script>
 </body>
 </html>

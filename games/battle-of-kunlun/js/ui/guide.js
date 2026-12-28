@@ -3,6 +3,7 @@ import { drawKunlunDiagram } from '../../../../shared/kunlun-diagram.js';
 import { BEAST_ARTS } from '../core/beast-arts.js';
 import { HERO_ROSTER, ROLE_ORDER } from '../core/constants.js';
 import { portraitPosition, roleTip } from '../core/heroes.js';
+import { drawBreach, fillOverview, FIRST_DECISION } from './overview.js';
 import { comboKeys } from '../engine/combo-lesson.js';
 
 // Mythology informs the characters. Skills and the contest at Kunlun are original.
@@ -21,6 +22,7 @@ export const BEAST_TALES = Object.freeze({
 });
 
 const maps = {
+  overview: ['breach', '以中路为例 · 先破外门，再破内门和高地门'],
   lane: ['lane', '○外门 □内门 △高地门\n浅圈标出射程'],
   terrain: ['terrain', '山墙挡视线。绿叶是草丛，菱形是云门。'],
   wild: ['boss', '烛龙睁眼，穷奇展翼\n金牙双方都能抢'],
@@ -43,7 +45,7 @@ function fillIndex(list, selected) {
     const info = make('div');
     const title = make('h3', hero.name);
     title.append(make('small', hero.roleLabel + ' · 《' + chapter + '》'));
-    info.append(title, make('p', tale), make('p', hero.title, 'manual-tactic'));
+    info.append(title, make('p', tale), make('p', FIRST_DECISION[hero.skill], 'manual-tactic'));
     const picture = make('span', null, 'manual-portrait');
     picture.style.setProperty('--portrait', portraitPosition(hero.idx));
     const active = selected === hero.idx;
@@ -52,7 +54,14 @@ function fillIndex(list, selected) {
     choice.dataset.choose = String(hero.idx);
     choice.setAttribute('aria-label', (active ? '已选' : '选用') + hero.name + '，返回备战');
     if (active) choice.setAttribute('aria-current', 'true');
-    row.append(picture, info, choice);
+    const demo = make('button', '看演示');
+    demo.type = 'button';
+    demo.dataset.tour = 'combo';
+    demo.dataset.actor = String(hero.idx);
+    demo.setAttribute('aria-label', '看' + hero.name + '特性演示');
+    const actions = make('div', '', 'beast-actions');
+    actions.append(choice, demo);
+    row.append(picture, info, actions);
     return row;
   }));
 }
@@ -97,10 +106,12 @@ export function setupGuide(dialog, selectedHero, onPick) {
     const layer = maps[key];
     map.hidden = !layer;
     if (layer) {
-      drawKunlunDiagram(layer[0], map.querySelector('svg'));
+      if (key === 'overview') drawBreach(map.querySelector('svg'));
+      else drawKunlunDiagram(layer[0], map.querySelector('svg'));
       if (key === 'wild') describeWildMap();
       else caption.textContent = layer[1];
     }
+    if (key === 'overview') fillOverview(doc, HERO_ROSTER[selectedHero()]);
     if (key === 'annals') fillIndex(list, selectedHero());
     panel.scrollTop = 0;
   }
@@ -123,18 +134,21 @@ export function setupGuide(dialog, selectedHero, onPick) {
     onPick(idx);
     doc.querySelector('.hero-card[aria-checked=true]')?.focus({ preventScroll: true });
   }, options);
-  doc.getElementById('guide-btn').addEventListener('click', () => {
+  function openAt(key) {
+    const index = tabs.indexOf(doc.getElementById('manual-' + key));
     const hero = HERO_ROSTER[selectedHero()];
-    dialog.querySelector('.manual-portrait').style.setProperty('--portrait', portraitPosition(hero.idx));
+    dialog.querySelector('#reading-play .manual-portrait').style.setProperty('--portrait', portraitPosition(hero.idx));
     doc.getElementById('manual-hero').textContent = hero.name;
     doc.getElementById('manual-role').textContent = roleTip(hero);
     doc.getElementById('manual-tip').textContent = comboKeys(hero.skill);
-    doc.getElementById('manual-kit').textContent = 'J 普攻　' + hero.skills.map(s => s.key + ' ' + s.name).join('　');
+    doc.getElementById('manual-kit').textContent = 'J ' + hero.attack.name + '（普攻）　' + hero.skills.map(s => s.key + ' ' + s.name).join('　');
     chooseWildTrial(false);
-    show(0);
+    show(index);
     openDialog(dialog);
-    panels[0].scrollTop = 0;
-    tabs[0].focus({ preventScroll: true });
-  }, options);
+    panels[index].scrollTop = 0;
+    tabs[index].focus({ preventScroll: true });
+  }
+  doc.getElementById('guide-btn').addEventListener('click', () => openAt('play'), options);
+  doc.getElementById('quick-guide')?.addEventListener('click', () => openAt('overview'), options);
   return () => abort.abort();
 }

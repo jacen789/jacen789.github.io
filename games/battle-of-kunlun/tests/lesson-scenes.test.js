@@ -126,6 +126,11 @@ test('turning away, stealing the back position, guarding the wounded and interce
     const retreat = route('barrage', team);
     const long = route('barrage', team, 'special');
     assert.ok(retreat.walk < -300 && long.walk > 300 && retreat.fan === 3 && long.fan === 3);
+    assert.match(retreat.result, /拉开 .*Q 中 3 箭/);
+    assert.match(long.result, /飞出 .*Q 中 3 箭/);
+    assert.match(dash.result, /中 5 刃/);
+    assert.match(stone.result, /取盾/);
+    assert.match(fox.result, /绕后推回/);
     assert.ok(route('hunt', team).feat > 0);
     assert.ok(route('pulse', team, 'special').hits === 2);
     assert.ok(route('shield', team).saved > 0);
