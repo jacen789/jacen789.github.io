@@ -106,6 +106,10 @@ export function roomForLabel(view, x, y, halfWidth, above, below, owner = null, 
   const scale = view.textScale;
   for (const mark of view.bars || []) {
     if (mark === except || (mark.body && mark.body === owner)) continue;
+    const tab = mark.tab;
+    if (tab && Math.abs(x - tab.x) < (halfWidth + tab.halfWidth + 1) * scale &&
+        y - tab.y < (above + tab.below + 1) * scale &&
+        tab.y - y < (below + tab.above + 1) * scale) return false;
     const badge = mark.badge;
     if (badge && Math.abs(x - badge.x) < (halfWidth + badge.r + 1) * scale &&
         y - badge.y < (above + badge.r + 1) * scale &&
@@ -124,6 +128,21 @@ export function reserveLevel(view, mark, boost, self) {
   const x = mark.x - ((self ? 29 : 25) + 7.2) * view.textScale;
   const y = mark.y + ((self ? 7.5 : 6.5) + 2.6 * (boost - 1)) * view.textScale / 2;
   if (roomForLabel(view, x, y, r, r, r, mark.unit, mark)) mark.badge = { x, y, r };
+}
+
+// The status tab extends below the bar. Test just this part, including
+// the timer and the enemy point, without widening the name above it.
+export function reserveEffect(view, mark, enemy, nameBoost, letters) {
+  const scale = view.textScale;
+  const zoom = Math.max(1, Math.min(2.55, .94 / ((view.cssScale || 1) * scale)));
+  const left = Math.max(27, 20 * nameBoost);
+  if ((letters * 6 + 1) * nameBoost > left) return;
+  const x = mark.x + (left + 8 * zoom) * scale;
+  const y = mark.y + 3 * scale;
+  const halfWidth = 8.5 * zoom, above = 9 * zoom, below = (enemy ? 10.5 : 8.5) * zoom;
+  if (!roomForLabel(view, x, y, halfWidth, above, below, mark.unit, mark)) return;
+  mark.tab = { x, y, halfWidth, above, below, left, zoom };
+  return mark.tab;
 }
 
 // Figures and secondary text are considered only after every unit has

@@ -14,6 +14,7 @@ test('a single mark answers the next hit and leaves ordinary clocks to the statu
   assert.equal(publicMark(unit).name, '重伤');
   unit.woundTimer = 0;
   assert.equal(publicMark(unit).name, '恢复');
+  assert.equal(publicMark(unit).mark, '+');
   unit.recoverTimer = 0;
   assert.equal(publicMark(unit), null);
   unit.dead = true;

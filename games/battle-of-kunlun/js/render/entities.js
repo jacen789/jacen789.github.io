@@ -7,7 +7,7 @@ import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
-import { drawNameplate, extendPlate, plateAt, plateContrast, reserveLevel } from './nameplate.js';
+import { drawNameplate, extendPlate, plateAt, plateContrast, reserveEffect, reserveLevel } from './nameplate.js';
 import { drawFigure, drawSunShadow } from './sprites.js';
 import { ridgeCover } from './terrain-cover.js';
 import { ENEMY, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
@@ -461,17 +461,20 @@ export function combatLabel(actor, view) {
 }
 
 // A single pointed tab takes the place of the enemy arrow.
-function drawEffectTab(ctx, m, effect, boost, enemy) {
+function drawEffectTab(ctx, m, effect, tab, enemy) {
   ctx.save();
-  ctx.translate(27, 3);
-  ctx.scale(boost, boost);
-  polygon(ctx, [0, -7, 14, -7, 14, 7, 7, enemy ? 10 : 7, 0, 7], '#081b23f2', effect.color, 1);
-  ctx.font = '800 11px system-ui, sans-serif';
+  ctx.translate(tab.left, 3);
+  ctx.scale(tab.zoom, tab.zoom);
+  polygon(ctx, [0, -8, 16, -8, 16, 8, 8, enemy ? 10 : 8, 0, 8], '#081b23f2', effect.color, 1);
+  ctx.font = '600 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = effect.color;
-  ctx.fillText(effect.mark, 7, .3);
-  ctx.fillRect(0, -8, 14 * Math.min(1, m[effect.key] / effect.duration), 1.5);
+  if (effect.mark === '+') {
+    ctx.fillRect(6.5, -5.5, 3, 11);
+    ctx.fillRect(2.5, -1.5, 11, 3);
+  } else ctx.fillText(effect.mark, 8, .6);
+  ctx.fillRect(0, -9, 16 * Math.min(1, m[effect.key] / effect.duration), 1.5);
   ctx.restore();
 }
 
@@ -516,7 +519,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
     plates.push(() => {
       const above = self ? pilotTop : 4 + Math.ceil(15 * nameBoost);
       const full = name && extendPlate(view, strip, halfWidth, above, m);
-      const status = mark && extendPlate(view, strip, Math.max(strip.halfWidth, 29 + 14 * boost), Math.max(strip.above, 8 * boost), m);
+      const status = mark && reserveEffect(view, strip, enemy, nameBoost, full ? name.length : 0);
       const point = !status && enemy && extendPlate(view, strip, Math.max(strip.halfWidth, 39), Math.max(strip.above, 4), m);
       ctx.save();
       stand(ctx, x, y / GROUND_SCALE);
@@ -534,7 +537,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
       if (self) {
         polygon(ctx, [1 - pointer, 1 - pointer, 0, -1, pointer - 1, 1 - pointer, 0, 4 - pointer], SELF, '#432e18', 2);
       } else if (status) {
-        drawEffectTab(ctx, m, mark, boost, enemy);
+        drawEffectTab(ctx, m, mark, status, enemy);
       } else if (enemy && point) {
         polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team).color, INK, 1.4);
       }

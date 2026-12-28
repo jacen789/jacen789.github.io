@@ -33,7 +33,7 @@ import { drawDomains, drawHeroTags } from '../js/render/entities.js';
 import { drawCampSigns } from '../js/render/valley-floor.js';
 import { drawWildRelease, drawWildWarning } from '../js/render/wild-strike.js';
 import { alertRadius, WILD_STRIKES } from '../js/core/wild-strike.js';
-import { drawGroundLabel, roomForLabel } from '../js/render/nameplate.js';
+import { drawGroundLabel, reserveEffect, roomForLabel } from '../js/render/nameplate.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawAimGuides, drawPopups } from '../js/render/effects.js';
 import { drawCameraPeekBadge, drawStatusPanel, layoutStatusPanel, drawThumbZoneAlerts } from '../js/render/overlay.js';
@@ -1210,6 +1210,50 @@ test('ten health bars remain separate in a tight fight below the score on a shor
   for (const bar of bars) {
     const others = bars.filter(other => other !== bar);
     assert.ok(roomForLabel({ ...view, bars: others }, bar.x, bar.y, bar.halfWidth, bar.above, bar.below));
+  }
+});
+
+test('the enemy tab reserves its own point and timer without displacing the health strip or its name', () => {
+  const unit = {};
+  const bar = { x: 100, y: 100, halfWidth: 25, above: 15, below: 7, unit };
+  const view = { textScale: 1, cssScale: 1, bars: [bar] };
+  const nearby = { x: 135, y: 113, halfWidth: 12, above: 1, below: 7 };
+  view.bars.push(nearby);
+  assert.equal(reserveEffect(view, bar, true, 1, 2), undefined);
+  // A mark to the left of the strip cannot hide the tab on the right.
+  nearby.x = 60;
+  nearby.y = 100;
+  const tab = reserveEffect(view, bar, true, 1, 2);
+  assert.ok(tab);
+  assert.deepEqual([bar.x, bar.y, bar.halfWidth, bar.above, bar.below], [100, 100, 25, 15, 7]);
+  assert.equal(roomForLabel(view, tab.x, tab.y + 10, 1, 1, 1), false);
+  assert.equal(roomForLabel(view, tab.x, tab.y - 9, 1, 1, 1), false);
+  assert.equal(roomForLabel(view, tab.x, tab.y + 16, 1, 1, 1), true);
+});
+
+test('a slow and a recovery occupy the same tab on wide, touch and desktop views', () => {
+  for (const cssScale of [.2304, .384, .5546, .896]) {
+    const { ctx, fillTextCalls, fillRectCalls } = createFakeCtx();
+    const view = { cssScale, textScale: Math.min(1.45, .94 / cssScale), world: {}, local: {} };
+    const bird = { id: 'bird', heroIdx: 0, team: TEAM_RED, x: 750, y: 800, hp: 51, maxHp: 125, voltStunTimer: .5 };
+    const actor = { target: bird, enemy: true, height: 0, size: 1, tier: { level: 4 } };
+    const draw = () => {
+      drawHeroTags(ctx, [actor], view);
+      return view.bars.find(h => h.unit === bird);
+    };
+    const first = draw();
+    assert.ok(first.tab && fillTextCalls.some(call => call.txt === '缓'));
+    assert.ok(first.tab.zoom * view.textScale * cssScale * 13 >= 11);
+    bird.voltStunTimer = 0;
+    bird.recoverTimer = 3;
+    const next = draw();
+    assert.deepEqual(next.tab, first.tab);
+    assert.ok(fillRectCalls.some(call => call.w === 11 && call.h === 3));
+    assert.ok(fillRectCalls.some(call => call.w === 3 && call.h === 11));
+    bird.recoverTimer = 0;
+    const plain = draw();
+    assert.equal(plain.tab, undefined);
+    assert.deepEqual([plain.x, plain.y], [first.x, first.y]);
   }
 });
 

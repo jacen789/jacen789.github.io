@@ -14,7 +14,7 @@ const effects = [
   { key: 'shieldTimer', name: '护盾', duration: 5.5, color: '#96daff', mark: '盾', detail: '抵挡伤害' },
   { key: 'ghostTimer', name: '虚化', duration: 4, color: '#d6bcff', mark: '虚', detail: '能看见，暂时无法选中，可穿身' },
   { key: 'voltStunTimer', name: '减速', duration: 1, color: '#aee8fd', mark: '缓', detail: '移速降低，恢复可解除' },
-  { key: 'recoverTimer', name: '恢复', duration: 3.5, color: '#63e793', mark: '愈', detail: '持续回复生命' },
+  { key: 'recoverTimer', name: '恢复', duration: 3.5, color: '#63e793', mark: '+', detail: '持续回复生命' },
   { key: 'spawnProtectTimer', name: '保护', duration: 2, color: '#b1dbff', detail: '暂时无法选中' },
   { key: 'hasteTimer', name: '加速', duration: 2, color: '#84f5e8', detail: '短时提高移速' },
   { key: 'overlordBuffTimer', name: '穷奇牙', duration: FANG_SECONDS, color: '#ffd268', mark: '牙',
