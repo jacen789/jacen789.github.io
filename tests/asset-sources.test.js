@@ -18,6 +18,7 @@ function distributedFiles(dir) {
     const path = dir + '/' + entry.name;
     if (entry.isDirectory()) files.push(...distributedFiles(path));
     else if (/\.(?:webp|avif|jpe?g|png|ico|svg|gif|bmp|woff2?|ttf|otf|wav|mp[34]|ogg|m4a|mid|flac|aac|webm|glb|gltf|wasm)$/i.test(path)
+      || /\/art\/.*\.json$/.test(path)
       || /\/(?:fonts|vendor|audio)\//.test(path) || path === 'shared/synth.js') files.push(path);
   }
   return files;

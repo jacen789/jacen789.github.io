@@ -1,32 +1,161 @@
-import { ARENA_OBSTACLES, WORLD_H, WORLD_W } from '../core/constants.js';
-import { MOUNTAIN_PASSES } from '../core/mountain-passes.js';
-import { VALLEY_MARGIN } from '../core/valley.js';
-import { OPEN_RIDGE_PATHS, RIDGE_PATHS } from './ridges.js';
+import { WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
+import { RIDGE_LEVELS, ridgeRegions, RIDGE_STEP as STEP } from './ridges.js';
 
-// A body on the far bank disappears behind the rock facing the camera.
-// The masks are projected once from the model, so a leap uncovers itself
-// naturally as its feet rise. These masks never drive collision or vision.
-const silhouettes = [];
-const seams = new Map(MOUNTAIN_PASSES.map(p => [p.wall.id, p]));
-export function ridgeCover(x, y, view) {
-  if (view.survey || typeof Path2D === 'undefined') return null;
-  for (const wall of ARENA_OBSTACLES) {
-    if (x < Math.min(wall.x1, wall.x2) - 106 || x > Math.max(wall.x1, wall.x2) + 106 ||
-        y < Math.min(wall.y1, wall.y2) - 200 || y > Math.max(wall.y1, wall.y2)) continue;
-    const dx = wall.x2 - wall.x1;
-    const t = dx ? Math.min(1, Math.max(0, (x - wall.x1) / dx)) : wall.y2 > wall.y1 ? 1 : 0;
-    const front = wall.y1 + t * (wall.y2 - wall.y1);
-    if (y > front || (dx && front - y > 200)) continue;
-    const pass = seams.get(wall.id);
-    const open = pass && (view.world.openPasses & pass.bit);
-    const key = open ? ARENA_OBSTACLES.length + pass.slot : wall.id;
-    if (!silhouettes[key]) {
-      const behind = new Path2D(open ? OPEN_RIDGE_PATHS[pass.slot] : RIDGE_PATHS[wall.id]);
-      const clear = new Path2D(behind);
-      clear.rect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
-      silhouettes[key] = { behind, clear };
+// Each point stores the ground y of the foremost rock or leaf on that
+// viewing ray. The same projected pixel can be in front of a creature
+// entering a pass and behind it on the way out. Zero means open sky.
+function readSurface(section, rows) {
+  const { width, y } = section;
+  const depth = new Uint16Array(rows.length * width);
+  let near = 0, far = Infinity;
+  for (let j = 0; j < rows.length; j++) {
+    const row = rows[j];
+    for (let i = 0; i < row.length; i++) {
+      const level = RIDGE_LEVELS.indexOf(row[i]);
+      if (level <= 0) continue;
+      const front = y + j * STEP + 2 * level;
+      depth[j * width + i] = front;
+      near = Math.max(near, front);
+      far = Math.min(far, front);
     }
-    return silhouettes[key];
   }
-  return null;
+  return { depth, near, far, slices: new Map(), edges: new Uint8Array(depth.length) };
+}
+
+const across = [-1, 0, 1, 0], along = [0, -1, 0, 1];
+// Walk with the foreground on the right. Start at an unused left
+// edge. Exterior loops and holes have opposite winding. The exported
+// border is clear on all sides so the walk needs no padding or canvas.
+function contour(section, surface, plane) {
+  const { x, y, width } = section;
+  const { depth, edges } = surface;
+  const step = [-1, -width, 1, width];
+  const path = new Path2D();
+  edges.fill(0);
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (let start = width; start < depth.length - width; start++) {
+    if (depth[start] <= plane || depth[start - 1] > plane || edges[start]) continue;
+    let index = start, side = 0;
+    do {
+      if (!side) edges[index] = 1;
+      const vx = x + (index % width) * STEP;
+      const vy = y + Math.floor(index / width) * STEP;
+      const outside = depth[index + step[side]];
+      const shift = outside ? (depth[index] - plane) / (depth[index] - outside) : .5;
+      const px = vx + across[side] * STEP * shift;
+      const py = vy + along[side] * STEP * shift;
+      left = Math.min(left, px);
+      right = Math.max(right, px);
+      top = Math.min(top, py);
+      bottom = Math.max(bottom, py);
+      if (index === start && !side) path.moveTo(px, py);
+      else path.lineTo(px, py);
+      const forward = (side + 1) % 4;
+      const next = index + step[forward];
+      if (depth[next] <= plane) {
+        side = forward;
+      } else if (depth[next + step[side]] > plane) {
+        index = next + step[side];
+        side = (side + 3) % 4;
+      } else index = next;
+    } while (index !== start || side);
+    path.closePath();
+  }
+  return { behind: path, left, top, right, bottom };
+}
+
+// Count only surfaces in front of this foot position and inside the
+// projected stamp. Long upright ridges and their turns have a large
+// empty bounding box. Never allocate a clip for a body in that space.
+function overlaps(section, depth, x, y, width, forward) {
+  const stride = section.width;
+  const left = Math.max(1, Math.floor((x - section.x - width) / STEP));
+  const right = Math.min(stride - 2, Math.ceil((x - section.x + width) / STEP));
+  const top = Math.max(1, Math.floor((y - section.y - 126) / STEP));
+  const bottom = Math.min(section.closed.length - 2, Math.ceil((y - section.y + forward) / STEP));
+  for (let row = bottom; row >= top; row--) {
+    const end = row * stride + right;
+    for (let cell = row * stride + left; cell <= end; cell++) {
+      if (depth[cell] > y) return true;
+    }
+  }
+  return false;
+}
+
+function slice(section, surface, y) {
+  if (y >= surface.near) return null;
+  // Keep the full silhouette at the back. Reuse nearby foot positions
+  // within two world units, including the many bodies of a wave.
+  if (y < surface.far) return surface.floor ??= contour(section, surface, 0);
+  const plane = 2 * Math.floor(y / 2) + .5;
+  const cache = surface.slices;
+  if (!cache.has(plane)) {
+    if (cache.size === 12) cache.delete(cache.keys().next().value);
+    cache.set(plane, contour(section, surface, plane));
+  }
+  return cache.get(plane);
+}
+
+function rock(region, view) {
+  const { section } = region;
+  const state = section.bit & view.world?.openPasses ? 'open' : 'closed';
+  return region[state] ??= readSurface(section, section[state]);
+}
+
+// These surfaces are below every ridge, regardless of the hero's
+// footing. One floor clipping path for water, tracks and all shadows.
+let ground = { pieces: [] };
+
+export function clipGround(ctx, view) {
+  if (view.survey || typeof Path2D === 'undefined' || !Path2D.prototype.addPath) return;
+  const pieces = [];
+  for (const region of ridgeRegions) {
+    const { section, right, bottom } = region;
+    const dx = right - section.x, dy = bottom - section.y;
+    if (!view.inView(section.x + dx / 2, section.y + dy / 2, Math.max(dx, dy) / 2 + 28)) continue;
+    const surface = rock(region, view);
+    surface.floor ??= contour(section, surface, 0);
+    pieces.push(surface.floor.behind);
+  }
+  if (!pieces.length) return;
+  // Keep only the last composition. The immutable paths themselves are
+  // the key, so opening a pass takes effect in the same frame.
+  if (ground.pieces.length !== pieces.length || pieces.some((path, i) => path !== ground.pieces[i])) {
+    const path = new Path2D();
+    path.rect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + 2 * VALLEY_MARGIN, WORLD_H + 2 * VALLEY_MARGIN);
+    for (const piece of pieces) path.addPath(piece);
+    ground = { pieces, path };
+  }
+  ctx.clip(ground.path, 'evenodd');
+}
+
+// A jump rises above the rock naturally. Only visible bodies reach
+// this step, never targets hidden by team sight.
+export function ridgeCover(x, y, view, width = 88, forward = 68) {
+  if (view.survey || typeof Path2D === 'undefined' || !Path2D.prototype.addPath) return null;
+  let cover = null;
+  for (const region of ridgeRegions) {
+    const { section } = region;
+    if (x < section.x - width || x > region.right + width ||
+        y < section.y - forward || y > region.bottom + 126) continue;
+    const surface = rock(region, view);
+    if (!overlaps(section, surface.depth, x, y, width, forward)) continue;
+    const layer = slice(section, surface, y);
+    if (!layer) continue;
+    if (!cover) cover = layer;
+    else {
+      const behind = new Path2D(cover.behind);
+      behind.addPath(layer.behind);
+      cover = { behind, left: Math.min(cover.left, layer.left), right: Math.max(cover.right, layer.right),
+        top: Math.min(cover.top, layer.top), bottom: Math.max(cover.bottom, layer.bottom) };
+    }
+  }
+  if (cover && !cover.clear) {
+    const { behind, left, top, right, bottom } = cover;
+    const clear = new Path2D(behind);
+    // This path now contains upright figures only, including their leaps.
+    clear.rect(left - 240, top - 400, right - left + 480, bottom - top + 600);
+    cover.clear = clear;
+  }
+  return cover;
 }

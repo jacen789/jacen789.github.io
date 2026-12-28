@@ -42,16 +42,12 @@ export function stageShots(ctx, arrows, view, bodies) {
   for (const a of arrows) {
     if (!view.inView(a.x, a.y, 120)) continue;
     const z = projectileHeight(a), fire = a.style === 'fireball';
-    const cover = ridgeCover(a.x, a.y, view);
-    if (cover) {
-      ctx.save();
-      ctx.clip(cover.clear, 'evenodd');
-    }
+    const reach = fire ? 70 : 52;
+    const cover = a.wallPierce ? null : ridgeCover(a.x, a.y, view, reach, reach);
     if (!view.crowded || fire) halo(ctx, a.x, a.y, 14, 11, INK, .39);
     halo(ctx, a.x + .46 * z, a.y + .43 * z, fire ? 22 : 15, fire ? 15 : 8, INK, .51);
-    if (cover) ctx.restore();
     const depth = a.wallPierce || incoming(a, view) ? Infinity : a.y + z * GROUND_SCALE / RISE_SCALE;
-    bodies.push({ depth, body: a, draw: drawShot, motion: z, cover: a.wallPierce ? null : cover });
+    bodies.push({ depth, body: a, draw: drawShot, motion: z, cover });
   }
 }
 

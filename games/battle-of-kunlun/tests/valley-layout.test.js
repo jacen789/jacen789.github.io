@@ -7,7 +7,10 @@ import {
 import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { SimulationWorld } from '../js/engine/world.js';
-import { RIDGE_PATHS } from '../js/render/ridges.js';
+import { readFileSync } from 'node:fs';
+import { RIDGE_LEVELS, RIDGE_STEP, prepareRidges, ridgeRegions } from '../js/render/ridges.js';
+
+const { sections: ridges } = JSON.parse(readFileSync(new URL('../art/relief.json', import.meta.url), 'utf8'));
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clear = (point, r) => !lineBlockedByWalls(point.x, point.y, point.x, point.y, ARENA_OBSTACLES, r);
@@ -33,10 +36,12 @@ test('successive guns leave distinct attack positions, a neutral ford and unguar
 });
 
 test('each stone curb, camp, gate and hiding place stays clear of the baked ridges', () => {
-  assert.equal(RIDGE_PATHS.length, ARENA_OBSTACLES.length);
-  for (const o of ARENA_OBSTACLES) {
-    const points = [...RIDGE_PATHS[o.id].matchAll(/(\d+) (\d+)/g)];
-    assert.ok(points.some(([, x, y]) => distance(o, { x, y }) < o.r * 2), 'missing ridge ' + o.id);
+  for (const wall of ARENA_OBSTACLES) {
+    assert.ok(ridges.some(section => {
+      const x = Math.round((wall.x - section.x) / RIDGE_STEP);
+      const y = Math.round((wall.y - section.y) / RIDGE_STEP);
+      return RIDGE_LEVELS.indexOf(section.closed[y]?.[x]) > 0;
+    }), 'missing ridge ' + wall.id);
   }
   for (const lane of LANES) {
     for (let along = 0; along <= laneLength(lane); along += 4) {
@@ -62,4 +67,38 @@ test('both starts fit all ten beasts without a wall, pad or neighbour moving the
       for (const v of world.mechs) if (u !== v) assert.ok(distance(u, v) >= BEAST_SPACING);
     }
   }
+});
+
+test('the projected ridges have a clear contour border and a matching cut at every seam', () => {
+  const seams = ridges.filter(s => s.bit).map(s => s.bit);
+  assert.deepEqual(seams.sort((a, b) => a - b), [1, 2, 4, 8, 16, 32, 64, 128]);
+  for (const section of ridges) {
+    assert.equal(Boolean(section.bit), Boolean(section.open));
+    if (section.bit) assert.equal(section.closed.length, section.open.length);
+    for (const rows of [section.closed, section.open].filter(Boolean)) {
+      assert.equal(rows[0] + rows.at(-1), '');
+      for (const row of rows) {
+        assert.ok(row.length < section.width && (!row || row[0] === '0'));
+        assert.ok([...row].every(symbol => RIDGE_LEVELS.includes(symbol)));
+      }
+    }
+  }
+});
+
+test('late relief can retry after malformed data and two pilots share a single load', async () => {
+  const response = data => ({ ok: true, json: () => data });
+  assert.equal(ridgeRegions.length, 0);
+  assert.equal(await prepareRidges(() => ({ ok: false })), false);
+  const incomplete = { step: RIDGE_STEP, sections: [ridges[0], { ...ridges[1], closed: ['A'] }] };
+  assert.equal(await prepareRidges(() => response(incomplete)), false);
+  assert.equal(ridgeRegions.length, 0);
+  let reads = 0;
+  const read = url => {
+    reads++;
+    assert.ok(url.pathname.endsWith('/art/relief.json'));
+    return response(JSON.parse(readFileSync(url, 'utf8')));
+  };
+  assert.deepEqual(await Promise.all([prepareRidges(read), prepareRidges(read)]), [true, true]);
+  assert.equal(reads, 1);
+  assert.equal(ridgeRegions.length, ridges.length);
 });

@@ -1449,6 +1449,7 @@ def check_mountain_weather(page, url, touch):
         assert page.evaluate(APP + '.world.weather.condition') == key
         assert page.evaluate(APP + '.world.openPasses') == 16
     assert page.evaluate("async () => (await fetch('./art/frost.webp')).ok")
+    assert page.evaluate("async () => (await (await fetch('./art/relief.json')).json()).sections.length > 0")
     page.locator('#atlas-traveller').select_option(label='精卫')
     assert t == page.evaluate(APP + '.world.simTime')
     press(page, '#atlas-close', touch)
@@ -1783,6 +1784,8 @@ def check_cold_lobby(browser, base):
         page.wait_for_function(APP + '.world.awaitingPilot')
         page.wait_for_function("""performance.getEntriesByType('resource').some(
             e => e.name.includes('/art/valley.webp') && e.decodedBodySize > 0)""")
+        page.wait_for_function("""performance.getEntriesByType('resource').some(
+            e => e.name.includes('/art/relief.json?v=') && e.decodedBodySize > 0)""")
         assert not errors, errors
     finally:
         page.close()

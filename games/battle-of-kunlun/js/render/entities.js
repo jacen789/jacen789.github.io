@@ -206,7 +206,6 @@ export function drawFootprint(ctx, actor, view) {
   const shadow = 54 * size * (1 - Math.min(.4, height / 220));
   const wet = isOnWater(view.world, m);
   ctx.save();
-  if (actor.cover) ctx.clip(actor.cover.clear, 'evenodd');
   if (wet) reflect(ctx, actor, view);
   ctx.translate(x, y);
   drawSunShadow(ctx, m.heroIdx, actor.spriteAngle ?? angle, actor.pose, size, height, actor.turn);
@@ -298,7 +297,9 @@ export function heroActor(target, view) {
   }
   const released = target.dashTimer > 0 || visibleCastTime(target) > .067 || target.attackAnimTimer > .055;
   const spriteAngle = spriteBearing(motion, facing, released);
-  return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y, view), ...motion, spriteAngle };
+  const feet = size * 68 - motion.height * RISE_SCALE / GROUND_SCALE;
+  const cover = ridgeCover(target.x, target.y, view, size * 76, feet);
+  return { target, self, enemy, size, tier, concealed, cover, ...motion, spriteAngle };
 }
 
 function shield(ctx, m, col) {

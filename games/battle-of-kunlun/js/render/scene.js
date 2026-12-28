@@ -5,7 +5,7 @@ import { drawBlazeZones, drawGroundMarks, drawStreams } from './ground-effects.j
 import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
 import { protectsJade } from '../core/battle-guide.js';
 import { GROUND_SCALE, RISE_SCALE, projectGround } from '../core/valley.js';
-import { drawArenaDeck, drawFieldObjects } from './valley-floor.js';
+import { drawArenaDeck, drawFieldObjects, drawRiverSurface } from './valley-floor.js';
 import {
   drawObjectiveTag, drawStructure, drawStructureLight, drawStructureBeam, drawTowerLock, drawTowerReach,
   drawWild, drawWildRange, drawWildShadow,
@@ -17,18 +17,14 @@ import { stageShots } from './projectiles.js';
 import { drawBuildingShadow } from './sprites.js';
 import { drawWildWarning, drawWildRelease } from './wild-strike.js';
 import { drawShellImpact, drawMinion, drawMinionShadow } from './minions.js';
-import { ridgeCover } from './terrain-cover.js';
+import { clipGround, ridgeCover } from './terrain-cover.js';
 
 // A creature samples movement once. The ground receives its shadow
-// immediately. The same pose and ridge mask follow its body into depth order.
+// immediately. That pose also determines its position in depth order.
 function stageCreature(ctx, view, bodies, body, shadow, draw) {
-  const cover = ridgeCover(body.x, body.y, view);
-  if (cover) {
-    ctx.save();
-    ctx.clip(cover.clear, 'evenodd');
-  }
+  const small = draw === drawMinion;
+  const cover = small ? ridgeCover(body.x, body.y, view, 46, 42) : ridgeCover(body.x, body.y, view);
   const motion = shadow(ctx, body, view);
-  if (cover) ctx.restore();
   bodies.push({ depth: body.y, draw, body, motion, cover });
 }
 
@@ -48,9 +44,12 @@ export function drawBattlefield(ctx, w, view) {
   const bursts = w.shockwaves?.filter(s => inView(s.x, s.y, 180)).length || 0;
   view.crowded = active >= 7 || bursts >= 5;
   drawArenaDeck(ctx, w, view);
+  drawWeatherEffects(ctx, w, view);
+  ctx.save();
+  clipGround(ctx, view);
+  drawRiverSurface(ctx, w, view);
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
-  drawWeatherEffects(ctx, w, view);
   drawSnowTracks(ctx, view);
   drawFieldObjects(ctx, w, view, bodies);
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
@@ -101,6 +100,7 @@ export function drawBattlefield(ctx, w, view) {
     bodies.push({ depth: m.y + rise * GROUND_SCALE / RISE_SCALE, draw: drawHero, body: hero });
   }
   if (w.barrageArrows?.length) stageShots(ctx, w.barrageArrows, view, bodies);
+  ctx.restore();
   // Spent attacks first. Keep impending damage and its real ground
   // boundary legible even when two large abilities cover the same area.
   if (w.shockwaves?.length) drawShockwaves(ctx, w.shockwaves, view, false);

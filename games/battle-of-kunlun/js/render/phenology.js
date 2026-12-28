@@ -176,6 +176,20 @@ function beneath(ctx, w, shoal, t, local, still) {
   }
 }
 
+function nightDance(local, w) {
+  return local?.ownSkill === 'dance' && !local.dead && w.weather.night > .5 &&
+    w.zones.find(z => z.artId === 'dance' && z.team === local.team && z.life > 0 &&
+      Math.hypot(z.x - local.x, z.y - local.y) < 48);
+}
+
+export function drawRiverShoals(ctx, w, view) {
+  const { local, inView, time, reduced } = view;
+  if (view.crowded || local?.combatDelay > 0 || view.survey || !w.weather || (!reduced && nightDance(local, w))) return;
+  for (const shoal of shoals) {
+    if (inView(shoal.x, shoal.y, 240)) beneath(ctx, w, shoal, reduced ? 0 : time, local, reduced);
+  }
+}
+
 export function drawValleyLife(ctx, w, view) {
   const { inView, local, crowded, reduced } = view;
   const sky = w.weather;
@@ -193,14 +207,9 @@ export function drawValleyLife(ctx, w, view) {
     }
   }
   if (crowded) return;
-  const dance = !still && local?.ownSkill === 'dance' && !local.dead && sky.night > .5 &&
-    w.zones.find(z => z.artId === 'dance' && z.team === local.team && z.life > 0 &&
-      Math.hypot(z.x - local.x, z.y - local.y) < 48);
+  const dance = !still && nightDance(local, w);
   if (!dance && local?.combatDelay > 0) return;
   if (dance && view.visible?.some(m => m.team !== local.team && Math.hypot(m.x - local.x, m.y - local.y) < 460)) return;
-  if (!dance) for (const shoal of shoals) {
-    if (inView(shoal.x, shoal.y, 240)) beneath(ctx, w, shoal, t, local, still);
-  }
   let source, near = 295;
   if (dance) for (const b of w.bushes || []) {
     const d = Math.hypot(local.x - b.x, local.y - b.y);

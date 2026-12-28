@@ -22,13 +22,13 @@ const media = {};
 for (const dir of ['art', 'audio']) {
   const paths = readdirSync(join(game, dir), { recursive: true }).map(name => name.split(sep).join('/'));
   for (const name of paths.sort()) {
-    if (!/\.(webp|wav|mp3)$/.test(name)) continue;
+    if (!/\.(webp|wav|mp3|json)$/.test(name)) continue;
     const file = './' + dir + '/' + name;
     media[file] = hashFile(file);
   }
 }
 function pinMedia(source) {
-  return source.replace(/((?:\.\.?\/)+)((?:art|audio)\/[\w/-]+\.(?:webp|wav|mp3))(?:\?v=[\da-f]+)?/g,
+  return source.replace(/((?:\.\.?\/)+)((?:art|audio)\/[\w/-]+\.(?:webp|wav|mp3|json))(?:\?v=[\da-f]+)?/g,
     (_, base, path) => {
       const hash = media['./' + path];
       if (!hash) throw new Error('Missing game asset ' + path);

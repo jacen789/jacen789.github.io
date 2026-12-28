@@ -1,8 +1,8 @@
 {
   "esbuild": "0.28.2",
-  "release": "264",
+  "release": "265",
   "inputs": {
-    "../../scripts/build-game.mjs": "dde920ec44d279092d2cb9873220dd17f16074d8fc96cdf84a87b401e2b52261",
+    "../../scripts/build-game.mjs": "8d0ae6751fae808959765f7cfc37e2c131ee364a31d1b44b1ca038865a3e1f9f",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
     "../../shared/battle-of-kunlun-storage.js": "03c3e7d321e21961ba990995709ad50cdfd40ef08f08657d4a7300b9caf75e16",
     "../../shared/canvas-path.js": "30e272c2c2389eca93690c2a6691a85f4dc2873f40cdca17bb4b0d7848414081",
@@ -35,7 +35,7 @@
     "js/core/beast-arts.js": "80ff0295383fa5e145892ca6960694c76af978e27bc52b8c7ca973f00d8fb4c7",
     "js/core/beast-motion.js": "32b42f5f1847d06ace51e05ce36d2715cc2927feae916d7fd6c5b60a3ede1909",
     "js/core/combat-status.js": "4ef78e6cce94f1b7d104bcfedb249ed6b75ecd2fa8ee01bcf3b631145ceeac1d",
-    "js/core/config.js": "9c76cfb1f5627fbb586fb4d7057126479beae945ce845e9c5be5c803641210e5",
+    "js/core/config.js": "06351f1cab226b0eb55a6d034bd525dda45137befe9a10ec11998ba8ea4c9f52",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -142,7 +142,7 @@
     "js/render/art-guides.js": "a51f8fdff5f69f5215708bb4449551680f3aa907390c5a2477f7e2a36ec1d395",
     "js/render/edge-indicators.js": "af343e2d8a6e8dcc2f3ad06a86c98064c0e307810ca8914040d72ee044192166",
     "js/render/effects.js": "15fc999647eb93809445eddeabf0b89ba645f560774265b146a20c3558044587",
-    "js/render/entities.js": "fcb4343429a0b3ae435dea9999fa50c6a081536205cb629a405140cdb9609225",
+    "js/render/entities.js": "fb72c6b8f781fe4cd9bb15902ad3074dee0f0cba2cee180c389e7bb7ac5a1ae5",
     "js/render/ground-effects.js": "740b8da32512756159244822690b28ed4a86b9a674ad5e0733d847a094cf275a",
     "js/render/impacts.js": "bafdaceab87f3e64a28ef0316ffb7f967385c901a33e1e4cbbb82757a91bbbe8",
     "js/render/kunlun-gates.js": "84a951e4c8048c47a844064d25f0274ba7efaf951614f595ea94acd0433958f8",
@@ -153,13 +153,13 @@
     "js/render/mountain-passes.js": "454283db60f0f8ba515027da0e4e9ecc84bffd02f3fb5ffa717eb8b33f683630",
     "js/render/nameplate.js": "3d2dabce653f226eb6c1ad245561f73126a208623d6dc1949dd52d3cb77eb3ee",
     "js/render/overlay.js": "9cdf0ecb9f8e1122410989399c0dc3fda975afe3616dfd270b5f2db398338591",
-    "js/render/phenology.js": "14c1f6e66581a6c1eaa1a2d855d913019c2392b1196e671bba891a780744070c",
-    "js/render/projectiles.js": "f00b37762cb3832e6facbc6371ffcc7505dd63194637ec614f8d1a626de5ca1a",
-    "js/render/renderer.js": "be37bf926ec6a7fa8e2ce6acdce4343b16ab85969fcc219fba4f835847cf2d5a",
-    "js/render/ridges.js": "15bbb977d89bba4254ef04715947d18c1ec77fbdc081a4fbdd60f067375f3717",
+    "js/render/phenology.js": "f867776819a9fd4285f964b4328b0c580610ac1a0f5a03c17f55029574bfebf3",
+    "js/render/projectiles.js": "c027b47cfe70cc42c403662b8a5d891d1ccfd708aed98ae828e88e4a7b358976",
+    "js/render/renderer.js": "27120c84f7e524dc869ad6b97ec233e050abf3379b5bf727e1bd004ab273469b",
+    "js/render/ridges.js": "bc254c232867aab6676d56cd77be841f1e98f22f8274c0a2485e16379b7530a7",
     "js/render/river-weather.js": "bec5c6bf72753367d066066e123eb9fccbc15b861f4297116192657d28755be7",
     "js/render/riverbed.js": "8d92f20f9397ed3879d75be6954c3aebed90b289b055093a836a991567370baa",
-    "js/render/scene.js": "3e62246f3eb4179bb31bd15b377d0e7ee6116bbd27ced92bb3434e696edc4e0a",
+    "js/render/scene.js": "96ff8516d8b76a414f5aafa0c23d56b318d4a089e79cf1538263351b34929fe1",
     "js/render/scouting.js": "912fa5905911a5b2e9a4ef2882e6ba88adb076ab5d6d4b3c6a6db09cf34d72fb",
     "js/render/serpent.js": "8f7bb18bdd7aaff693b7b86e8514a3db6aa5fb161add4df3ff62033f372cf35c",
     "js/render/space.js": "78155fdaf38b3243e36bc2dfed490a9223e2924d47f31527c82348d1bdc56985",
@@ -171,8 +171,8 @@
     "js/render/structures.js": "49c39ac54e40dc838600c472264428e462d394b04a0e1572c7e3b8a2426b0fec",
     "js/render/surface-trails.js": "f03a8228d9bc950d0ee9f4593d2c80629258f47e5ff8e2c44067fc1b430f4863",
     "js/render/team-view.js": "b99e2969e0e4329b9e94b11d708544b38afc59d14b6562ae45cba4388202684c",
-    "js/render/terrain-cover.js": "5a707f16ad8c46af8622750b9bda100de4f53d2a7f04c93b703f98f9b40f446d",
-    "js/render/valley-floor.js": "e12e6b7c9bfcb822cf484e8cb67666a49a68cfc57a0ba2e8409bb3d1ad7c2db3",
+    "js/render/terrain-cover.js": "1383592f910dad3c1aa7e3a8a25406491ddd96dbfa3ec210c9b29914b908f69c",
+    "js/render/valley-floor.js": "c1d7fbbdb9b17e30da93e06f36ad2b8394cbdbf594eccf2690372f1b9d2505ee",
     "js/render/weather-effects.js": "ccbdad4cbe97cb6cbc5e9b34f7ee2216d093ba1d29bf807bc2c6a4476f65c587",
     "js/render/wild-strike.js": "0384efdda45343222eaa2799b248c488f9f2242e57df1d4681e43838df7f8756",
     "js/ui/atlas.js": "3499daba355272e2493ede1193fa53e95796badcff9339adcfbc29476966a97f",
@@ -203,9 +203,9 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "07a38a7415d46b45b28ebd731ad0b66559c460e668914a3b06593b8003b4b17f",
+    "dist/js/app.js": "3efdaf421fee672c539c5ed58ae8e03e8a5eae3bc4250a761fc661d93cce8346",
     "dist/app.css": "f3c7234c67142896b99d22860d7d9ea191809a1e9300cb3a9d974e2133adc283",
-    "index.html": "77959b15dfe4a397157e9e78d59114b457fdc13d3eee25c81573f9b2f36ea1e1",
-    "sw.js": "eb3d3d7fe53d0ca89166af77ef320a2c2b8945a6df94d13af569b1d4fe9c0138"
+    "index.html": "f6927e518953b3a8df6b7ab8d2719712b4f118744b2d19f6a47ad984c5b9fa2f",
+    "sw.js": "252d6246bf7396c7f835f463d346da3a1e8bf3ea48ebe120472b1b0f85faabba"
   }
 }

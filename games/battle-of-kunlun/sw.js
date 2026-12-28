@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=7b97704e74a4c8d6');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v264`;
+const CACHE_NAME = `${CACHE_PREFIX}v265`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -40,6 +40,7 @@ const MEDIA = {
   './art/quill-boar.webp': 'aa651a17596cb8ab49e6d32ff1336649aba8f83dc98ae0c57829c7fa6470186f',
   './art/rain-dragon.webp': 'dda8172c7330d813cf17a7008b9a5e1708c5b9e1bdda7ba3ef91d87cbb4add27',
   './art/reed-roots.webp': 'e53cc3d33b64dbf768e5a11d0c725df88a6d7f5b7f9c8d47341e38f4157cfb15',
+  './art/relief.json': '39247512b873c4cda3a58fcf019de0f0f020ffdb0c99844810474cfe4f2dd5df',
   './art/sanctuaries.webp': 'a6985a91ddaf1982f655a3839713890f30b4f5f7ca1e8c89ec042e1931216de9',
   './art/scarlet-bird.webp': 'ed77444ea9f625543fa69e46c8f342da0ecf0fb870e8e78c41ee379581dad0e3',
   './art/shield-turtle.webp': 'b106c7e91490b39405569c7c2f6c27551829f2ca553c0f32a3c92501fb5a51e2',

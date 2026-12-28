@@ -1,4 +1,11 @@
 {
+  "kunlun-relief": {
+    "source": "原创山体和树木模型的深度投影，含八处开山断面，投影程序与原网格收录在山体遮挡工程包中",
+    "review": "核对原始网格、两种山墙状态与发布数据摘要",
+    "files": {
+      "games/battle-of-kunlun/art/relief.json": "39247512b873c4cda3a58fcf019de0f0f020ffdb0c99844810474cfe4f2dd5df"
+    }
+  },
   "kunlun-valley-models": {
     "source": "山谷、建筑及神兽动作 · Blender 工程包中交付的渲染图",
     "review": "已核对导出图字节，保留工程和创作记录",

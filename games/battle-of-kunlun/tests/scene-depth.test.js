@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import { SimulationWorld } from '../js/engine/world.js';
@@ -9,7 +10,7 @@ import { drawBattlefield } from '../js/render/scene.js';
 import { stageShots } from '../js/render/projectiles.js';
 import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { ridgeCover } from '../js/render/terrain-cover.js';
-import { OPEN_RIDGE_PATHS, RIDGE_PATHS } from '../js/render/ridges.js';
+import { prepareRidges } from '../js/render/ridges.js';
 
 const noop = () => {};
 function context() {
@@ -25,12 +26,13 @@ function context() {
     createRadialGradient: () => ({ addColorStop: noop }),
     createLinearGradient: () => ({ addColorStop: noop }),
     measureText: text => ({ width: text.length * 12 }),
-  }, { get: (obj, key) => obj[key] ?? noop });
+  }, { get: (obj, key) => key in obj ? obj[key] : noop });
 }
 
 // Use the real painter with immediately decodable sheets. Inspect which
 // plane received each stamp without depending on a particular canvas backend.
-test.before(() => {
+test.before(async () => {
+  assert.ok(await prepareRidges(url => ({ ok: true, json: () => JSON.parse(readFileSync(url, 'utf8')) })));
   globalThis.document = { createElement: () => ({ getContext: context }) };
   globalThis.Image = class {
     width = 1536;
@@ -41,11 +43,24 @@ test.before(() => {
     }
   };
   globalThis.Path2D = class {
-    constructor(path) { this.path = path?.path ?? path; }
-    rect() {}
-    lineTo() {}
-    moveTo() {}
+    constructor(path) { this.loops = path ? [...path.loops] : []; }
+    rect(x, y, w, h) { this.loops.push([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]); }
+    lineTo(x, y) { this.loops.at(-1)?.push([x, y]); }
+    moveTo(x, y) { this.loops.push([[x, y]]); }
     closePath() {}
+    addPath(path) { this.loops.push(...path.loops); }
+    contains(x, y) {
+      let inside = false;
+      for (const loop of this.loops) {
+        let [a, b] = loop.at(-1);
+        for (const [u, v] of loop) {
+          if ((b > y) !== (v > y) && x < a + (u - a) * (y - b) / (v - b)) inside = !inside;
+          a = u;
+          b = v;
+        }
+      }
+      return inside;
+    }
   };
 });
 test.after(() => {
@@ -121,18 +136,20 @@ for (const team of [0, 1]) {
       const sample = () => ridgeCover(wall.x, wall.y - 56, fieldView(world, team));
       world.openPasses = 0;
       const solid = sample();
-      assert.equal(solid.clear.path === RIDGE_PATHS[wall.wall.id], true);
+      assert.ok(solid.behind.contains(wall.x, wall.y - 22));
+      assert.equal(solid.clear.contains(wall.x, wall.y - 22), false);
       world.openPasses = pass.bit;
       const cut = sample();
-      assert.equal(cut.clear.path === OPEN_RIDGE_PATHS[wall.slot], true);
+      assert.equal(cut.behind.contains(wall.x, wall.y - 22), false);
+      assert.ok(cut.clear.contains(wall.x, wall.y - 22));
       assert.notEqual(cut, solid);
       world.openPasses = 0;
-      assert.equal(sample(), solid);
+      assert.ok(sample().behind.contains(wall.x, wall.y - 22));
     }
   });
 }
 
-test('a minion and a wild beast share the wall mask on the shadow and figure, never cut through a roof', async () => {
+test('a minion and a wild beast cast shadows on the ground and pass behind the same rock', async () => {
   const { world, hero } = prepare();
   deployFormation(world, hero.team, 1600, 'mid');
   const wall = MOUNTAIN_PASSES[3];
@@ -154,8 +171,7 @@ test('a minion and a wild beast share the wall mask on the shadow and figure, ne
     world.openPasses = open ? wall.bit : 0;
     const stamps = await warmed(scene);
     assert.deepEqual(stamps.map(a => a.image), ['sun-cast.webp', 'sun-cast.webp', 'shrines.webp', 'shrines.webp']);
-    const silhouette = open ? OPEN_RIDGE_PATHS[wall.slot] : RIDGE_PATHS[wall.wall.id];
-    assert.ok(stamps.every(a => a.mask?.path === silhouette));
+    assert.ok(stamps.every(a => a.mask?.contains(wall.x, wall.y - 22) === open));
   }
   world.neutrals[0].obscured = true;
   soldier.alive = false;
@@ -169,7 +185,7 @@ test('a low shot respects the ridge, a piercing shot stays readable, and no mask
   const low = { x: pass.x, y: pass.y - 56, style: 'arrow', height: 18, angle: 0, ownerTeam: 0 };
   const high = { ...low, wallPierce: true };
   const ctx = context(), masks = [];
-  ctx.fill = () => masks.push(ctx.mask?.path);
+  ctx.fill = () => masks.push(ctx.mask);
   const paint = arrows => {
     world.barrageArrows = arrows;
     world.bushes = [];
@@ -181,16 +197,16 @@ test('a low shot respects the ridge, a piercing shot stays readable, and no mask
   };
   const queue = [];
   stageShots(ctx, [low, high], view, queue);
-  assert.equal(queue[0].cover.clear.path, RIDGE_PATHS[pass.wall.id]);
+  assert.ok(!queue[0].cover.clear.contains(pass.x, pass.y - 22));
   assert.equal(queue[1].cover, null);
   paint([low]);
   const clipped = masks.filter(Boolean);
-  assert.ok(clipped.length && clipped.every(path => path === RIDGE_PATHS[pass.wall.id]));
+  assert.ok(clipped.length && clipped.every(path => !path.contains(pass.x, pass.y - 22)));
   paint([high]);
   assert.ok(masks.length && masks.every(path => !path));
   low.y = pass.y + 120;
   paint([low]);
-  assert.ok(masks.length && masks.every(path => !path));
+  assert.ok(masks.length && masks.every(path => !path || path.contains(low.x, low.y)));
 });
 
 for (const team of [0, 1]) {
@@ -230,3 +246,58 @@ for (const team of [0, 1]) {
     assert.equal(shot.height, 12);
   });
 }
+
+test('a bend has both arms and a stone on the far shoulder cannot cover someone already inside the breach', () => {
+  const { world } = prepare();
+  const view = fieldView(world);
+  for (const [x, y] of [[2762, 2148], [2174, 2736]]) {
+    const corner = ridgeCover(x, y, view);
+    assert.ok(corner.behind.contains(x, y - 25));
+    assert.ok(corner.clear.contains(x, y - 120));
+  }
+  const pass = MOUNTAIN_PASSES[1];
+  world.openPasses = pass.bit;
+  const far = ridgeCover(3110, 2492, view);
+  const inside = ridgeCover(3110, 2530, view);
+  assert.ok(far.behind.contains(3110, 2508));
+  assert.ok(inside.clear.contains(3110, 2508));
+  assert.ok(!inside.behind.contains(3110, 2508));
+  world.openPasses = 0;
+  assert.ok(ridgeCover(3110, 2530, view).behind.contains(3110, 2508));
+});
+
+test('river fish and glints run below both arms of the bend, independently of a pilot inside the gap', async () => {
+  const { world, hero } = prepare();
+  const gap = MOUNTAIN_PASSES[1];
+  world.weather = { level: 0, rain: 0, night: 0 };
+  world.bushes = [];
+  Object.assign(hero, { x: 3110, y: 2530, combatDelay: 0 });
+  let saved;
+  for (const open of [false, false, true, false]) {
+    world.openPasses = open ? gap.bit : 0;
+    const render = () => {
+      const ctx = context(), view = fieldView(world);
+      const fish = [], glints = [];
+      ctx.fill = () => { if (ctx.fillStyle === '#dd5c35') fish.push(ctx.mask); };
+      ctx.stroke = () => { if (ctx.strokeStyle === '#c8fff5a0') glints.push(ctx.mask); };
+      view.time = 26;
+      drawBattlefield(ctx, world, view);
+      assert.equal(ctx.states.length, 0);
+      assert.equal(ctx.mask, null);
+      return { fish, glints };
+    };
+    const { fish, glints } = await warmed(render);
+    assert.ok(fish.length && glints.length);
+    const floor = fish[0];
+    assert.ok([...fish, ...glints].every(mask => mask === floor));
+    assert.equal(floor.contains(2830, 2870), false);
+    assert.equal(floor.contains(2745, 2825), false);
+    assert.equal(floor.contains(2450, 2450), true);
+    assert.equal(floor.contains(gap.x, gap.y), open);
+    assert.equal(floor.contains(3110, 2508), false);
+    const body = ridgeCover(hero.x, hero.y, fieldView(world));
+    assert.equal(body.clear.contains(3110, 2508), open);
+    if (saved?.open === open) assert.equal(saved.floor, floor);
+    saved = { open, floor };
+  }
+});

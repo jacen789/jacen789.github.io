@@ -1,7 +1,7 @@
 import { nightInsects } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
-import { drawValleyLife } from './phenology.js';
+import { drawRiverShoals, drawValleyLife } from './phenology.js';
 import { drawRiverWeather } from './river-weather.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { alertRadius } from '../core/wild-strike.js';
@@ -224,6 +224,13 @@ export function drawArenaDeck(ctx, w, view) {
   if (w.weather && sheet) drawValleyLife(ctx, w, view);
   drawLairReliefs(ctx, w.neutrals, view);
   drawCampSigns(ctx, w, view);
+  ctx.restore();
+}
+
+export function drawRiverSurface(ctx, w, view) {
+  const { time, inView } = view;
+  ctx.save();
+  drawRiverShoals(ctx, w, view);
   if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
   if (time) {
     ctx.lineWidth = 1.5;

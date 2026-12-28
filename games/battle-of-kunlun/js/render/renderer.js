@@ -8,6 +8,7 @@ import { isAssisted } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
 import { prepareRiver } from './river-weather.js';
+import { prepareRidges } from './ridges.js';
 import { prepareFigures, releaseFigures, SpriteAtlas } from './sprites.js';
 import { drawBattlefield, drawTags } from './scene.js';
 import {
@@ -230,6 +231,7 @@ export class GameRenderer {
     if (local && this._lastPilot !== local) {
       this._lastPilot = local;
       prepareFigures(world.mechs, local);
+      prepareRidges();
       if (world.weather) prepareRiver();
     }
     if (local) this.headAngle = local.angle;
