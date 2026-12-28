@@ -90,7 +90,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
 
     if (teammate) {
       allies.push({
-        id: sn.id,
+        id: sn.id, team: snTeam,
         role: sn.role,
         x: snX,
         y: snY,

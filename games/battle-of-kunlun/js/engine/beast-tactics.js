@@ -100,7 +100,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
   let ally;
   const careReach = Math.max(330, e.teamRadius || 0, f.teamRadius || 0);
   for (const a of threats.allies) {
-    if (a.hpPct < (ally?.hpPct ?? .84) && a.dist < careReach) ally = a;
+    if (a.hpPct < (ally?.hpPct ?? .84) && a.dist < careReach && !a.resting) ally = a;
   }
   const reserveAid = building && me.role === 'support' && threats.allies.some(a => a.dist < careReach);
   const disengage = d < 380 && (hp < .35 || (hp < .55 && foe.hpPct > .75 && !ally && danger));

@@ -2,7 +2,7 @@ import { drawPursuit } from './counterplay.js';
 import { openShortcut, closeBehind } from './pass-tactics.js';
 import { drumReach, escapeGlide, riskyLanding, waveCast } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
-import { canStartRecall } from './recall.js';
+import { canStartRecall, inHomeSpring } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
 import { routePastGate, towerFooting } from './tower-footing.js';
@@ -342,6 +342,15 @@ export class ArenaAI {
       }
     }
     const combat = focus === strat.nearestOpp ? strat : { ...strat, nearestOpp: focus, nearestOppDist: focus.dist };
+    // Save rescue spells for allies who cannot safely recover in the spring.
+    // Keep the real HP and position for formation, relays and manual casts.
+    if (role === 'support') {
+      for (const ally of threats.allies) {
+        if (ally.hpPct >= .85 || !inHomeSpring(ally)) continue;
+        ally.resting = !warned(ally, threats) && !nearestMinion(world, ally, 265) &&
+          !threats.enemies.some(e => Math.hypot(e.x - ally.x, e.y - ally.y) < 520);
+      }
+    }
     const skills = evaluateSkills(world, mech, steerInfo, threats, combat, mech.angle || 0, stance);
 
     let reason = strat.reason;

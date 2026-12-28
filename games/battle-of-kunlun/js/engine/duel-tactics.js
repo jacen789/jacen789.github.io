@@ -55,7 +55,7 @@ export function chooseOpening(world, self, threats, plan, spells, blocked, dange
   const facing = d < Infinity ? Math.atan2(foe.y - self.y, foe.x - self.x) : null;
   const hp = self.hp / self.maxHp;
   const clearShot = !blocked && d < 620;
-  const ally = threats.allies.find(a => a.hpPct < .64 && a.dist <= 342);
+  const ally = threats.allies.find(a => a.hpPct < .64 && a.dist <= 342 && !a.resting);
   const casting = self.castAnimTimer > .06;
   const urgent = !blocked && d < 167 && (hp < .64 || !!ally);
   const leap = self.dashTimer > 0;
@@ -110,7 +110,7 @@ export function chooseOpening(world, self, threats, plan, spells, blocked, dange
     case 'greed': {
       if (ready(1)) {
         const relay = songRelay(world, self, Math.round(e.teamRadius * getMechTier(self).scale));
-        if (relay?.ratio < .84) return choose(1);
+        if (relay?.ratio < .84 && !threats.allies.some(a => a.id === relay.ally.id && a.resting)) return choose(1);
       }
       if (first && (d <= q.radius || ally && ally.dist < q.teamRadius)) return choose(0);
       if (second) return choose(1);

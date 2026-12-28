@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { createMech } from '../js/engine/unit.js';
 import { syncMechMaxHp } from '../js/engine/progression.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
@@ -218,5 +218,68 @@ test('a wounded friend beyond the song radius receives the opening heal only thr
       assert.notEqual(first, 'E');
       assert.ok(friend.hp < start + 1);
     }
+  }
+});
+
+function springDuel(skill, team, cpu = true) {
+  const fight = duel(skill, team, 0, { cpu, buddy: [0, 0] });
+  const { me, friend } = fight;
+  const sign = team ? -1 : 1;
+  const spring = ARENA_FOUNTAINS[team];
+  const move = (unit, offset) => Object.assign(unit, { x: spring.x + sign * offset, y: spring.y });
+  move(me, 103);
+  move(friend, 14);
+  return { ...fight, move };
+}
+
+test('all four supports leave a safe spring recovery to the spring on either side', () => {
+  for (const team of [0, 1]) for (const cpu of [false, true]) {
+    for (const skill of ['frenzy', 'greed', 'dance', 'longevity']) {
+      const { play, me, friend } = springDuel(skill, team, cpu);
+      const before = friend.hp;
+      assert.equal(play(102), '', skill);
+      assert.equal(me.abilityWindup, 0);
+      assert.ok(friend.hp > before + 60);
+    }
+  }
+});
+
+test('a dancer still commits to the rescue outside the spring or when danger reaches it', () => {
+  for (const team of [0, 1]) for (const cause of ['step', 'pursuit', 'arrow']) {
+    const { w, me, rival, friend, play, move } = springDuel('dance', team);
+    if (cause === 'step') move(friend, ARENA_FOUNTAINS[team].r + 51);
+    if (cause === 'pursuit') move(rival, 306);
+    if (cause === 'arrow') w.barrageArrows.push({
+      x: friend.x, y: friend.y + (team ? 125 : -125), speed: 715,
+      dirX: 0, dirY: team ? -1 : 1, angle: (team ? -1 : 1) * Math.PI / 2,
+      owner: rival.id, ownerTeam: rival.team, dist: 100, maxRange: 660, dmg: 12,
+    });
+    play(1);
+    assert.ok(me.abilityWindup > 0 || me.skillCooldowns[0] > 0 || me.skillCooldowns[1] > 0, cause);
+    if (cause === 'arrow') assert.ok(friend.shieldTimer > 0);
+    if (cause === 'step') {
+      move(friend, 0);
+      assert.ok(play(80).includes('F'), 'a visible windup still completes');
+      assert.ok(me.skillCooldowns[2] > 0);
+    }
+  }
+});
+
+test('a resting teammate can relay a song out of the spring but does not draw it back in', () => {
+  for (const team of [0, 1]) {
+    const { w, move, play, friend, me } = springDuel('greed', team);
+    const via = createMech({ id: 'relay', kind: 'remote', team, heroIdx: 0, coreMod: 0,
+      x: me.x, y: me.y, angle: 0, name: 'relay' });
+    syncMechMaxHp(via, true);
+    move(via, 112);
+    move(me, 439);
+    w.mechs.push(via);
+    assert.equal(play(1), '');
+    move(me, -12);
+    move(friend, 428);
+    via.hp *= .3;
+    const before = friend.hp;
+    assert.equal(play(1), 'E');
+    assert.ok(friend.hp > before + 20);
   }
 });

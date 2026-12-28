@@ -141,7 +141,7 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
   const oppAimDiff = Math.abs(normalizeAngle(oppAngle - curAngle));
   const oppBlocked = nearestOpp ? lineBlockedByWalls(self.x, self.y, nearestOpp.x, nearestOpp.y, world.obstacles || ARENA_OBSTACLES) : false;
   const allyNear = threats.allies.some((a) => a.dist <= 340);
-  const injuredAllyNear = threats.allies.some((a) => a.dist <= 360 && a.hpPct < 0.85);
+  const injuredAllyNear = threats.allies.some((a) => a.dist <= 360 && a.hpPct < 0.85 && !a.resting);
   const selfHpPct = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
   const selfTeam = self.team === 1 ? TEAM_RED : TEAM_BLUE;
   const stanceRange = stance === 'aggressive' ? 70 : stance === 'defensive' ? -60 : 0;
