@@ -125,6 +125,16 @@ function stillUseful(world, self, foe, route) {
     clearStep(world, self, self.x + dx * 64, self.y + dy * 64);
 }
 
+// No retreat left in the kit. Spend some of the remaining range
+// on a head start, then give up the ground only while still chased.
+function keepDistance(self, foe, plan) {
+  if (self.role !== 'marksman' || !(self.skillCooldowns?.[1] > .5)) return;
+  plan.desiredAngle = Math.atan2(self.y - foe.y, self.x - foe.x);
+  plan.openGap = true;
+  plan.reason = '保持射程';
+  plan.kiting = true;
+}
+
 export function drawPursuit(world, self, threats, plan, state) {
   const foe = plan.nearestOpp;
   const now = world.simTime;
@@ -143,11 +153,11 @@ export function drawPursuit(world, self, threats, plan, state) {
   }
   if (!chasing) return;
   if (!state.coverRoute) {
-    if (plan.kiting || !(self.attackCd > .12) || now < state.nextCoverCheck ||
-        !(foe.role === 'warrior' || foe.role === 'assassin')) return;
+    if (plan.kiting || !(foe.role === 'warrior' || foe.role === 'assassin')) return;
+    if (!(self.attackCd > .12) || now < state.nextCoverCheck) return keepDistance(self, foe, plan);
     state.nextCoverCheck = now + .13;
     const route = findCover(world, self, foe, threats);
-    if (!route) return;
+    if (!route) return keepDistance(self, foe, plan);
     state.coverRoute = { ...route, x: self.x, y: self.y, started: now, until: now + .87 };
   }
   const route = state.coverRoute;

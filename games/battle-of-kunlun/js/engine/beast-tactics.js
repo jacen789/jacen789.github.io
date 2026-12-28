@@ -1,3 +1,4 @@
+import { quillPlay, stonePlay } from './archer-tactics.js';
 import { ARENA_FOUNTAINS, COMBAT_DEPTH_CONFIG, HEAD_R, currentBasicAttack } from '../core/constants.js';
 import { evolvedArt } from '../core/beast-arts.js';
 import { planArt } from '../core/art-targets.js';
@@ -95,7 +96,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
   const ready = !(me.dashTimer > 0 || me.castAnimTimer > 0);
   const canQ = ready && first <= 0;
   const canE = ready && second <= 0;
-  const canF = ready && last <= 0;
+  const canF = ready && last <= 0 && !(me.abilityWindup > 0);
   let ally;
   const careReach = Math.max(330, e.teamRadius || 0, f.teamRadius || 0);
   for (const a of threats.allies) {
@@ -104,34 +105,38 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
   const reserveAid = building && me.role === 'support' && threats.allies.some(a => a.dist < careReach);
   const disengage = d < 380 && (hp < .35 || (hp < .55 && foe.hpPct > .75 && !ally && danger));
   const areas = world.zones || [];
-  const sees = type => areas.some(z => z.kind === type && z.team === me.team && z.delay <= 0);
+  const nearTarget = z => z.team === me.team && z.life > 0 && target &&
+    Math.hypot(z.x - target.x, z.y - target.y) < z.radius + 52;
   let slot = -1;
   let settle = false;
   let aim = angle, distance = null;
 
-  if (me.abilityWindup > 0) slot = 2;
+  const canAid = me.ownSkill === 'dance' || me.ownSkill === 'longevity';
+  if (me.abilityWindup > 0 && (!canAid || me.abilityWindup <= .32)) slot = 2;
   else if (ready) switch (me.ownSkill) {
     case 'stone':
-      if (canE && d < 177) { slot = 1; aim = angle + Math.PI; }
-      else if (canQ && range <= q.range) slot = 0;
-      else if (canF && d <= f.range && !wall) slot = 2;
-      else if (canE && threatened && sees('bank')) { slot = 1; aim = null; }
+    case 'quill': {
+      const play = me.ownSkill === 'stone' ? stonePlay : quillPlay;
+      const action = play(world, me, threats, {
+        foe, d, hp, canQ, canE, canF, q, e, f, target, angle, range, wall,
+      });
+      if (action) ({ slot, aim, distance = null } = action);
       break;
-    case 'quill':
-      if (canQ && range <= q.range && !wall) slot = 0;
-      else if (canF && d < f.range && !wall && (sees('pin') || d < 280)) slot = 2;
-      else if (canE && (d < e.radius || (d < 420 && sees('recall')))) {
-        slot = 1;
-        aim = close ? angle + Math.PI : steering.angle;
-      }
+    }
+    case 'venom': {
+      const exposed = d < e.radius && !wall && (foe.role === 'assassin' || foe.role === 'warrior');
+      const pull = canE && d < e.radius && !wall && isOnWater(world, foe) &&
+        (!exposed || foe.hpPct < .3 || d < 118);
+      const spreading = areas.some(z => z.kind === 'marsh' && z.delay > 0 && nearTarget(z));
+      if (pull && !spreading && hp > .48 && !exposed && d > 146) slot = 1;
+      else if (canQ && range <= q.range && !wall) slot = 0;
+      else if (pull && !spreading) slot = 1;
+      else if (canF && d <= f.range && !wall && !spreading) slot = 2;
+      else if (canE && !spreading && !wall && d < 130) slot = 1;
       break;
-    case 'venom':
-      if (canQ && range <= q.range && !wall) slot = 0;
-      else if (canE && d < e.radius && (isOnWater(world, foe) || d < 162)) slot = 1;
-      else if (canF && d <= f.range && !wall && !areas.some(z => z.kind === 'marsh' && z.team === me.team && z.delay > 0)) slot = 2;
-      break;
+    }
     case 'drought':
-      if (canE && d < e.range && isOnWater(world, foe)) slot = 1;
+      if (canE && d < e.range && isOnWater(world, foe) && !wall) slot = 1;
       else if (canQ && range <= q.range && !wall) {
         slot = 0;
         if (target === foe) aim = null;
@@ -149,14 +154,14 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       if (finish || pressed) slot = 2;
       else if (canE && (needsTowerShield(world, me, e.teamRadius) ||
         (threatened && d < 340) || (d < 350 && ally && ally.dist < e.radius))) slot = 1;
-      else if (canQ && range < q.range && !wall && !sees('gate')) slot = 0;
+      else if (canQ && range < q.range && !wall && !areas.some(z => z.kind === 'gate' && nearTarget(z))) slot = 0;
       else if (canE && d < e.radius + 40) slot = 1;
       else if (inReach && !justHooked) slot = 2;
       break;
     }
     case 'flood': {
       const wet = foe && isOnWater(world, foe);
-      const spring = areas.some(z => z.artId === 'flood_e' && z.team === me.team && z.delay > 0);
+      const spring = areas.some(z => z.artId === 'flood_e' && z.delay > 0 && nearTarget(z));
       if (canE && range <= e.range && !wall && (!wet || !canQ)) slot = 1;
       else if (canQ && !wall && range < q.dashDist + q.radius * .63 && !spring) slot = 0;
       // Do not wash a target out of a spring before the horns connect.
@@ -194,18 +199,47 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       }
       break;
     }
-    case 'dance':
-      if (canE && (d <= e.radius || needsTowerShield(world, me, e.teamRadius) ||
-        (ally && ally.dist < e.teamRadius && (threatened || d < 450)))) slot = 1;
-      else if (canF && ((ally && ally.dist < f.teamRadius + 20) || d < f.radius)) slot = 2;
-      else if (canQ && (ally || (d < 195 && !wall) || (!reserveAid && target !== foe && range > 235 && range < q.dashDist + 99 && !wall))) {
+    case 'dance': {
+      const closeToAlly = ally && ally.dist < q.radius * .8;
+      const underAttack = needsTowerShield(world, me, e.teamRadius) ||
+        (ally && ally.dist < e.teamRadius && (ally.frosted || ally.hpPct < .3 ||
+          threats.arrows.some(a => Math.hypot(a.nx1 - ally.x, a.ny1 - ally.y) < 64)));
+      const between = ally && d < 435 && (foe.x - me.x) * (ally.x - me.x) + (foe.y - me.y) * (ally.y - me.y) < 0;
+      if (canE && (underAttack || (between && !closeToAlly && d < e.radius))) slot = 1;
+      else if (canF && closeToAlly && ally.hpPct > .31 && hp > .5) slot = 2;
+      else if (canQ && ally && (reserveAid || (closeToAlly && ally.hpPct < .5))) {
         slot = 0;
-        if (ally) aim = Math.atan2(ally.y - me.y, ally.x - me.x);
-        else if (d < 195) aim = angle + Math.PI;
+        aim = Math.atan2(ally.y - me.y, ally.x - me.x);
+      } else if (canQ && ally && !closeToAlly) {
+        // Land between the two when possible. Jumping all the way
+        // through the wounded ally leaves the pursuer a free path.
+        const strike = d < 375 && (!between || d < q.radius);
+        const x = ally.x - me.x + (strike ? (foe.x - ally.x) * .32 : 0);
+        const y = ally.y - me.y + (strike ? (foe.y - ally.y) * .32 : 0);
+        const toward = Math.atan2(y, x);
+        const step = chosenReach(q.dashDist, Math.hypot(x, y));
+        const { end } = planArt(world, me, 0, toward, true, step);
+        if (Math.hypot(ally.x - end.x, ally.y - end.y) <= q.teamRadius) {
+          slot = 0;
+          aim = toward;
+          distance = step;
+        }
+      }
+      if (slot !== -1) break;
+      if (canE && (d <= e.radius || (ally && ally.dist < e.teamRadius && d < 450))) slot = 1;
+      else if (canF && ((ally && ally.dist < f.teamRadius + 20) || d < f.radius)) slot = 2;
+      else if (canQ && !reserveAid && !closeToAlly && ((d < 195 && !wall) ||
+          (target !== foe && range > 235 && range < q.dashDist + 99 && !wall))) {
+        slot = 0;
+        if (d < 195) aim = angle + Math.PI;
       }
       break;
-    case 'longevity':
-      if (canQ && second > 0 && ally && ally.hpPct < .28 && ally.dist <= q.dashDist) {
+    }
+    case 'longevity': {
+      const reach = ally && ally.dist <= q.dashDist;
+      const rush = reach && ally.dist > q.teamRadius && ally.hpPct >= .24 && !threatened;
+      if (canQ && (rush || (second > 0 && reach && ally.hpPct < .28)) &&
+          !exposedDive(world, me, planArt(world, me, 0, null, true).end)) {
         slot = 0;
         aim = null;
       } else if (canE && Math.min(hp, ally?.hpPct ?? 1) < .51 && (danger || d < 490)) slot = 1;
@@ -217,6 +251,20 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
         else if (hp < .52 || d < 196) aim = angle + Math.PI;
       }
       break;
+    }
+  }
+  // A held rescue has a purpose as soon as a partner is hurt. If the
+  // normal landing is under fire, use the rim of the heal from cover.
+  if (canAid && slot === 0 && ally) {
+    const safe = end => Math.hypot(ally.x - end.x, ally.y - end.y) <= q.teamRadius && !exposedDive(world, me, end);
+    if (!safe(planArt(world, me, 0, aim, true, distance).end)) {
+      aim = Math.atan2(ally.y - me.y, ally.x - me.x);
+      distance = chosenReach(q.dashDist, ally.dist - q.teamRadius + 26);
+      if (!safe(planArt(world, me, 0, aim, true, distance).end)) {
+        slot = -1;
+        distance = null;
+      }
+    }
   }
   // Land on the near side of a building, close enough for both the
   // impact and the next swing. Keep rescues and escape bearings intact.

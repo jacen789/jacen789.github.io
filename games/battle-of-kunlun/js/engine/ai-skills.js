@@ -1,6 +1,7 @@
 import { canFlyOverWall, planCast } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, needsTowerShield, provokesTower, towerCover } from '../core/siege.js';
 import { planArt } from '../core/art-targets.js';
+import { chooseOpening } from './duel-tactics.js';
 import { chooseBeastArt } from './beast-tactics.js';
 import {
   ARENA_FOUNTAINS,
@@ -271,7 +272,6 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
   // take off before beating the drum and let a current reach dry ground.
   const setup = wantsS2 && (sk0.kind === 'pulse_slam' || sk1.kind === 'mine_cluster');
   const wantsS1 = cd0 <= 0 && !setup && Boolean(evalSlot(sk0));
-  if (wantsS1 && sk0.kind === 'shadow_step') wantsS2 = false;
   if (wantsS2 && sk0.kind === 'current' && nearestOpp && !isOnWater(world, nearestOpp) &&
       !isFrostedOrStunned && selfHpPct > .5 && (wantsS1 ||
         world.streams?.some(s => s.owner === self.id && s.remaining > 0))) wantsS2 = false;
@@ -308,5 +308,6 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
     // A bot's long wind-up cannot catch an imminent shot.
     else if (incoming === self && cd2 <= 0 && self.kind !== 'bot') wantsUlt = true;
   }
-  return { wantsS1, wantsS2, wantsUlt, sk0, sk1, siegeAim, ultSiegeAim };
+  return chooseOpening(world, self, threats, strat,
+    { wantsS1, wantsS2, wantsUlt, sk0, sk1, siegeAim, ultSiegeAim }, oppBlocked, isUrgentDanger);
 }

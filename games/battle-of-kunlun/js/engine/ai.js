@@ -256,6 +256,21 @@ export class ArenaAI {
     }
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
     drawPursuit(world, mech, threats, strat, botState);
+    if (mech.ownSkill === 'quill') {
+      const foe = strat.nearestOpp;
+      const now = world.simTime;
+      // Appearing from brush should not provoke a perfect dodge
+      // on the discovery frame, even after a long unseen windup.
+      if (!foe?.hook) botState.tail = null;
+      else {
+        const last = botState.tail;
+        if (!last || last.id !== foe.id || now - last.at > .1 || now < last.at) {
+          botState.tail = { id: foe.id, since: now, at: now };
+        }
+        botState.tail.at = now;
+        foe.readTail = now - botState.tail.since >= .13;
+      }
+    }
     const retreat = strat.target?.kind === 'fountain' || strat.target?.kind === 'withdraw';
     threats.escaping = retreat && nearLiveGun(mech.x, mech.y, threats);
     threats.strafing = strat.kiting || (strat.target?.kind === 'intercept' && !currentBasicAttack(mech).melee);
@@ -383,7 +398,7 @@ export class ArenaAI {
       skillDistance2 = drumReach(world, mech, focus, skills.sk1, skillAim2);
     }
     if (skills.wantsS2 && skills.sk1?.id === 'barrage_e') {
-      const glide = escapeGlide(world, mech, focus, threats, skills.sk1);
+      const glide = skills.glide || escapeGlide(world, mech, focus, threats, skills.sk1);
       if (glide) {
         skillAim2 = glide.angle;
         skillDistance2 = glide.distance;
@@ -428,7 +443,7 @@ export class ArenaAI {
 
     // Pivot between shots before moving. A full-speed U-turn would
     // first step into the pursuer's melee reach.
-    if (botState.coverRoute && !wait && !warning && !crossing && !isHuman &&
+    if ((botState.coverRoute || strat.openGap) && !wait && !warning && !crossing && !isHuman &&
         Math.cos(steerInfo.angle - mech.angle) < 0) {
       wait = { angle: steerInfo.angle, throttle: 0 };
     }
@@ -497,7 +512,7 @@ export class ArenaAI {
     const reaction = casual ? world.simTime - botState.noticedAt : Infinity;
     const hold = casual && (reaction < .6 || mech.nextTactic > world.simTime);
     const sweep = !warning && !siegeWindow && waveCast(world, mech, strat, skills);
-    const qAim = sweep?.angle ?? (skills.sk0.aim ? skills.aim : skillAim1);
+    const qAim = sweep?.angle ?? skills.aim ?? skillAim1;
     const qDistance = sweep?.distance ?? skills.distance;
     const eAim = skills.sk1.aim ? skills.aim : skillAim2;
     const first = !hold && (skills.wantsS1 || Boolean(sweep)) &&

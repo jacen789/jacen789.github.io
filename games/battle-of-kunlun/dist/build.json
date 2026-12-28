@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "279",
+  "release": "280",
   "inputs": {
     "../../scripts/build-game.mjs": "8d0ae6751fae808959765f7cfc37e2c131ee364a31d1b44b1ca038865a3e1f9f",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -35,7 +35,7 @@
     "js/core/beast-arts.js": "80ff0295383fa5e145892ca6960694c76af978e27bc52b8c7ca973f00d8fb4c7",
     "js/core/beast-motion.js": "32b42f5f1847d06ace51e05ce36d2715cc2927feae916d7fd6c5b60a3ede1909",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "439fa5ab72e64ab6eb6acd867d48289bce82cc4f9bff7d74afa0cfc2082be218",
+    "js/core/config.js": "3e188e4a15e1e9ac6610b2d76d0b7600b22e160eecf8ceb6d26de9ec3bd63fad",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -59,22 +59,24 @@
     "js/core/water-surface.js": "cd5088ce60bf7c6a52a03cb871eb5dff4db128d7865c01871e6352362739ed53",
     "js/core/wild-habits.js": "7050dd06a316461639776ce4026ecb9a601b51b9e797c5f370aa0a29c64eb0c0",
     "js/core/wild-strike.js": "71cb24cbbbb4b30f2c62d5e6bd0a453110321472348fab81da64e599dca91c4f",
-    "js/engine/ai-perception.js": "22e5324a3fa4abf49e733866a2bd5b038cd35123f150478a84f609a2b4eb47f1",
-    "js/engine/ai-skills.js": "2ddf31b7eebff75459b076b2e28c71b03e62d3dbb84f739b4d0d86c2df15b868",
+    "js/engine/ai-perception.js": "d1e0c4c65185818e10bb95a14fcb4309883a729432f18395728908aa4035c5bb",
+    "js/engine/ai-skills.js": "f42d7e660aabd692b5cb5610375b2f31bb19180f4ebe773798dbec4683ffa4c0",
     "js/engine/ai-steering.js": "fb6ec2736c49a747e98cf7fec9c249ab0b71e0aa24294c4b854cf05e68d90f67",
     "js/engine/ai-targeting.js": "dbe62f92ad72a4dc2d3c302d15fdbd33cbdb48712eda82a6ac56abb7e8d44d3d",
-    "js/engine/ai.js": "746364cf8e0043c7a0865977f293d61e4f322d1bd50a3ee9a267f16f8960c0d1",
+    "js/engine/ai.js": "c30292840eec08dff97c67a874e12750af3e0d2fcdaa268a32a5de10300d2f84",
+    "js/engine/archer-tactics.js": "c1e9eceb7fabeb80c0d9241955ccad444c1a86c302393c8f477e8b7b6357f4cf",
     "js/engine/art-impact.js": "a12ac15bc977ccb432e9f67f79552e32fe2d9bce8210946b2d20a95a6228e08b",
     "js/engine/basic-attack.js": "322e088297f008832b3224b7ab913538da356e631fe61748def64d92f4c41939",
     "js/engine/beast-skills.js": "b24a0b64c97691c3e49f6adfa73e6c5dec854ba003693e7975afd696c4709ccf",
-    "js/engine/beast-tactics.js": "5b6dfc29a3e11acbebee6062bf2cae41e0452b1b8b5c3f7d2851d64d0a6957c3",
+    "js/engine/beast-tactics.js": "3dd448f528609920332e909a789e340837c16a49666c04599b9c5a8dfff811b5",
     "js/engine/cast-history.js": "b26ed925a44794cc8bc27aa875fd96de3c2e291140f0e1c17815877e16476c55",
     "js/engine/combat.js": "afffa5e03e60a069eb49524ac21a50e4b804644dbdfcc370cfc8f7a6c2ea2f6c",
     "js/engine/combo-lesson.js": "93739e403ad20027da108811c077ca6180b9dd486187d6aa2b93e5e6a8b1cbf3",
     "js/engine/combo-routes.js": "9a670dd3b54088fa4280cbfcad16344cc01f330e82a45fdbae558f7bb80c6440",
-    "js/engine/counterplay.js": "bcb76eb137d6eed91a473bd13898fabc34c153696ee787c58076063833275367",
+    "js/engine/counterplay.js": "dde85fd8bbc5f600f05a9a42a70651f1340fc0b6aa86c33b88c466d788c75bdc",
     "js/engine/damage.js": "558ec9561a664daff86b1127a82ccbf9f95d327622d3b9c6193b356726cc414f",
     "js/engine/death-respawn.js": "919ef51ce6ff44a6499e008af680057d764168804200740ce0e039ffcf07eea1",
+    "js/engine/duel-tactics.js": "69785f65710e83ab4f35e04c3e06490e068da327863670e597c4aa9d065bcde2",
     "js/engine/ground-skills.js": "6bae2e644968ecc914b7a79cc51f2c3a77346733b887cb000d52110e0c579e64",
     "js/engine/hazards.js": "0c1d93fd8c5be33395342963e530d90c957a5a160dcc4798753f6f0e3893ea98",
     "js/engine/hero-combat.js": "38d5c060eef7558732f2ef2ab617ad89155980d5c729becf9129ad5a2376fb6e",
@@ -212,9 +214,9 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "e48b73d8bd1740c99dcb9817df81796642632abd36c2924f999af21e49408fb0",
+    "dist/js/app.js": "e493a4aaa8643a97136fdb2786d646d9d425cd517f06a335923f7700cc77f285",
     "dist/app.css": "cb640d66290abd51b545aa385ea32b861af9cb97102c0eab19fe808026df3fe9",
-    "index.html": "91c52efc4962dec0e1b8e50ffba2661a352389ab6315763e8af2d98355177523",
-    "sw.js": "92d2ecef029205c0baa6dfa30ffc648cea868a7ebaa11e636a61c784a50666d1"
+    "index.html": "753871376a6b55fb168355a9c935eb8912e7692508c348cebbb5526668c1bf35",
+    "sw.js": "118d7c907a69c756e8251d49b5042a345fc386ce32ecd8a83e3c6cd40cd5a284"
   }
 }

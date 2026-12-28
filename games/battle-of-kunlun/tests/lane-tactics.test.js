@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA_FOUNTAINS, BEAST_SPACING, currentBasicAttack, HEAD_R, HERO_ROSTER, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { planArt } from '../js/core/art-targets.js';
-import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
+import { inTowerRing, laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { hasSiegeWave, provokesTower } from '../js/core/siege.js';
 import { deployFormation } from '../js/engine/minions.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
@@ -486,6 +486,23 @@ test('a pounce aimed at a tree stops within reach of both the impact and the nex
     assert.ok(gap > HEAD_R && gap < Math.min(sk.radius, currentBasicAttack(me).range));
     assert.ok(order.skillDistance1 < sk.dashDist);
     assert.equal(planArt(w, me, 0, order.skillAim1, true).reach, sk.dashDist);
+  }
+});
+
+test('both rescuers stop short to heal over a gate rim and hold when even the rim is unsafe', () => {
+  for (const team of [0, 1]) for (const hero of [18, 19]) for (const deep of [false, true]) {
+    const { me, w, gun, ally, place, plan } = laneBattle(team, hero, 'mid');
+    me.skillCooldowns = [0, 10, 10];
+    place(ally, deep ? -255 : -125);
+    ally.hp = ally.maxHp * .2;
+    w.mechs.push(ally);
+    const order = plan(), label = [team, hero, deep].join('/');
+    assert.equal(order.skill1, !deep, label);
+    if (deep) continue;
+    const { sk, end } = planArt(w, me, 0, order.skillAim1, true, order.skillDistance1);
+    assert.ok(order.skillDistance1 > 0 && order.skillDistance1 < sk.dashDist, label);
+    assert.ok(!inTowerRing(gun, end), label);
+    assert.ok(Math.hypot(ally.x - end.x, ally.y - end.y) < sk.teamRadius, label);
   }
 });
 
