@@ -465,10 +465,11 @@
   }
   .go-mvp-row {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: minmax(0,1fr) auto auto;
     align-items: center;
-    gap: 8px;
-    padding: 4px 7px;
+    gap: 3px 10px;
+    padding: 7px 9px;
+    font-variant-numeric: tabular-nums;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.03);
     &.is-self {
@@ -489,9 +490,20 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
-  .go-mvp-dmg {
-    color: #fda4af;
-    font-variant-numeric: tabular-nums;
+  .go-mvp-kit { font-size: 12px; color: #c2ddf3 }
+  .go-mvp-hero > span:first-child { overflow: hidden; text-overflow: ellipsis }
+  .go-mvp-fields {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+    gap: 1px 5px;
+    text-align: left;
+    line-height: 1.5;
+    color: #bcd1dd;
+    font-size: 12px;
+    & span { white-space: nowrap }
+    & span:first-child { color: #fda4af }
+    & span:nth-child(3) { color: #91dbba }
   }
 }
 

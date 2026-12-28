@@ -455,6 +455,7 @@ test('HudView shows the second side in blue and updates the objective and crysta
   world.gameoverVictory = true;
   hud.showGameOver(world, 0, false);
   const mvpHtml = byId.get('go-mvp-table').innerHTML;
+  for (const label of ['助疗', '攻城', '经验', '级 · ']) assert.ok(mvpHtml.includes(label));
   assert.match(mvpHtml, /is-self[^🔵🔴]*🔵/u, 'the local player is always blue');
   assert.ok(mvpHtml.includes('🔴 '), 'expected Red team entries to render 🔴');
   assert.ok(mvpHtml.includes('🔵 '), 'expected Blue team entries to render 🔵');

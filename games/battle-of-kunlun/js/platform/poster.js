@@ -152,7 +152,14 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillStyle = side.light;
     const badge = p.mvpBadge ? ` [${p.mvpBadge}]` : '';
     const label = formatCombatantLabel(p.name, pHero.name);
-    ctx.fillText(label + badge, 131, y + 23, 299);
+    const seal = CORE_MODULES[p.coreMod]?.shortName;
+    ctx.fillText(label + badge, 131, y + (seal ? 14 : 23), 299);
+    if (seal) {
+      ctx.font = '500 15px system-ui, sans-serif';
+      ctx.fillStyle = '#bfd6e1';
+      ctx.fillText(seal + '  ·  助疗 ' + Math.round(p.allyHealing || 0) + '  ·  攻城 ' + Math.round(p.siegeDamage || 0), 131, y + 34, 299);
+      ctx.font = '700 19px system-ui, sans-serif';
+    }
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fde68a';

@@ -1680,6 +1680,14 @@ def check_report_practice(page, touch):
         app.hud.showGameOver(world);
     }""")
     before = page.evaluate(APP + '.world.battleLogs')
+    press(page, '#go-stats summary', touch)
+    # Chromium may expose the open details and its final box before any
+    # descendant has painted text. Wait for the report, then check all rows.
+    page.wait_for_function("""() => document.querySelector('#go-stats[open] .go-mvp-fields')?.innerText.includes('伤害')""")
+    assert page.locator('.go-mvp-row').evaluate_all('''rows => rows.length === 10 && rows.every(row =>
+        row.clientWidth >= row.scrollWidth && /级 · (狂袭|磐石|乘风)/.test(row.querySelector('.go-mvp-kit').textContent) &&
+        ['伤害','治疗','助疗','攻城','经验'].every(label => row.innerText.includes(label)))''')
+    press(page, '#go-stats summary', touch)
     press(page, '#go-note-try', touch)
     lesson = APP + '?.practice?.lesson'
     page.wait_for_function(lesson + '?.round?.lesson?.subject === "counter"')

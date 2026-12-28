@@ -108,19 +108,24 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     sn.assists = w.st[idx + 1] || 0;
     sn.damageDealt = w.st[idx + 2] || 0;
     sn.healingDone = w.st[idx + 3] || 0;
-    sn.allyHealing = w.st[idx + 4] || 0;
+    const contributions = {
+      allyHealing: w.st[idx + 4], siegeDamage: w.st[idx + 5], wildDamage: w.st[idx + 6],
+      bossClaims: w.st[idx + 7], fangClaims: w.st[idx + 8],
+    };
+    Object.assign(sn, contributions);
     if (sn.playerId >= 0 && world.duelStats?.[sn.playerId]) {
       const ds = world.duelStats[sn.playerId];
       ds.assists = sn.assists;
       ds.damageDealt = sn.damageDealt;
       ds.healingDone = sn.healingDone;
+      Object.assign(ds, contributions);
     }
     const hst = world.getHeroStat?.(sn.team, sn.heroIdx) || world.heroStats?.[sn.heroIdx];
     if (hst) {
       hst.assists = sn.assists;
       hst.damageDealt = sn.damageDealt;
       hst.healingDone = sn.healingDone;
-      hst.allyHealing = sn.allyHealing;
+      Object.assign(hst, contributions);
     }
   };
 

@@ -9,6 +9,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
+import { contributors } from './contribution.js';
 import { clamp } from '../core/math.js';
 import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
@@ -24,23 +25,9 @@ import {
 } from './unit.js';
 import { growMech, healMech, refundCasterCd, syncMechMaxHp } from './progression.js';
 
-// A hero may have injured the victim and healed multiple participants.
-// Resolve all sources before scoring, so the same assist only pays once.
-function contributors(world, team, killer, victim) {
-  const cutoff = (world.simTime || 0) - SKILL_CONFIG.assistWindowSec;
-  const attackers = victim?._recentDamagers;
-  const helpers = new Set();
-  for (const ally of world.mechs) {
-    if (ally?.team !== team || !ally.recentHealers) continue;
-    if (ally !== killer && !(attackers?.get(ally.id) >= cutoff)) continue;
-    for (const [id, time] of ally.recentHealers) if (time >= cutoff) helpers.add(id);
-  }
-  return { helpers, attackers, cutoff };
-}
-
 export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, victim = null) {
   const { assistRadius, assistGrowth, assistCdRefund } = SKILL_CONFIG;
-  const { helpers, attackers, cutoff } = contributors(world, killerTeam, killer, victim);
+  const { helpers, attackers, cutoff } = contributors(world, killerTeam, killer, victim?._recentDamagers);
   const lead = Math.max(victim ? getMechTier(victim).level : 0, killer ? getMechTier(killer).level : 0);
   for (const ally of world.mechs) {
     if (!ally || ally === killer || ally.team !== killerTeam) continue;

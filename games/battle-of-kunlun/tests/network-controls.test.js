@@ -1012,7 +1012,8 @@ test('HudView clearKillFeed cancels active fade/remove timers cleanly without in
 });
 
 test('computeMatchScore and profile-store produce consistent shared scoring and profile persistence', () => {
-  const sample = { kills: 6, assists: 5, deaths: 2, damageDealt: 1100, healingDone: 520 };
+  const sample = { kills: 6, assists: 5, deaths: 2, damageDealt: 1100, healingDone: 520,
+    siegeDamage: 420, wildDamage: 105, allyHealing: 225, bossClaims: 3, fangClaims: 1 };
   const expected = computeMatchScore(sample);
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 1, team: TEAM_BLUE, coreMod: 2 });
@@ -1219,6 +1220,9 @@ test('both teams see the actual seals and only effective, friendly healing in sl
   host.startMultiplayer({ players, localPlayerId: 0 });
   const healer = host.getHumanMech(0);
   const ally = host.getHumanMech(2);
+  const objective = { siegeDamage: 2000, wildDamage: 313, damageDealt: 3045, bossClaims: 3, fangClaims: 2 };
+  Object.assign(healer, objective);
+  Object.assign(host.duelStats[0], objective);
   healer.hp -= 10;
   ally.hp -= 15;
   healMech(host, healer, 22, undefined, healer);
@@ -1238,8 +1242,14 @@ test('both teams see the actual seals and only effective, friendly healing in sl
         assert.equal(row.coreMod, p.coreMod);
         assert.equal(row.healingDone, p.id === 0 ? 25 : 0);
         assert.equal(row.allyHealing, p.id === 0 ? 15 : 0);
+        for (const [key, amount] of Object.entries(objective)) assert.equal(row[key], p.id === 0 ? amount : 0);
       }
     }
+  }
+  for (const st of [[0, 0, 0, 13, 14, 0, 0, 0, 0], [0, 0, 20, 0, 0, 10, 11, 0, 0]]) {
+    const world = { ...state, st };
+    assert.equal(validWorld(world), false);
+    assert.equal(decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 4 }, world }, { includeSlow: true })), null);
   }
   assert.equal(validWorld({ ...state, st: [0, 0, 0, 13, 14] }), false);
   assert.equal(validWorld({ ...state, st: [0, 0, 0, 13] }), false);

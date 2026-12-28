@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeMatchScore } from '../js/core/match-score.js';
+import { healMech } from '../js/engine/progression.js';
+import { damageNeutral, damageStructure } from '../js/engine/objectives.js';
+import { stepPendingSpawns } from '../js/engine/world-spawner.js';
+import { SimulationWorld } from '../js/engine/world.js';
+
+test('the same heal is worth more when it saves an ally, and only real wounds count', () => {
+  const score = computeMatchScore;
+  assert.ok(score({ healingDone: 500, allyHealing: 500 }) > score({ healingDone: 2000 }));
+  assert.equal(score({ healingDone: 500, allyHealing: 900 }), score({ healingDone: 500, allyHealing: 500 }));
+  const carry = { kills: 10, assists: 1, damageDealt: 3600, wildDamage: 1600, deaths: 6, healingDone: 500 };
+  assert.ok(score({ kills: 2, assists: 12, deaths: 3, healingDone: 1400, allyHealing: 850, damageDealt: 1500 }) > score(carry));
+  assert.ok(score({ kills: 5, assists: 8, deaths: 3, siegeDamage: 1900, damageDealt: 4250, bossClaims: 1 }) > score(carry));
+  assert.ok(score({ damageDealt: 4200, wildDamage: 4200 }) < score({ damageDealt: 600 }));
+  assert.ok(score({ kills: 5 }) > score({ kills: 20 }) - score({ kills: 15 }));
+  assert.ok(score({ bossClaims: 1 }) > 0 && score({ fangClaims: 1 }) > 0);
+  assert.equal(score(null), 0);
+});
+
+test('blocked attacks give no siege credit, and even a lethal attack spends only the unshielded life', () => {
+  const w = new SimulationWorld();
+  w.startSolo({ team: 0 });
+  const bot = w.mechs.find(m => m.team === 0 && m.kind === 'bot');
+  const door = w.structures.find(s => s.team === 1 && s.kind === 'turret');
+  const base = w.structures.find(s => s.team === 1 && s.kind === 'base');
+  const same = unit => unit.team === bot.team && unit.heroIdx === bot.heroIdx;
+  const row = () => w.getLeaderboardEntries().find(same);
+  damageStructure(w, door, 2000, bot.id);
+  assert.equal(row().siegeDamage, 0);
+  base.hp = 33;
+  assert.equal(damageStructure(w, base, 99999, bot.id).dmg, 32);
+  assert.equal(damageStructure(w, base, 99999, bot.id).dmg, 0);
+  assert.equal(row().siegeDamage, 32);
+  const before = row().mvpScore;
+  w.mechs.splice(w.mechs.indexOf(bot), 1);
+  w.queueBotRespawn(bot.heroIdx, bot.team, .1);
+  assert.equal(row().siegeDamage, 32);
+  stepPendingSpawns(w, .2);
+  assert.equal(w.mechs.find(same).siegeDamage, 32);
+  assert.equal(row().mvpScore, before);
+});
+
+test('boss credit counts each recent combatant and healer once, excluding bystanders and expired tags', () => {
+  const w = new SimulationWorld();
+  w.startSolo({ team: 0 });
+  const [killer, ally, healer, late, bystander] = w.mechs.filter(m => m.team === 0);
+  const rival = w.mechs.find(m => m.team === 1);
+  const dragon = w.neutrals.find(c => c.kind === 'tyrant');
+  Object.assign(dragon, { alive: true, hp: 120, respawnTimer: 0 });
+  w.simTime = 100;
+  const hit = (actor, amount = 5) => damageNeutral(w, dragon, amount, actor.id);
+  hit(late);
+  w.simTime += 8;
+  hit(ally);
+  hit(ally);
+  hit(rival);
+  Object.assign(bystander, { x: dragon.x, y: dragon.y });
+  ally.hp -= 15;
+  healMech(w, ally, 20, undefined, healer);
+  healMech(w, ally, 25, undefined, bystander);
+  const hp = dragon.hp;
+  assert.equal(hit(killer, 500).dmg, hp);
+  for (const m of [killer, ally, healer]) assert.equal(m.bossClaims, 1);
+  for (const m of [rival, late, bystander]) assert.equal(m.bossClaims || 0, 0);
+  assert.equal(killer.wildDamage, hp);
+  assert.equal(w.getLeaderboardEntries().filter(r => r.bossClaims).length, 3);
+});

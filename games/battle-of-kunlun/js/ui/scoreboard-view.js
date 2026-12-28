@@ -32,8 +32,27 @@ function makeMvpTag(doc, badge) {
     : null;
 }
 
+function endStats(e) {
+  const seal = (CORE_MODULES[e.coreMod] || CORE_MODULES[0]).shortName;
+  const level = e.level || getLengthTier(e.length || 5).level;
+  const healing = Math.round(e.healingDone || 0);
+  const aid = Math.min(healing, Math.round(e.allyHealing || 0));
+  const fields = [
+    '伤害 ' + Math.round(e.damageDealt || 0),
+    '治疗 ' + healing,
+    '助疗 ' + aid,
+    '攻城 ' + Math.round(e.siegeDamage || 0),
+    '经验 ' + Math.max(0, (e.length || 5) - 5),
+  ];
+  if (e.bossClaims) fields.push('首领 ' + e.bossClaims);
+  if (e.fangClaims) fields.push('夺牙 ' + e.fangClaims);
+  const label = e.isSelf && e.heroName ? e.heroName + ' · ' + (e.name && e.name !== e.heroName ? e.name : '我')
+    : formatCombatantLabel(e.name, e.heroName);
+  return { kit: level + ' 级 · ' + seal, fields, label };
+}
+
 function _buildGameOverMvpRow(doc, e, myTeam) {
-  const label = formatCombatantLabel(e.name, e.heroName, { selfSuffix: true, isSelf: Boolean(e.isSelf) });
+  const { kit, fields, label } = endStats(e);
   return domNode(
     doc,
     'div',
@@ -45,8 +64,9 @@ function _buildGameOverMvpRow(doc, e, myTeam) {
       domNode(doc, 'span', '', `${teamPalette(e.team, myTeam).orb} ${e.icon || ''}${label}`),
       makeMvpTag(doc, e.mvpBadge),
     ),
+    domNode(doc, 'span', 'go-mvp-kit', kit),
     domNode(doc, 'span', 'go-mvp-kda', `${e.kills || 0}/${e.deaths || 0}/${e.assists || 0}`),
-    domNode(doc, 'span', 'go-mvp-dmg', `${Math.round(e.damageDealt || 0)}伤`),
+    domNode(doc, 'div', 'go-mvp-fields', ...fields.map(text => domNode(doc, 'span', '', text))),
   );
 }
 
@@ -96,9 +116,14 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
       view.elGoMvpTable.textContent = '';
     } else {
       view.elGoMvpTable.innerHTML = entries.map((e) => {
-        const label = formatCombatantLabel(e.name, e.heroName, { selfSuffix: true, isSelf: Boolean(e.isSelf) });
+        const { kit, fields, label } = endStats(e);
         const badge = e.mvpBadge === 'MVP' ? '<span class="mvp-tag">MVP</span>' : e.mvpBadge === 'SVP' ? '<span class="svp-tag">SVP</span>' : '';
-        return `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}"><span class="go-mvp-hero"><span>${teamPalette(e.team, myTeam).orb} ${escapeHtml(e.icon || '')}${escapeHtml(label)}</span>${badge}</span><span class="go-mvp-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="go-mvp-dmg">${Math.round(e.damageDealt || 0)}伤</span></div>`;
+        return `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}">
+          <span class="go-mvp-hero"><span>${teamPalette(e.team, myTeam).orb} ${escapeHtml(e.icon || '')}${escapeHtml(label)}</span>${badge}</span>
+          <span class="go-mvp-kit">${escapeHtml(kit)}</span>
+          <span class="go-mvp-kda">${e.kills || 0}/${e.deaths || 0}/${e.assists || 0}</span>
+          <div class="go-mvp-fields">${fields.map(text => '<span>' + escapeHtml(text) + '</span>').join('')}</div>
+        </div>`;
       }).join('');
     }
   }

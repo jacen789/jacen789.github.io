@@ -270,14 +270,16 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   const [rb, rOrig, rStride] = rival ? getBodySample(rival) : [[], 0, 1];
 
   const statsOf = (s) => {
-    if (!s) return [0, 0, 0, 0];
+    if (!s) return [0, 0, 0, 0, 0, 0, 0, 0];
     const dst = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
     const hst = s.kind === 'bot' ? (world.getHeroStat?.(s.team, s.heroIdx) || world.heroStats?.[s.heroIdx]) : null;
     const as = Math.min(255, Math.max(0, Math.round(dst?.assists ?? hst?.assists ?? s.assists ?? 0)));
     const dm = Math.min(65535, Math.max(0, Math.round(dst?.damageDealt ?? hst?.damageDealt ?? s.damageDealt ?? 0)));
     const hl = Math.min(65535, Math.max(0, Math.round(dst?.healingDone ?? hst?.healingDone ?? s.healingDone ?? 0)));
     const ally = Math.min(hl, Math.max(0, Math.round(s.allyHealing ?? hst?.allyHealing ?? 0)));
-    return [as, dm, hl, ally];
+    const siege = Math.min(dm, Math.max(0, Math.round(s.siegeDamage || 0)));
+    const wild = Math.min(dm - siege, Math.max(0, Math.round(s.wildDamage || 0)));
+    return [as, dm, hl, ally, siege, wild, Math.min(255, s.bossClaims || 0), Math.min(255, s.fangClaims || 0)];
   };
   const modCount = CORE_MODULES?.length || 3;
   const cleanMod = (v) => (Number.isInteger(v) && v >= 0 && v < modCount ? v : 0);

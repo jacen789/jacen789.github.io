@@ -6,7 +6,7 @@ import {
   TEAM_RED,
 } from '../core/constants.js';
 import { getLengthTier, teamPalette } from '../core/roster.js';
-import { computeMatchScore } from '../core/match-score.js';
+import { computeMatchScore, objectiveStats } from '../core/match-score.js';
 import { getMechLength } from './unit.js';
 
 export function buildLeaderboardEntries(world) {
@@ -28,6 +28,7 @@ export function buildLeaderboardEntries(world) {
     const item = {
       heroIdx: hIdx,
       coreMod: sn.coreMod ?? 0,
+      ...objectiveStats(sn),
       allyHealing: Math.max(sn.allyHealing || 0, st.allyHealing || 0),
       name: sn.name || hero.name,
       heroName: hero.name,
@@ -71,6 +72,7 @@ export function buildLeaderboardEntries(world) {
       color: teamPalette(p.team, myTeam).color,
       team: p.team,
       coreMod: p.coreMod ?? 0,
+      ...objectiveStats(st),
       allyHealing: st.allyHealing || 0,
       isAlly: p.team === myTeam,
       isSelf: false,
@@ -106,6 +108,7 @@ export function buildLeaderboardEntries(world) {
       color: teamPalette(pTeam, myTeam).color,
       team: pTeam,
       coreMod: spec.coreMod ?? 0,
+      ...objectiveStats(st),
       allyHealing: st.allyHealing || 0,
       isAlly: pTeam === myTeam,
       isSelf: false,

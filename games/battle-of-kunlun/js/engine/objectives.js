@@ -1,3 +1,4 @@
+import { creditObjective } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
@@ -203,7 +204,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   const dmg = Math.min(struct.hp - floor, Math.max(1, Math.round(scaled)) * multiplier);
   if (dmg <= 0) return { destroyed: false, dmg: 0 };
   if (attacker) {
-    attacker.siegeDamage = (attacker.siegeDamage || 0) + Math.min(struct.hp, dmg);
+    creditObjective(world, attacker, 'siegeDamage', dmg);
     if (!opts.starburst) world.recordPilotHit?.(attacker, struct);
   }
   const unseal = struct.kind === 'turret' && dmg >= struct.hp && isBaseShielded(world, struct.team);

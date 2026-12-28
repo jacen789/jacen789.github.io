@@ -42,6 +42,10 @@ test('the last hit never owns the fang and both sides can deny it, regardless of
     assert.equal(camp.dropTime, 0);
     assert.equal(fangControl(camp, w.mechs).carrier, null, 'a claimed fang cannot be taken again');
     assert.equal(foe.overlordBuffTimer, FANG_SECONDS);
+    assert.equal(foe.fangClaims, 1);
+    assert.equal(hunter.bossClaims, 1);
+    assert.equal(hunter.fangClaims || 0, 0);
+    assert.equal(w.getLeaderboardEntries().filter(r => r.fangClaims > 0).length, 1);
     put(hunter, 0);
     advance(8);
     assert.ok(!hunter.overlordBuffTimer);

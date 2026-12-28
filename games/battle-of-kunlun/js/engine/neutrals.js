@@ -1,3 +1,4 @@
+import { creditBoss, creditObjective } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
 import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, swimBend, watchTerritory } from './wild-hunt.js';
@@ -108,6 +109,7 @@ function takeFang(world, camp) {
   const { carrier } = fangControl(camp, world.mechs);
   if (!carrier) return;
   camp.dropTime = 0;
+  creditObjective(world, carrier, 'fangClaims');
   carrier.overlordBuffTimer = FANG_SECONDS;
   recordHunt(world, camp, carrier.team, carrier, true);
   announceBoss(world, camp, 'fang', carrier.team);
@@ -161,7 +163,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   const modDmgMult = attacker ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1) : 1;
   const tyrantMult = (attacker?.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22) : 1;
 
-  const dmg = Math.max(1, Math.round(amount * modDmgMult * tyrantMult));
+  const dmg = Math.min(camp.hp, Math.max(1, Math.round(amount * modDmgMult * tyrantMult)));
   camp.hp = Math.max(0, camp.hp - dmg);
   camp.hitFlashTimer = 0.2;
   camp.habit = null;
@@ -171,9 +173,8 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   if (attacker && !attacker.dead) {
     alertNest(world, camp, attacker);
     camp.lastHitByTeam = attacker.team;
-    if (!camp.isBoss) {
-      (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
-    }
+    (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
+    creditObjective(world, attacker, 'wildDamage', dmg);
     enterCombat(attacker);
     attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
     if (Number.isInteger(attacker.heroIdx)) {
@@ -211,6 +212,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     const killerTeam = attacker ? attacker.team : (Number.isInteger(opts.ownerTeam) ? opts.ownerTeam : camp.lastHitByTeam);
     recordHunt(world, camp, killerTeam, attacker);
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    if (isBoss) creditBoss(world, camp, killerTeam, attacker);
     world.spawnBurst?.(camp.x, camp.y, camp.color || '#38bdf8', isBoss ? 28 : camp.parentId ? 5 : 16);
     if (!camp.parentId && typeof world.addShockwave === 'function') {
       world.addShockwave(camp.x, camp.y, isBoss ? 190 : 120, camp.color || '#38bdf8', 'ring');

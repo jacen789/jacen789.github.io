@@ -413,6 +413,10 @@ export function encodeStateBin(m, opts = {}) {
       u16(clamp(stArr[k + 2] || 0, 0, 65535));
       u16(clamp(stArr[k + 3] || 0, 0, 65535));
       u16(clamp(stArr[k + 4] || 0, 0, 65535));
+      u16(clamp(stArr[k + 5] || 0, 0, 65535));
+      u16(clamp(stArr[k + 6] || 0, 0, 65535));
+      u8(clamp(stArr[k + 7] || 0, 0, 255));
+      u8(clamp(stArr[k + 8] || 0, 0, 255));
     }
   }
 

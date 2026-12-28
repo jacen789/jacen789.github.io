@@ -1,5 +1,5 @@
 import { TEAM_BLUE, TEAM_RED } from '../core/constants.js';
-import { computeMatchScore } from '../core/match-score.js';
+import { computeMatchScore, objectiveStats } from '../core/match-score.js';
 import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
 import { getMechLength } from '../engine/unit.js';
 
@@ -24,6 +24,8 @@ export function buildMatchSummary(ctrl) {
       assists: st.assists || mech?.assists || 0,
       damageDealt: Math.round(st.damageDealt || mech?.damageDealt || 0),
       healingDone: Math.round(st.healingDone || mech?.healingDone || 0),
+      allyHealing: Math.round(mech?.allyHealing || st.allyHealing || 0),
+      ...objectiveStats(mech || st),
       length: len,
       maxLen: Math.max(st.maxLen || 5, len),
       maxCombo: Math.max(st.maxCombo || 0, mech?.maxStreak || 0),
@@ -33,6 +35,7 @@ export function buildMatchSummary(ctrl) {
   // into room members, rematch voters or candidates for player awards.
   const bots = (w?.getLeaderboardEntries?.() || []).filter(p => !p.isHuman).map(p => ({
     team: p.team, color: p.heroIdx, kills: p.kills, deaths: p.deaths, assists: p.assists,
+    ...objectiveStats(p), coreMod: p.coreMod, allyHealing: Math.round(p.allyHealing || 0),
     damageDealt: Math.round(p.damageDealt), healingDone: Math.round(p.healingDone), length: p.length,
   }));
   const sortedWin = players

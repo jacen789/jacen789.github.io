@@ -37,7 +37,13 @@ export const ARROW_STYLES = Object.freeze(['arrow', 'scute', 'claw', 'fireball',
 export const HUNT_PHASES = Object.freeze([null, 'alert', 'chase', 'push', 'shock', 'strike', ...WILD_ACTIONS]);
 export const EXT_MAGIC = 0xa5;
 // Slow stats per seat: key, assists, damage, effective healing, subset given to teammates.
-export const STAT_STRIDE = 5;
+// actor, assists, damage, healing, aid, siege, wild, boss participation, fang
+export const STAT_STRIDE = 9;
+function validStats(stats, k) {
+  return stats[k + 1] <= 255 && stats[k + 4] <= stats[k + 3] &&
+    stats[k + 5] + stats[k + 6] <= stats[k + 2] &&
+    stats[k + 7] <= 255 && stats[k + 8] <= 255;
+}
 // The lower four bits track heat. Actual tanking and a wave inside
 // the rim are independent of each other and of the current lock.
 export const TOWER_TANKING = 1 << 4;
@@ -435,7 +441,11 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           st[k + 2] = u16();
           st[k + 3] = u16();
           st[k + 4] = u16();
-          if (st[k + 4] > st[k + 3]) return null;
+          st[k + 5] = u16();
+          st[k + 6] = u16();
+          st[k + 7] = u8();
+          st[k + 8] = u8();
+          if (!validStats(st, k)) return null;
         }
       } else {
         st = [];
@@ -652,6 +662,13 @@ function validFieldScore(score, teamKills) {
     side.minionKills + side.defenseKills <= teamKills?.[team]);
 }
 
+function validContributions(p) {
+  return [p.allyHealing, p.siegeDamage, p.wildDamage, p.bossClaims, p.fangClaims]
+    .every(n => n === undefined || (Number.isSafeInteger(n) && n >= 0)) &&
+    (p.allyHealing ?? 0) <= (p.healingDone ?? 0) &&
+    (p.siegeDamage ?? 0) + (p.wildDamage ?? 0) <= (p.damageDealt ?? 0);
+}
+
 export function validSummary(s) {
   if (s === null) return true;
   return (
@@ -666,11 +683,11 @@ export function validSummary(s) {
     s.players.length >= 2 &&
     s.players.length <= MAX_ARENA_MECHS &&
     (s.bots === undefined || (Array.isArray(s.bots) && s.bots.length + s.players.length <= MAX_ARENA_MECHS &&
-      s.bots.every((p) => p && validHero(p.color) && (p.team === 0 || p.team === 1) &&
+      s.bots.every((p) => p && validContributions(p) && validHero(p.color) && (p.team === 0 || p.team === 1) &&
         [p.kills, p.deaths, p.assists, p.damageDealt, p.healingDone, p.length].every((n) => Number.isSafeInteger(n) && n >= 0)))) &&
     s.players.every(
       (p) =>
-        p &&
+        p && validContributions(p) &&
         Number.isSafeInteger(p.kills) &&
         Number.isSafeInteger(p.pvpKills) &&
         Number.isSafeInteger(p.botKills) &&
@@ -865,7 +882,7 @@ export function validWorld(w) {
     (w.sn === undefined || nums(w.sn, 64)) &&
     (w.st === undefined || (nums(w.st, STAT_STRIDE * 20) && w.st.length % STAT_STRIDE === 0 &&
       w.st.every((v, i) => Number.isSafeInteger(v) && v >= 0 && v <= 65535 &&
-        (i % STAT_STRIDE !== 4 || v <= w.st[i - 1])))) &&
+        (i % STAT_STRIDE !== 0 || validStats(w.st, i))))) &&
     (w.openPasses === undefined || (Number.isInteger(w.openPasses) && w.openPasses >= 0 && w.openPasses <= 255)) &&
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
     (w.nu === undefined || (nums(w.nu, 4 * ARENA_WILDLIFE.length) && w.nu.length % 4 === 0 &&

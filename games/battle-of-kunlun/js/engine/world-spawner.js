@@ -7,6 +7,7 @@ import {
 } from '../core/constants.js';
 import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
+import { objectiveStats } from '../core/match-score.js';
 import { botCoreMod, buildBalanced5v5Roster } from '../core/roster.js';
 import { createMech } from './unit.js';
 import { syncMechMaxHp } from './combat.js';
@@ -34,6 +35,7 @@ export function createBotUnit(world, x, y, heroIdx, team, length = 5, coreMod) {
   bot.damageDealt = st.damageDealt || 0;
   bot.healingDone = st.healingDone || 0;
   bot.allyHealing = st.allyHealing || 0;
+  Object.assign(bot, objectiveStats(st));
   syncMechMaxHp(bot, true);
   return bot;
 }

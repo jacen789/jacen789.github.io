@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=4016f6c765e03048');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v287`;
+const CACHE_NAME = `${CACHE_PREFIX}v288`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,9 +10,9 @@ const APP_SHELL = [
   './manifest.webmanifest',
   '../../shared/fx.css',
   '../../shared/mobile.js',
-  './dist/js/activities-b5i5ag5k.js',
+  './dist/js/activities-6ad4vkea.js',
   './dist/js/app.js',
-  './dist/js/chunk-y3656nc4.js',
+  './dist/js/chunk-jbg2pagd.js',
   './dist/app.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
