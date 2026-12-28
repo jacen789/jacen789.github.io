@@ -535,8 +535,9 @@ def check_lesson(page, touch):
     assert not page.evaluate(APP + '.practice')
     press(page, '#learn-combo', touch)
     press(page, '#lesson-routes [data-subject="combo"]', touch)
-    assert page.locator('#combo-keys kbd').all_text_contents() == list('QJJFJ')
+    page.wait_for_function(APP + '.practice?.lesson?.mode === "watch"')
     page.wait_for_function(lesson + '.index >= 1')
+    assert page.locator('#combo-keys kbd').all_text_contents() == list('QJJFJ')
     press(page, '#combo-show', touch)
     assert page.evaluate(APP + '.practice.suspended')
     press(page, '#combo-follow', touch)
@@ -623,6 +624,7 @@ def check_weather_lesson(page, touch):
         press(page, f'button.hero-card[data-hero-idx="{hero}"]', touch)
         press(page, '#learn-combo', touch)
         press(page, '#lesson-routes [data-subject="combo"]', touch)
+        page.wait_for_function(APP + '.practice?.lesson?.mode === "watch"')
         press(page, '#combo-follow', touch)
         assert page.locator('#practice-tide').inner_text() == action
         check_hit(page, '#practice-tide')

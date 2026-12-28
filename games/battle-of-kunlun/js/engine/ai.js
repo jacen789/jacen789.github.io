@@ -1,3 +1,4 @@
+import { drawPursuit } from './counterplay.js';
 import { openShortcut, closeBehind } from './pass-tactics.js';
 import { drumReach, escapeGlide, riskyLanding, waveCast } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
@@ -253,6 +254,7 @@ export class ArenaAI {
       recomputeSteer = true;
     }
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
+    drawPursuit(world, mech, threats, strat, botState);
     const retreat = strat.target?.kind === 'fountain' || strat.target?.kind === 'withdraw';
     threats.escaping = retreat && nearLiveGun(mech.x, mech.y, threats);
     threats.strafing = strat.kiting || (strat.target?.kind === 'intercept' && !currentBasicAttack(mech).melee);
@@ -423,6 +425,12 @@ export class ArenaAI {
       }
     }
 
+    // Pivot between shots before moving. A full-speed U-turn would
+    // first step into the pursuer's melee reach.
+    if (botState.coverRoute && !wait && !warning && !crossing && !isHuman &&
+        Math.cos(steerInfo.angle - mech.angle) < 0) {
+      wait = { angle: steerInfo.angle, throttle: 0 };
+    }
     const canPlant = !strat.kiting && !warning;
     // At the far limit, follow a fleeing defender for a few steps
     // before stopping. A narrow change of range can't toggle our feet.
@@ -512,6 +520,7 @@ export class ArenaAI {
       skillAim2: eAim,
       ultAim: skills.sk0.aim ? skills.aim : ultAim,
       portal: crossing?.portal,
+      coverReason: !warning && !wait && reason === strat.reason ? strat.coverReason : undefined,
       target: strat.target,
       reason,
     };

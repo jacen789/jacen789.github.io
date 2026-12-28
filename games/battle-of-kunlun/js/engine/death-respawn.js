@@ -331,6 +331,7 @@ export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
   const deathX = mech.x;
   const deathY = mech.y;
   mech.dead = true;
+  mech.recentCasts = null;
   mech.hp = 0;
   mech.deathReason = reason;
   mech.respawnTimer = delay;

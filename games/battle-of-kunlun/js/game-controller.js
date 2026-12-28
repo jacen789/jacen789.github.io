@@ -586,6 +586,7 @@ export class BattleOfKunlunApp {
     const local = this.world.getLocalMech?.();
     if (local) {
       if (local.aiAuto !== next) clearGuidance(local);
+      if (!next) local.recentCasts = null;
       local.aiAuto = next;
       if (!next && !this.world.duelMode && this.world.soloAssist) this.world.usedSoloAssist = true;
       if (!next) {

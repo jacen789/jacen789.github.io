@@ -43,6 +43,49 @@
     cursor: grab;
     &.touching { cursor: grabbing; }
   }
+  /* Keep the stick under the log. Dragging here immediately takes over. */
+  #observed-casts:not([hidden]) + .joy-idle-guide { visibility: hidden; }
+  #observed-casts {
+    position: absolute;
+    left: var(--edge-left);
+    bottom: calc(var(--edge-bottom) + 6px);
+    margin: 0;
+    padding: 3px;
+    width: min(100% - var(--edge-left), var(--ledger-width), 128px);
+    border: 1px solid var(--hud-line);
+    border-radius: 9px;
+    list-style: none;
+    pointer-events: none;
+    background: var(--hud-surface);
+    font: 650 clamp(11px, 1.55vw, 13px)/1 var(--fx-font-sans);
+    color: #c0d7e2;
+    white-space: nowrap;
+    & li {
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: clamp(16px, (var(--stick-size) - 8px) / 4, 23px);
+      padding: 0 4px;
+    }
+    & kbd {
+      border-radius: 4px;
+      font: 750 1em/1.2 system-ui, sans-serif;
+      background: #8ecdcf2e;
+      color: #99e7d7;
+      width: 1.4em;
+      text-align: center;
+    }
+    & small { margin-left: auto; font-size: 10px; }
+    & li:last-child { background: #efc98520; color: #fff0ce; }
+    & li:last-child kbd { color: #10252d; background: #ffe2a2; }
+  }
+  @media (max-height: 252px) {
+    #observed-casts li:nth-last-child(n+4) { display: none; }
+  }
+  @media (max-height: 228px) {
+    #observed-casts li:nth-last-child(n+3) { display: none; }
+  }
   .joy-idle-guide {
     position: relative;
     width: var(--stick-size);

@@ -1,3 +1,4 @@
+import { syncCastList, watchIntent } from './cast-list.js';
 import { CONDITIONS, nextSkyChange } from '../core/river-weather.js';
 import { pilotSight } from '../core/team-sight.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
@@ -143,6 +144,7 @@ export class HudView {
     this.elAssistAction = this._el('assist-action');
     this.elAssistDetail = this._el('assist-detail');
     this.elAiReason = this._el('hud-ai-reason');
+    this.elCastList = this._el('observed-casts');
     this.elBtnAiStance = this._el('btn-ai-stance');
     this._killFeedItems = [];
 
@@ -464,6 +466,7 @@ export class HudView {
     const c = this._cache;
     const local = world.getLocalMech?.();
     this.signals?.refresh(world, local);
+    syncCastList(this.elCastList, c, world, local);
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const len = local ? Math.max(getMechLength(local), local.netLen || 0) : 5;
@@ -645,8 +648,9 @@ export class HudView {
     }
     const hideReason = !aiVisible || isDead;
     if (this.elAiReason && this.elAiReason.hidden !== hideReason) this.elAiReason.hidden = hideReason;
+    if (hideReason) c.cover = null;
     if (aiVisible) {
-      const reasonStr = world.aiPlan?.reason || '选择目标';
+      const reasonStr = watchIntent(c, world, local);
       const stanceStr = AI_STANCE_LABELS[world.aiStance] || AI_STANCE_LABELS.balanced;
       if (this.elAiReason && c.aiReason !== reasonStr) {
         c.aiReason = reasonStr;

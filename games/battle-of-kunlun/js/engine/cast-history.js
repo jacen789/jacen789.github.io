@@ -1,0 +1,28 @@
+// The same commit point drives a player's practice attempt and an
+// observer's short log. A plan, buffered input or cooldown is not a cast.
+export function recordCast(world, actor, slot) {
+  if (world.practice) {
+    world.practice.attempt?.record(world, actor, slot);
+    return;
+  }
+  if (!world.aiEnabled || world.duelMode || actor.id !== world.localMechId) return;
+  const at = world.simTime;
+  const previous = actor.recentCasts;
+  const last = previous?.at(-1);
+  const chain = last && at >= last.at && at - last.at <= 1.45
+    ? previous.filter(cast => at - cast.at <= 3.6) : [];
+  let count = 1;
+  if (slot === -1 && chain.at(-1)?.slot === slot) count += chain.pop().count;
+  chain.push({ slot, at, count });
+  if (chain.length > 4) chain.shift();
+  actor.recentCasts = chain;
+}
+
+export function observedCasts(world, actor) {
+  if (!world.aiEnabled || world.duelMode || world.practice || world.state !== 'playing' ||
+      !actor || actor.dead || actor.id !== world.localMechId) return null;
+  const chain = actor.recentCasts;
+  if (!chain) return null;
+  const age = world.simTime - chain.at(-1).at;
+  return age >= 0 && age < 2.4 ? chain : null;
+}
