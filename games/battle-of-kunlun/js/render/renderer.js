@@ -80,6 +80,7 @@ export class GameRenderer {
     this._march = new Map();
     this._passMotion = { times: [] };
     this._plateCover = new WeakMap();
+    this._popupTracks = new WeakMap();
     this._snow = { marks: [] };
     this._surfaces = new WeakMap();
     this._surfaceFrame = 0;
@@ -169,6 +170,7 @@ export class GameRenderer {
   reset(angleOrDir) {
     this._passMotion = { times: [] };
     this._plateCover = new WeakMap();
+    this._popupTracks = new WeakMap();
     this._snow = { marks: [] };
     this._minimapState.minimapLastMs = -1;
     if (typeof angleOrDir === 'number') {
@@ -317,7 +319,7 @@ export class GameRenderer {
       surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
-      plateCover: this._plateCover, passMotion: this._passMotion,
+      plateCover: this._plateCover, popupTracks: this._popupTracks, passMotion: this._passMotion,
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,

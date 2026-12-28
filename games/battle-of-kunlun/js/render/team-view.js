@@ -10,8 +10,8 @@ const segment = p => ({
   ...p, x1: WORLD_W - p.x1, y1: WORLD_H - p.y1, x2: WORLD_W - p.x2, y2: WORLD_H - p.y2,
 });
 
-// Keep a direct link for picking. Targeting must use the authoritative actor
-// even when the mouse hits the top of its projected silhouette.
+// Picking and floating amounts both need a stable source across frames.
+// Rebuilding the projected copy must not give a hit a new trajectory.
 function target(p) {
   return { ...turn(p), worldActor: p };
 }
@@ -70,7 +70,7 @@ function arrow(p) {
 
 const locations = [
   'zones', 'fountains', 'bushes', 'portals', 'pendingSpawns',
-  'groundDecals', 'blazeZones', 'minimapPings', 'particles', 'popups',
+  'groundDecals', 'blazeZones', 'minimapPings', 'particles',
 ];
 
 export function sceneForTeam(world, team) {
@@ -85,6 +85,7 @@ export function sceneForTeam(world, team) {
     structures: world.structures.map(building),
     neutrals: world.neutrals.map(camp),
     minions: world.minions?.map(guard),
+    popups: world.popups?.map(target),
     decoys: world.decoys.map(echo => ({ ...facing(echo), worldActor: echo })),
     castFlares: world.castFlares?.map(facing),
     afterimages: world.afterimages?.map(facing),

@@ -265,6 +265,61 @@ test('damage numbers give up their spot to health bars and still fit when the ca
   assert.equal(fillTextCalls.length, 1);
 });
 
+for (const team of [TEAM_BLUE, TEAM_RED]) {
+  test(`seat ${team} keeps the same hit in flight through a zoom, volley, obstruction and reveal`, () => {
+    const { ctx, fillTextCalls } = createFakeCtx();
+    const hit = { x: 1000, y: 1600, rise: 0, vy: -91, channel: 'taken', targetId: 'pilot',
+      text: '-9', life: .82, maxLife: .82, scale: 1 };
+    const world = { popups: [hit], mechs: [], structures: [], neutrals: [], decoys: [] };
+    const view = { now: 5, inView: () => true, textScale: 1, cssScale: 1, bars: [], popupTracks: new WeakMap() };
+    let point;
+    ctx.translate = (x, y) => { point = { x, y: y * GROUND_SCALE }; };
+    function draw() {
+      point = null;
+      const { popups } = sceneForTeam(world, team);
+      drawPopups(ctx, popups, view);
+      if (!point) return null;
+      const p = popups.at(-1);
+      return [point.x - p.x, point.y - (p.y - p.rise) * GROUND_SCALE].map(Math.round);
+    }
+    const offset = draw();
+    assert.ok(offset);
+    view.textScale = 1.35;
+    view.cssScale = .4;
+    Object.assign(hit, { x: hit.x + 4, rise: 15, scale: 1.24, text: '-118', life: .65 });
+    assert.deepEqual(draw(), offset);
+    view.bars.push({ ...point, halfWidth: 3, above: 2, below: 2 });
+    const before = { ...hit };
+    assert.equal(draw(), null);
+    assert.deepEqual(hit, before);
+    view.bars.length = 0;
+    view.now += .02;
+    assert.deepEqual(draw(), offset);
+    assert.ok(ctx.globalAlpha > 0 && ctx.globalAlpha < .3);
+    view.now += .12;
+    assert.deepEqual(draw(), offset);
+    assert.equal(ctx.globalAlpha, 1);
+    assert.deepEqual(fillTextCalls.map(v => v.txt), ['-9', '-118', '-118', '-118']);
+  });
+}
+
+test('a new hit may launch elsewhere, but hiding it cannot revive the previous amount', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const view = { now: 4, inView: () => true, textScale: 1, cssScale: 1, bars: [], popupTracks: new WeakMap() };
+  const hit = { x: 210, y: 400, channel: 'dealt', targetId: 'enemy', text: '-51', life: .5, maxLife: .82 };
+  const next = { ...hit, text: '-17', life: .82 };
+  let last;
+  ctx.translate = (x, y) => { last = { x, y: y * GROUND_SCALE, halfWidth: 1, above: 1, below: 1 }; };
+  drawPopups(ctx, [hit], view);
+  const previous = last;
+  view.bars.push(previous);
+  drawPopups(ctx, [hit, next], view);
+  assert.notDeepEqual(last, previous);
+  view.bars[0] = last;
+  drawPopups(ctx, [hit, next], view);
+  assert.deepEqual(fillTextCalls.map(v => v.txt), ['-51', '-17']);
+});
+
 for (const kind of ['turret', 'blue_buff', 'red_buff']) {
   test(`a mirrored ${kind} reappears at its fixed anchor after a blocker, pan or turn`, () => {
     const { ctx } = createFakeCtx();

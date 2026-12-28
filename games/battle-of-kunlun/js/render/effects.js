@@ -320,6 +320,47 @@ export function drawParticles(ctx, particles, view) {
   ctx.restore();
 }
 
+// Pick the launch point once. Leave room ahead for the rise and on
+// either side for a volley to add digits. An obstruction can hide the
+// whole amount, but must never nudge a number already in flight.
+function popupPosition(view, p, occupied, w, h) {
+  const scale = view.textScale;
+  const origin = (p.y - (p.rise || 0)) * GROUND_SCALE;
+  const source = p.worldActor ?? p;
+  const path = view.popupTracks?.get(source);
+  const clear = (x, y) => roomForLabel(view, x, y, w / scale, h / scale, h / scale) &&
+    !occupied.some(a => Math.abs(x - a.x) < w + a.w && Math.abs(y - a.y) < h + a.h + scale);
+  if (path) {
+    const x = p.x + path.dx, y = origin + path.dy;
+    if (!clear(x, y)) {
+      path.coveredAt = view.now;
+      return null;
+    }
+    // One clear frame between two crossing bodies should not flash at full brightness.
+    const opacity = path.coveredAt == null ? 1 : Math.min(1, (view.now - path.coveredAt) / .1);
+    return { x, y, opacity };
+  }
+
+  const side = p.channel === 'dealt' ? 1 : -1;
+  const start = p.channel === 'heal' ? 46 : p.channel ? 10 : 82;
+  const lift = Math.max(0, -(p.vy ?? -36)) * GROUND_SCALE * .32;
+  let choice = null;
+  search: for (const sign of p.channel ? [side, -side] : [0]) {
+    const x = p.x + sign * 76 * scale;
+    for (const line of [0, 1, -1, 2, -2]) {
+      const y = origin + start + line * (h * 2 + scale);
+      if (!clear(x, y)) continue;
+      choice ??= { x, y };
+      if (roomForLabel(view, x, y, w / scale + 17, (h + lift) / scale + 12, h / scale + 12)) {
+        choice = { x, y };
+        break search;
+      }
+    }
+  }
+  if (choice) view.popupTracks?.set(source, { dx: choice.x - p.x, dy: choice.y - origin });
+  return choice;
+}
+
 export function drawPopups(ctx, pops, view) {
   const seen = new Set();
   const occupied = [];
@@ -328,25 +369,18 @@ export function drawPopups(ctx, pops, view) {
     const p = pops[i];
     if (!view.inView(p.x, p.y)) continue;
     const key = p.channel ? p.channel + p.targetId : 'notice';
-    if (seen.has(key) || (p.channel && seen.size >= 4)) continue;
-    const u = p.life / p.maxLife;
-    const side = p.channel === 'heal' || p.channel === 'taken' ? -1 : 1;
-    const x = p.channel ? p.x + side * 57 * scale : p.x;
-    // A number rises above its ground anchor in either viewing direction.
-    const y = (p.y - (p.rise || 0)) * GROUND_SCALE + (p.channel === 'heal' ? -5 : p.channel ? -21 : 40);
+    if (seen.has(key) || (p.channel && occupied.length >= 4)) continue;
+    seen.add(key);
     const base = (p.channel ? 16 : 14) * Math.min(1.24, p.scale || 1);
     const font = fieldTextSize(view, base * scale, p.channel ? 9.5 : 10.5);
     const w = captionWidth(ctx, p.text, font) / 2 + font * .16;
     const h = font * .67;
-    const top = [0, 1, -1, 2, -2].map(d => y + d * (h * 2 + scale)).find(v =>
-      roomForLabel(view, x, v, w / scale, h / scale, h / scale) &&
-      !occupied.some(a => Math.abs(x - a.x) < w + a.w && Math.abs(v - a.y) < h + a.h + scale));
-    if (top == null) continue;
-    seen.add(key);
-    occupied.push({ x, y: top, w, h });
+    const point = popupPosition(view, p, occupied, w, h);
+    if (!point) continue;
+    occupied.push({ x: point.x, y: point.y, w, h });
     ctx.save();
-    ctx.globalAlpha = Math.min(1, 4 * u);
-    stand(ctx, x, top / GROUND_SCALE);
+    ctx.globalAlpha = Math.min(1, point.opacity ?? 1, 4 * p.life / p.maxLife);
+    stand(ctx, point.x, point.y / GROUND_SCALE);
     caption(ctx, p.text, 0, 0, p.channel === 'dealt' ? '#fff0a8' : p.channel === 'taken' ? '#ffaca3' : p.color, font);
     ctx.restore();
   }
