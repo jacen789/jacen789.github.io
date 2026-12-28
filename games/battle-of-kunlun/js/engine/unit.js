@@ -177,6 +177,7 @@ export function createMech({
     skillDeniedTimers: [0, 0, 0],
     abilityWindup: 0,
     castAnimTimer: 0,
+    castDuration: 0,
     castAimAngle: null,
     salvo: null,
     spellbladeTimer: 0,

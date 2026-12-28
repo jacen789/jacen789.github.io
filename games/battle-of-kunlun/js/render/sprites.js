@@ -293,7 +293,7 @@ function figureFrame(id, angle, pose, turn) {
   if (turn && !looking && (pose === 0 || pose > 6)) angle += turn * Math.PI / 4;
   const flip = Math.cos(angle) < 0;
   if (looking) {
-    if (pose > 8) pose = pose === 10 ? 7 : 0;
+    if (pose > 8) pose = pose === 11 ? 0 : 7;
     if (flip ? turn < 0 : turn > 0) pose += 9;
   }
   return {

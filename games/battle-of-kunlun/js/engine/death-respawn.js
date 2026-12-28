@@ -274,6 +274,7 @@ export function restoreAt(world, mech, pt) {
   mech.dashMaxTimer = 0;
   mech.dashWallPass = false;
   mech.castAnimTimer = 0;
+  mech.castDuration = 0;
   mech.castAimAngle = null;
   mech.salvo = null;
   mech.pulsePushX = 0;

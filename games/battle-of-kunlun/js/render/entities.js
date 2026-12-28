@@ -236,21 +236,27 @@ export function drawFootprint(ctx, actor, view) {
         m.attackCombo >= 2 ? '#fff69a' : col, '#0e1f29b0', 2);
     }
   }
-  if (m.tailReadyTimer > 0 && !(m.attackAnimTimer > 0)) {
+  const armed = m.tailReadyTimer > 0;
+  if (m.ownSkill === 'coil' && (armed || m.coilRest > .08) && !(m.attackAnimTimer > 0)) {
     ctx.save();
     ctx.rotate(angle);
-    const hook = (view.reduced ? 0 : Math.sin(view.time * 4.6)) * 7;
+    // The curl starts dark and grows from the back paw. A rounded
+    // network sample must never invent a lit hook before range changes.
+    const winding = armed ? 1 : view.reduced ? .63 : Math.min(.95, m.coilRest * 2);
+    const hook = armed && !view.reduced ? Math.sin(view.time * 4.6) * 6 : 0;
+    ctx.scale(size * (.7 + winding * .3), size * (.52 + winding * .48));
     ctx.beginPath();
     ctx.moveTo(-18, 0);
     ctx.bezierCurveTo(-92, -60, -90, 75, 13 + hook, 48);
     ctx.bezierCurveTo(-73, 57, -72, -47, -25, 16);
-    ctx.fillStyle = '#efadff';
+    ctx.fillStyle = armed ? '#efadff' : '#766088';
     ctx.fill();
-    ctx.strokeStyle = '#502749';
+    ctx.strokeStyle = armed ? '#502749' : '#382842';
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.translate(12 + hook, 48);
-    polygon(ctx, [-16, -3, -3, -7, 12, -16, 10, -5, 23, -7, 9, 5, -6, 5], '#fff0a7', '#5a2b64', 3);
+    if (armed) polygon(ctx, [-16, -3, -3, -7, 12, -16, 10, -5, 23, -7, 9, 5, -6, 5], '#fff0a7', '#5a2b64', 3);
+    else gem(ctx, 0, 0, 8, 5, '#c69f82', '#322846');
     ctx.restore();
   }
   // The foot marker and wake belong to the stride. The head and the
@@ -288,14 +294,14 @@ export function heroActor(target, view) {
   const facing = facingFor(target, view, size);
   const charging = target.ownSkill === 'sniper' && view.world.swoops?.some(beam =>
     beam.ownerTeam === target.team && !beam.fired && beam.windup > 0);
-  const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now, charging);
+  const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now, charging, view.reduced);
   const lift = view.world.practice?.weather?.lift;
   if (lift > 0 && target.ownSkill === 'pulse') {
     // The wind-up is a visible commitment, not a second invulnerable jump.
     motion.pose = lift > .25 ? 8 : 9;
     motion.height += Math.min(1, (1.25 - lift) * 3, lift * 6) * 31;
   }
-  const released = target.dashTimer > 0 || visibleCastTime(target) > .067 || target.attackAnimTimer > .055;
+  const released = target.dashTimer > 0 || visibleCastTime(target) > .067 || target.attackAnimTimer > .04;
   const spriteAngle = spriteBearing(motion, facing, released);
   const feet = size * 68 - motion.height * RISE_SCALE / GROUND_SCALE;
   const cover = ridgeCover(target.x, target.y, view, size * 76, feet);

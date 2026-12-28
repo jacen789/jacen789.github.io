@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "280",
+  "release": "281",
   "inputs": {
     "../../scripts/build-game.mjs": "8d0ae6751fae808959765f7cfc37e2c131ee364a31d1b44b1ca038865a3e1f9f",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -33,9 +33,10 @@
     "js/core/battle-guide.js": "147104714cbd67c181d3d3e17bf99ef871206dedb1e1ec8354befebae32e19bf",
     "js/core/battle-log.js": "f666a4b13eae22943f09777010cef9e594f6b6597d660323b37a7937abcd5111",
     "js/core/beast-arts.js": "80ff0295383fa5e145892ca6960694c76af978e27bc52b8c7ca973f00d8fb4c7",
-    "js/core/beast-motion.js": "32b42f5f1847d06ace51e05ce36d2715cc2927feae916d7fd6c5b60a3ede1909",
+    "js/core/beast-motion.js": "850870ed14204371465c28ba86591bab820b2307ffe241c1358eb60bbf2b834a",
+    "js/core/beast-poses.js": "307eb44521b7a18735766d3a51c7ef9063db644e7324c83a1f70c046e789d791",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "3e188e4a15e1e9ac6610b2d76d0b7600b22e160eecf8ceb6d26de9ec3bd63fad",
+    "js/core/config.js": "a238c599107b165ba86d5b17440291e447bbc7a6d8390c86783f806868e6eaca",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -75,7 +76,7 @@
     "js/engine/combo-routes.js": "9a670dd3b54088fa4280cbfcad16344cc01f330e82a45fdbae558f7bb80c6440",
     "js/engine/counterplay.js": "dde85fd8bbc5f600f05a9a42a70651f1340fc0b6aa86c33b88c466d788c75bdc",
     "js/engine/damage.js": "558ec9561a664daff86b1127a82ccbf9f95d327622d3b9c6193b356726cc414f",
-    "js/engine/death-respawn.js": "919ef51ce6ff44a6499e008af680057d764168804200740ce0e039ffcf07eea1",
+    "js/engine/death-respawn.js": "11af93defbfd0b093038f0afec7e87ce57bd28a4f0fb7d4cec8ef3878ad6afb6",
     "js/engine/duel-tactics.js": "69785f65710e83ab4f35e04c3e06490e068da327863670e597c4aa9d065bcde2",
     "js/engine/ground-skills.js": "6bae2e644968ecc914b7a79cc51f2c3a77346733b887cb000d52110e0c579e64",
     "js/engine/hazards.js": "0c1d93fd8c5be33395342963e530d90c957a5a160dcc4798753f6f0e3893ea98",
@@ -106,7 +107,7 @@
     "js/engine/thunder.js": "657f683f7e9b01177cab50f0abb280741e9c5fa714d32b254e430683b6409b6f",
     "js/engine/tower-footing.js": "56c17ee7880c7848cc5c3724c693fc236f38f18e010acd04fbbdd9352245eac7",
     "js/engine/unit-motion.js": "9210cd4cba71f19067a8a269fa0025f5ffeaa157efa0b74da36de018022386ae",
-    "js/engine/unit.js": "443d84b1e0ea0ae4b9a33526a843ce7e74b6273b3f04e6b4b67c9b8c5506b6d9",
+    "js/engine/unit.js": "3c29252375d09182ebd76fd69a55c098ff8ed11a64771cb4e9e44504378e5940",
     "js/engine/weather-trial.js": "f5e01b8259c5369e8da91a5c8f6e17ed0e18e3c5627b8a4d9949c0bec17bfb82",
     "js/engine/wild-hunt.js": "45b806bb552b57f3df56ffa17918eeadfb9c9716e6830bc78a3745b59dd68351",
     "js/engine/wild-routine.js": "05763d8e6e2aa58242577ce5730aa4cb5d2f0ed20fc9d04371256bcef9e6f4fc",
@@ -133,7 +134,7 @@
     "js/net/room-recovery.js": "57b783b12c5f21d29ffd0f8ee90af46b229399ca2eb93a0740abfeb1fe5f9883",
     "js/net/room-session.js": "3d24b9cc496bb6ee4ab63b69642d79766d9a7140f4d258a9468940157ce4de8c",
     "js/net/room-view.js": "0cbeb6be503ee06af1d12917699c8a1827f785266ad4f8679e2045d02e5a1c49",
-    "js/net/snapshot-decode.js": "01891a5f59362357ea2da7e7aca0b206eaa8254ed46c6a9c055f42576ab23f72",
+    "js/net/snapshot-decode.js": "6e6df820911f164bb9d19949cdda9744fac35e64196b9b3a1421357186068491",
     "js/net/snapshot-encode.js": "ffdb1e5f78a68d1c988a3ba0ff625f4c99e1c1b2358cc874bc6e0b698a944984",
     "js/net/sync.js": "f20d024056fd2337a2da04857936941136bff7eb6afaea2c417716bf01a66d36",
     "js/net/team-signals.js": "86d97c2faaa50b3dc3f255d6312d1da72d41a502388f5cd1f865c3345f1e5dc8",
@@ -148,7 +149,7 @@
     "js/render/art-guides.js": "a51f8fdff5f69f5215708bb4449551680f3aa907390c5a2477f7e2a36ec1d395",
     "js/render/edge-indicators.js": "af343e2d8a6e8dcc2f3ad06a86c98064c0e307810ca8914040d72ee044192166",
     "js/render/effects.js": "33b143cf9860d48eac0a4478497d665402532e663bfec9088b6c532a2d0e13d6",
-    "js/render/entities.js": "c5de49c06db21eef103be309f16f51971471b52b05ada07cf9f10e8efd2f9d68",
+    "js/render/entities.js": "00dab4774373f0cd559a06a593c69f97ae31765513511303ddb0db4f939521bf",
     "js/render/ground-effects.js": "740b8da32512756159244822690b28ed4a86b9a674ad5e0733d847a094cf275a",
     "js/render/impacts.js": "8c9716d8b38e7eee85d21723cec9a98ecf07d6645d35281b553b812b79ae27ab",
     "js/render/kunlun-gates.js": "84a951e4c8048c47a844064d25f0274ba7efaf951614f595ea94acd0433958f8",
@@ -172,7 +173,7 @@
     "js/render/spell-bursts.js": "c83e9101c986374a2586c36096aa6ad6d0a30b56d3a94bee5359cbdead07a393",
     "js/render/spell-fields.js": "7015f9e515d7ab7f5240ad3a8dfbca4fb12d42cd6a7e0dc0c7202b219944f92b",
     "js/render/sprite-sheet.js": "e417653adbf95801c0b11140818f2d11e511c3c85966c07fef863406d1be28e7",
-    "js/render/sprites.js": "038c7fe18c74cae4e57c13efde659757b67f07a29d8ff08fc03d0ef0e4d3a60d",
+    "js/render/sprites.js": "b829d8ef8289426c93c85410dc4188054d9645329a50b568df43b9e11e327d58",
     "js/render/strikes.js": "3194d0ea7a9fa8a29e560f02e65d829ce7389a406486c56ecdd6e63ca9aad3b4",
     "js/render/structures.js": "997c577681c08c6120c0e14fa9c21b3ae8b8311f088e3769c4ec112c74a603f0",
     "js/render/surface-trails.js": "f03a8228d9bc950d0ee9f4593d2c80629258f47e5ff8e2c44067fc1b430f4863",
@@ -214,9 +215,9 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "e493a4aaa8643a97136fdb2786d646d9d425cd517f06a335923f7700cc77f285",
+    "dist/js/app.js": "e928213371e226d94bf04162a28c92304d41ee7905aad3d08f2b7fda8adacba1",
     "dist/app.css": "cb640d66290abd51b545aa385ea32b861af9cb97102c0eab19fe808026df3fe9",
-    "index.html": "753871376a6b55fb168355a9c935eb8912e7692508c348cebbb5526668c1bf35",
-    "sw.js": "118d7c907a69c756e8251d49b5042a345fc386ce32ecd8a83e3c6cd40cd5a284"
+    "index.html": "13c448fe19137b390721db0a70fe20943649e6a418d44de11ed0683b0c173a2a",
+    "sw.js": "8c8da0af45202dae97ae54bf72fa6ae0e6b1da3be7c8f427b84afa9dcf57e8fe"
   }
 }

@@ -1,3 +1,4 @@
+import { castPose, flightPose, wingStroke } from './beast-poses.js';
 import { clamp, normalizeAngle } from './math.js';
 
 // Distances and collisions stay on the valley floor. The figure, its
@@ -124,15 +125,21 @@ export function foxMotion(echo, time, state) {
 // A basic attack can follow a landing before its recovery ends.
 // Keep both simulation timers intact, but never replay the stale turn.
 export function startCastMotion(unit, duration) {
+  unit.castDuration = duration;
   unit.castAnimTimer = duration;
   unit.basicAfterCast = false;
 }
 
 export function visibleCastTime(unit) {
-  return unit?.basicAfterCast ? 0 : unit?.castAnimTimer || 0;
+  const remaining = unit?.castAnimTimer || 0;
+  // A held J can land on the exact same tick as an ability. Save its
+  // first few frames for the ability. A .14 s landing has no wind-up,
+  // and an attack after the release must never replay the old turn.
+  if (!unit?.basicAfterCast || (unit.castDuration >= .17 && unit.castDuration - remaining < .056)) return remaining;
+  return 0;
 }
 
-export function beastMotion(unit, time = 0, flight = null, state = null, preview = null, now = time, charging = false) {
+export function beastMotion(unit, time = 0, flight = null, state = null, preview = null, now = time, charging = false, reduced = false) {
   const { ownSkill, heroIdx, attackAnimTimer: attack } = unit;
   const cast = visibleCastTime(unit);
   const wing = flying.has(ownSkill);
@@ -145,7 +152,7 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
   // On the release beat only, tuck the feet and turn all the way to
   // the shot. During a long charge the reticle still tracks the target.
   const striking = Number.isFinite(release) && !charging &&
-    (spell ? cast > .067 : attack > (preview == null ? .055 : .08));
+    (spell ? cast > .067 : attack > (preview == null ? .04 : .065));
   const gaze = striking || charging ? release : preview;
   let angle = movement, turn = 0, recovering = false;
   if (state && (!striking || phase > 0)) state.released = null;
@@ -186,26 +193,28 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
   }
   const gait = (wing ? time * 9 : state?.stride ?? time * 13) + heroIdx * .63;
   const flutter = wing && time ? 4 * Math.sin(gait * Math.PI / 3) : 0;
-  let height = wing ? 14 + flutter : 0;
+  let height = wing ? 14 + flutter : 0, stroke = 0;
   let pose = (wing || walking) && time ? 1 + (Math.floor(gait) % 6) : 0;
   if (phase > 0) {
     const short = ownSkill === 'barrage' && unit.shortGlide;
     const highPounce = ownSkill === 'hunt' && (unit.overfly || flight?.slot === 2);
     const apex = highPounce ? 114 : short ? 55 : lift[ownSkill] || 20;
     height += 4 * phase * (1 - phase) * apex;
-    pose = phase > .88 ? 8 : phase > .62 ? 7 : phase > .22 ? 9 : 10;
+    pose = flightPose(ownSkill, phase);
   } else if (recovering) {
     pose = 8;
   } else if (striking && !spell) {
     // A prior non-directional spell can still have a few frames left.
     pose = 7;
   } else if (cast > 0 && !(charging && walking)) {
-    pose = cast > .193 ? 8 : cast > .145 ? 7 : cast > .067 ? 10 : walking ? pose : 11;
+    pose = castPose(ownSkill, cast, walking && pose);
+    if (wing && !reduced) stroke = wingStroke(ownSkill, cast);
   } else if (unit.abilityWindup > 0) {
     pose = 8;
   } else if (attack > 0) {
-    pose = attack > .055 ? 7 : walking ? pose : 11;
+    pose = attack > .04 ? 7 : walking ? pose : 11;
   }
+  if (ownSkill === 'coil' && !walking && !pushed && !pose && unit.coilRest > .12) pose = 8;
   if (pushed && pose < 7) pose = 10;
-  return { angle, pose, height, nameHeight: height - flutter, turn, movement };
+  return { angle, pose, height: height + stroke, nameHeight: height - flutter, turn, movement };
 }

@@ -403,3 +403,55 @@ test('a feather keeps its water crossing after leaving the river in full and fas
     }
   }
 });
+
+test('a stone thrown across the same tick as a basic attack shows both bearings without delaying damage', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const settings = { heroIdx: 10, team, coreMod: 0 };
+    const w = createPracticeWorld(settings), guest = createPracticeWorld(settings);
+    const me = w.getLocalMech(), sync = new GuestSyncState();
+    w.duelMode = guest.duelMode = true;
+    const aim = team ? 2.85 : -.32, shot = team ? -.37 : 2.79;
+    assert.ok(activateHeroSkill(w, me, 0, aim, 189));
+    const before = w.barrageArrows.length;
+    assert.ok(performBasicAttack(w, me, shot));
+    assert.ok(me.attackCd > 0 && w.barrageArrows.length > before);
+    const castTime = me.castAnimTimer, attackTime = me.attackAnimTimer;
+    for (const [age, action, direction] of [[0, 'cast', aim], [.04, 'cast', aim], [.07, 'attack', shot], [.1, 'attack', shot]]) {
+      me.castAnimTimer = castTime - age;
+      me.attackAnimTimer = attackTime - age;
+      const { raw, decoded } = relayFrame(w);
+      for (const snapshot of [raw, decoded]) assert.equal(snapshot.h.motion.action, action);
+      sync.applyWorldToSimulation(guest, decoded);
+      for (const source of [w, guest]) {
+        const world = sceneForTeam(source, team);
+        const unit = world.mechs.find(u => u.playerId === 0);
+        const actor = heroActor(unit, { world, team, time: 1 + age, facing: new WeakMap() });
+        const head = actor.angle + actor.turn * Math.PI / 4;
+        assert.ok(Math.cos(head - direction) * (team ? -1 : 1) > .999);
+      }
+    }
+    me.attackAnimTimer = 0;
+    me.castAnimTimer = .045;
+    assert.equal(relayFrame(w).raw.h.motion, undefined);
+  }
+});
+
+test('a winding tail is visible before it can hook and moving clears the guest cue', () => {
+  const settings = { heroIdx: 16, team: TEAM_BLUE, coreMod: 0 };
+  const w = createPracticeWorld(settings), guest = createPracticeWorld(settings);
+  const me = w.getLocalMech(), sync = new GuestSyncState();
+  w.duelMode = guest.duelMode = true;
+  for (const [rest, ready] of [[.18, 0], [.48, 0], [.5, .08], [0, 0]]) {
+    Object.assign(me, { coilRest: rest, tailReadyTimer: ready });
+    const { raw, decoded } = relayFrame(w);
+    sync.applyWorldToSimulation(guest, decoded);
+    const remote = guest.getHumanMech(0);
+    assert.ok(Math.abs(remote.coilRest - rest) < .051);
+    assert.equal(remote.tailReadyTimer > 0, ready > 0);
+    assert.equal(getSkillAimSpec(remote, 0).range, getSkillAimSpec(me, 0).range);
+    if (rest > 0) {
+      raw.h.t[raw.h.t.length - 1] = .51;
+      assert.equal(validWorld(raw), false);
+    }
+  }
+});

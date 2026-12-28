@@ -56,7 +56,7 @@ const fieldKind = id => id === STUBBLE.id ? STUBBLE.field : id === RAIN_POOL.id 
 // one notch per natural crossing and at most one scar per clump.
 export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 + ARENA_BUSHES.length +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
-export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer'];
+export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer', 'coilRest'];
 
 export function expandBodyFlat(sampledFlat, origLen, stride = 1, outArr = null) {
   const out = outArr || [];
@@ -821,7 +821,8 @@ export function validWorld(w) {
     if (t === 0) return true;
     if (!nums(t, STATUS_FIELDS.length)) return false;
     const blocks = t[SKILL_TIMER_KEYS.length] ?? 0;
-    return Number.isInteger(blocks) && blocks >= 0 && blocks <= 3;
+    const winding = t[STATUS_FIELDS.length - 1] ?? 0;
+    return Number.isInteger(blocks) && blocks >= 0 && blocks <= 3 && winding >= 0 && winding <= .5;
   };
   const validHp = hp => Number.isInteger(hp) && hp >= 0 && hp <= 65535;
   const validProgress = o => (o.len === undefined ||

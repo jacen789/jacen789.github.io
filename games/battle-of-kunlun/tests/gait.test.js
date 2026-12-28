@@ -141,3 +141,30 @@ test('an attack keeps the same shoulder when the feet weave under it', () => {
     close(pose.angle + pose.turn * Math.PI / 4, m.attackAimAngle);
   }
 });
+
+test('a creature casts with its own posture, leaving the overhead label fixed even on the downstroke', () => {
+  const shapes = new Map();
+  for (const { idx, skill } of HERO_ROSTER) {
+    const unit = { angle: .3, lastSpeed: 0, heroIdx: idx, ownSkill: skill, castAimAngle: .3 };
+    const sequence = [];
+    let peak = 0;
+    for (let k = 22; k >= 7; k--) {
+      unit.castAnimTimer = k / 100;
+      const full = beastMotion(unit, 1.3 - k / 100);
+      const quiet = beastMotion(unit, 1.3 - k / 100, null, null, null, 1, false, true);
+      assert.ok(full.pose >= 7 && full.pose <= 11 && full.height >= 0);
+      assert.equal(full.pose, quiet.pose);
+      close(full.nameHeight, quiet.nameHeight);
+      close(full.nameHeight, beastMotion({ ...unit, castAnimTimer: 0 }, 0).nameHeight);
+      const delta = full.height - quiet.height;
+      if (Math.abs(delta) > Math.abs(peak)) peak = delta;
+      if (sequence.at(-1) !== full.pose) sequence.push(full.pose);
+    }
+    assert.ok(sequence.length >= 2, skill);
+    shapes.set(skill, { sequence, peak });
+  }
+  assert.ok(shapes.get('stone').peak < 0 && shapes.get('frenzy').peak > 0);
+  assert.equal(shapes.get('shield').peak, 0);
+  assert.notDeepEqual(shapes.get('venom').sequence, shapes.get('drought').sequence);
+  assert.notDeepEqual(shapes.get('ghost').sequence, shapes.get('decoy').sequence);
+});
