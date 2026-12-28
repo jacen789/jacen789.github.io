@@ -186,17 +186,17 @@
     "source": "本作 Web Audio 混音、原有合成器、音效调度和声部管理。",
     "review": "核对项目源码与发布授权。旧设备音色和提示来自本作合成器。",
     "files": {
-      "games/battle-of-kunlun/js/audio/sound-engine.js": "bd1899c43a7aff3f473fd6c104bb990ff964cf493fb63ea8a6814791c785fd27",
+      "games/battle-of-kunlun/js/audio/sound-engine.js": "8415cfc22896a081ce2899b0565dddc2e7a2d71c6b78914f6f29ed6c8872ad9a",
       "shared/synth.js": "01e472b14feed02ef97c9b36413e749beb1dd704d29e7a9d50b4b1cf1a8d3d24",
-      "games/battle-of-kunlun/js/audio/valley-recordings.js": "97198a36d6b488919b155e3379becc4c3a8ccbbd4675ee77902769865a1be1dd"
+      "games/battle-of-kunlun/js/audio/valley-recordings.js": "9863214c322634b1ec4489a14ff1f74b9688116978ad4fdfa56177d32ad1b1f8"
     }
   },
   "field-sound": {
-    "source": "按水面、振动、碎石、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。自有代码现场合成，没有录音采样。",
+    "source": "按水面、振动、碎石、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。程序合成与混音代码为自有，风、雷和踏雪拟音另列。",
     "review": "保留算法与种子，核对项目代码的发布授权",
     "files": {
-      "games/battle-of-kunlun/js/audio/field-samples.js": "8956ee8ece5ebc0f0e2b9d61575c7e192ffe7dccbbc31885d3f880329f8016c7",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "bacf0fec06277729d585453eb560971c34042918874aff673f388ac533b9558c"
+      "games/battle-of-kunlun/js/audio/field-samples.js": "4bc0e66ec155444bd7e1cdf2b3d1c12532bf304745eb4c815131a60b09f526b6",
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "eb164bd10523d3dd776f7d53c0a95daa208f1679353016df505e2422da0abfe4"
     }
   },
   "kunlun-regions": {
@@ -258,6 +258,16 @@
     },
     "files": {
       "games/battle-of-kunlun/art/frost.webp": "972db8fb5dd10ca8971fe4246c2115623c45b23fc9d1272b791b8ad2d64a4714"
+    }
+  },
+  "kunlun-weather": {
+    "source": "本作使用 OpenAI Sound 单独生成的无配乐、无人声环境拟音。手工选取谷风、山谷远雷和三次落蹄，分段滤波、调节响度并转为一份 32 kHz 单声道声音素材。没有引用第三方录音。",
+    "review": "保留完整原声、生成凭证和切片脚本。核查发布时的工具使用条款，听验片段间隙、循环接点和落蹄轻重。生成内容不保证排他性。",
+    "reference": {
+      "valley-air.wav": "43f701db58225706807cbdeec6b89c0e8177abfc1b2fb00b448aad2d0c3c62f3"
+    },
+    "files": {
+      "games/battle-of-kunlun/audio/weather.mp3": "ebdd4110bfdf48442d94b608a017ad55115f3a47e0bd2f605b5167d5a5918b19"
     }
   }
 }

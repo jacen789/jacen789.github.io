@@ -6,6 +6,7 @@ import { clamp } from '../core/math.js';
 // Small PCM cuts share one decode. The longer pieces load independently,
 // so visiting a drill doesn't require decoding the music or the night.
 const files = {
+  weather: new URL('../../audio/weather.mp3?v=248', import.meta.url),
   cuts: new URL('../../audio/valley-foley.wav?v=236', import.meta.url),
   ridge: new URL('../../audio/sunlit-ridge.mp3?v=236', import.meta.url),
   night: new URL('../../audio/night-crossing.mp3?v=236', import.meta.url),
@@ -104,7 +105,8 @@ export class ValleyRecordings {
         const pending = this.ctx.decodeAudioData(data, resolve, reject);
         pending?.then(resolve, reject);
       });
-      if (!buffer?.duration || (key === 'cuts' && buffer.duration < 9.75)) throw new Error('Incomplete recording');
+      const minimum = key === 'cuts' ? 9.75 : key === 'weather' ? 13.5 : 0;
+      if (!buffer?.duration || buffer.duration < minimum) throw new Error('Incomplete recording');
       if (!this.closed) this.buffers.set(key, buffer);
     } catch {
       this.failed.add(key);

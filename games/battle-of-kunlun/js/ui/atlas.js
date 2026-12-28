@@ -31,7 +31,7 @@ export const TRAILS = {
   flood: ['先让精卫在弱水修出石堤，再换夫诸，朝堤心拖 F。水退后留下的残石，精卫能用 Q 补好。', 'ford', '朝堤心拖 F 冲开水口'],
   coil: ['沿山口移动时拖住 Q，看准尾尖。停步半秒后再瞄一次，留意长尾能多够到哪里。', 'jade', '停步半秒 · 再瞄 Q'],
   hunt: ['对战时找被小兽围住的敌方神兽，拖 Q 扑中它。留意谁被鼓声惊开，再出手咬。'],
-  dance: ['去招摇，等雨歇天黑。在草边按 F，看流萤聚成几翼。每听到一拍，就能再按一次 Q。', 'grove', '雨歇夜里 · 草边按 F'],
+  dance: ['在招摇山草边按 F，雨歇夜里看流萤，飞雪时看雪片。每听到一拍，就能再按一次 Q。', 'grove', '雨歇夜里 · 草边按 F'],
   longevity: ['对战时，等同伴陷进相柳的毒泽再朝他拖 E。护命还在就不会再重伤，毒仍能伤人。'],
 };
 
@@ -277,8 +277,10 @@ export class ValleyAtlas {
     const info = bed && RIVERBED[bed.artId];
     const [, site, cue] = TRAILS[pilot.ownSkill];
     const localCue = site === key ? cue : null;
+    const snowDance = site === key && pilot.ownSkill === 'dance' && sky.condition === 'snow' && sky.night > .5;
     const hint = bed?.artId === 'causeway' ? '石堤 · 夫诸能冲开'
       : info ? info.name + ' · ' + info.change : localCue || spot?.hint || '打开山海图看风物';
-    write(help, passHint(world, pilot) || reedHint(world, pilot) || crossingHint(world, pilot) || condition?.cue || hint);
+    write(help, passHint(world, pilot) || reedHint(world, pilot) || crossingHint(world, pilot) ||
+      (snowDance ? '草边按 F · 看四翼卷雪' : condition?.cue || hint));
   }
 }

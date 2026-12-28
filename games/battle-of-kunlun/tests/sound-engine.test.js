@@ -81,7 +81,7 @@ function createStrictAudioContext() {
         onended: null,
         started: false,
         stopped: false,
-        start() { this.started = true; },
+        start(...args) { this.started = true; this.args = args; },
         stop() { this.stopped = true; },
       });
       sources.push(src);
@@ -309,6 +309,93 @@ test('river follows the pilot, reeds quiet in rain and both give way to combat',
   me.x = 3000;
   for (let i = 0; i < 14; i++) step();
   assert.deepEqual([...voices.keys()], ['rain']);
+  engine.dispose();
+});
+
+test('wind follows the slopes, storms subside under attacks and snow quiets the reeds', () => {
+  const { engine, w, me, step, voices } = shore();
+  const clip = { duration: 13.6 };
+  engine.field.recordings = { acquire() {}, buffers: new Map([['weather', clip]]) };
+  Object.assign(w.weather, { condition: 'wind', strength: 1 });
+  step();
+  assert.equal(fieldMix(w, me).wind, 0);
+  assert.ok(!voices.has('wind'));
+  Object.assign(me, { x: 650, y: 2160 });
+  step();
+  const gust = voices.get('wind');
+  assert.equal(gust.source.buffer, clip);
+  assert.deepEqual(gust.source.args, [0, gust.source.loopStart]);
+  assert.ok(gust.source.loop && gust.source.loopStart < gust.source.loopEnd);
+  const west = gust.level;
+  Object.assign(me, { x: 2950, y: 1440, team: 1 });
+  step();
+  assert.ok(west > 0 && west === voices.get('wind').level);
+  Object.assign(w.weather, { condition: 'storm', rain: 1 });
+  step();
+  const { source, level: thunder } = voices.get('rumble');
+  assert.ok(source.loop && source.loopStart > gust.source.loopEnd && source.loopEnd < 12.4);
+  assert.deepEqual(source.args, [0, source.loopStart]);
+  assert.equal(source.buffer, clip);
+  me.combatDelay = 2;
+  step();
+  assert.ok(thunder > 0 && voices.get('rumble').level < thunder * .5);
+  engine.setEnabled(false);
+  assert.equal(voices.size, 0);
+  Object.assign(w.weather, { condition: 'snow', rain: 0 });
+  Object.assign(me, { x: 1800, y: 1800, combatDelay: 0 });
+  engine.setEnabled(true);
+  step();
+  assert.deepEqual([...voices.keys()], ['river']);
+  w.weather.strength = .5;
+  step();
+  const insects = voices.get('reeds').level;
+  w.weather.condition = 'mist';
+  step();
+  assert.ok(insects > 0 && voices.get('reeds').level === 2 * insects);
+  engine.dispose();
+});
+
+test('a changed forecast never replays thunder or a missed footfall when a decode completes', () => {
+  const { engine, w, me, step, voices } = shore();
+  const buffers = new Map();
+  let requested;
+  engine.field.recordings = { acquire(key) { requested = key; }, buffers };
+  Object.assign(w.weather, { incoming: 'storm', arrival: 8 });
+  step();
+  assert.equal(requested, undefined);
+  w.weather.arrival = 3;
+  step();
+  assert.equal(requested, 'weather');
+  Object.assign(w.weather, { incoming: 'wind', arrival: 12, condition: 'snow', strength: 1 });
+  Object.assign(me, { x: 576, y: 2150 });
+  step();
+  const walk = () => {
+    for (let i = 0; i < 12; i++) { me.x += 6; step(); }
+  };
+  walk();
+  buffers.set('weather', { duration: 13.6 });
+  step();
+  assert.ok(!voices.has('snow') && !voices.has('rumble'));
+  me.pulsePushTime = 1;
+  walk();
+  me.pulsePushTime = 0;
+  me.x += 500;
+  step();
+  assert.ok(!voices.has('snow'));
+  const offsets = new Set();
+  for (let i = 0; i < 3; i++) {
+    walk();
+    const { source } = voices.get('snow');
+    assert.ok(!source.loop && source.buffer === buffers.get('weather'));
+    const [, offset, duration] = source.args;
+    assert.ok(offset >= 12.4 && offset + duration <= source.buffer.duration);
+    offsets.add(offset);
+    source.onended();
+  }
+  assert.equal(offsets.size, 3);
+  w.zones = [{ kind: 'flood', delay: 0, life: 3, x: me.x, y: me.y, radius: 150 }];
+  walk();
+  assert.ok(voices.has('splash') && !voices.has('snow'));
   engine.dispose();
 });
 

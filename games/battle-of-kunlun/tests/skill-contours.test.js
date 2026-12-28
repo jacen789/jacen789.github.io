@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HERO_ROSTER } from '../js/core/constants.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
+import { visitWeather } from '../js/engine/roaming.js';
+import { drawValleyLife } from '../js/render/phenology.js';
 import { drawShockwaves } from '../js/render/impacts.js';
 import { drawStreams } from '../js/render/ground-effects.js';
 import { outlineEchoes } from '../js/render/aim-marks.js';
@@ -66,6 +68,42 @@ test('all releases keep hard circles off allied surfaces and hostile warnings at
     }
   }
   for (const id of ['flood', 'flood_e', 'drought']) assert.ok(arts.has(id), id);
+});
+
+test('the three snow beats show four wings without a stationary rim and fall quiet for a nearby fight', () => {
+  const pilot = HERO_ROSTER.find(m => m.skill === 'dance');
+  for (const team of [0, 1]) {
+    const w = createPracticeWorld({ scene: 'roam', team, heroIdx: pilot.idx, coreMod: 0 });
+    assert.ok(visitWeather(w, 'snow', true));
+    const local = w.getLocalMech();
+    const scene = { team, local, world: w, inView: () => true, visible: w.mechs };
+    function wings(extra = {}) {
+      const ctx = recorder();
+      drawValleyLife(ctx, w, { ...scene, time: w.simTime, ...extra });
+      ctx.verify();
+      return ctx.fills.filter(c => c === '#d1f8ff').length;
+    }
+    assert.equal(wings(), 0);
+    const start = w.neutrals.map(n => n.hp);
+    assert.ok(castPracticeSkill(w, 2));
+    for (let beat = 0; beat < 3; beat++) {
+      for (let tick = 0; tick < 71; tick++) w.advanceFrame(1 / 60);
+      const ctx = recorder();
+      drawFieldWarnings(ctx, w.zones, scene);
+      assert.equal(ctx.arcs.length, 0);
+      assert.equal(ctx.fills.filter(c => c === '#ffdc73').length, 3 - beat);
+      ctx.verify();
+      assert.equal(wings(), 16);
+      assert.equal(wings({ reduced: true }), 0);
+      assert.equal(wings({ crowded: true }), 0);
+      assert.equal(wings({ visible: [{ team: 1 - team, x: local.x + 168, y: local.y }] }), 0);
+      local.skillCooldowns[0] = 2;
+      w.advanceFrame(1 / 60);
+      assert.equal(local.skillCooldowns[0], 0);
+    }
+    assert.equal(wings(), 0);
+    assert.deepEqual(w.neutrals.map(n => n.hp), start);
+  }
 });
 
 test('aim marks stay at the measured radius and omit the seams of a double hit', () => {

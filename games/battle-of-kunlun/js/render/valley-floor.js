@@ -1,3 +1,4 @@
+import { nightInsects } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { drawValleyLife } from './phenology.js';
@@ -302,7 +303,7 @@ function drawReeds(ctx, b, local, time, sky, reduced) {
 
   // Fireflies emerge around the clump when the rain lets up. Their
   // places depend only on its roots, never on who's in cover.
-  const glow = sky && sky.night * (1 - sky.rain) * (sky.condition === 'snow' ? 1 - sky.strength : 1);
+  const glow = nightInsects(sky);
   if (glow > .08 && !reduced) {
     ctx.save();
     for (let i = 0; i < 9; i++) {

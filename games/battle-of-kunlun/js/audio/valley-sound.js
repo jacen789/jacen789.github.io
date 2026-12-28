@@ -1,3 +1,4 @@
+import { nightInsects, snowCover, valleyWind } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
@@ -15,9 +16,12 @@ export function fieldMix(world, me) {
   const u = (me.x + me.y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
   const shore = Math.abs((me.y - me.x) * Math.SQRT1_2 - riverBend(u)) - riverWidth(u);
   const rain = world.weather?.rain || 0;
-  const night = world.weather?.night || 0;
+  const air = nightInsects(world.weather);
+  const snow = snowCover(world.weather);
+  const gust = Math.abs(valleyWind(world.weather, me.x, me.y));
+  const storm = world.weather?.condition === 'storm' ? world.weather.strength : 0;
   let insects = 0;
-  if (night && rain < 1) {
+  if (air) {
     for (const b of world.bushes || []) {
       const gap = Math.hypot(b.x - me.x, b.y - me.y) - b.r;
       if (gap >= 244 || stubbleAt(world, b, me.team)) continue;
@@ -27,8 +31,10 @@ export function fieldMix(world, me) {
   const quiet = me.combatDelay > 0 || me.hp <= me.maxHp * .32 ? .33 : 1;
   return {
     rain: rain * .083 * quiet,
-    river: clamp(1 - Math.max(0, shore) / 300, 0, 1) * .138 * quiet,
-    reeds: insects * night * (1 - rain) * .09 * quiet,
+    river: clamp(1 - Math.max(0, shore) / 300, 0, 1) * .138 * quiet * (1 - snow * .3),
+    reeds: insects * air * .09 * quiet,
+    wind: gust * .066 * quiet,
+    rumble: storm * .118 * quiet,
   };
 }
 
@@ -39,8 +45,12 @@ export function hearsCall(world, me, fish) {
     world.hasSight(me.team, fish);
 }
 
-const layers = ['river', 'rain', 'reeds'];
-const queue = ['bark', 'splash', 'hoof', ...layers, 'chick', 'cub', 'scree'];
+const beds = ['river', 'rain', 'reeds'];
+const layers = [...beds, 'wind', 'rumble'];
+const queue = ['bark', 'splash', 'hoof', ...beds, 'chick', 'cub', 'scree'];
+// Start and end times in the shared mono recording, with space for decoder padding.
+const weatherLoops = { wind: [.2, 5.4], rumble: [5.6, 12.3] };
+const footfalls = [12.4, 12.8, 13.2];
 
 function nearNest(world, me, animal) {
   return Math.hypot(animal.x - me.x, animal.y - me.y) < 320 &&
@@ -61,7 +71,8 @@ function hearsHoof(world, me, wave) {
 // The audio context belongs to the game. Buffer sources belong to this
 // single listener and are discarded on pause, backgrounding or mute.
 export class ValleySound {
-  constructor(ctx, bus) {
+  constructor(ctx, bus, recordings) {
+    this.recordings = recordings;
     this.ctx = ctx;
     this.bus = bus;
     this.buffers = new Map();
@@ -73,10 +84,11 @@ export class ValleySound {
     this.x = this.y = this.travel = this.step = 0;
   }
 
-  prepare() {
+  prepare(sky) {
+    const needed = sky?.condition || (sky?.arrival < 4 && sky.incoming);
+    if (needed === 'wind' || needed === 'storm' || needed === 'snow') this.recordings?.acquire('weather');
     const kind = queue[this.buffers.size];
     if (!kind) return;
-    // A cold synthesiser should not stall a gesture or an incoming hit.
     this.pending ??= fieldSamples(kind);
     const end = performance.now() + .9;
     do {
@@ -99,7 +111,8 @@ export class ValleySound {
   }
 
   play(kind, volume, loop, side = 0, speed = 1) {
-    const buffer = this.buffers.get(kind);
+    const cut = weatherLoops[kind];
+    const buffer = cut || kind === 'snow' ? this.recordings?.buffers.get('weather') : this.buffers.get(kind);
     if (!buffer || this.voices.has(kind)) return;
     const source = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
@@ -117,7 +130,12 @@ export class ValleySound {
     const voice = { source, gain, pan };
     source.onended = () => this.release(kind, voice);
     this.voices.set(kind, voice);
-    source.start();
+    if (cut) {
+      [source.loopStart, source.loopEnd] = cut;
+      source.start(0, source.loopStart);
+    } else if (kind === 'snow') {
+      source.start(0, footfalls[this.step % footfalls.length], .27);
+    } else source.start();
   }
 
   fade(kind, level) {
@@ -160,7 +178,7 @@ export class ValleySound {
   listen(world, heard) {
     const me = world?.getLocalMech();
     if (!me || me.dead || world.state !== 'playing') return this.stop();
-    this.prepare();
+    this.prepare(world.weather);
     const now = world.simTime;
     if (this.listener !== me || now < this.last) {
       this.stop();
@@ -190,14 +208,16 @@ export class ValleySound {
     const contact = dt <= .25 && walked <= dt * 380 + 6 && !(me.pulsePushTime > 0) &&
       !(me.ghostTimer > 0) && !isAirborne(me);
     const ground = !contact ? null : isOnWater(world, me) ? 'splash' :
-      onScree(me.x, me.y) || bedUnderfoot(world, me)?.artId === 'causeway' ? 'scree' : null;
+      onScree(me.x, me.y) || bedUnderfoot(world, me)?.artId === 'causeway' ? 'scree' :
+        snowCover(world.weather) > .25 ? 'snow' : null;
     if (ground !== this.ground) this.travel = 0;
     this.ground = ground;
     if (ground) {
       this.travel += walked;
       if (this.travel >= 55) {
-        const gain = ground === 'scree' ? .095 : .113;
-        this.play(ground, me.combatDelay > 0 ? gain * .43 : gain, false, 0, ++this.step % 2 ? 1.11 : .91);
+        const gain = ground === 'scree' ? .095 : ground === 'snow' ? .087 * snowCover(world.weather) : .113;
+        const quiet = me.combatDelay > 0 || me.hp <= me.maxHp * .32;
+        this.play(ground, quiet ? gain * .43 : gain, false, 0, ++this.step % 2 ? 1.11 : .91);
         this.travel = 0;
       }
     }

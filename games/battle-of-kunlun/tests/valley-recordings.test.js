@@ -39,6 +39,21 @@ function studio(loader = async () => ({ ok: true, arrayBuffer: async () => new A
   return { ctx, voices, sound: new ValleyRecordings(ctx, 'effects', 'score', loader) };
 }
 
+test('weather decodes once, fails closed on a partial file and leaves local casts available', async () => {
+  const requests = [];
+  const { sound } = studio(async url => {
+    requests.push(url.pathname);
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(6) };
+  });
+  await Promise.all([sound.acquire('weather'), sound.acquire('weather')]);
+  await sound.acquire('weather');
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].endsWith('/audio/weather.mp3'));
+  assert.ok(sound.failed.has('weather') && !sound.buffers.has('weather'));
+  await sound.acquire('cuts');
+  assert.ok(sound.buffers.has('cuts'));
+});
+
 test('the day and night tracks share twilight without restarting every frame or playing during a pause', async () => {
   const { sound, voices, ctx } = studio();
   await Promise.all(['night', 'ridge'].map(k => sound.acquire(k)));

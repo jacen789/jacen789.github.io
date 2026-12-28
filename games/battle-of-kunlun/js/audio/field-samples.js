@@ -42,11 +42,11 @@ function* water(data, rand, kind) {
 function* reeds(data, rand) {
   // Wing beats in loose clusters hide the seam.
   for (const start of [.39, 2.24, 3.38]) {
-    yield;
     const hz = 3310 + rand() * 1584;
     const rubs = 8 + Math.floor(rand() * 14);
     let at = Math.floor(start * FIELD_RATE);
     for (let n = 0; n < rubs; n++) {
+      yield;
       const length = Math.floor(FIELD_RATE * (.012 + rand() * .017));
       const peak = (.088 + .15 * rand()) * Math.sin(Math.PI * (n + .5) / rubs);
       const f = hz + rand() * 190;

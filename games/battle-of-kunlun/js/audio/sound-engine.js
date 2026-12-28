@@ -264,7 +264,7 @@ export class SoundEngine extends Synth {
     }
     try {
       this.recordings?.forest(world, pilot);
-      this.field ??= new ValleySound(this.ctx, this._getSfxDestination());
+      this.field ??= new ValleySound(this.ctx, this._getSfxDestination(), this.recordings);
       if (world) this.field.listen(world, this._heardBeats);
       else {
         this.field.stop();

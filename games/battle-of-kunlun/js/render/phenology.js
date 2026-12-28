@@ -1,10 +1,11 @@
+import { nightInsects, snowCover } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { hashCoords } from '../../../../shared/rng.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { riverPoint } from '../core/constants.js';
 import { BLOOM_RADIUS, MIGU_TREES } from '../core/landmarks.js';
 import { RISE_SCALE, GROUND_SCALE, isOnWater } from '../core/valley.js';
-import { disk, halo, TAU } from './space.js';
+import { disk, halo, polygon, TAU } from './space.js';
 
 // The same projected points as the ten fruiting limbs on the valley mesh.
 const suns = [[-157, 75], [-104, 81], [-48, 87], [0, 42], [-186, 23],
@@ -73,10 +74,11 @@ function bloom(ctx, x, y, i, sky, t, still) {
 // Local footsteps part the insects. No movement or position is ever
 // sampled from other players, so a hidden animal cannot give itself away.
 function lanterns(ctx, site, time, sky, local, still, dance) {
-  const air = sky.night * (1 - sky.rain);
-  if (air < .04) return;
+  const air = nightInsects(sky);
+  const flurry = dance ? snowCover(sky) : 0;
+  if (air < .04 && flurry < .04) return;
   ctx.save();
-  ctx.globalAlpha *= air;
+  const alpha = ctx.globalAlpha;
   for (let i = 0; i < 19; i++) {
     const angle = i * 2.4 + .23 * time;
     const d = 34 + hashCoords(i, 32) * 152;
@@ -86,8 +88,8 @@ function lanterns(ctx, site, time, sky, local, still, dance) {
       // Four loose wings gather and release on the same three footfalls
       // that return the dash. Foliage farther away keeps its own rhythm.
       const age = dance.maxLife - dance.life;
-      const pulse = .5 - .5 * Math.cos(TAU * (age * 3 / dance.maxLife - .5));
-      const hold = Math.min(1, age * 1.5, dance.life * 2.4);
+      const pulse = .5 + .5 * Math.cos(TAU * age * 3 / dance.maxLife);
+      const hold = Math.min(1, age * 1.5);
       const pull = hold * (.61 + .37 * pulse);
       const distance = 36 + (i >> 2) * 17 + 10 * Math.sin(time * 3 + i);
       const height = 32 + (i >> 2) * 9 + pulse * 14;
@@ -102,8 +104,19 @@ function lanterns(ctx, site, time, sky, local, still, dance) {
       }
     }
     const glow = still ? .88 : (dance ? .9 : .58) + .32 * Math.sin(time * 1.9 + i * 6.7);
-    halo(ctx, x, y, 10, 11, '#d6ff7a', glow);
-    disk(ctx, x, y, 1.1 + glow, '#f6ffbc');
+    if (flurry > .04 && i < 16) {
+      // A sweep of the dancer's four wings lifts the nearby powder.
+      // Follow the same three real beats even when the insects shelter.
+      ctx.globalAlpha = alpha * flurry * Math.min(1, (dance.maxLife - dance.life) * 2.4);
+      const d = (i & 1 ? 1 : -1) * (i & 2 ? 1 : -1);
+      polygon(ctx, [x - 9, y - 5 * d, x + 3, y - 3 * d, x + 11, y + 6 * d, x - 2, y + 3 * d],
+        '#d1f8ff', '#88cdeb', 1);
+    }
+    if (air > .04) {
+      ctx.globalAlpha = alpha * air;
+      halo(ctx, x, y, 10, 11, '#d6ff7a', glow);
+      disk(ctx, x, y, 1.1 + glow, '#f6ffbc');
+    }
   }
   ctx.restore();
 }

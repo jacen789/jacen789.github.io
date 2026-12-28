@@ -19,7 +19,7 @@ const home = {
 // dance on the grass slope where a full step cannot hit the young.
 function entrance(key, heroIdx) {
   const skill = HERO_ROSTER[heroIdx].skill;
-  if (key === 'grove' && skill === 'dance') return { x: 2035, y: 617, bearing: 2.84 };
+  if (key === 'grove' && skill === 'dance') return { x: 2050, y: 521, bearing: 2.5 };
   // The outer left ember lands on the reeds, the other two on water.
   if (key === 'ford' && skill === 'blaze') return { ...LANDMARKS.ford, bearing: -Math.PI / 2 };
   if (key === 'mulberry' && skill === 'pulse') return { x: 306, y: 260, bearing: Math.atan2(118, 143) };

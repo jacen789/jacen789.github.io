@@ -11,6 +11,15 @@ export function isRaining(sky) {
   return sky?.rain >= .25;
 }
 
+export function snowCover(sky) {
+  return sky?.condition === 'snow' ? sky.strength ?? 0 : 0;
+}
+
+// Reeds, the grass slope and their sounds all go quiet together.
+export function nightInsects(sky) {
+  return (sky?.night || 0) * (1 - (sky?.rain || 0)) * (1 - snowCover(sky));
+}
+
 export const RAIN_POOL = Object.freeze({ id: 'pulse_e', field: 'flood', radius: 132, duration: 3.2 });
 
 // A quiet patch gives no attack warning across a ridge.

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HERO_ROSTER, MATCH_DAY_SECONDS, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { LANDMARKS, RANGE_NAMES, landmarkAt } from '../js/core/landmarks.js';
+import { distToSegment } from '../js/core/math.js';
 import { occupant } from '../js/core/footing.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
 import { visitSite, turnSky, skyAction, changeTraveller } from '../js/engine/roaming.js';
@@ -22,12 +23,15 @@ test('all twenty animals land on free ground and the six sites keep their place 
     // The dancer starts outside the sleeping family's range, and
     // the thunder beast faces the upstream stone joint from the bank.
     const dancer = hero.skill === 'dance';
-    const site = dancer ? { x: 2035, y: 617 }
+    const site = dancer ? { x: 2050, y: 521 }
       : hero.skill === 'pulse' ? { x: 306, y: 260 } : LANDMARKS[key];
     if (hero.skill === 'pulse') assert.equal(key, 'mulberry');
     if (dancer) {
       assert.equal(key, 'grove');
       assert.ok(w.bushes.some(b => Math.hypot(m.x - b.x, m.y - b.y) < 295));
+      for (const o of w.obstacles) if (o.kind === 'wall') {
+        assert.ok(distToSegment(m.x, m.y, o.x1, o.y1, o.x2, o.y2) - o.r >= 90);
+      }
     }
     assert.equal(m.name, hero.name);
     assert.equal(w.mechs.length, 1);

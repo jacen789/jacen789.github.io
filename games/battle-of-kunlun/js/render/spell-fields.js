@@ -320,8 +320,8 @@ function fangs(ctx, z, hostile, quiet, jaws) {
 function fieldLight(ctx, z, color, tint, view) {
   const r = z.radius;
   const light = ctx.createRadialGradient(0, 0, r * .37, 0, 0, r);
-  light.addColorStop(0, tint + '08');
-  light.addColorStop(.51, tint + '22');
+  light.addColorStop(0, tint + (z.kind === 'dance' ? '28' : '08'));
+  light.addColorStop(.51, tint + (z.kind === 'dance' ? '14' : '22'));
   light.addColorStop(1, tint + '00');
   ctx.fillStyle = light;
   ctx.fillRect(-r, -r, r * 2, r * 2);
@@ -384,14 +384,15 @@ function orbit(ctx, z, color, hostile, view, faint) {
   fieldLight(ctx, z, color, dance ? '#fc7331' : '#bb80f2', view);
   if (faint) return;
   if (dance) {
-    // The four wings fold in at each footfall. The three small toes
+    // The four wings fold in at each footfall. Three small feathers
     // disappear one by one, including on a late-joining spectator.
     const ink = hostile ? '#ff9774' : '#ffd459';
-    const lead = r * (1 - t);
+    const lead = r - 23 - (r - 62) * t;
     for (let i = 0; i < 4; i++) {
       ctx.rotate(TAU / 4);
-      rim(ctx, r, -.12, .12, color, 3);
+      if (hostile) polygon(ctx, [r - 12, -13, r, 0, r - 8, 6, r - 6, 0], color, INK, 1.5);
       ctx.save();
+      ctx.globalAlpha *= .5 + .5 * Math.sin(Math.PI * t);
       ctx.translate(lead, 0);
       ctx.rotate(-.23);
       polygon(ctx, [-24, 0, -6, -10, 19, -10, 6, -4, 23, 0, -6, 6], ink, '#704024', 2);
@@ -399,7 +400,9 @@ function orbit(ctx, z, color, hostile, view, faint) {
       ctx.restore();
     }
     for (let i = 0; i < 3 - Math.floor(elapsed / step); i++) {
-      gem(ctx, 18 * (i - 1), r - 18, 6, 10, '#ffd269', INK);
+      const x = 17 * (i - 1);
+      polygon(ctx, [x - 5, 65, x - 1, 56, x + 7, 52, x + 4, 64, x - 6, 72],
+        '#ffdc73', INK, 1.9);
     }
   } else {
     // The intercept tracks the bearer. Open jaws catch the projectiles.
