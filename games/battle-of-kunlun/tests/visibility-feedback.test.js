@@ -193,7 +193,7 @@ test('song follows visible recipients and persistent buffs draw no permanent per
   assert.equal(render({ ...caster, greedTimer: 0, frostTimer: 1 }, []).arcs, 0);
 });
 
-test('tower armour and HP remain legible between the score and skill pad on a short screen', () => {
+test('a tower slides behind the score, returning at roof height with its armour and HP', () => {
   const { ctx, fillTextCalls } = createFakeCtx();
   const zoom = .338;
   const view = {
@@ -206,11 +206,16 @@ test('tower armour and HP remain legible between the score and skill pad on a sh
     title: '外门 · 破甲', compactTitle: '破甲', y: -145, value: 770, large: true, exposed: true,
   };
   drawObjectiveTag(ctx, tag, view);
+  assert.equal(view.bars.length, 0);
+  assert.equal(fillTextCalls.length, 0);
+  view.camera.camY = 12 / (zoom * GROUND_SCALE);
+  drawObjectiveTag(ctx, tag, view);
   assert.deepEqual(fillTextCalls.map(v => v.txt), ['破甲 770']);
   const font = Number(ctx.font.match(/([\d.]+)px/)[1]);
   assert.ok(font * zoom * view.textScale >= 9);
   const mark = view.bars[0];
-  const cy = 82 + mark.y * zoom;
+  assert.equal(mark.y, tag.y);
+  const cy = 128 + mark.y * zoom;
   assert.ok(cy - mark.above * zoom * view.textScale >= 45);
   assert.ok(cy + mark.below * zoom * view.textScale <= 103);
   // A second label or an already occupied slot must yield to the first.
@@ -231,12 +236,13 @@ test('small-screen camp, jade and fang labels reserve their displayed size, even
       ['blue_buff', '灌灌', 193], ['turret', '外门', 770], ['fang', '即将落牙', '12s'],
     ]) {
       const fang = kind === 'fang';
-      const target = { x: 0, y: 0, kind, r: 40, hp: 145, maxHp: 2400 };
+      const target = { x: 0, y: fang ? -80 : 95, kind, r: 40, hp: 145, maxHp: 2400 };
       const tag = { target, title, value, y: -136, fang };
       view.bars = [];
       drawObjectiveTag(ctx, tag, view);
       const mark = view.bars[0];
       assert.ok(mark);
+      if (!fang) assert.equal(mark.y, target.y * GROUND_SCALE + tag.y);
       const line = fillTextCalls.at(-1).txt;
       assert.equal(line, value ? title + ' ' + value : title);
       assert.ok((fang ? mark.above * 14 / 13 : size()) * zoom * scale >= 10);
@@ -260,37 +266,41 @@ test('damage numbers give up their spot to health bars and still fit when the ca
 });
 
 for (const kind of ['turret', 'blue_buff', 'red_buff']) {
-  test(`a mirrored ${kind} label keeps its height when a blocker leaves, until the view changes`, () => {
+  test(`a mirrored ${kind} reappears at its fixed anchor after a blocker, pan or turn`, () => {
     const { ctx } = createFakeCtx();
-    const landmark = { x: 0, y: 0, kind, hasYoung: kind !== 'turret', r: 45, hp: 627, maxHp: 770 };
-    const view = { textScale: 1, width: 640, height: 360, team: TEAM_RED, now: 5, objectiveTags: new WeakMap() };
-    const height = (occupied = false) => {
-      view.bars = occupied ? [{ x: 0, y: -145, above: 10, below: 10, halfWidth: 130 }] : [];
-      const target = { ...landmark, worldActor: landmark };
-      drawObjectiveTag(ctx, { target, title: kind === 'turret' ? '外门' : '大兽', y: -145, value: landmark.hp }, view);
-      return view.bars.find(bar => bar.objective === target).y;
-    };
-    for (const change of [{ now: 9 }, { width: 560 }, { height: 320 }, { team: TEAM_BLUE }]) {
-      const clear = height();
-      const displaced = height(true);
-      assert.notEqual(displaced, clear);
-      view.now += .1;
-      assert.equal(height(), displaced);
-      Object.assign(view, change);
-      assert.equal(height(), clear);
+    const landmark = { x: 42, y: 100, kind, hasYoung: kind !== 'turret', r: 45, hp: 627, maxHp: 770 };
+    const view = { textScale: 1, width: 640, height: 360, team: TEAM_RED,
+      camera: { camX: 0, camY: 0, camZoom: .8 } };
+    for (const team of [TEAM_RED, TEAM_BLUE]) {
+      for (const camX of [-30, 0, 30]) {
+        view.team = team;
+        view.camera.camX = camX;
+        const target = { ...landmark, x: landmark.x * viewSign(team), worldActor: landmark };
+        const y = target.y * GROUND_SCALE - 145;
+        for (const dy of [25, 13, 0, 11, 13, 25]) {
+          view.bars = [{ x: 0, y: y - dy, above: 10, below: 6, halfWidth: 130 }];
+          drawObjectiveTag(ctx, { target, title: kind === 'turret' ? '外门' : '大兽', y: -145, value: landmark.hp }, view);
+          const mark = view.bars.find(bar => bar.objective === target);
+          if (dy <= 11) assert.equal(mark, undefined);
+          else {
+            assert.equal(mark.x, target.x);
+            assert.equal(mark.y, y);
+            assert.equal(mark.opacity, dy === 13 ? .4 : 1);
+          }
+        }
+      }
     }
   });
 }
 
-test('a covered gate hides its bar instead of flipping below the foundation, then uses a gap without shifting', () => {
+test('a covered gate yields its title, then its entire strip without changing HP scale or moving it', () => {
   const { ctx, fillRectCalls, fillTextCalls } = createFakeCtx();
   const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };
   const view = { textScale: 1, width: 640, height: 360, team: TEAM_BLUE, now: 1,
-    objectiveTags: new WeakMap(), bars: [{ x: 0, y: -40, above: 260, below: 136, halfWidth: 200 }] };
+    bars: [{ x: 0, y: -40, above: 260, below: 136, halfWidth: 200 }] };
   drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
   assert.equal(view.bars.length, 1);
   assert.equal(fillRectCalls.length, 0);
-  assert.equal(view.objectiveTags.has(target), false);
   view.bars = [{ x: 0, y: -166, above: 200, below: 14, halfWidth: 200 }];
   drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
   const mark = view.bars.find(bar => bar.objective === target);
@@ -298,10 +308,15 @@ test('a covered gate hides its bar instead of flipping below the foundation, the
   view.bars.pop();
   for (const x of [-80, 80]) view.bars.push({ x, y: -100, above: 180, below: 170, halfWidth: 43 });
   drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
-  const narrow = view.bars.find(bar => bar.objective === target);
-  assert.ok(narrow.y === mark.y && narrow.halfWidth < 32);
-  assert.equal(view.objectiveTags.get(target).y, mark.y);
-  assert.ok(fillRectCalls.length && !fillTextCalls.length);
+  assert.ok(!view.bars.some(bar => bar.objective === target));
+  assert.equal(fillRectCalls.length, 2);
+  assert.equal(fillRectCalls[1].w, 48);
+  assert.equal(fillTextCalls.length, 0);
+  view.bars = [];
+  drawObjectiveTag(ctx, { target, title: '外门', value: target.hp, y: -145, large: true }, view);
+  assert.equal(view.bars[0].y, -145);
+  assert.equal(fillRectCalls[3].w, 48);
+  assert.deepEqual(fillTextCalls.map(c => c.txt), ['外门 385']);
 });
 
 test('tower HP has a stable pixel length across a wave, lock, armour change and rounded fractions', () => {
@@ -323,18 +338,19 @@ test('a besieged tower can yield its caption without covering a hero or the cont
   const tag = { target, y: -145, title: '外门 · 破甲', large: true, exposed: true, value: 385 };
   const view = {
     textScale: 1, width: 640, height: 560, camera: { camX: 0, camY: 0, camZoom: 1 },
-    bars: [{ x: 0, y: -53, above: 200, below: 38, halfWidth: 130, body: {} }],
+    bars: [{ x: 0, y: -180, above: 55, below: 22, halfWidth: 130, body: {} }],
     hudBounds: [{ x: 0, y: 289, w: 640, h: 271 }],
   };
   drawObjectiveTag(ctx, tag, view);
   const mark = view.bars.find(bar => bar.objective === target);
-  assert.ok(mark && mark.y - mark.above >= -14 && mark.y + mark.below <= 0);
+  assert.equal(mark.y, tag.y);
+  assert.equal(mark.x, target.x);
   assert.equal(fillTextCalls.length, 0);
   assert.equal(fillRectCalls[0].w, mark.halfWidth * 2);
   assert.equal(fillRectCalls[1].x + fillRectCalls[1].w, 0);
   assert.ok(lineToCalls.some(p => p.x < 0) && lineToCalls.some(p => p.x > 0));
   view.bars.pop();
-  view.hudBounds[0].y -= 12;
+  view.hudBounds[0].y = view.height / 2 + tag.y - 10;
   drawObjectiveTag(ctx, tag, view);
   assert.equal(view.bars.length, 1);
   assert.equal(fillRectCalls.length, 2);
@@ -1029,10 +1045,10 @@ test('walking past an ally, building or beast never flips a full bar across its 
     const other = { id: kind, kind, x: 0, y: 0, r: 45, hp: 144, maxHp: 144, team: TEAM_RED };
     if (kind === 'friend') other.heroIdx = 6;
     const young = kind === 'fledgling';
-    const view = { team: TEAM_RED, width: 844, height: 390, world: { neutrals: [] }, objectiveTags: new WeakMap(),
+    const view = { team: TEAM_RED, width: 844, height: 390, world: { neutrals: [] },
       textScale: 1.45, cssScale: .5, camera: { camX: 0, camY: 0, camZoom: .5 } };
     for (const vertical of [false, true]) {
-      let prev;
+      let seen = 0;
       for (let i = 0; i <= 120; i++) {
         const step = (i - 60) * 4;
         const x = vertical ? 101 : step, y = vertical ? step : dy;
@@ -1045,15 +1061,17 @@ test('walking past an ally, building or beast never flips a full bar across its 
         else view.tags.push({ target: unit, y: offset, young, title: i % 2 ? '外门' : '外门 · 有甲', value: 144 });
         drawTags(ctx, view);
         const bars = view.bars.filter(b => !b.body);
-        assert.equal(bars.length, 2, [kind, i, vertical]);
+        assert.equal(bars[0].unit, view.local);
         assert.equal(bars[0].x, x);
         assert.ok(Math.abs(bars[0].y - y * GROUND_SCALE + 1.17 * 69) < .01);
         const side = bars[1];
-        assert.ok(side.y < 0, kind);
+        if (!side) continue;
+        seen++;
+        assert.equal(side.x, unit.x);
+        assert.equal(side.y, kind === 'friend' ? -1.05 * 69 : offset);
         assert.ok(roomForLabel({ ...view, bars: [bars[0]] }, side.x, side.y, side.halfWidth, side.above, side.below));
-        if (prev) assert.ok(Math.hypot(side.x - prev.x, side.y - prev.y) * view.cssScale < 4, [kind, i]);
-        prev = side;
       }
+      assert.ok(seen >= 60, [kind, vertical, seen]);
     }
   }
 });
@@ -1061,7 +1079,7 @@ test('walking past an ally, building or beast never flips a full bar across its 
 test('flapping, levelling a wing and changing names leave a flying health strip steady', () => {
   const { ctx } = createFakeCtx();
   const bird = { heroIdx: 10, ownSkill: 'stone', x: 230, y: 268, hp: 145, maxHp: 145, angle: .1, team: TEAM_BLUE };
-  const view = { world: {}, local: bird, team: TEAM_BLUE, cssScale: .6, textScale: 1.45, objectiveTags: new WeakMap() };
+  const view = { world: {}, local: bird, team: TEAM_BLUE, cssScale: .6, textScale: 1.45 };
   const heights = new Set(), bars = new Set();
   for (let i = 0; i < 40; i++) {
     view.now = i / 60;

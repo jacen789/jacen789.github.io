@@ -7,15 +7,30 @@ import { protectsJade } from '../core/battle-guide.js';
 import { GROUND_SCALE, RISE_SCALE, projectGround } from '../core/valley.js';
 import { drawArenaDeck, drawFieldObjects } from './valley-floor.js';
 import {
-  drawObjectiveTag, drawStructure, drawStructureBeam, drawTowerLock, drawTowerReach, drawWild, drawWildRange,
+  drawObjectiveTag, drawStructure, drawStructureLight, drawStructureBeam, drawTowerLock, drawTowerReach,
+  drawWild, drawWildRange, drawWildShadow,
 } from './structures.js';
 import {
-  drawAfterimages, drawDomains, drawFootprint, drawFoxSpirit, drawHero, drawHeroTags, drawWarnings, heroActor,
+  drawAfterimages, drawDomains, drawFootprint, drawFoxShadow, drawFoxSpirit, drawHero, drawHeroTags, drawWarnings, heroActor,
 } from './entities.js';
 import { drawArrowShadows } from './projectiles.js';
 import { drawBuildingShadow } from './sprites.js';
 import { drawWildWarning, drawWildRelease } from './wild-strike.js';
-import { drawShellImpact, drawMinion } from './minions.js';
+import { drawShellImpact, drawMinion, drawMinionShadow } from './minions.js';
+import { ridgeCover } from './terrain-cover.js';
+
+// A creature samples movement once. The ground receives its shadow
+// immediately. The same pose and ridge mask follow its body into depth order.
+function stageCreature(ctx, view, bodies, body, shadow, draw) {
+  const cover = ridgeCover(body.x, body.y, view);
+  if (cover) {
+    ctx.save();
+    ctx.clip(cover.clear, 'evenodd');
+  }
+  const motion = shadow(ctx, body, view);
+  if (cover) ctx.restore();
+  bodies.push({ depth: body.y, draw, body, motion, cover });
+}
 
 function addTarget(view, actor, height, radius) {
   const { x, y } = actor;
@@ -37,11 +52,12 @@ export function drawBattlefield(ctx, w, view) {
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawWeatherEffects(ctx, w, view);
   drawSnowTracks(ctx, view);
-  drawFieldObjects(ctx, w, view);
+  drawFieldObjects(ctx, w, view, bodies);
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
     if (!inView(s.x, s.y, 480)) continue;
     drawBuildingShadow(ctx, s.team === team ? 0 : 1, s);
+    drawStructureLight(ctx, s, view);
     drawTowerReach(ctx, s, view);
     bodies.push({ depth: s.y, draw: drawStructure, body: s });
     if (!s.destroyed && !s.obscured && s.team !== team) addTarget(view, s, 74, s.r);
@@ -57,19 +73,17 @@ export function drawBattlefield(ctx, w, view) {
     if (!inView(c.x, c.y, 325)) continue;
     drawWildRange(ctx, c, view);
     if (c.alive) {
-      // The lair shares its central stone with standing heroes. A tiny
-      // change in projected depth must not hide a whole sparring target.
-      bodies.push({ depth: c.isBoss ? c.y - c.r : c.y, draw: drawWild, body: c });
+      stageCreature(ctx, view, bodies, c, drawWildShadow, drawWild);
       addTarget(view, c, c.parentId ? 21 : 33, c.r);
     }
   }
   for (const u of w.minions || []) {
     if (!u.alive || !inView(u.x, u.y, 200)) continue;
-    bodies.push({ depth: u.y, draw: drawMinion, body: u });
+    stageCreature(ctx, view, bodies, u, drawMinionShadow, drawMinion);
     if (u.team !== team) addTarget(view, u, 28, u.r || 16);
   }
   for (const d of w.decoys) {
-    if (inView(d.x, d.y)) bodies.push({ depth: d.y, draw: drawFoxSpirit, body: d });
+    if (inView(d.x, d.y)) stageCreature(ctx, view, bodies, d, drawFoxShadow, drawFoxSpirit);
   }
   if (local?.dead) view.surfaces?.delete(local.worldActor ?? local);
   for (const m of view.visible) {
@@ -82,7 +96,9 @@ export function drawBattlefield(ctx, w, view) {
     else heroes.push(hero);
     const patient = !hero.self && w.practice?.scene === 'river' && ['greed', 'dance', 'longevity'].includes(local?.ownSkill);
     if ((hero.enemy || patient) && !(m.ghostTimer > 0)) addTarget(view, m, hero.height + 32, 31 * hero.size);
-    bodies.push({ depth: m.y + hero.height * GROUND_SCALE / RISE_SCALE, draw: drawHero, body: hero });
+    // A wing beat animates the sprite, never its order relative to a neighbour.
+    const rise = hero.nameHeight ?? hero.height;
+    bodies.push({ depth: m.y + rise * GROUND_SCALE / RISE_SCALE, draw: drawHero, body: hero });
   }
   if (w.barrageArrows?.length) drawArrowShadows(ctx, w.barrageArrows, view);
   // Spent attacks first. Keep impending damage and its real ground
@@ -103,7 +119,12 @@ export function drawBattlefield(ctx, w, view) {
   if (self) {
     const index = bodies.findIndex(b => b.body === self);
     for (let i = index + 1; i < bodies.length; i++) {
-      const { draw, body } = bodies[i];
+      const { draw, body, motion } = bodies[i];
+      if (draw === drawWild && motion.big) {
+        const dy = (body.y - local.y) * GROUND_SCALE - (motion.lift - self.height) * RISE_SCALE;
+        const gap = Math.hypot(body.x - local.x, dy - 13);
+        motion.opacity = .56 + .44 * Math.min(1, gap / 90);
+      }
       if (draw !== drawHero) continue;
       const dy = (body.target.y - local.y) * GROUND_SCALE - (body.height - self.height) * RISE_SCALE;
       const gap = Math.hypot(body.target.x - local.x, dy * 1.2);
@@ -113,9 +134,14 @@ export function drawBattlefield(ctx, w, view) {
   // Only bodies already painted can be behind the next gate. Depth
   // includes a leap's altitude, and this list has passed team sight.
   view.behindGate = [];
-  for (const { draw, body } of bodies) {
-    draw(ctx, body, view);
-    if (draw === drawMinion || draw === drawHero) view.behindGate.push(body);
+  for (const { draw, body, motion, cover } of bodies) {
+    if (cover) {
+      ctx.save();
+      ctx.clip(cover.clear, 'evenodd');
+    }
+    draw(ctx, body, view, motion);
+    if (cover) ctx.restore();
+    if (draw === drawHero) view.behindGate.push(body);
   }
   for (const unit of w.minions || []) {
     if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawShellImpact(ctx, unit, view);
@@ -137,12 +163,13 @@ export function drawBattlefield(ctx, w, view) {
 
 export function drawTags(ctx, view) {
   const plates = [];
-  const bodies = drawHeroTags(ctx, view.heroes, view, plates);
+  const { bodies, reserveLevels } = drawHeroTags(ctx, view.heroes, view, plates);
   // Stable priority: patrol depth and the swing of a wing do not change
   // whose health goes first. Labels wait until every strip is placed.
   view.tags.sort((a, b) => Number(!!a.young) - Number(!!b.young) ||
     Number(!!a.fang) - Number(!!b.fang) || (a.target.id < b.target.id ? -1 : a.target.id > b.target.id ? 1 : 0));
   for (const tag of view.tags) drawObjectiveTag(ctx, tag, view, plates);
+  reserveLevels();
   view.bars.push(...bodies);
   // Guard the visible young from the adult's label and damage numbers.
   // Hero health and controls still get first choice of space.

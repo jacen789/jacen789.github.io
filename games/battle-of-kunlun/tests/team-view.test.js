@@ -13,7 +13,7 @@ import { teamPalette } from '../js/core/roster.js';
 import { HudView } from '../js/ui/hud.js';
 import { drawArenaDeck } from '../js/render/valley-floor.js';
 import { sceneForTeam } from '../js/render/team-view.js';
-import { fitLabelX, labelFits, roomForLabel } from '../js/render/nameplate.js';
+import { labelFits, plateAt, roomForLabel } from '../js/render/nameplate.js';
 import { computeMouseWorldAngle } from '../js/ui/input-desktop.js';
 import { InputController } from '../js/ui/input.js';
 
@@ -176,10 +176,13 @@ test('projected labels stay clear of the HUD, minimap and side edges for both se
       assert.ok(canDraw(480, 240));
       assert.ok(!canDraw(13, 240) && !canDraw(949, 240));
       for (const sign of [-1, 1]) {
-        const x = fitLabelX(view, worldX(480 + sign * 474), 46);
-        near((x - camX) * camZoom, sign * (475 - 46 * view.textScale * camZoom));
-        assert.ok(labelFits(view, x, camY * GROUND_SCALE, 46, 23, 9));
-        assert.equal(fitLabelX(view, worldX(480 + sign * 481), 46), null);
+        // The screen clips geometry at the edge. No sideways travel to fit a name.
+        const at = pixel => plateAt(view, { x: worldX(pixel), y: camY }, 0, 46, 4, 9);
+        const mark = at(480 + sign * 474);
+        near((mark.x - camX) * camZoom, sign * 474);
+        near(mark.y, camY * GROUND_SCALE);
+        assert.ok(mark.opacity > 0 && mark.opacity <= 1);
+        assert.equal(at(480 + sign * 481), null);
       }
     }
   }

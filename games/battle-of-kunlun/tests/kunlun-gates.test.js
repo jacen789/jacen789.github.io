@@ -95,26 +95,28 @@ test('roof cutouts follow projected bodies, reset between gates and never touch 
       clearRect() { cleared++; },
       drawImage(img, x, y, width, height) {
         assert.equal(this.globalCompositeOperation, 'destination-out');
-        masks.push([x + width / 2, y + height / 2]);
+        masks.push([x + width / 2, y + height / 2, this.globalAlpha]);
       } });
     return canvas;
   } };
   const scene = context({ globalCompositeOperation: 'source-over', drawImage() { composited++; } });
   const gate = { x: 600, y: 700, hp: 1200, kind: 'base' };
   const runner = { kind: 'minion', x: 565, y: 630 };
-  const leap = { target: { x: 624, y: 620 }, size: 1, height: 20 };
+  const leap = { target: { x: 624, y: 620 }, self: true, size: 1, height: 20 };
+  const ally = { target: { x: 565, y: 630 }, self: false, size: 1, height: 0 };
   const view = { world: { minions: [runner] }, behindGate: [] };
   const draw = () => drawGate(scene, gate, view, false, false, false, '#009def');
   draw();
   assert.equal(composited, 0);
-  view.behindGate = [runner, leap, { ...runner, x: 1000 }];
+  view.behindGate = [ally, leap, { ...ally, target: { x: 1000, y: 612 } }];
   draw();
   assert.equal(cleared, 1);
   assert.equal(composited, 1);
   assert.equal(masks.length, 2);
   assert.equal(masks[0][0], -35);
-  assert.ok(Math.abs(masks[0][1] + 70 * GROUND_SCALE + 17) < 1e-5);
+  assert.ok(Math.abs(masks[0][1] + 70 * GROUND_SCALE + 29) < 1e-5);
   assert.ok(Math.abs(masks[1][1] + 80 * GROUND_SCALE + 20 * RISE_SCALE + 29) < 1e-5);
+  assert.ok(masks[0][2] > 0 && masks[0][2] < masks[1][2] && masks[1][2] < .6);
   view.behindGate = [leap];
   draw();
   assert.equal(cleared, 2);

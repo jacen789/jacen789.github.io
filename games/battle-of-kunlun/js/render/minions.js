@@ -43,7 +43,7 @@ export function drawShellImpact(ctx, unit, view) {
   ctx.restore();
 }
 
-export function drawMinion(ctx, unit, view) {
+export function drawMinionShadow(ctx, unit, view) {
   const { x, y, ranged } = unit;
   const { color, dark, id } = teamPalette(unit.team, view.team);
   const led = ledByFang(unit, view.visible);
@@ -56,6 +56,14 @@ export function drawMinion(ctx, unit, view) {
     disk(ctx, x, y, 28, '#ffbf2e40', '#ffdc63', 3.5);
     polygon(ctx, [x - 9, y + 28, x, y + 21, x + 9, y + 28, x, y + 38], '#fff5ae', '#92591a');
   }
+  ctx.restore();
+  return { frame, angle, recoil, color, dark };
+}
+
+export function drawMinion(ctx, unit, view, motion = drawMinionShadow(ctx, unit, view)) {
+  const { x, y, ranged } = unit;
+  const { frame, angle, recoil, color, dark } = motion;
+  ctx.save();
   stand(ctx, x, y);
   ctx.save();
   if (recoil > 0) {

@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=7b97704e74a4c8d6');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v261`;
+const CACHE_NAME = `${CACHE_PREFIX}v262`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -26,6 +26,7 @@ const MEDIA = {
   './art/flood-stag.webp': '692983cd8bedfb7c99508f4a2304f79af62f13ea48047c31aee644d07908ae38',
   './art/flying-fish.webp': '9b4506a1bc8660457f9952f381fc8bec229eb4503b0e6985d66950e1271ad101',
   './art/frost.webp': '972db8fb5dd10ca8971fe4246c2115623c45b23fc9d1272b791b8ad2d64a4714',
+  './art/garden.webp': '8b1dfd7e78b3a4ee7963680c254936a8e6773b7fa9119ca6f67d33aa0746dc9c',
   './art/gate-tiger.webp': '82854aa6467bc5b138dd0704efcf2c562c95a69d1829e38d0bb2f9a8fe70011e',
   './art/headwater.webp': '9a107ccf145dce8febd0db1bbe1aefc684694c1dbba61444756a5325871c48ed',
   './art/heluo.webp': 'eb1e0a3caf4aafc3c43a1df8d8d4b1e9af86b010ae3924fddb19347316307a07',

@@ -125,7 +125,8 @@ function paintGate(ctx, s, view, red, exposed, shielded, color) {
 }
 
 // Reuse one tile in the projection of the building. A soft cutout
-// reveals a soldier under the eaves without dimming the entire gate.
+// keeps the pilot readable. A whole wave passing behind the gate
+// should leave the roof intact.
 let roof;
 function clearRoof() {
   const pixels = gatePixels() || GATE_TILE.size;
@@ -147,22 +148,18 @@ function clearRoof() {
 export function drawGate(ctx, s, view, red, exposed, shielded, color) {
   let layer;
   if (!s.destroyed && s.hp > 0) for (const actor of view.behindGate || []) {
-    const soldier = actor.kind === 'minion';
-    const unit = soldier ? actor : actor.target;
-    const scale = soldier ? 1 : actor.size;
+    const { target: unit, size: scale } = actor;
     const x = unit.x - s.x;
-    const y = (unit.y - s.y) * GROUND_SCALE - (soldier ? 0 : actor.height * RISE_SCALE);
-    if (Math.abs(x) > (soldier ? 117 : 160) || y < (s.role === 'outer' ? -160 : -214)) continue;
+    const y = (unit.y - s.y) * GROUND_SCALE - actor.height * RISE_SCALE;
+    if (Math.abs(x) > 160 || y < (s.role === 'outer' ? -160 : -214)) continue;
     if (!layer) {
       layer = clearRoof();
       if (!layer) break;
       paintGate(layer, s, view, red, exposed, shielded, color);
       layer.globalCompositeOperation = 'destination-out';
     }
-    const lift = soldier ? (unit.ranged ? 24 : 17) : 29 * scale;
-    const width = soldier ? 53 : 95 * scale;
-    const height = soldier ? 63 : 94 * scale;
-    halo(layer, x, y - lift, width, height, '#000000', .94);
+    const reveal = actor.self ? .53 : .18;
+    halo(layer, x, y - 29 * scale, 84 * scale, 79 * scale, '#000000', reveal);
   }
   if (layer) {
     layer.restore();

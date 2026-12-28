@@ -269,5 +269,15 @@
     "files": {
       "games/battle-of-kunlun/audio/weather.mp3": "ebdd4110bfdf48442d94b608a017ad55115f3a47e0bd2f605b5167d5a5918b19"
     }
+  },
+  "kunlun-garden": {
+    "source": "源自本项目昆仑山谷的苇丛与云门模型，Blender 分离根石、七排植株、石台和门拱。",
+    "review": "按整株坐标重新排布并渲染，核对分层工程包与发布件一致。",
+    "reference": {
+      "kunlun-garden.zip": "5765a5b5a63f4c6cea59ce894216f40c29e75faf25b19d0b8d2097db9cbd834e"
+    },
+    "files": {
+      "games/battle-of-kunlun/art/garden.webp": "8b1dfd7e78b3a4ee7963680c254936a8e6773b7fa9119ca6f67d33aa0746dc9c"
+    }
   }
 }

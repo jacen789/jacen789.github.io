@@ -10,7 +10,7 @@ import { lanePoint, laneProjection } from '../core/lanes.js';
 import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, hasWaterPath, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawPasses } from './mountain-passes.js';
-import { drawProp, drawRootStage, terrainSheet, passSheet } from './sprites.js';
+import { drawGardenBase, drawGardenRow, drawProp, drawRootStage, terrainSheet, passSheet } from './sprites.js';
 import { drawLairReliefs } from './lair-marks.js';
 import { drawGroundLabel } from './nameplate.js';
 import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, markEdge, polygon } from './space.js';
@@ -306,28 +306,53 @@ function bankEdge(ctx, patch, local, distance, brush) {
   ctx.restore();
 }
 
-// A patch of tall reeds has a fixed footprint. The upper fronds part for
-// players standing inside it. Hidden enemies are never passed to this layer.
-function drawReeds(ctx, b, local, time, sky, reduced) {
+// Each cell is a row of complete stalks, not a horizontal slice through
+// the painting. Root locations stay fixed as the wind passes through.
+function drawFronds(ctx, row) {
+  ctx.save();
+  stand(ctx, row.x, row.y);
+  ctx.scale(row.size, row.size);
+  if (row.breeze) ctx.transform(1, 0, row.breeze, 1, 0, 0);
+  ctx.globalAlpha *= row.alpha;
+  drawGardenRow(ctx, row.palette, row.index);
+  ctx.restore();
+}
+
+function drawReeds(ctx, b, view, sky, bodies) {
+  const { local, time, reduced } = view;
   const distance = local && !local.dead ? Math.hypot(local.x - b.x, local.y - b.y) : Infinity;
-  const inside = distance < b.r;
+  const size = b.r / 90;
+  const palette = b.id % 2;
+  const light = 1 - (sky?.night || 0) * .26;
+  const gust = sky?.condition === 'wind' ? sky.strength * .043 * Math.sin(time * 3.6 + b.x * .006) : 0;
+  const breeze = !reduced && time ? Math.sin(b.y + time * 1.75) * .022 + gust : 0;
   ctx.save();
   halo(ctx, b.x, b.y, b.r * 1.3, b.r * 1.3, '#09251d', .76);
   stand(ctx, b.x, b.y);
-  ctx.globalAlpha = inside ? .45 : 1 - (sky?.night || 0) * .26;
-  if (time) {
-    const breeze = sky?.condition === 'wind' ? sky.strength * .043 * Math.sin(time * 3.6 + b.x * .006) : 0;
-    ctx.transform(1, 0, Math.sin(b.y + time * 1.75) * .022 + breeze, 1, 0, 0);
-  }
-  if (!drawProp(ctx, b.id % 2, b.r / 90)) {
-    // Show the same grass cover before the large atlas has decoded.
-    ctx.scale(b.r / 88, b.r * GROUND_SCALE / 88);
-    for (let i = 0; i < 13; i++) {
-      ctx.rotate(2.4);
-      const tip = 78 + (i % 3) * 5;
-      polygon(ctx, [-3, 20, 34, -42, tip, -7, 38, -5, 47, 16, 20, 31],
-        i % 3 ? '#306040' : '#2a503a', '#698a4b', 2);
-      polygon(ctx, [8, 8, 32, -17, tip - 12, -9, 25, -5], '#86a851');
+  ctx.globalAlpha *= light;
+  if (bodies && drawGardenBase(ctx, palette, size)) {
+    for (let index = 0; index < 7; index++) {
+      const y = b.y + (index - 3) * 30 * size;
+      // A stalk can lean over the next row. Soften only the neighbours
+      // of our own feet. Hidden opponents cannot disturb these leaves.
+      const across = Math.max(0, Math.abs((local?.x ?? Infinity) - b.x) - b.r * .6);
+      const near = distance < b.r + 90 ? Math.hypot(across, local.y - y) : Infinity;
+      const alpha = light * (1 - .68 * Math.max(0, Math.min(1, (87 - near) / 62)));
+      bodies.push({ depth: y, draw: drawFronds, body: { x: b.x, y, size, palette, index, alpha, breeze } });
+    }
+  } else {
+    // Keep a complete silhouette while either sheet is still loading.
+    if (breeze) ctx.transform(1, 0, breeze, 1, 0, 0);
+    ctx.globalAlpha *= 1 - .50 * Math.max(0, Math.min(1, (b.r + 20 - distance) / 42));
+    if (!drawProp(ctx, palette, size)) {
+      ctx.scale(b.r / 88, b.r * GROUND_SCALE / 88);
+      for (let i = 0; i < 13; i++) {
+        ctx.rotate(2.4);
+        const tip = 78 + (i % 3) * 5;
+        polygon(ctx, [-3, 20, 34, -42, tip, -7, 38, -5, 47, 16, 20, 31],
+          i % 3 ? '#306040' : '#2a503a', '#698a4b', 2);
+        polygon(ctx, [8, 8, 32, -17, tip - 12, -9, 25, -5], '#86a851');
+      }
     }
   }
   ctx.restore();
@@ -437,42 +462,53 @@ function drawSpring(ctx, f, view) {
   drawGroundLabel(ctx, view, f, -15 * RISE_SCALE, safe ? '归泉' : '禁地', '#fffbe0', 19);
 }
 
-export function drawFieldObjects(ctx, w, view) {
+function drawPortal(ctx, node, view, fallback) {
+  const { local, time, reduced } = view;
+  const dist = local && !local.dead ? Math.hypot(local.x - node.x, local.y - node.y) : Infinity;
+  const clear = Math.max(0, Math.min(1, (dist - 40) / 52));
+  const locked = node.cd > 0;
+  ctx.save();
+  stand(ctx, node.x, node.y);
+  ctx.globalAlpha *= .55 + (locked ? 0 : .45 * clear);
+  if (fallback) {
+    if (!drawProp(ctx, 2)) disk(ctx, 0, 0, 38, '#142e39a8', locked ? '#9bacb6' : node.color);
+  } else drawGardenBase(ctx, 3);
+  if (!locked && clear > 0) {
+    ctx.globalAlpha *= clear;
+    const lift = reduced ? -40 : -40 + Math.sin(time * 3) * 3;
+    halo(ctx, 0, -40, 38, 29, node.color, .98);
+    gem(ctx, 0, lift, 8, 15, node.color);
+    for (let i = 0; i < 6; i++) {
+      const a = i * TAU / 6 + (reduced ? 0 : time * 1.25);
+      disk(ctx, 25 * Math.cos(a), 19 * Math.sin(a) - 40, i % 2 ? 1 : 2, '#fffbcd');
+    }
+  }
+  ctx.restore();
+  if (locked && dist > node.r) drawGroundLabel(ctx, view, node, -35, String(Math.ceil(node.cd)), '#fff', 16);
+}
+
+export function drawFieldObjects(ctx, w, view, bodies) {
   const { inView, local, time } = view;
   for (const b of w.bushes) {
     if (!inView(b.x, b.y, 180)) continue;
     const patch = stubbleAt(w, b);
     if (patch) drawLowReeds(ctx, b, patch, time, view.reduced);
-    else drawReeds(ctx, b, local, time, w.weather, view.reduced);
+    else drawReeds(ctx, b, view, w.weather, bodies);
   }
   for (const f of w.fountains) {
     if (inView(f.x, f.y, f.r + 110)) drawSpring(ctx, f, view);
   }
   for (const node of w.portals) {
     if (!inView(node.x, node.y, node.r + 38)) continue;
-    const locked = node.cd > 0;
-    const color = locked ? '#9bacb6' : node.color;
-    const dist = local && !local.dead ? Math.hypot(local.x - node.x, local.y - node.y) : Infinity;
-    const near = dist <= node.r;
-    ctx.save();
-    drawGateFlow(ctx, node, w.portals[1 - node.id], dist, view.reduced ? 0 : time);
+    const distance = local && !local.dead ? Math.hypot(local.x - node.x, local.y - node.y) : Infinity;
+    drawGateFlow(ctx, node, w.portals[1 - node.id], distance, view.reduced ? 0 : time);
     halo(ctx, node.x, node.y, 65, 62, INK, .75);
+    ctx.save();
     stand(ctx, node.x, node.y);
-    if (locked || dist < 64) ctx.globalAlpha *= .55;
-    if (!drawProp(ctx, 2)) disk(ctx, 0, 0, 38, '#142e39a8', color);
-    ctx.globalAlpha = 1;
-    if (!locked && dist >= 64) {
-      const lift = view.reduced ? -40 : -40 + Math.sin(time * 3) * 3;
-      const tint = color;
-      halo(ctx, 0, -40, 38, 29, tint, .98);
-      gem(ctx, 0, lift, 8, 15, tint);
-      for (let i = 0; i < 6; i++) {
-        const a = i * TAU / 6 + (view.reduced ? 0 : time * 1.25);
-        disk(ctx, 25 * Math.cos(a), 19 * Math.sin(a) - 40, i % 2 ? 1 : 2, '#fffbcd');
-      }
-    }
+    const layered = bodies && drawGardenBase(ctx, 2);
     ctx.restore();
-    if (locked && !near) drawGroundLabel(ctx, view, node, -35, String(Math.ceil(node.cd)), '#fff', 16);
+    if (layered) bodies.push({ depth: node.y, draw: drawPortal, body: node });
+    else drawPortal(ctx, node, view, true);
   }
   for (const pe of w.pendingSpawns || []) {
     if (inView(pe.x, pe.y)) disk(ctx, pe.x, pe.y, 26 + 4 * Math.sin(time * 4), null, SELF);

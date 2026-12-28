@@ -3,6 +3,7 @@
 import { STONE_SOURCE, SKILL_CONFIG } from '../core/constants.js';
 import { GROUND_SCALE, projectileHeight } from '../core/valley.js';
 import { swoopProgress } from '../core/skill-targeting.js';
+import { ridgeCover } from './terrain-cover.js';
 import { INK, disk, halo, polygon, stand } from './space.js';
 
 export function flame(ctx, x, y, height, phase, color) {
@@ -25,11 +26,20 @@ export function flame(ctx, x, y, height, phase, color) {
 // Shadows belong to the ground pass. A volley must never paint a row of
 // dark spots across the pilot, even when it is coming down from behind.
 export function drawArrowShadows(ctx, arrows, view) {
+  view.shotMasks = null;
   for (const a of arrows) {
     if (!view.inView(a.x, a.y, 120)) continue;
     const z = projectileHeight(a), fire = a.style === 'fireball';
+    const cover = ridgeCover(a.x, a.y, view);
+    if (cover) {
+      ctx.save();
+      ctx.clip(cover.clear, 'evenodd');
+      // A ridge-piercing shot stays readable even as its shadow disappears.
+      if (!a.wallPierce) (view.shotMasks ??= new Map()).set(a, cover.clear);
+    }
     if (!view.crowded || fire) halo(ctx, a.x, a.y, 14, 11, INK, .39);
     halo(ctx, a.x + .46 * z, a.y + .43 * z, fire ? 22 : 15, fire ? 15 : 8, INK, .51);
+    if (cover) ctx.restore();
   }
 }
 
@@ -144,6 +154,8 @@ export function drawBarrageArrows(ctx, arrows, view) {
     const tilt = a.angle ?? Math.atan2(a.dirY, a.dirX);
     const height = projectileHeight(a);
     ctx.save();
+    const mask = view.shotMasks?.get(a);
+    if (mask) ctx.clip(mask, 'evenodd');
     stand(ctx, a.x, a.y, height);
     ctx.rotate(Math.atan2(Math.sin(tilt) * GROUND_SCALE, Math.cos(tilt)));
     ctx.lineJoin = 'round';

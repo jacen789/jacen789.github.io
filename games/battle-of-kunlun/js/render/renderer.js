@@ -82,7 +82,6 @@ export class GameRenderer {
     this._snow = { marks: [] };
     this._surfaces = new WeakMap();
     this._surfaceFrame = 0;
-    this._objectiveTags = new WeakMap();
     this.syncDpr(true);
   }
 
@@ -313,7 +312,6 @@ export class GameRenderer {
     const view = {
       // Practice can freeze its simulation while the player aims.
       surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
-      objectiveTags: this._objectiveTags,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       passMotion: this._passMotion, march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,

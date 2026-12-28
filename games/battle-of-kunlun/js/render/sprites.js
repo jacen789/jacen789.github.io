@@ -389,6 +389,24 @@ export class SpriteAtlas {
 // Terrain embellishments and units have the same camera and foot pivot as
 // the arena. One row of large props sits above the six small figures.
 const props = new SpriteSheet(new URL('../../art/shrines.webp?v=196', import.meta.url), { shared: true, deferred: true });
+// Two root beds, the portal's plinth and arch. Fourteen half-height
+// cells hold the complete plants sorted by their actual root depth.
+const garden = new SpriteSheet(new URL('../../art/garden.webp?v=262', import.meta.url), { deferred: true });
+export function drawGardenBase(ctx, index, size = 1) {
+  if (!ready(garden)) return false;
+  const tile = garden.width / 4;
+  stamp(ctx, garden, index * tile, 0, tile, -128 * size, -152 * size, 256 * size, 256 * size);
+  return true;
+}
+
+export function drawGardenRow(ctx, palette, row) {
+  if (!ready(garden)) return;
+  const tile = garden.width / 4;
+  const index = palette * 7 + row;
+  ctx.drawImage(garden.source, index % 4 * tile, (1 + Math.floor(index / 4) / 2) * tile,
+    tile, tile / 2, -128, -80, 256, 128);
+}
+
 const roots = new SpriteSheet(new URL('../../art/reed-roots.webp?v=242', import.meta.url), { deferred: true });
 
 export function drawRootStage(ctx, growth, size) {

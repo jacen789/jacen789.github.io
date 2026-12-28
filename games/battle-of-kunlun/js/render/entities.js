@@ -1,16 +1,15 @@
 import { inBloomLight } from '../core/landmarks.js';
 import { FORD, exposedPieces } from '../core/stone-ford.js';
 import { publicMark } from '../core/combat-status.js';
-import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
+import { RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
 import { beastMotion, foxMotion, isAirborne, spriteBearing, visibleCastTime } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
-import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
+import { GROUND_SCALE, RISE_SCALE, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
-import { drawNameplate, extendPlate, followPlate, placePlate, rememberPlate, roomForLabel } from './nameplate.js';
-import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
-import { MOUNTAIN_PASSES } from '../core/mountain-passes.js';
-import { OPEN_RIDGE_PATHS, RIDGE_PATHS } from './ridges.js';
+import { drawNameplate, extendPlate, plateAt, reserveLevel } from './nameplate.js';
+import { drawFigure, drawSunShadow } from './sprites.js';
+import { ridgeCover } from './terrain-cover.js';
 import { ENEMY, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const sizes = [
@@ -200,34 +199,6 @@ export function drawWarnings(ctx, m, view) {
   }
 }
 
-// Billboards at the far edge of a pass should stand behind the eaves.
-// The masks are projected once from the model, so a leap uncovers itself
-// naturally as its feet rise. These masks never drive collision or vision.
-const silhouettes = [];
-const seams = new Map(MOUNTAIN_PASSES.map(p => [p.wall.id, p]));
-function ridgeCover(x, y, view) {
-  if (view.survey || !terrainSheet() || typeof Path2D === 'undefined') return null;
-  for (const wall of ARENA_OBSTACLES) {
-    if (x < Math.min(wall.x1, wall.x2) - 106 || x > Math.max(wall.x1, wall.x2) + 106 ||
-        y < Math.min(wall.y1, wall.y2) - 200 || y > Math.max(wall.y1, wall.y2)) continue;
-    const dx = wall.x2 - wall.x1;
-    const t = dx ? Math.min(1, Math.max(0, (x - wall.x1) / dx)) : wall.y2 > wall.y1 ? 1 : 0;
-    const front = wall.y1 + t * (wall.y2 - wall.y1);
-    if (y > front || (dx && front - y > 200)) continue;
-    const pass = seams.get(wall.id);
-    const open = pass && (view.world.openPasses & pass.bit);
-    const key = open ? ARENA_OBSTACLES.length + pass.slot : wall.id;
-    if (!silhouettes[key]) {
-      const behind = new Path2D(open ? OPEN_RIDGE_PATHS[pass.slot] : RIDGE_PATHS[wall.id]);
-      const clear = new Path2D(behind);
-      clear.rect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
-      silhouettes[key] = { behind, clear };
-    }
-    return silhouettes[key];
-  }
-  return null;
-}
-
 export function drawFootprint(ctx, actor, view) {
   const { target: m, height, self, angle, size } = actor;
   const { x, y } = m;
@@ -383,7 +354,7 @@ export function drawHero(ctx, actor, view) {
   if (actor.cover) {
     ctx.save();
     ctx.clip(actor.cover.behind);
-    paintFigure(ctx, actor, view, actor.self ? .57 : .35);
+    paintFigure(ctx, actor, view, (actor.opacity ?? 1) * (actor.self ? .5 : .14));
     ctx.restore();
     ctx.save();
     ctx.clip(actor.cover.clear, 'evenodd');
@@ -446,9 +417,12 @@ function paintFigure(ctx, actor, view, opacity) {
   ctx.restore();
 }
 
+export function drawFoxShadow(ctx, dc, view) {
+  halo(ctx, dc.x, dc.y, 37, 28, dc.team === view.team ? '#42ffcf' : '#f3757c', .75);
+}
+
 export function drawFoxSpirit(ctx, dc, view) {
   ctx.save();
-  halo(ctx, dc.x, dc.y, 37, 28, dc.team === view.team ? '#42ffcf' : '#f3757c', .75);
   stand(ctx, dc.x, dc.y, 7);
   ctx.globalAlpha = .64 * Math.min(1, dc.life * 4);
   const size = .78;
@@ -505,8 +479,6 @@ export function drawHeroTags(ctx, actors, view, queue) {
   const boost = Math.min(nameBoost, 1.95);
   const pilotTop = Math.max(42, Math.ceil((view.localInBrush ? 16 : 13) * nameBoost) + 16);
   const extra = Math.ceil(7.2 * (boost - 1));
-  const compactTop = Math.ceil(7.2 * boost) - 2;
-  const bottom = 12 + extra;
   actors.sort((a, b) => Number(b.self) - Number(a.self) || Number(b.enemy) - Number(a.enemy));
   for (const actor of actors) {
     const { target: m, self, enemy, tier, height, size, concealed } = actor;
@@ -523,53 +495,24 @@ export function drawHeroTags(ctx, actors, view, queue) {
     const halfWidth = (self ? 46 : 42) + extra;
     const rise = (actor.nameHeight ?? height) * RISE_SCALE;
     const offset = -rise - Math.max(56, size * 69);
-    const limit = -rise - 18 * size;
-    const core = { halfWidth: self ? 31 : 27, above: m.woundTimer > 0 ? 3 : 1,
-      below: (self ? 8 : 7) + 2.6 * (boost - 1) };
-    const find = (field, half, top, low) => {
-      const point = placePlate(field, m, offset, half, top, low, limit);
-      return followPlate(field, m, point, half, top, low);
-    };
-    const wide = find(view, halfWidth, compactTop, bottom);
-    let point = wide || find(view, core.halfWidth, core.above, core.below);
-    // A dash can cross another strip in one step. Keep the HP width
-    // and both anchors. Only the badge that actually blocks it yields.
-    if (!point && placed.length) {
-      const trial = { ...view, bars: placed.map(p => ({ ...p, ...p.core })) };
-      point = find(trial, core.halfWidth, core.above, core.below);
-      if (point) {
-        trial.bars = [{ ...core, ...point }];
-        for (const p of placed) {
-          if (!roomForLabel(trial, p.x, p.y, p.halfWidth, p.above, p.below)) Object.assign(p, p.core);
-        }
-      }
-    }
-    if (!point) continue;
-    const { x, y } = point;
-    rememberPlate(view, m, x, y, point.pressed);
-    const strip = { unit: m, x, y, core, ...(wide ? { halfWidth, above: compactTop, below: bottom } : core) };
+    const plate = plateAt(view, m, offset, self ? 29.25 : 25.25, m.woundTimer > 0 ? 3 : 1,
+      (self ? 8 : 7) + 2.6 * (boost - 1));
+    if (!plate) continue;
+    const strip = { ...plate, unit: m, self };
+    const { x, y } = strip;
     placed.push(strip);
 
     plates.push(() => {
-      const fullSlot = strip.halfWidth !== core.halfWidth;
       const above = self ? pilotTop : 4 + Math.ceil(15 * nameBoost);
-      const full = fullSlot && name && extendPlate(view, strip, halfWidth, above, m);
-      const status = fullSlot && mark && extendPlate(view, strip, Math.max(halfWidth, 29 + 14 * boost), strip.above, m);
+      const full = name && extendPlate(view, strip, halfWidth, above, m);
+      const status = mark && extendPlate(view, strip, Math.max(strip.halfWidth, 29 + 14 * boost), Math.max(strip.above, 8 * boost), m);
+      const point = !status && (self || enemy) && extendPlate(view, strip, Math.max(strip.halfWidth, self ? 43 : 39), Math.max(strip.above, 4), m);
       ctx.save();
       stand(ctx, x, y / GROUND_SCALE);
-      // A hairline identifies a displaced bar in a pile-up, never a
-      // leader from across the screen or from below the character.
-      if (Math.hypot(x - m.x, y - base - offset) > 24 * scale) {
-        ctx.strokeStyle = enemy ? '#ff9f8cdb' : '#86dfecdb';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(0, 6 * scale);
-        ctx.lineTo(m.x - x, base - rise - 44 * size - y);
-        ctx.stroke();
-      }
+      ctx.globalAlpha *= strip.opacity;
       ctx.scale(scale, scale);
       drawNameplate(ctx, 0, 38, {
-        boost, nameBoost, slim: !fullSlot,
+        boost, nameBoost, slim: !strip.badge,
         relation: self ? 'self' : enemy ? 'enemy' : 'ally',
         name: full ? name : '',
         brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
@@ -581,20 +524,26 @@ export function drawHeroTags(ctx, actors, view, queue) {
         ctx.translate(0, 42 - pilotTop);
         polygon(ctx, [-10, -41, 0, -29, 10, -41, 0, -38], SELF, '#432e18', 2);
         ctx.restore();
-      } else if (self && fullSlot) {
+      } else if (self && point) {
         polygon(ctx, [33, -3, 42, -3, 37.5, 5], SELF, '#432e18', 1.5);
       } else if (status) {
         drawEffectTab(ctx, m, mark, boost, enemy);
-      } else if (enemy && fullSlot) {
+      } else if (enemy && point) {
         polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team).color, INK, 1.4);
       }
       if (m.woundTimer > 0 && (!status || mark?.key !== 'woundTimer')) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
       ctx.restore();
     });
   }
+  // Levels sit on the health layer. Reserve them after all strips,
+  // before lower-priority labels or the body bounds used for captions.
+  const reserveLevels = () => {
+    for (const strip of placed) if (strip.unit) reserveLevel(view, strip, boost, strip.self);
+  };
   if (!queue) {
+    reserveLevels();
     placed.push(...bodies);
     for (const paint of plates) paint();
   }
-  return bodies;
+  return { bodies, reserveLevels };
 }
