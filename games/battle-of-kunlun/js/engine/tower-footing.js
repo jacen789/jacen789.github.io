@@ -103,7 +103,7 @@ function joinRank(world, unit, tower, state, blockers) {
 // The lock vanishes on the very first step outside. With a fixed turn
 // speed that is too early to resume a chase. Leave room to turn even if
 // another order wins between two shots. A genuine screen frees the lane.
-function exposedGun(world, unit, state, assault) {
+function exposedGun(world, unit, state, assault, routing) {
   let nearest = null, gap = Infinity;
   for (const gun of world.structures || []) {
     if (gun.destroyed || gun.kind !== 'turret' || gun.team === unit.team) continue;
@@ -117,19 +117,44 @@ function exposedGun(world, unit, state, assault) {
     nearest = gun;
     if (locked) break;
   }
-  const leaving = nearest && (gap < 36 || nearest.lockedTargetId === unit.id ||
-    (state.leavingGun === nearest.id && gap < 42));
+  // A route to the exposed jade already sweeps every gun on the
+  // navigation graph. A full combat margin can close that route.
+  const buffer = routing ? 6 : 36;
+  const leaving = nearest && (gap < buffer || nearest.lockedTargetId === unit.id ||
+    (state.leavingGun === nearest.id && gap < buffer + 6));
   state.leavingGun = leaving ? nearest.id : null;
   return nearest && { gun: nearest, leaving, gap };
 }
 
-export function towerFooting(world, unit, state, strat, steering, threats, attackAim, inReach, warning) {
+// Preserve the component along the rim while easing off the inward
+// component. Hold the open side when a chase points straight at the
+// gate. An obstacle, warning or a deliberate lateral turn can override it.
+function skirtGun(world, unit, state, threats, gun, inward, bend, across, dangerAt) {
+  const now = world.simTime || 0;
+  const sameTurn = state.skirting === gun.id && state.turnUntil > now;
+  const side = sameTurn && Math.abs(across) < .8 ? state.turnSide : across < 0 ? -1 : 1;
+  for (const sign of [side, -side]) {
+    const angle = inward + sign * bend;
+    const x = unit.x + Math.cos(angle) * 54, y = unit.y + Math.sin(angle) * 54;
+    if (lineBlockedByWalls(unit.x, unit.y, x, y, world.obstacles || [], HEAD_R - .01) ||
+        threats.blockers.some(b => (b.x - x) ** 2 + (b.y - y) ** 2 < BEAST_SPACING ** 2) ||
+        dangerAt?.({ x, y })) continue;
+    state.skirting = gun.id;
+    state.turnSide = sign;
+    state.turnUntil = now + .22;
+    return { angle, throttle: 1 };
+  }
+}
+
+export function towerFooting(world, unit, state, strat, steering, threats, attackAim, inReach, dangerAt) {
+  const warning = Boolean(dangerAt);
   const goal = strat.target;
   const target = goal?.kind === 'siege_turret' ? goal.structObj : null;
   const lead = target && unit.role === 'warrior' && threats.allies.some(a => a.dist < 280);
   const wait = target && waitForCover(world, target, unit, { lead, rejoining: goal.rejoining });
   if (wait?.throttle) return { ...wait, reason: '退出射程' };
-  const boundary = exposedGun(world, unit, state, lead && !wait ? target : null);
+  const routing = goal.rejoining && goal.kind === 'siege_base';
+  const boundary = exposedGun(world, unit, state, lead && !wait ? target : null, routing);
   if (boundary) {
     const { gun, leaving, gap } = boundary;
     const inward = Math.atan2(gun.y - unit.y, gun.x - unit.x);
@@ -151,27 +176,23 @@ export function towerFooting(world, unit, state, strat, steering, threats, attac
         return { angle: unit.angle, throttle: 0 };
       }
     }
-    // A signal, a moving defender or a lateral dodge may still point
-    // inward. A valid shot does not require following a unit under cover.
-    if (!goal.rejoining && gap < 57 && Math.cos(steering.angle - inward) > .14) {
+    // A hard distance cutoff made an inward dodge turn back again on
+    // the very next step outside. Leave room for a short curve instead.
+    const delta = steering.angle - inward;
+    const margin = routing ? 15 : 52;
+    const limit = Math.max(-.13, (gap - margin) / 62);
+    if ((routing || !goal.rejoining) && Math.cos(delta) > limit) {
       if (!warning && !strat.kiting && inReach && Number.isFinite(attackAim)) {
         return { angle: attackAim, throttle: 0 };
       }
       if (!wait || warning || strat.kiting) {
-        const now = world.simTime || 0;
-        const sameTurn = state.skirting === gun.id && state.turnUntil > now;
-        const side = sameTurn ? state.turnSide : Math.sin(steering.angle - inward) < 0 ? -1 : 1;
-        const angle = inward + side * 1.72;
-        const x = unit.x + Math.cos(angle) * 64, y = unit.y + Math.sin(angle) * 64;
-        if (!lineBlockedByWalls(unit.x, unit.y, x, y, world.obstacles || [], HEAD_R - .01)) {
-          if (!sameTurn) {
-            state.skirting = gun.id;
-            state.turnSide = side;
-            state.turnUntil = now + .22;
-          }
-          return { angle, throttle: 1 };
-        }
-        return { angle: inward + Math.PI, throttle: 1, reason: '退出射程' };
+        const step = skirtGun(world, unit, state, threats, gun, inward, Math.acos(limit), Math.sin(delta), dangerAt);
+        if (step) return step;
+        // In a blocked alley take the shot from safety. An ongoing
+        // warning still needs an exit farther out than our current feet.
+        if (gap >= 52 && inReach && !dangerAt?.(unit)) return { angle: attackAim ?? unit.angle, throttle: 0 };
+        const angle = retreatBearing(world, gun, unit, inward + Math.PI, gap + 42);
+        return { angle, throttle: 1, reason: '退出射程' };
       }
     }
   }

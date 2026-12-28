@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 import { SimulationWorld } from '../js/engine/world.js';
 import { deployFormation } from '../js/engine/minions.js';
+import { lineBlockedByWalls } from '../js/core/math.js';
 import { MOUNTAIN_PASSES, setOpenPasses } from '../js/core/mountain-passes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawBattlefield } from '../js/render/scene.js';
@@ -12,7 +13,7 @@ import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { ridgeCover } from '../js/render/terrain-cover.js';
 import { drawAfterimages } from '../js/render/entities.js';
 import { drawSlashArcs } from '../js/render/effects.js';
-import { SWING_LIFT } from '../js/render/swing-cover.js';
+import { clipSwing, SWING_LIFT } from '../js/render/swing-cover.js';
 import { replaySwing } from '../js/engine/melee.js';
 import { HERO_ROSTER, encodeSwing } from '../js/core/constants.js';
 import { prepareRidges } from '../js/render/ridges.js';
@@ -304,6 +305,19 @@ test('river fish and glints run below both arms of the bend, independently of a 
     assert.equal(body.clear.contains(3110, 2508), open);
     if (saved?.open === open) assert.equal(saved.floor, floor);
     saved = { open, floor };
+  }
+});
+
+test('a glancing sweep follows the round lip of an opened pass', () => {
+  const { world } = prepare();
+  setOpenPasses(world, MOUNTAIN_PASSES[0].bit);
+  const cut = { x: 377, y: 994, radius: 164 };
+  let limit;
+  clipSwing({ clip(path) { limit = path; } }, cut, { world, survey: true });
+  // Two points a few units apart on opposite sides of the curved cap.
+  for (const [x, y, visible] of [[494, 1091, false], [494, 1087, true]]) {
+    assert.equal(!lineBlockedByWalls(cut.x, cut.y, x, y, world.obstacles, visible ? 1 : -1), visible);
+    assert.equal(limit.contains(x, y - SWING_LIFT), visible);
   }
 });
 

@@ -16,6 +16,7 @@ export { computePredictiveAim, evaluateSkills, selectStrategicTarget };
 
 const NO_WALLS = Object.freeze([]);
 const FIRST_STEP = 52;
+const EXIT_MARGIN = 42;
 const LOOKAHEAD = 195;
 const WALL_BUFFER = HEAD_R + 10;
 const SOFT_EDGE = 28;
@@ -75,6 +76,12 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
       if (d2 < sh.bodyR * sh.bodyR) {
         score -= 5800 * falloff;
         dangerHits++;
+      } else if (threats.escaping && sh.laserR > 0 && d2 < (sh.laserR + EXIT_MARGIN) ** 2) {
+        // When two guns cover opposite ends of the same step, prefer
+        // leaving by their common tangent to trading one lock for another.
+        const depth = sh.laserR + EXIT_MARGIN - Math.sqrt(d2);
+        score -= (Math.min(62, depth) * 24 + depth * 10) * falloff;
+        if (depth >= EXIT_MARGIN) dangerHits++;
       } else if (sh.laserR > 0 && d2 < sh.laserR * sh.laserR) {
         score -= 2200 * falloff;
         dangerHits++;
@@ -228,6 +235,11 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
   penOut.danger = dangerHits;
 }
 
+export function nearLiveGun(hx, hy, threats) {
+  return threats.structureHazards.some(gun => gun.laserR > 0 &&
+    (hx - gun.x) ** 2 + (hy - gun.y) ** 2 < (gun.laserR + EXIT_MARGIN) ** 2);
+}
+
 export function pickBestAngle(
   hx,
   hy,
@@ -261,10 +273,24 @@ export function pickBestAngle(
   anglesScratch[0] = desiredAngle;
   anglesScratch[1] = curAngle;
   const stepRad = (Math.PI * 2) / candidateCount;
-  // Direction zero is already at index 0.
-  for (let k = 1; k < candidateCount; k++) {
-    anglesScratch[k + 1] = normalizeAngle(desiredAngle + stepRad * k);
+  // Compare the two exits of a narrow corridor at the same angles.
+  // An asymmetric fan can otherwise swap the safer side at each step.
+  let heading = desiredAngle;
+  if (threats.escaping && !ignoreHazards) {
+    let first = null;
+    for (const gun of threats.structureHazards) {
+      if (!gun.laserR || (hx - gun.x) ** 2 + (hy - gun.y) ** 2 >= (gun.laserR + EXIT_MARGIN) ** 2) continue;
+      if (first) {
+        heading = Math.atan2(gun.y - first.y, gun.x - first.x);
+        break;
+      }
+      first = gun;
+    }
   }
+  for (let k = 1; k < candidateCount; k++) {
+    anglesScratch[k + 1] = normalizeAngle(heading + stepRad * k);
+  }
+  if (heading !== desiredAngle) anglesScratch.push(heading);
 
   for (let i = 0; i < anglesScratch.length; i++) {
     const ang = normalizeAngle(anglesScratch[i]);
@@ -292,7 +318,9 @@ export function pickBestAngle(
     }
     const firstStep = Math.min(FIRST_STEP, travel);
     const firstX = hx + ca * firstStep, firstY = hy + sa * firstStep;
-    const candidateWalls = i === 0 && walls.length && !lineBlockedByWalls(
+    // A strafe or a step away from a pursuer has no waypoint at which
+    // it will turn. Give that first candidate the same horizon as its peers.
+    const candidateWalls = i === 0 && !threats.strafing && walls.length && !lineBlockedByWalls(
       hx, hy, firstX, firstY, walls, HEAD_R - .01
     ) ? NO_WALLS : walls;
 

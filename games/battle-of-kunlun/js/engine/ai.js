@@ -31,6 +31,7 @@ import {
   evalPointPenalty,
   evaluateSkills,
   pickBestAngle,
+  nearLiveGun,
   selectStrategicTarget,
 } from './ai-steering.js';
 
@@ -87,6 +88,36 @@ function dodgeStep(world, unit, state, threats, steering, trading) {
   state.stepUntil = warning ? now + .16 : 0;
   state.stepAngle = steering.angle;
   return warning ? steering.angle : null;
+}
+
+// In a retreat the line to the waypoint may pass straight through a
+// teammate. Keep to one shoulder until clear. This is a preference for
+// the hazard scan, never a forced step through a wall or an incoming hit.
+function passAlly(mech, state, blockers, angle) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  let distance = BEAST_SPACING + 52, ally = null, cross = 0;
+  for (const other of blockers) {
+    if (other.team !== mech.team) continue;
+    const dx = other.x - mech.x, dy = other.y - mech.y;
+    const side = sa * dx - ca * dy;
+    if (dx * ca + dy * sa <= 0 || Math.abs(side) >= BEAST_SPACING) continue;
+    const d = Math.hypot(dx, dy);
+    if (d >= distance) continue;
+    ally = other;
+    distance = d;
+    cross = side;
+  }
+  if (!ally) {
+    state.companion = null;
+    return angle;
+  }
+  const around = Math.atan2(ally.y - mech.y, ally.x - mech.x);
+  if (state.companion !== ally || state.shoulder * cross < -BEAST_SPACING * .7) {
+    state.companion = ally;
+    const turn = Math.abs(cross) > 9 ? cross : Math.sin((mech.strideAngle ?? mech.angle) - around);
+    state.shoulder = turn < 0 ? -1 : 1;
+  }
+  return around + state.shoulder * Math.asin(Math.min(1, (BEAST_SPACING + 4) / distance));
 }
 
 // A clear bend is enough. Never stop for a channel under a tower,
@@ -224,6 +255,8 @@ export class ArenaAI {
     }
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
     const retreat = strat.target?.kind === 'fountain' || strat.target?.kind === 'withdraw';
+    threats.escaping = retreat && nearLiveGun(mech.x, mech.y, threats);
+    threats.strafing = strat.kiting || (strat.target?.kind === 'intercept' && !currentBasicAttack(mech).melee);
     threats.home = retreat && strat.target.dist < 490 ? strat.target : null;
     if (retreat) {
       const rest = restPlan(world, mech, strat, threats);
@@ -241,6 +274,7 @@ export class ArenaAI {
 
     const changedOrder = botState.order !== goal?.kind;
     botState.order = goal?.kind;
+    if (!retreat || crossing || ignoreHazards) botState.companion = null;
     const urgent =
       changedOrder || isHuman || retreat ||
       mech.x < 130 ||
@@ -261,7 +295,8 @@ export class ArenaAI {
         mech.x,
         mech.y,
         mech.angle || 0,
-        crossing?.angle ?? strat.desiredAngle,
+        crossing?.angle ?? (retreat && !ignoreHazards
+          ? passAlly(mech, botState, threats.blockers, strat.desiredAngle) : strat.desiredAngle),
         worldW,
         worldH,
         ignoreHazards,
@@ -362,7 +397,12 @@ export class ArenaAI {
     // A healthy pilot can trade a small stone for a confirmed shot.
     // Shielding, recall, larger projectiles and low health still react.
     const trading = hpRatio >= .62 && wantsAttack && !oppVisible;
-    const sidestep = retreat || crossing || goal?.campObj ? null : dodgeStep(world, mech, botState, threats, steerInfo, trading);
+    // A passing arrow cannot hit a shade. Start checking the lane again
+    // before materialising, while there is still time to move aside.
+    const phasing = mech.ghostTimer > .3;
+    if (phasing) botState.stepUntil = 0;
+    const sidestep = retreat || crossing || phasing || goal?.campObj ? null
+      : dodgeStep(world, mech, botState, threats, steerInfo, trading);
     const warning = sidestep != null;
     if (warning && sidestep !== steerInfo.angle) steerInfo = { ...steerInfo, angle: sidestep };
     let wait = null;
@@ -376,9 +416,10 @@ export class ArenaAI {
     }
     if (!wait && !crossing && !retreat) {
       const footing = towerFooting(world, mech, botState, strat, steerInfo, threats, attackAim,
-        oppVisible || Boolean(soldier), warning);
+        oppVisible || Boolean(soldier), warning ? point => warned(point, threats, trading) : null);
       if (footing) {
         wait = footing;
+        if (warning && footing.throttle) botState.stepAngle = footing.angle;
         if (footing.reason) reason = footing.reason;
       }
     }

@@ -164,9 +164,12 @@ export function towerApproach(world, tower, pilot) {
 
 // The next gun or the edge of the map can cut off a retreat. Try a
 // short radial exit first and fan out if it would enter another ring.
-export function retreatBearing(world, tower, hero, radial) {
+export function retreatBearing(world, tower, hero, radial, clearance = 48) {
   const edge = HEAD_R + 9;
-  const radius = tower.attackRange + 48;
+  // A phase can place the hero inside a solid footprint. No tangent
+  // is passable until the centre is clear of the building again.
+  if (Math.hypot(tower.x - hero.x, tower.y - hero.y) < (tower.r || 36) + HEAD_R - .01) return radial;
+  const radius = tower.attackRange + clearance;
   const walls = world.obstacles || ARENA_OBSTACLES;
   for (let i = 0; i < 24; i++) {
     const angle = radial + (i % 2 ? i + 1 : -i) * Math.PI / 24;

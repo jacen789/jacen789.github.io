@@ -12,8 +12,18 @@ function reachPath(x, y, reach, walls) {
   const angles = [];
   for (let i = 0; i < 96; i++) angles.push(i * Math.PI / 48);
   function tangent(dx, dy, radius) {
+    const d = Math.hypot(dx, dy);
+    if (d > reach + radius) return;
     const bearing = Math.atan2(dy, dx);
-    const arc = Math.asin(Math.min(1, radius / Math.hypot(dx, dy)));
+    const arc = Math.asin(Math.min(1, radius / d));
+    // Space rays on the rounded cap, not on the attack circle. The
+    // furthest corner of the opening needs the most angular precision.
+    for (let i = 0; i < 6; i++) {
+      const theta = (Math.PI / 2 - arc) * i / 6;
+      const offset = Math.atan2(radius * Math.sin(theta), d - radius * Math.cos(theta));
+      angles.push((bearing + offset + 2 * Math.PI) % (2 * Math.PI));
+      if (i) angles.push((bearing - offset + 2 * Math.PI) % (2 * Math.PI));
+    }
     for (const angle of [bearing - arc, bearing + arc]) {
       const a = (angle + 2 * Math.PI) % (2 * Math.PI);
       angles.push(a - .0001, a + .0001);
