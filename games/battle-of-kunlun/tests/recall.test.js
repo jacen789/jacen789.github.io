@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BEAST_SPACING, ARENA_FOUNTAINS } from '../js/core/constants.js';
+import { getSkillAimSpec } from '../js/core/skill-targeting.js';
+import { BEAST_SPACING, ARENA_FOUNTAINS, HERO_ROSTER } from '../js/core/constants.js';
 import { damageMech } from '../js/engine/damage.js';
 import { inHomeSpring } from '../js/engine/recall.js';
 import { queuePulseKnockback } from '../js/engine/unit.js';
@@ -123,4 +124,56 @@ test('a wounded auto pilot retreats under fire and tries the channel again in sa
   assert.ok(m.recallTimer > 0);
   run(w, 180);
   assert.ok(inHomeSpring(m));
+});
+
+function pursuit(team) {
+  const { w, pilot } = field(team, true);
+  Object.assign(pilot, { combatDelay: 0, recoverCd: 20 });
+  const foe = w.mechs.find(q => q.team !== team);
+  const heroIdx = HERO_ROSTER.findIndex(hero => hero.skill === 'coil');
+  Object.assign(foe, {
+    kind: 'remote', heroIdx, ownSkill: 'coil', powerLen: 148, spawnProtectTimer: 0,
+    x: pilot.x + (team ? -1 : 1) * 483, y: pilot.y, lastSpeed: 0, coilRest: .23, tailReadyTimer: 0,
+  });
+  w.mechs = [pilot, foe];
+  w.obstacles = [];
+  w.hasSight = () => true;
+  return { w, foe, pilot, plan: () => w.ai.decideForMech(w, pilot) };
+}
+
+test('both teams keep moving beyond a visibly coiling tail, including the rounded tip of the hook', () => {
+  for (const team of [0, 1]) {
+    const { w, foe, pilot, plan } = pursuit(team);
+    const hook = getSkillAimSpec(foe, 0).art;
+    const dir = team ? -1 : 1;
+    for (const dist of [483, hook.coiledRange + hook.radius - 1]) {
+      foe.x = pilot.x + dir * dist;
+      const step = plan();
+      assert.equal(step.target.kind, 'fountain');
+      assert.ok(step.throttle && !step.recall);
+    }
+    foe.x += 2 * dir;
+    assert.equal(plan().recall, true);
+    foe.x = pilot.x + dir * 483;
+    w.obstacles = [{ x: pilot.x + dir * 200, y: pilot.y, r: 34 }];
+    assert.equal(plan().recall, true);
+    w.obstacles = [];
+    w.hasSight = () => false;
+    assert.equal(plan().recall, true);
+  }
+});
+
+test('the visible windup can interrupt an early channel, but a running foe or a final beat cannot', () => {
+  const { foe, pilot, plan } = pursuit(0);
+  Object.assign(foe, { lastSpeed: 200, coilRest: 0 });
+  assert.equal(plan().recall, true);
+  pilot.recallTimer = 2.8;
+  Object.assign(foe, { lastSpeed: 0, coilRest: .04 });
+  assert.equal(plan().throttle, 0);
+  foe.coilRest = .25;
+  assert.ok(plan().throttle);
+  Object.assign(foe, { lastSpeed: 180, coilRest: 0, tailReadyTimer: .4 });
+  assert.ok(plan().throttle);
+  pilot.recallTimer = .12;
+  assert.equal(plan().throttle, 0);
 });

@@ -1,6 +1,8 @@
 import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
 import { CONDITIONS, waterEchoReach } from '../core/river-weather.js';
 import { pilotSight, waterSight } from '../core/team-sight.js';
+import { LANES, laneName } from '../core/constants.js';
+import { canMarchFast } from '../core/lanes.js';
 import { siegeBonus } from '../core/siege.js';
 import { isFieldNote, renderFieldNotes, selectFieldNotes, practiceForNote } from './field-notes.js';
 import { timeLeft, visibleStatuses } from '../core/combat-status.js';
@@ -103,6 +105,20 @@ function updateEffects(list, count, world) {
     side: 'weather', hero: '弱水 · ' + sky.phase, time: timeLeft(sky.remaining),
     effect: { name: '至' + sky.next, color: '#8ce3dc' }, detail: '陆地 ' + Math.round(pilotSight(sky)) + ' · ' + riverForecast[sky.phase],
   });
+  if (world.overdrivePhaseActive && local) {
+    for (const team of [1 - local.team, local.team]) {
+      const roads = LANES.filter(lane => canMarchFast(world, team, lane));
+      if (!roads.length) continue;
+      const labels = roads.map(lane => laneName(lane, local.team));
+      const ally = team === local.team;
+      rows.unshift({
+        side: 'weather', hero: ally ? '我方兵线' : '敌方兵线',
+        effect: { name: '急行', color: ally ? '#8ce3dc' : '#ffb1a9' },
+        value: labels.length === 1 ? labels[0] : labels.length === 3 ? '三路' : labels.map(s => s[0]).join('、'),
+        detail: '行军加快，遇敌恢复常速',
+      });
+    }
+  }
   if (world.overdrivePhaseActive) rows.unshift({
     side: 'weather', hero: '带兵攻门', effect: { name: '神兽', color: '#ffd890' },
     value: '×' + (1 + siegeBonus(world, true)).toFixed(2),

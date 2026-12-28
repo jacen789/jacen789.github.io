@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "278",
+  "release": "279",
   "inputs": {
     "../../scripts/build-game.mjs": "8d0ae6751fae808959765f7cfc37e2c131ee364a31d1b44b1ca038865a3e1f9f",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -35,13 +35,13 @@
     "js/core/beast-arts.js": "80ff0295383fa5e145892ca6960694c76af978e27bc52b8c7ca973f00d8fb4c7",
     "js/core/beast-motion.js": "32b42f5f1847d06ace51e05ce36d2715cc2927feae916d7fd6c5b60a3ede1909",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "aac58d4e043fd8e3da75132f877067998b1a7ae5b2dc127bdc349c7ab5a54ac2",
+    "js/core/config.js": "439fa5ab72e64ab6eb6acd867d48289bce82cc4f9bff7d74afa0cfc2082be218",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
     "js/core/heroes.js": "4f2c066c975ed47623784c1d7904e6dc407ff01d26e1658bca1a9c0f29c3022b",
     "js/core/landmarks.js": "525ee9d0f5b7cf56c62295500012bc63e8347278f640d61bf65bf7b84f8d9941",
-    "js/core/lanes.js": "cb543ddc8834ab2636c0d3186053f15311e96726a90692e78f2ddb0c27d9ddba",
+    "js/core/lanes.js": "bc7812c85ffd2f95fd03b5c8bd3ce2d07718ba6d274ee2480ac157d5e1e7cde4",
     "js/core/match-score.js": "9d4e746244c5fd762395fae8ad2a3676829c3ea2a2585252de590c787b409207",
     "js/core/math.js": "91bf75b7adee2d2e0f4cfb7bc108337e35bb7f196f5e1f038c78827635baec8e",
     "js/core/mountain-passes.js": "1247e992d72b5499cfb4deebb6ff37e320c4b9811437193c6c429ee7e8300242",
@@ -59,11 +59,11 @@
     "js/core/water-surface.js": "cd5088ce60bf7c6a52a03cb871eb5dff4db128d7865c01871e6352362739ed53",
     "js/core/wild-habits.js": "7050dd06a316461639776ce4026ecb9a601b51b9e797c5f370aa0a29c64eb0c0",
     "js/core/wild-strike.js": "71cb24cbbbb4b30f2c62d5e6bd0a453110321472348fab81da64e599dca91c4f",
-    "js/engine/ai-perception.js": "31201b72da5ce7b7046a9ba2509f516164e7de14f272f8f417533e737bfb968c",
+    "js/engine/ai-perception.js": "22e5324a3fa4abf49e733866a2bd5b038cd35123f150478a84f609a2b4eb47f1",
     "js/engine/ai-skills.js": "2ddf31b7eebff75459b076b2e28c71b03e62d3dbb84f739b4d0d86c2df15b868",
     "js/engine/ai-steering.js": "fb6ec2736c49a747e98cf7fec9c249ab0b71e0aa24294c4b854cf05e68d90f67",
     "js/engine/ai-targeting.js": "dbe62f92ad72a4dc2d3c302d15fdbd33cbdb48712eda82a6ac56abb7e8d44d3d",
-    "js/engine/ai.js": "2c80bd7344c08267650ae5def68588c6e21ab4e0300d6bb6293f93953b8d287c",
+    "js/engine/ai.js": "746364cf8e0043c7a0865977f293d61e4f322d1bd50a3ee9a267f16f8960c0d1",
     "js/engine/art-impact.js": "a12ac15bc977ccb432e9f67f79552e32fe2d9bce8210946b2d20a95a6228e08b",
     "js/engine/basic-attack.js": "322e088297f008832b3224b7ab913538da356e631fe61748def64d92f4c41939",
     "js/engine/beast-skills.js": "b24a0b64c97691c3e49f6adfa73e6c5dec854ba003693e7975afd696c4709ccf",
@@ -81,7 +81,7 @@
     "js/engine/lane-stones.js": "099c8a3d1912d5917ae1764ea5acb1479027132f82e1ab93827142961a2553a6",
     "js/engine/lesson-scenes.js": "bb20381d119031f22241c845618a9ad9357700395a79a75b8dc952c2bacb50ed",
     "js/engine/melee.js": "52587429f2157b329d5c80e5c5d0f93ed81247d391a4a3c2795086d60523ebf5",
-    "js/engine/minions.js": "d3deaa67596c82ed973355234eda3cafa07e8cc7e479c97bf182d2ea650f8425",
+    "js/engine/minions.js": "f5639b6c22185a8652ec9d5c0aba66d809bf0cf97ea2bac34831a277f3dea8eb",
     "js/engine/mountain-work.js": "842180998e86444990c3aaeda837fdabdffb77096d7ecd79600b9256c029b5b5",
     "js/engine/neutrals.js": "33d1307a1dea6d21b50cba705c140554ee8becd42d93300db53383b9660edf81",
     "js/engine/objectives.js": "238b35044cd1d0b17583bb1e6006e3655bc5835652be4465166248bef3b06e7f",
@@ -181,7 +181,7 @@
     "js/render/weather-effects.js": "ccbdad4cbe97cb6cbc5e9b34f7ee2216d093ba1d29bf807bc2c6a4476f65c587",
     "js/render/wild-strike.js": "ce9edda4edb2b451ea690df99c68b8d904787b318d4e51a2650843e1ee77f022",
     "js/ui/atlas.js": "3499daba355272e2493ede1193fa53e95796badcff9339adcfbc29476966a97f",
-    "js/ui/battle-log.js": "54a473bcd14ca25dedaeee68004924f484446ee4a063908a4423d465c17ae994",
+    "js/ui/battle-log.js": "35b7745b45f51f28e22c212d94ad49e3a159cc017972447861dc8fbe708c1220",
     "js/ui/battle-tips.js": "814f151c20752cc3752bd8d6ccdabd9b36e32f1438206068e49437f9fab56e32",
     "js/ui/career-modal.js": "fac680a9f388ea978c954857a2851ec372d30576703a464515814c552c2356ba",
     "js/ui/cast-list.js": "4733531f8c38063b0e9b835ed63064a6f0d883740c6d296c0767ea12fdb55bf0",
@@ -212,9 +212,9 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "a9f5f12ab50ae772570d3ecd25fc8ce3e83452af7fb71fd7f399e4f271b12716",
+    "dist/js/app.js": "e48b73d8bd1740c99dcb9817df81796642632abd36c2924f999af21e49408fb0",
     "dist/app.css": "cb640d66290abd51b545aa385ea32b861af9cb97102c0eab19fe808026df3fe9",
-    "index.html": "942aefc554a757811a5f5a754011e1855c53c9e1bd164750c879fcc87090398a",
-    "sw.js": "199394b79035bd4acf8c787dd100bb3100d498232fb27cb24c83785cc0f39e25"
+    "index.html": "91c52efc4962dec0e1b8e50ffba2661a352389ab6315763e8af2d98355177523",
+    "sw.js": "92d2ecef029205c0baa6dfa30ffc648cea868a7ebaa11e636a61c784a50666d1"
   }
 }

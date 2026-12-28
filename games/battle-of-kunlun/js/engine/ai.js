@@ -129,6 +129,7 @@ function restPlan(world, unit, strat, threats) {
   const channel = unit.recallTimer > 0;
   // Step away from a newly visible threat, without dropping the spring
   // as our destination. Finish a recall already inside its last beat.
+  if (!target.home && (!channel || unit.recallTimer > .18) && threats.enemies.some(e => e.hook)) return null;
   if (channel && unit.recallTimer > .18 && (
     threats.enemies.some(e => e.dist < 420 && !lineBlockedByWalls(x, y, e.x, e.y, world.obstacles)) ||
     threats.bossAoes.some(a => Math.hypot(a.x - x, a.y - y) < a.r + HEAD_R) || inLineOfFire(unit, threats)

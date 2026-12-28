@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HEAD_R, LANES } from '../js/core/constants.js';
-import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
+import { ARENA_TURRETS, HEAD_R, LANES } from '../js/core/constants.js';
+import { canMarchFast, laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech } from '../js/engine/damage.js';
@@ -25,6 +25,43 @@ function setup(team, lane = 'mid') {
   };
   return { w, enemy, front, other, bow, place, step };
 }
+
+test('only a completely open enemy lane speeds the march after dawn. A live interception is unchanged', () => {
+  for (const team of [0, 1]) for (const lane of LANES) {
+    const drill = open => {
+      const { w, enemy, front, other, bow, place, step } = setup(team, lane);
+      place(900);
+      w.structures = ARENA_TURRETS.map(t => ({ ...t, hp: t.maxHp, destroyed: false }));
+      const gates = w.structures.filter(t => t.lane === lane && t.team !== team);
+      const missing = gates.find(t => t.role === 'outer');
+      for (const gate of gates) gate.destroyed = gate !== missing;
+      missing.obscured = true;
+      missing.hp = 0;
+      w.overdrivePhaseActive = true;
+      assert.equal(canMarchFast(w, team, lane), false);
+      missing.destroyed = true;
+      w.overdrivePhaseActive = false;
+      step();
+      const pace = front.lastSpeed;
+      assert.ok(pace > 0);
+      w.overdrivePhaseActive = open;
+      assert.equal(canMarchFast(w, 1 - team, lane), false);
+      for (const side of LANES.filter(name => name !== lane)) assert.equal(canMarchFast(w, team, side), false);
+      other.slowTimer = .5;
+      step();
+      assert.equal(front.lastSpeed > pace, open);
+      assert.equal(bow.lastSpeed, front.lastSpeed);
+      assert.ok(other.lastSpeed < pace);
+      Object.assign(enemy, { x: front.x + front.dirX * 110, y: front.y + front.dirY * 110 });
+      step();
+      assert.ok(front.intercept && bow.flash > 0);
+      return [front.lastSpeed, bow.cooldown];
+    };
+    const normal = drill(false), open = drill(true);
+    assert.ok(Math.abs(open[0] - normal[0]) < 1e-6);
+    assert.equal(open[1], normal[1]);
+  }
+});
 
 // These targets stand still. Check the frame before contact as well
 // as the first frame that reaches the target's footprint.

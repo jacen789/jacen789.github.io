@@ -1,6 +1,19 @@
 import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_PATHS, TEAM_RED, laneHalfWidth } from './constants.js';
 import { clamp } from './math.js';
 
+// Only an unopposed march benefits. The old high gate on a different
+// road, a missing HP report or a weak tree cannot open this route.
+export function canMarchFast(world, team, lane) {
+  if (!world.overdrivePhaseActive) return false;
+  let fallen = 0;
+  for (const gate of world.structures || []) {
+    if (gate.kind !== 'turret' || gate.team === team || gate.lane !== lane) continue;
+    if (!gate.destroyed) return false;
+    fallen++;
+  }
+  return fallen === 3;
+}
+
 // The normal of a corner bisects the turn. Interpolating these offsets
 // keeps the two files on continuous paths through a bend.
 function segments(path) {

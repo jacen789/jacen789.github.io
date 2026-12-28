@@ -9,7 +9,7 @@ import {
   HEAD_R, laneHalfWidth, LANES, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, MINION_STRIKE_SECONDS,
   TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W,
 } from '../core/constants.js';
-import { canSiegeFrom, lanePoint, laneProjection } from '../core/lanes.js';
+import { canMarchFast, canSiegeFrom, lanePoint, laneProjection } from '../core/lanes.js';
 import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getFrostRadius, holdsGround, isOnWater, zoneContains } from '../core/valley.js';
@@ -30,6 +30,7 @@ export function resetLane(world) {
 }
 
 const MARCH_SPEED = 148;
+const OPEN_ROAD_SPEED = 212;
 const towerProgress = new Map(ARENA_TURRETS.map(s => [s.id, laneProjection(s, s.lane, s.team).along]));
 
 function formationPoint(world, unit, along) {
@@ -485,7 +486,8 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     }
     const target = acquire(world, unit);
     const speedMult = (chilled ? 0.58 : 1) * ((unit.pushTime || 0) > 0 ? 0.35 : 1);
-    unit.lastSpeed = target ? 0 : MARCH_SPEED * speedMult;
+    const fast = !target && canMarchFast(world, unit.team, unit.lane);
+    unit.lastSpeed = target ? 0 : (fast ? OPEN_ROAD_SPEED : MARCH_SPEED) * speedMult;
     const guarding = target && target.kind !== 'turret' && target.kind !== 'base' && target.kind !== 'minion';
     if (guarding && intercept(world, unit, target, dt, MARCH_SPEED * speedMult)) continue;
     if (!guarding && unit.intercept) {

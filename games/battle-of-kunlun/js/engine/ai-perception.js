@@ -9,12 +9,23 @@ import {
   SKILL_CONFIG,
 } from '../core/constants.js';
 import { clamp, pointToSegmentDistSq } from '../core/math.js';
-import { isMechIntangible, swoopProgress } from '../core/skill-targeting.js';
+import { getSkillAimSpec, isMechIntangible, shotEnd, swoopProgress } from '../core/skill-targeting.js';
 import { getMechLength, getMechTier } from './unit.js';
 
 // Read the same marker as a player. Do not take the first dodge
 // step on the simulation tick that secretly selected the target.
 const REACTION_SECONDS = .16;
+
+// A visibly resting tail can threaten a channel even after the pursuer
+// stops. Its rounded tip extends past the aimed line, including at a wall.
+function inHookReach(world, enemy, x, y, dist) {
+  if (enemy.ownSkill !== 'coil' || !(enemy.tailReadyTimer > 0 || enemy.coilRest >= REACTION_SECONDS)) return false;
+  const hook = getSkillAimSpec(enemy, 0).art;
+  if (!hook?.coiledRange || dist > hook.coiledRange + hook.radius) return false;
+  const aim = Math.atan2(y - enemy.y, x - enemy.x);
+  const end = shotEnd(world, enemy, aim, hook.coiledRange, hook.radius, false);
+  return dist <= end.dist + hook.radius;
+}
 
 export function isAllyTeam(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
@@ -116,6 +127,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
       len,
       hpPct,
       intangible,
+      hook: !intangible && inHookReach(snapshot, sn, hx, hy, dHead),
       shield: (sn.shieldTimer || 0) > 0,
       frenzy: recFrenzy,
       frost: (sn.frostTimer || 0) > 0,
