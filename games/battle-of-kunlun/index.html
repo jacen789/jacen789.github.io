@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="289" />
+  <meta name="application-version" content="290" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,12 +13,12 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=289" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=290" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=289" />
+  <link rel="manifest" href="manifest.webmanifest?v=290" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=289" />
-  <link rel="modulepreload" href="./dist/js/chunk-pz7zjfpu.js" />
+  <link rel="stylesheet" href="./dist/app.css?v=290" />
+  <link rel="modulepreload" href="./dist/js/chunk-dgmqy3o7.js" />
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
 </head>
 <body>
@@ -611,9 +611,18 @@
                 <div id="duel-emote-toast" class="duel-emote-toast" role="status" hidden></div>
                 <div class="duel-footer">
                   <div id="duel-rules-bar" class="duel-rules-bar" hidden>
+                    <select id="duel-rule-teams" aria-label="分队方式" title="同队打电脑最多五人">
+                      <option value="versus">自动对抗</option>
+                      <option value="coop">同队打电脑</option>
+                    </select>
+                    <select id="duel-rule-level" aria-label="电脑强度" title="电脑强度">
+                      <option value="casual">休闲</option>
+                      <option value="standard" selected>标准</option>
+                      <option value="expert">强敌</option>
+                    </select>
                     <label class="duel-rule-check">
-                      <input type="checkbox" id="duel-rule-ai" checked>
-                      允许 AI 托管
+                      <input type="checkbox" id="duel-rule-ai" checked aria-label="允许 AI 托管">
+                      允许托管
                     </label>
                     <span id="duel-ready-count" role="status"></span>
                   </div>
@@ -908,6 +917,6 @@
   </div>
 
   <output id="activity-status" hidden></output>
-  <script type="module" src="./dist/js/app.js?v=289"></script>
+  <script type="module" src="./dist/js/app.js?v=290"></script>
 </body>
 </html>

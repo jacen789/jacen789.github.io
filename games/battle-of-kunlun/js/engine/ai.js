@@ -148,6 +148,12 @@ function restPlan(world, unit, strat, threats) {
     target, reason: target.home ? '泉内疗伤' : '回城中', recall: !channel && !target.home, holdRecovery: true };
 }
 
+export function botDifficulty(world, mech) {
+  if (mech.kind !== 'bot' || world.practice) return 'standard';
+  const friendly = world.duelMode ? world.coopTeam : world.preferredTeam;
+  return mech.team === friendly ? 'standard' : world.difficulty;
+}
+
 export class ArenaAI {
   constructor(random = Math.random) {
     this.random = random;
@@ -241,8 +247,7 @@ export class ArenaAI {
     const worldH = world.worldH || WORLD_H;
     const obstacles = world.obstacles || ARENA_OBSTACLES;
     const isHuman = mech.kind !== 'bot';
-    const opponentLevel = !isHuman && !world.duelMode && !world.practice && mech.team !== world.preferredTeam
-      ? world.difficulty : 'standard';
+    const opponentLevel = botDifficulty(world, mech);
     if (opponentLevel === 'expert') recomputeSteer = true;
     const stance = isHuman ? (world.aiStance || 'balanced') : 'balanced';
     const sensorRange = isHuman ? 340 : 320;

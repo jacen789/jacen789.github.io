@@ -1,3 +1,5 @@
+import { canCoverSeat, roomRules } from './room-rules.js';
+import { clearPilot } from './room-recovery.js';
 import { receiveSignal } from './team-signals.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { receiveBattleUpdates } from './events.js';
@@ -195,6 +197,7 @@ export function handleNetMessage(ctrl, m) {
 
   if (m.type === 'ready' && ctrl.host && m.round === ctrl.round && typeof m.ready === 'boolean') {
     if (ctrl.match && ctrl.match.phase !== 'over') return;
+    if ((m.revision ?? 0) !== (ctrl.roomRules?.revision ?? 0)) return;
     const p = ctrl.players.find((x) => x.id === fromId);
     if (!p || p.id === 0 || !ctrl.transport.clients.has(fromId)) return;
     p.ready = m.ready;
@@ -222,11 +225,7 @@ export function handleNetMessage(ctrl, m) {
       }
       ctrl._syncRoomProfiles();
     }
-    if (m.rules && typeof m.rules === 'object') {
-      ctrl.roomRules = {
-        allowAI: m.rules.allowAI !== false,
-      };
-    }
+    if (m.rules && (!ctrl.match || ctrl.match.phase === 'over')) ctrl.roomRules = roomRules(m.rules);
     ctrl._syncRoomRulesUI();
     if (ctrl.match?.phase === 'over') ctrl.renderScoreboard();
     ctrl.showReady();
@@ -257,6 +256,7 @@ export function handleNetMessage(ctrl, m) {
         m.epoch !== match.inputEpoch || !ctrl.transport.clients.has(fromId) ||
         (m.entryId !== 0 && m.entryId !== 1) || !Number.isSafeInteger(m.at) ||
         m.at < 0 || m.at > match.simTime || match.simTime - m.at > 600) return;
+    if (ctrl.transport.clients.get(fromId)?.viewportBlocked) return;
     const pilot = ctrl.world.getHumanMech(fromId);
     if (!pilot || pilot.kind !== 'remote' || pilot.lastPortalTime >= m.at) return;
     // Consume this request even when blocked, not when the ring reopens.
@@ -285,6 +285,7 @@ export function handleNetMessage(ctrl, m) {
       return;
     }
     const cl = ctrl.transport.clients.get(fromId);
+    if (cl?.viewportBlocked) return;
     const rival = ctrl.world?.getHumanMech?.(fromId);
     if (!rival) return;
     const peer = cl || ctrl;
@@ -368,7 +369,19 @@ export function handleNetMessage(ctrl, m) {
   if (m.type === 'viewport' && ctrl.host && m.round === ctrl.round && typeof m.blocked === 'boolean') {
     const client = ctrl.transport.clients.get(fromId);
     if (!client || !ctrl.match || ctrl.match.phase === 'over') return;
+    if (Boolean(client.viewportBlocked) === m.blocked) return;
     client.viewportBlocked = m.blocked;
+    if (canCoverSeat(ctrl)) {
+      // The host keeps simulating even if the rotated guest stops sending frames.
+      client.holdingAttack = false;
+      if (Number.isSafeInteger(m.inputSeq) && m.inputSeq <= 0xffffffff) {
+        client.lastMoveSeq = Math.max(m.inputSeq, client.lastMoveSeq || 0);
+      }
+      const pilot = ctrl.world.getHumanMech(fromId);
+      clearPilot(pilot, m.blocked);
+      if (pilot) pilot.aiAuto = m.blocked;
+      return;
+    }
     ctrl.syncViewportPause();
     return;
   }

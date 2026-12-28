@@ -12,6 +12,7 @@ import {
   TEAM_RED,
 } from '../core/constants.js';
 import { parseRoomCode } from '../core/math.js';
+import { roomRules } from './room-rules.js';
 import { assignedTeam, skinFromPalette } from '../core/roster.js';
 import { rnd } from './codec.js';
 import {
@@ -55,6 +56,7 @@ import {
   handleClientDroppedSlot,
   handleIncomingClientSlot,
   hostBroadcastLobbyState,
+  changeRoomRule,
   isHeroRoleTakenOnTeam,
   leaveRoomOverlay,
   openRoomOverlay,
@@ -113,7 +115,7 @@ export class MultiplayerController {
     this.round = 0;
     this.match = null;
     this.finishedRound = 0;
-    this.roomRules = { allowAI: true };
+    this.roomRules = roomRules();
     this._emoteTimer = null;
     this._domUnbinders = [];
     this.players = [];
@@ -305,13 +307,9 @@ export class MultiplayerController {
       }
     });
     on('duel-poster-btn', 'onclick', () => this.onExportPoster?.(this.match));
-    on('duel-rule-ai', 'onchange', (ev) => {
-      const inMatch = Boolean(this.match && this.match.phase !== 'over');
-      if (!this.host || inMatch) return;
-      this.roomRules = { ...(this.roomRules || {}), allowAI: Boolean(ev.target?.checked) };
-      this._syncRoomRulesUI();
-      this._hostBroadcastLobby?.();
-    });
+    on('duel-rule-ai', 'onchange', e => changeRoomRule(this, 'allowAI', e.target.checked));
+    on('duel-rule-teams', 'onchange', e => changeRoomRule(this, 'teamMode', e.target.value));
+    on('duel-rule-level', 'onchange', e => changeRoomRule(this, 'difficulty', e.target.value));
 
     const emoteBar = this.lobby.$('duel-emotes');
     if (emoteBar && typeof this.lobby.createElement('button') === 'object') {
@@ -478,6 +476,7 @@ export class MultiplayerController {
   _handleHostOpen(code) {
     const inviteUrl = buildRoomInviteUrl(code, this.getAppVersion());
     this.lobby.showInvite(code, inviteUrl);
+    this._syncRoomRulesUI();
     this.status('等待好友加入，请保持此页打开。');
   }
 
@@ -560,7 +559,7 @@ export class MultiplayerController {
     if (this.host) {
       this.readyChanged();
     } else {
-      this.transport.send({ type: 'ready', round: this.round, ready: me.ready }, true);
+      this.transport.send({ type: 'ready', round: this.round, ready: me.ready, revision: this.roomRules.revision }, true);
       this.showReady();
     }
   }

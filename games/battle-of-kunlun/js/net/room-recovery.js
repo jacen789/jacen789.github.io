@@ -1,10 +1,11 @@
+import { roomCapacity } from './room-rules.js';
 import { clearQueuedActions } from '../engine/unit.js';
 import { sendBattleUpdates } from './events.js';
 
 export const REJOIN_MS = 25000;
 const TOKEN = /^[a-f0-9]{32}$/;
 
-function clearPilot(unit, computer) {
+export function clearPilot(unit, computer) {
   if (!unit) return;
   clearQueuedActions(unit);
   unit.linkPilot = computer;
@@ -51,7 +52,11 @@ export class RoomRecovery {
       return { ok: false, msg: '原席位已失效或本局已结束，无法归队。' };
     }
     if (playing || hello?.resume) return { ok: false, msg: '该房间正在对战，请等待本局结束或换房间号。' };
-    if (ctrl.players.length >= 10) return { ok: false, msg: '该房间已满（10/10），请换一个房间号。' };
+    const capacity = roomCapacity(ctrl.roomRules?.teamMode);
+    if (ctrl.players.length >= capacity) return {
+      ok: false,
+      msg: ctrl.roomRules?.teamMode === 'coop' ? '同队打电脑已满（5/5），请联系房主。' : '该房间已满（10/10），请换一个房间号。',
+    };
     let id = 1;
     while (ctrl.players.some(p => p.id === id)) id++;
     return { ok: true, slotId: id };

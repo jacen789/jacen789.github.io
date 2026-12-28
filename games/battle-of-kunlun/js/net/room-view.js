@@ -320,7 +320,7 @@ export class RoomViewController {
       const humans = players.filter(p => p.team === side);
       const guards = bots.filter(p => p.team === side);
       const count = this.$(`duel-${tone}-count`);
-      if (count) count.textContent = `${humans.length} 位玩家`;
+      if (count) count.textContent = humans.length ? `${humans.length} 位玩家` : `${guards.length} 位电脑`;
       const list = this.$(`duel-${tone}-list`);
       if (!list || !this.createElement('div')) continue;
       const rows = humans.map(p => {

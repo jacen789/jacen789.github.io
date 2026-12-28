@@ -7,6 +7,7 @@ import {
 import { clamp, normalizeAngle } from '../core/math.js';
 import { clearQueuedActions } from '../engine/unit.js';
 import { lineupChanged } from '../core/roster.js';
+import { canCoverSeat } from './room-rules.js';
 import { stepGuestAutoAI } from './input-queue.js';
 import { computeNetTier } from './sync.js';
 
@@ -117,6 +118,7 @@ export function beginMultiplayerMatch(ctrl, meta) {
   if (ctrl.lobby.$('duel-emote-toast')) ctrl.lobby.$('duel-emote-toast').hidden = true;
   ctrl._stallPaused = false;
   ctrl.viewportBlocked = false;
+  ctrl.screenTakeover = false;
   ctrl.blockedRound = null;
   for (const c of ctrl.transport.clients.values()) c.viewportBlocked = false;
   ctrl.onResetInputs();
@@ -127,6 +129,8 @@ export function beginMultiplayerMatch(ctrl, meta) {
   if (ctrl.world) {
     ctrl.world.startMultiplayer({
       rosterSeed: ctrl.code + '/' + meta.round,
+      teamMode: ctrl.roomRules?.teamMode,
+      difficulty: ctrl.roomRules?.difficulty,
       players: ctrl.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -158,16 +162,26 @@ export function setMultiplayerViewportBlocked(ctrl, blocked) {
   if (ctrl.blockedRound === ctrl.round && ctrl.viewportBlocked === blocked) return;
   ctrl.blockedRound = ctrl.round;
   ctrl.viewportBlocked = blocked;
+  if (canCoverSeat(ctrl)) {
+    if (blocked && !ctrl.isAIEnabled?.()) {
+      ctrl.onSetAI?.(true);
+      ctrl.screenTakeover = true;
+    } else if (!blocked && ctrl.screenTakeover) {
+      ctrl.screenTakeover = false;
+      ctrl.world.showBanner?.('转屏托管 · 操作即可接管', '#38bdf8', 1.8);
+    }
+  }
   if (ctrl.host) {
     ctrl.syncViewportPause();
   } else {
-    ctrl.transport.send({ type: 'viewport', round: ctrl.round, blocked }, true);
+    ctrl.transport.send({ type: 'viewport', round: ctrl.round, blocked, inputSeq: ctrl.inputSeq }, true);
   }
 }
 
 export function syncMultiplayerViewportPause(ctrl) {
   const m = ctrl.match;
   if (!ctrl.host || !m || m.phase === 'over') return;
+  if (canCoverSeat(ctrl)) return;
   let wait = ctrl.viewportBlocked === true;
   for (const client of ctrl.transport.clients.values()) wait ||= client.viewportBlocked === true;
   if (wait === Boolean(m.waitingForScreen)) return;
@@ -411,7 +425,7 @@ export function updateMultiplayerFrame(ctrl, dt, fps = 60) {
     w.elapsed += dt;
     w.stepVFX(dt);
 
-    const me = stepGuestAutoAI(ctrl, w, m);
+    const me = ctrl.viewportBlocked ? null : stepGuestAutoAI(ctrl, w, m);
     w.updateCamera(dt);
 
     if (m.phase === 'playing' && !m.paused && me) {

@@ -73,21 +73,54 @@ def join(browser, server_url, relay, seat, errors):
     return page
 
 
-def exercise(browser, url, count):
+def check_rotation(host, page, seat):
+    tick = host.evaluate('room.match.tick')
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.wait_for_function('app._screenBlocked && world.aiEnabled')
+    host.wait_for_function("tick => room.match.tick > tick + 3 && !room.match.paused", arg=tick)
+    if seat:
+        host.wait_for_function("id => world.getHumanMech(id).linkPilot", arg=seat)
+    page.set_viewport_size({'width': 844, 'height': 390})
+    page.wait_for_function('!app._screenBlocked && world.aiEnabled')
+    if seat:
+        host.wait_for_function("id => !world.getHumanMech(id).linkPilot", arg=seat)
+    page.keyboard.press('w')
+    page.wait_for_function('!world.aiEnabled')
+
+
+def exercise(browser, url, count, coop=False):
     relay = LocalSignalling()
     errors = []
-    pages = [join(browser, url, relay, i, errors) for i in range(count)]
-    host, guest = pages[0], pages[-1]
+    host = join(browser, url, relay, 0, errors)
+    if coop:
+        host.locator('#duel-rule-teams').select_option('coop')
+    pages = [host] + [join(browser, url, relay, i, errors) for i in range(1, count)]
+    guest = pages[-1]
     for i, page in enumerate(pages):
         page.wait_for_function('n => room.connected && room.players.length === n', arg=count)
         page.locator('#duel-seal button').nth((i + 1) % 3).click()
+    if coop:
+        guest.locator('#duel-ready').click()
+        host.wait_for_function('room.players.at(-1).ready')
+        host.locator('#duel-rule-level').select_option('expert')
+        guest.wait_for_function("room.roomRules.difficulty === 'expert' && !room.players.some(p => p.ready)")
+        assert guest.locator('#duel-rule-teams').is_disabled()
+        assert guest.locator('#duel-rule-level').input_value() == 'expert'
+        assert guest.evaluate('new Set(room.players.map(p => p.team)).size') == 1
     for page in pages:
         page.wait_for_function('room.players.every(p => p.coreMod === (p.id + 1) % 3)')
         page.locator('#duel-ready').click()
     for i, page in enumerate(pages):
         page.wait_for_function("room.match?.phase === 'playing' && world.state === 'playing'")
         assert page.evaluate('world.getLocalMech().coreMod') == (i + 1) % 3
-    if count == 3:
+        if coop:
+            assert page.evaluate('world.coopTeam === world.getLocalMech().team')
+            assert page.evaluate('world.mechs.filter(m => m.team !== world.coopTeam && m.kind === "bot").length') == 5
+            assert page.evaluate('world.difficulty') == 'expert'
+    if coop:
+        check_rotation(host, guest, count - 1)
+        check_rotation(host, host, 0)
+    elif count == 3:
         assert host.evaluate('room.players[0].color !== room.players[2].color')
         guest.locator('#hud-strip').click()
         guest.locator('#map-target').click()
@@ -120,7 +153,8 @@ def exercise(browser, url, count):
     guest.keyboard.press('q')
     host.wait_for_function('unit.skillCooldowns[0] > 0', timeout=6000)
     assert not errors, errors
-    print(f'PASS {count} Firefox seats, local WebRTC, live loadout, dropout and return', flush=True)
+    mode = 'cooperative expert and rotation' if coop else 'versus'
+    print(f'PASS {count} Firefox seats, local WebRTC, {mode}, live loadout, dropout and return', flush=True)
     for page in pages:
         page.context.close()
 
@@ -135,6 +169,7 @@ if __name__ == '__main__':
         try:
             for seats in (2, 3):
                 exercise(browser, address, seats)
+            exercise(browser, address, 3, coop=True)
         finally:
             browser.close()
             server.shutdown()

@@ -3,10 +3,10 @@ import {
   CORE_MODULES,
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
-  MAX_ARENA_MECHS,
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
+import { roomRules, roomCapacity } from './room-rules.js';
 import { parseRoomCode } from '../core/math.js';
 import { assignedTeam, findFreeHeroForTeam, getHeroRole } from '../core/roster.js';
 import { cleanName, loadLocalProfile } from './room-view.js';
@@ -77,6 +77,28 @@ export function syncRoomProfiles(ctrl) {
 // on the same side, even though every original arrival took the smaller team.
 function balanceSeats(ctrl) {
   if (ctrl.match && ctrl.match.phase !== 'over') return;
+  if (ctrl.roomRules?.teamMode === 'coop') {
+    // Reserve one original pick per role before moving the conflicting picks.
+    const team = assignedTeam(ctrl.players, Math.random, 'coop');
+    const roles = new Set();
+    const conflicts = [];
+    for (const p of ctrl.players) {
+      p.team = team;
+      const role = getHeroRole(p.color);
+      if (roles.has(role)) conflicts.push(p);
+      roles.add(role);
+    }
+    for (const p of conflicts) {
+      p.color = findFreeHeroForTeam(team, ctrl.players, p.id, p.color).heroIdx;
+      p.ready = false;
+      const client = ctrl.transport.clients.get(p.id);
+      if (client) ctrl.transport.sendOnChannel(client, {
+        type: 'notice',
+        message: '同队职责重复，已换神兽，可重新选择。',
+      }, true);
+    }
+    return;
+  }
   const teams = [[], []];
   for (const p of ctrl.players) teams[p.team].push(p);
   const [small, large] = teams.sort((a, b) => a.length - b.length);
@@ -119,22 +141,54 @@ export function hostBroadcastLobbyState(ctrl) {
         ready: Boolean(p.ready),
         isHost: p.id === 0,
       })),
-      rules: {
-        allowAI: ctrl.roomRules?.allowAI !== false,
-      },
+      rules: roomRules(ctrl.roomRules),
     },
     true
   );
 }
 
+export function changeRoomRule(ctrl, key, value) {
+  if (!ctrl.host || (ctrl.match && ctrl.match.phase !== 'over')) return;
+  const previous = roomRules(ctrl.roomRules);
+  const next = roomRules({ ...previous, [key]: value });
+  if (ctrl.players.length > roomCapacity(next.teamMode)) {
+    ctrl.status('同队最多五人，请先调整人数。', true);
+    syncRoomRulesView(ctrl);
+    return;
+  }
+  if (next[key] === previous[key]) return;
+  next.revision++;
+  ctrl.roomRules = next;
+  for (const p of ctrl.players) p.ready = false;
+  ctrl._hostBroadcastLobby();
+  if (ctrl.connected) ctrl.showReady();
+  else {
+    syncRoomRulesView(ctrl);
+    ctrl.status(next.teamMode === 'coop' ? '同队 2 至 5 人，空位由标准电脑补齐。' : '自动对抗 2 至 10 人，两边电脑强度一致。');
+  }
+}
+
 export function syncRoomRulesView(ctrl) {
-  const inLobbyOrOver = Boolean(ctrl.active && ctrl.connected && (!ctrl.match || ctrl.match.phase === 'over'));
+  const hasRoom = ctrl.connected || (ctrl.host && ctrl.code && ctrl.players.length);
+  const inLobbyOrOver = Boolean(ctrl.active && hasRoom && (!ctrl.match || ctrl.match.phase === 'over'));
   const inMatch = Boolean(ctrl.match && ctrl.match.phase !== 'over');
   const bar = ctrl.lobby.$('duel-rules-bar');
   const aiChk = ctrl.lobby.$('duel-rule-ai');
   if (bar) bar.hidden = !inLobbyOrOver;
 
-  const rules = ctrl.roomRules || { allowAI: true };
+  const rules = roomRules(ctrl.roomRules);
+  const assignment = ctrl.lobby.$('duel-assignment');
+  if (assignment && inLobbyOrOver && !ctrl.connected) {
+    assignment.textContent = rules.teamMode === 'coop' ? '同队 · 同职限一位' : '自动分队 · 同职限一位';
+  }
+  for (const [id, key] of [['duel-rule-teams', 'teamMode'], ['duel-rule-level', 'difficulty']]) {
+    const field = ctrl.lobby.$(id);
+    if (!field) continue;
+    field.value = rules[key];
+    field.disabled = !ctrl.host || inMatch;
+    const coop = field.querySelector?.('option[value="coop"]');
+    if (coop) coop.disabled = ctrl.players.length > roomCapacity('coop');
+  }
   if (aiChk) {
     aiChk.checked = rules.allowAI !== false;
     aiChk.disabled = !ctrl.host || inMatch;
@@ -203,7 +257,7 @@ export function openRoomOverlay(ctrl) {
   ctrl.wins = [0, 0];
   ctrl.round = 0;
   ctrl.match = null;
-  ctrl.roomRules = { allowAI: true };
+  ctrl.roomRules = roomRules();
   ctrl.localId = 0;
   ctrl.history = [];
   ctrl.overAcked = false;
@@ -237,7 +291,7 @@ export function leaveRoomOverlay(ctrl) {
   ctrl.overRetries = 0;
   ctrl.history = [];
   ctrl._hudCache = {};
-  ctrl.roomRules = { allowAI: true };
+  ctrl.roomRules = roomRules();
   if (ctrl.lobby.$('duel-emote-toast')) ctrl.lobby.$('duel-emote-toast').hidden = true;
   ctrl._syncRoomRulesUI();
   ctrl.lobby.setCardView('lobby');
@@ -331,8 +385,8 @@ export async function connectToRoom(ctrl, mode = 'auto', forcedCode = null) {
 }
 
 export function handleIncomingClientSlot(ctrl, slotId, profile) {
-  if (ctrl.players.some(p => p.id === slotId) || ctrl.players.length >= MAX_ARENA_MECHS) return;
-  const defTeam = assignedTeam(ctrl.players);
+  if (ctrl.players.some(p => p.id === slotId) || ctrl.players.length >= roomCapacity(ctrl.roomRules?.teamMode)) return;
+  const defTeam = assignedTeam(ctrl.players, Math.random, ctrl.roomRules?.teamMode);
   // A new client includes its pick in hello. Old clients still send a
   // separate profile after they learn which seat they received.
   const pick = profile?.color;

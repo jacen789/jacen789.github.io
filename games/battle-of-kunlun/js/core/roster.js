@@ -211,8 +211,9 @@ export function isSameTeam(a, b) {
 
 // An empty field has no preferred side. In a room the first seat is
 // drawn once by the host, then the smaller human team gets the next seat.
-export function assignedTeam(players = [], random = Math.random) {
+export function assignedTeam(players = [], random = Math.random, teamMode = 'versus') {
   if (!players.length) return random() < .5 ? 0 : 1;
+  if (teamMode === 'coop') return (players.find(p => p.id === 0) || players[0]).team;
   const blue = players.filter(p => p.team === 0).length;
   const red = players.length - blue;
   return blue === red ? players[0].team : blue < red ? 0 : 1;

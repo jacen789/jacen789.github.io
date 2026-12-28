@@ -783,7 +783,8 @@ export class BattleOfKunlunApp {
       if (net?.active && net.connected && net.match) {
         net.setViewportBlocked(true);
         net.update(dt, this.fps);
-        this.world.drainEvents();
+        const events = this.world.drainEvents();
+        if (net.host && events?.netEvents?.length) net.flushWorldNetEvents(events.netEvents);
       }
       return;
     }

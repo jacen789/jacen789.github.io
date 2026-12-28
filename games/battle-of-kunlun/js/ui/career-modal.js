@@ -107,6 +107,8 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   return savePoster({
     victory: win,
     multiplayer: true,
+    difficulty: world.difficulty,
+    coop: Number.isInteger(world.coopTeam),
     remainingJadeHp: m.summary?.remainingJadeHp,
     draw: m.winner === -1,
     usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),

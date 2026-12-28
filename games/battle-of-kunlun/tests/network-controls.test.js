@@ -29,7 +29,8 @@ import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '..
 import { MultiplayerController } from '../js/net/multiplayer.js';
 import { RoomViewController } from '../js/net/room-view.js';
 import { handleNetMessage } from '../js/net/messages.js';
-import { handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
+import { botDifficulty } from '../js/engine/ai.js';
+import { changeRoomRule, handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
 import { assignedTeam, getHeroRole, matchRows, teamPalette } from '../js/core/roster.js';
 import { healMech } from '../js/engine/progression.js';
 import { grantKillRewards } from '../js/engine/death-respawn.js';
@@ -637,6 +638,79 @@ test('one guest tap between ticks survives release, cursor updates track the hol
   guest.setAttackHold(false);
   guest.setAttackHold(true);
   assert.equal(remote.input.attackAimAngle, null);
+});
+
+test('cooperative rooms reserve unique roles, reject a sixth player and invalidate stale ready messages', () => {
+  for (const side of [TEAM_BLUE, TEAM_RED]) {
+    const { host } = linkedPlayers(1 - side);
+    host.match = null;
+    host.players = [{ id: 0, team: side, color: 3, ready: true }];
+    host.showReady = host.status = host.transport.sendAll = host.transport.sendOnChannel = () => {};
+    handleIncomingClientSlot(host, 1, { color: 3 });
+    handleIncomingClientSlot(host, 2, { color: HERO_ROSTER.findIndex(h => h.role !== getHeroRole(3)) });
+    const independent = host.players[2].color;
+    changeRoomRule(host, 'teamMode', 'coop');
+    assert.equal(host.players[0].color, 3);
+    assert.equal(host.players[2].color, independent);
+    assert.notEqual(host.players[1].color, 3);
+    assert.ok(host.players.every(p => !p.ready && p.team === side));
+    changeRoomRule(host, 'difficulty', 'expert');
+    const ready = { type: 'ready', _fromId: 1, round: host.round, ready: true };
+    handleNetMessage(host, { ...ready, revision: 1 });
+    assert.equal(host.players[1].ready, false);
+    handleNetMessage(host, { ...ready, revision: 2 });
+    assert.equal(host.players[1].ready, true);
+    for (const id of [3, 4, 5]) handleIncomingClientSlot(host, id, { color: 3 });
+    assert.equal(host.players.length, 5);
+    assert.equal(new Set(host.players.map(p => getHeroRole(p.color))).size, 5);
+    assert.ok(host.players.every(p => p.team === side));
+    assert.equal(host.recovery.admit({}).ok, false);
+    changeRoomRule(host, 'teamMode', 'versus');
+    handleIncomingClientSlot(host, 5, { color: 3 });
+    assert.equal(host.players.length, 6);
+    changeRoomRule(host, 'teamMode', 'coop');
+    assert.equal(host.roomRules.teamMode, 'versus');
+    assert.equal(host.players.filter(p => p.team === side).length, 3);
+  }
+});
+
+test('selected room strength applies to bot opponents and both sides in versus, never human pilots', () => {
+  for (const teamMode of ['versus', 'coop']) {
+    for (const difficulty of ['expert', 'casual']) {
+      const world = new SimulationWorld();
+      const players = [{ id: 0, team: 1, color: 2 }, { id: 1, team: teamMode === 'coop' ? 1 : 0, color: 6 }];
+      world.startMultiplayer({ players, difficulty, teamMode });
+      assert.equal(world.mechs.length, 10);
+      for (const unit of world.mechs) {
+        const friendly = teamMode === 'coop' && unit.team === 1;
+        assert.equal(botDifficulty(world, unit), unit.kind === 'bot' && !friendly ? difficulty : 'standard');
+      }
+    }
+  }
+});
+
+test('three connected seats cover the rotated pilot without disturbing teammates or releasing a manual pause', () => {
+  const { host, guest, remote } = linkedPlayers();
+  host.players.push({ id: 2, team: 0, color: 4 });
+  for (const ctrl of [host, guest]) ctrl.onSetAI = value => { ctrl.world.aiEnabled = value; };
+  guest.setAttackHold(true, 1);
+  guest.setViewportBlocked(true);
+  assert.equal(host.match.paused, false);
+  assert.ok(remote.linkPilot && guest.world.aiEnabled);
+  assert.equal(remote.input.attackHeld, false);
+  guest.triggerSkill(2, 0);
+  assert.equal(remote.input.fQueued, false);
+  host.setViewportBlocked(true);
+  assert.ok(host.world.aiEnabled && !host.match.paused);
+  host.setPaused(true);
+  host.setViewportBlocked(false);
+  guest.setViewportBlocked(false);
+  assert.ok(host.match.paused && !remote.linkPilot);
+  host.setPaused(false);
+  host.roomRules.allowAI = guest.roomRules.allowAI = false;
+  guest.setViewportBlocked(true);
+  assert.ok(host.match.paused && host.match.waitingForScreen);
+  assert.ok(!remote.linkPilot);
 });
 
 test('portrait pauses survive a second blocked device. Only a manual resume starts a fresh input epoch', () => {

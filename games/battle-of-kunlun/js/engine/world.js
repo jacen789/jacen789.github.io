@@ -480,12 +480,12 @@ export class SimulationWorld {
     return local;
   }
 
-  startMultiplayer({ rosterSeed = 0, players = [], localPlayerId = 0, speedIndex = 2 } = {}) {
+  startMultiplayer({ rosterSeed = 0, players = [], localPlayerId = 0, speedIndex = 2, difficulty, teamMode } = {}) {
     this.awaitingPilot = false;
     this.duelMode = true;
     this.soloAssist = false;
     this.soloBlessing = false;
-    this.difficulty = 'standard';
+    this.difficulty = Object.hasOwn(SOLO_LEVELS, difficulty) ? difficulty : 'standard';
     this.usedSoloAssist = false;
     this.speedIdx = speedIndex;
     this.aiEnabled = false;
@@ -496,6 +496,8 @@ export class SimulationWorld {
     const list = Array.isArray(players) && players.length > 0
       ? players
       : [{ id: 0, name: this.localPlayerName, heroIdx: this.preferredHeroIdx, team: TEAM_BLUE, coreMod: this.preferredCoreMod }];
+
+    this.coopTeam = teamMode === 'coop' ? (list.find(p => p.id === 0) || list[0]).team : null;
 
     // Spawns are team-relative. Combat order must be independent of
     // which team was drawn and of the lobby's arrival order.

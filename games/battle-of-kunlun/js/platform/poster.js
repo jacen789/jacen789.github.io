@@ -81,7 +81,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     : matchData.reason || '5v5 昆仑双阙';
   const jade = draw ? '' : jadeResult(matchData.remainingJadeHp, victory);
   const level = SOLO_LEVELS[matchData.difficulty]?.name;
-  const subtitle = [level, matchData.blessing && '护佑局', result, jade, matchData.usedAI && '含 AI 托管'].filter(Boolean).join('  ·  ');
+  const subtitle = [matchData.coop && '同队打电脑', level, matchData.blessing && '护佑局', result, jade, matchData.usedAI && '含 AI 托管'].filter(Boolean).join('  ·  ');
   ctx.fillText(subtitle, W * 0.5, 138, W - 112);
 
   // Team score pill
