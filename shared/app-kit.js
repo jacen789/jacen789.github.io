@@ -8,17 +8,17 @@ export function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
-export function registerServiceWorker(path = './sw.js', scope = './') {
+export async function registerServiceWorker(path = './sw.js', scope = './') {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
   if (!('serviceWorker' in navigator)) return;
   if (window.location?.protocol === 'file:') return;
-  const register = () => {
-    navigator.serviceWorker.register(path, { scope }).catch(() => {});
-  };
-  if (typeof document !== 'undefined' && document.readyState === 'complete') {
-    register();
-  } else {
-    window.addEventListener('load', register, { once: true });
+  if (typeof document !== 'undefined' && document.readyState !== 'complete') {
+    await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+  }
+  try {
+    return await navigator.serviceWorker.register(path, { scope });
+  } catch {
+    return null;
   }
 }
 

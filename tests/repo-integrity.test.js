@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { syncProgress } from '../portal/js/portal-records.js';
@@ -216,19 +217,19 @@ test('the page, manifest and offline shortcuts lead to the same game', () => {
   assert.ok(portalSrc.includes("import('./portal-map-preview.js"), 'Load the map on demand');
   const previewSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal-map-preview.js'), 'utf8');
   const diagramSrc = fs.readFileSync(path.join(REPO_ROOT, 'shared', 'kunlun-diagram.js'), 'utf8');
-  // With service workers disabled, HTTP caches still retain versioned
-  // modules. A fresh portal and an older battlefield must not coexist.
-  const arena = fs.readFileSync(path.join(REPO_ROOT, 'games', 'battle-of-kunlun', 'index.html'), 'utf8');
-  const { imports } = JSON.parse(arena.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  // The portal imports pinned modules. The game bundles exactly the same sources.
+  const dir = path.join(REPO_ROOT, 'games', 'battle-of-kunlun');
+  const arena = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  assert.doesNotMatch(arena, /type="importmap"/);
+  const { inputs } = JSON.parse(fs.readFileSync(path.join(dir, 'dist/build.json'), 'utf8'));
   for (const [src, name, prefix] of [
     [previewSrc, 'kunlun-diagram.js', '../../shared/'],
     [diagramSrc, 'kunlun-map.js', './'],
   ]) {
-    const pin = imports['../../shared/' + name];
-    assert.ok(pin, 'Missing import for ' + name);
-    const url = prefix + path.posix.basename(pin);
-    assert.ok(src.includes("'" + url + "'") || src.includes('"' + url + '"'),
-      'Map and game must use the same shared module ' + url);
+    const file = '../../shared/' + name;
+    assert.equal(inputs[file], digest(path.join(dir, file)), 'Bundle must use the shared map ' + file);
+    const url = prefix + name + '?v=';
+    assert.ok(src.includes("'" + url) || src.includes('"' + url), 'Missing version on portal map ' + url);
   }
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
@@ -252,6 +253,36 @@ test('the page, manifest and offline shortcuts lead to the same game', () => {
   const legacy = fs.readFileSync(path.join(dirs[0], 'classic.html'), 'utf8');
   assert.ok(legacy.includes("location.replace('./' + location.search + location.hash)"));
   assert.doesNotMatch(legacy, /<script[^>]+src|<canvas|<iframe/);
+});
+
+function digest(file) {
+  return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+test('the published bundle, source inputs and offline media revisions are current', () => {
+  const dir = path.join(REPO_ROOT, 'games/battle-of-kunlun');
+  const record = JSON.parse(fs.readFileSync(path.join(dir, 'dist/build.json'), 'utf8'));
+  const config = fs.readFileSync(path.join(dir, 'js/core/config.js'), 'utf8');
+  const worker = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8');
+  assert.ok(config.includes("APP_VERSION = '" + record.release + "'"));
+  assert.equal(worker.match(/CACHE_NAME = .*\}v(\d+)/)?.[1], record.release);
+  assert.equal(record.esbuild, JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'))).devDependencies.esbuild);
+  for (const [file, expected] of Object.entries({ ...record.inputs, ...record.outputs })) {
+    assert.equal(digest(path.join(dir, file)), expected, file + ' changed, run npm run build:game');
+  }
+  const assets = [...worker.matchAll(/'(\.\/(?:art|audio)\/[^']+)': '([a-f0-9]{64})'/g)];
+  const urls = ['dist/app.css', 'dist/js/app.js', 'index.html'].map(name => fs.readFileSync(path.join(dir, name), 'utf8')).join('\n');
+  const paths = new Set(assets.map(m => m[1]));
+  for (const name of ['art', 'audio']) {
+    for (const file of walkFiles(path.join(dir, name))) {
+      const item = './' + path.relative(dir, file).split(path.sep).join('/');
+      assert.ok(paths.has(item), 'Missing offline asset ' + item);
+    }
+  }
+  for (const [, file, hash] of assets) {
+    assert.equal(digest(path.join(dir, file)), hash, file + ' changed, run npm run build:game');
+    assert.ok(urls.includes(file.slice(1) + '?v=' + hash.slice(0, 16)), 'Missing content URL for ' + file);
+  }
 });
 
 // Follow startup dependencies only. Dynamic imports and optional media may load later.
@@ -302,9 +333,11 @@ test('service workers scope caches and precache the startup dependencies', () =>
     // Pinning a past release number in each work lets the two pages drift.
     const file = path.join(appDir, 'index.html');
     const html = fs.readFileSync(file, 'utf8');
-    assert.ok(html.includes('<script type="module" src="./js/app.js?v=' + version + '">'),
+    const bundled = fs.existsSync(path.join(appDir, 'dist/build.json'));
+    const script = bundled ? './dist/js/app.js' : './js/app.js';
+    assert.ok(html.includes('<script type="module" src="' + script + '?v=' + version + '">'),
       'Outdated startup script for ' + slug);
-    const styles = [...html.matchAll(/href="(?:\.\/)?css\/([^"]+\.css)([^"]*)"/g)];
+    const styles = [...html.matchAll(/href="(?:\.\/)?(?:css|dist)\/([^"]+\.css)([^"]*)"/g)];
     assert.ok(styles.length, 'Missing local stylesheet for ' + slug);
     for (const [, name, query] of styles) {
       assert.equal(query, '?v=' + version, 'Outdated stylesheet ' + slug + '/' + name);
@@ -475,7 +508,8 @@ test('project paths, HTML selectors and JS declarations follow repository naming
         }
       }
     }
-    if (file.endsWith('.js')) {
+    // Generated identifiers are minified. Check the source and the build script.
+    if (/\.m?js$/.test(file) && !relative.split(path.sep).includes('dist')) {
       const source = fs.readFileSync(file, 'utf8');
       for (const [, kind, name] of source.matchAll(/^(?:export )?(?:default )?(?:async )?(function|class) ([$\w]+)/gm)) {
         const pattern = kind === 'class' ? /^[A-Z][A-Za-z0-9]*$/ : /^_?[a-z][A-Za-z0-9]*$/;
@@ -596,7 +630,7 @@ test('published works have distinct routes, a local app entry and a working retu
   for (const route of routes) {
     const dir = path.join(REPO_ROOT, route);
     const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-    assert.match(html, /<script\b[^>]*src="(?:\.\/)?js\/app\.js(?:\?[^"]*)?"/, route);
+    assert.match(html, /<script\b[^>]*src="(?:\.\/)?(?:dist\/)?js\/app\.js(?:\?[^"]*)?"/, route);
     assert.match(html, /href="\.\.\/\.\.\/index\.html"/, route);
   }
 });
@@ -710,6 +744,8 @@ test('offline service workers precache all direct and transitive shared dependen
       [...sw.matchAll(/['"]([^'"]+)['"]/g)].map((m) => path.resolve(appDir, m[1].split(/[?#]/)[0])),
     );
 
+    const record = path.join(appDir, 'dist/build.json');
+    const bundled = fs.existsSync(record) ? JSON.parse(fs.readFileSync(record, 'utf8')).inputs : {};
     const needed = new Set();
     const queue = [];
 
@@ -749,6 +785,8 @@ test('offline service workers precache all direct and transitive shared dependen
     const relApp = path.relative(REPO_ROOT, appDir).split(path.sep).join('/');
     for (const dep of needed) {
       if (!precached.has(dep)) {
+        const input = path.relative(appDir, dep).split(path.sep).join('/');
+        if (bundled[input] && bundled[input] === digest(dep) && precached.has(path.join(appDir, 'dist/js/app.js'))) continue;
         const relDep = path.relative(REPO_ROOT, dep).split(path.sep).join('/');
         missing.push(`${relApp}/sw.js missing ${relDep}`);
       }

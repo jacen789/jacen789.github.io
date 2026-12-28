@@ -1,5 +1,6 @@
 """Run from the repository root with Python Playwright and Chromium installed."""
 import os
+from hashlib import sha256
 import re
 import shutil
 import json
@@ -179,8 +180,7 @@ def check_body_block(page, touch):
     x, y, gap = page.evaluate("""async () => {
         const w = window.__BATTLE_OF_KUNLUN__.practice.world;
         const [pilot, defender] = w.mechs;
-        const { placePracticeTarget } = await import('./js/engine/practice.js');
-        const { BEAST_SPACING } = await import('./js/core/constants.js');
+        const { placePracticeTarget, BEAST_SPACING } = await import(document.querySelector('script[type=module]').src);
         placePracticeTarget(w, defender, pilot.x + 160, pilot.y);
         return [defender.x, defender.y, BEAST_SPACING];
     }""")
@@ -1390,7 +1390,7 @@ def check_impact_edges(page):
     # Four separated wave meshes can still read as a single hoop. Check
     # pixels after compositing, not only the individual Canvas paths.
     rings = page.evaluate("""async () => {
-        const {drawShockwaves} = await import(new URL('./js/render/impacts.js', location.href));
+        const {drawShockwaves} = await import(document.querySelector('script[type=module]').src);
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 448;
         const ctx = canvas.getContext('2d', {willReadFrequently: true});
@@ -1763,13 +1763,49 @@ def check_restricted_browser(browser, base):
     print('PASS restricted storage, no screen API and legacy Canvas', flush=True)
 
 
+def check_cold_lobby(browser, base):
+    # Separate foreground requests from the background offline install.
+    page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True,
+                            service_workers='block')
+    paths = []
+    page.on('request', lambda request: paths.append(request.url.split('?')[0]))
+    errors = track_failures(page)
+    try:
+        page.goto(base + GAME)
+        page.wait_for_function(APP + '?.lobby')
+        page.wait_for_load_state('networkidle')
+        media = [path for path in paths if '/art/' in path or path.endswith(('.mp3', '.wav'))]
+        assert media == [base + GAME + 'art/portraits.webp'], media
+        assert len([path for path in paths if path.endswith('.js')]) <= 3, paths
+        assert len(paths) <= 12, paths
+        total = len(paths)
+        page.locator('#btn-start').tap()
+        page.wait_for_function(APP + '.world.awaitingPilot')
+        page.wait_for_function("""performance.getEntriesByType('resource').some(
+            e => e.name.includes('/art/valley.webp') && e.decodedBodySize > 0)""")
+        assert not errors, errors
+    finally:
+        page.close()
+    print('PASS cold lobby,', total, 'requests, portraits only, terrain fetched on play', flush=True)
+
+
 def check_updating_game(browser):
     # Serve a previous package, then drop one image once and hold a second
     # response during the update. Neither launch link may await the retry.
     published, blocked, finish = Event(), Event(), Event()
     art_requests = []
     worker = Path(GAME + 'sw.js').read_text()
-    previous = re.sub(r'(\$\{CACHE_PREFIX\}v)\d+', r'\g<1>0', worker).encode()
+    # Install two older images from local fixtures. Other media must survive
+    # the update without a network request or a second copy.
+    previous = re.sub(r'(\$\{CACHE_PREFIX\}v)\d+', r'\g<1>0', worker)
+    old_images = {}
+    for current, old in [('wild-habits', 'spirits'), ('valley', 'kunlun')]:
+        path = GAME + 'art/' + current + '.webp'
+        old_bytes = Path(GAME + 'art/' + old + '.webp').read_bytes()
+        old_hash = sha256(old_bytes).hexdigest()
+        previous = previous.replace(sha256(Path(path).read_bytes()).hexdigest(), old_hash)
+        old_images['/' + path + '?v=' + old_hash[:16]] = old_bytes
+    previous = previous.encode()
 
     class Upgrading(QuietHandler):
         def do_GET(self):
@@ -1780,14 +1816,24 @@ def check_updating_game(browser):
                 self.end_headers()
                 self.wfile.write(previous)
                 return
-            if self.path == '/' + GAME + 'art/wild-habits.webp' and published.is_set():
+            if self.path in old_images:
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/webp')
+                self.end_headers()
+                self.wfile.write(old_images[self.path])
+                return
+            path = self.path.split('?')[0]
+            if published.is_set() and path.startswith(('/' + GAME + 'art/', '/' + GAME + 'audio/')):
+                if not path.endswith(('/wild-habits.webp', '/valley.webp')):
+                    art_requests.append(path)
+            if path == '/' + GAME + 'art/wild-habits.webp' and published.is_set():
                 art_requests.append('habits')
                 if art_requests.count('habits') == 1:
                     self.send_response(503)
                     self.send_header('Cache-Control', 'no-store')
                     self.end_headers()
                     return
-            if self.path == '/' + GAME + 'art/valley.webp' and published.is_set():
+            if path == '/' + GAME + 'art/valley.webp' and published.is_set():
                 art_requests.append('map')
                 blocked.set()
                 if not finish.wait(60):
@@ -1802,8 +1848,16 @@ def check_updating_game(browser):
         page = ctx.new_page()
         errors = track_failures(page)
         try:
+            page.add_init_script("Object.defineProperty(navigator, 'connection', {value: {saveData: true}})")
             page.goto(url)
+            page.wait_for_function(APP + '?.lobby')
+            press(page, '#training-menu', True)
+            assert not page.evaluate('navigator.serviceWorker.controller')
+            check_hit(page, '#offline-download')
+            press(page, '#offline-download', True)
+            assert page.locator('#training-dialog').is_visible()
             page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
+            page.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')")
             old_cache = GAME.split('/')[1] + '-v0'
             assert old_cache in page.evaluate('caches.keys()')
             published.set()
@@ -1832,7 +1886,7 @@ def check_updating_game(browser):
             page.close()
             other.wait_for_function("!window.release.waiting && window.release.active?.state === 'activated'")
             assert old_cache not in other.evaluate('caches.keys()')
-            assert art_requests.count('habits') == 2 and art_requests.count('map') == 1, art_requests
+            assert sorted(art_requests) == ['habits', 'habits', 'map'], art_requests
             ctx.set_offline(True)
             other.locator('.card-link').click()
             other.wait_for_function(APP + '?.lobby')
@@ -1939,6 +1993,7 @@ if __name__ == '__main__':
         if not work:
             check_missing_bookmarks(browser, base)
             check_portal(browser, base)
+            check_cold_lobby(browser, base)
             check_updating_game(browser)
             prefs = browser.new_page(viewport=dict(width=844, height=390), is_mobile=True, has_touch=True)
             errors = track_failures(prefs)

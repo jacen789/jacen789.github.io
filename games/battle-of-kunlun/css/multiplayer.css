@@ -10,6 +10,7 @@
     backdrop-filter: none;
   }
   #overlay-duel:not(.visible), .app-shell[data-duel="true"] #overlay-start { visibility: hidden }
+  #overlay-duel.visible .duel-card { background: linear-gradient(#0c2027c9, #081623f4 80%), url('../art/kunlun.webp') bottom right / cover }
   #overlay-duel [hidden] { display: none }
   .app-shell .overlay-card.duel-card {
     --edge: clamp(12px, 2.4cqw, 26px);
@@ -22,7 +23,6 @@
     padding: 0 var(--edge);
     text-align: left;
     border: 1px solid var(--inlay);
-    background: linear-gradient(#0c2027c9, #081623f4 80%), url('../art/kunlun.webp') bottom right / cover;
     color: #f2f5ec;
     font-size: 14px;
     line-height: 1.45;

@@ -206,6 +206,17 @@ export class GameRenderer {
   }
 
   render(world, viewState = {}) {
+    // The opaque lobby owns its background. Even one hidden field frame would
+    // request every terrain layer and keep the previous lineup in memory.
+    if (world.state === 'menu') {
+      if (this._lastPilot) {
+        this._lastPilot = null;
+        releaseFigures();
+        this._march.clear();
+        this.ctx.clearRect(0, 0, this.logicalW, this.logicalH);
+      }
+      return;
+    }
     if (this.physW === 0 || this.physH === 0) {
       this.syncDpr(true);
     }
@@ -376,12 +387,5 @@ export class GameRenderer {
     if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer, lw, lh);
 
     ctx.restore();
-    // The menu keeps a single rendered background. Do not retain the
-    // full ten animated figures while choosing the next lineup.
-    if (world.state === 'menu' && this._lastPilot) {
-      this._lastPilot = null;
-      releaseFigures();
-      this._march.clear();
-    }
   }
 }

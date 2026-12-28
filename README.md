@@ -8,13 +8,17 @@
 
 ## 本地运行
 
-用静态 HTTP 服务从仓库根目录启动，无需构建。
+仓库已提交静态产物，可直接从根目录启动。
 
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-浏览器打开 `http://127.0.0.1:8765/`。在浏览器完成首次缓存后，单人离线入口为 `/games/battle-of-kunlun/`。首页不注册全站 Service Worker。返回首页时可直接进入游戏，已有离线包会在后台检查更新。
+浏览器打开 `http://127.0.0.1:8765/`。支持离线的浏览器会在空闲时下载完整单人包，开启省流量时可在「演武·游历」手动下载。在浏览器完成首次缓存后，单人离线入口为 `/games/battle-of-kunlun/`。首页不注册全站 Service Worker。返回首页时可直接进入游戏，已有离线包会在后台检查更新。
+
+### 修改游戏
+
+使用 Node.js 24，首次执行 `npm ci` 安装锁定的开发依赖 esbuild（MIT）。修改游戏、共享模块或媒体后，运行 `npm run build:game`，提交 [dist](games/battle-of-kunlun/dist/) 下的浏览器包、构建记录和[离线清单](games/battle-of-kunlun/sw.js)。`npm run check:build` 在内存重建并核对产物。发布前提高 [APP_VERSION](games/battle-of-kunlun/js/core/config.js) 后重新构建，脚本同步两个入口。静态访问和离线游玩无需 Node.js。
 
 ## 战绩备份与恢复
 
@@ -28,7 +32,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 - [首页](index.html) 提供备战、示范、战场地图和本机战绩。地图可以切换弱水和云门、兵线、野区与视野。视野图同时标出山墙和草丛。各层都取自对战坐标。[游戏目录](games/README.md) 说明入口、资源与缓存的关系。
 - [共享地图](shared/kunlun-map.js) 是地形与建筑的坐标来源。[共享横屏控制](shared/mobile.js) 在视口宽于高度时开放游戏。
-- GitHub Pages 从 main 根目录发布，保留 .nojekyll。涉及缓存的改动要同步更新首页的 data-release、游戏入口的版本参数和离线清单。旧的同款邀请地址保留查询和房间号。
+- GitHub Pages 从 main 根目录发布，保留 .nojekyll。构建命令同步首页的 data-release、游戏入口的版本参数和离线清单。旧的同款邀请地址保留查询和房间号。
 
 ## 验证
 

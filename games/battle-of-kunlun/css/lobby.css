@@ -359,10 +359,10 @@
 @layer responsive {
   #overlay-gameover .overlay-card.compact {
     color: #f8efdc;
-    background: linear-gradient(#0a1e26aa, #081725eb 55%), url('../art/kunlun.webp') center / cover;
     border-color: #ad955a9c;
     scrollbar-gutter: stable both-edges;
   }
+  #overlay-gameover.visible .overlay-card.compact { background: linear-gradient(#0a1e26aa, #081725eb 55%), url('../art/kunlun.webp') center / cover }
   #gameover-heading { font-family: var(--story-font); margin: 6px 0 }
   #overlay-gameover .summary-grid > div { background: #102b33 }
   #overlay-gameover .panel-eyebrow { color: #b6d5d4; font-size: 12px }
@@ -455,7 +455,7 @@
   }
   & .training-modes { grid-template-columns: 1fr 1fr }
   & .training-modes button { padding-block: 14px; font-size: 16px }
-  & #guide-btn { width: 100%; margin-top: 10px; background: transparent; color: #bfdee1 }
+  & :is(#guide-btn, #offline-download) { width: 100%; margin-top: 10px; background: transparent; color: #bfdee1 }
   & #difficulty-detail { padding-block: 10px }
   & .solo-choice {
     display: grid;

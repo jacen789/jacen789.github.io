@@ -5,6 +5,11 @@
   "scripts": {
     "test:pages": "python3 scripts/check-pages.py",
     "test:rooms": "python3 scripts/check-rooms.py",
-    "test": "node --test \"**/tests/*.test.js\""
+    "test": "node --test \"**/tests/*.test.js\"",
+    "build:game": "node scripts/build-game.mjs",
+    "check:build": "node scripts/build-game.mjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

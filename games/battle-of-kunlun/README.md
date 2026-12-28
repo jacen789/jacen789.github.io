@@ -55,10 +55,10 @@
 
 ## 架构与数据
 
-[架构与数据契约](docs/architecture-spec.md)索引模拟、渲染、练习、网络、存储与离线更新。单人可离线，好友房需要网络。无账户或付费后端。[首页备份](../../index.html#game-backup)仅导出生涯和最高击败数，恢复只补空缺。昵称、房间和偏好留在本机。
+[架构与数据契约](docs/architecture-spec.md)索引模拟、渲染、练习、网络、存储与离线更新。首次联网进入后，游戏会在空闲时准备单人离线包。开启浏览器省流量时，到「演武·游历」点「下载单人离线包」。好友房需要网络。无账户或付费后端。[首页备份](../../index.html#game-backup)仅导出生涯和最高击败数，恢复只补空缺。昵称、房间和偏好留在本机。
 
 ## 验证与验收
 
-从仓库根目录运行 `npm test`、`npm run test:pages`。修改房间时再跑 `npm run test:rooms`。环境和命令见[本地运行](../../README.md#本地运行)。结果、样本和盲区记在[质量检查表](../../docs/quality-checklist.md)。
+修改源码或资源后，在仓库根目录运行 `npm run build:game` 更新静态包与离线清单，`npm run check:build` 核对两者可重现。然后运行 `npm test`、`npm run test:pages`。修改房间时再跑 `npm run test:rooms`。环境和命令见[本地运行](../../README.md#本地运行)。结果、样本和盲区记在[质量检查表](../../docs/quality-checklist.md)。
 
 先用同一位置的两次实战查一个差别，再跑固定阵容和双方视角。例如 `node --test games/battle-of-kunlun/tests/lane-tactics.test.js` 核对回身清兵、接应、塔后脱身和错身攻门。浏览器检查触控松手、瞄准取消、旋转、暂停、复战和断网重开。最后让人试一次，观察玩家能否说出失误原因，并主动改变下一次出手。

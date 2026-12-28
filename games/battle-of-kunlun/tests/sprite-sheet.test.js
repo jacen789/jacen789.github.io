@@ -1,5 +1,6 @@
 import test from 'node:test';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { artRevision, sheetReady, SpriteSheet } from '../js/render/sprite-sheet.js';
 import { drawBeast, drawFigure, prepareFigures, releaseFigures, terrainSheet } from '../js/render/sprites.js';
@@ -10,16 +11,21 @@ const url = new URL('../art/five-tails.webp?v=196', import.meta.url);
 // keys. A separate release number on a preview downloads the whole atlas again.
 test('the guide, roster and renderer reuse the same URL for each shared atlas', () => {
   const root = new URL('../', import.meta.url);
-  const styles = readdirSync(new URL('css/', root)).filter(name => name.endsWith('.css'));
   const references = new Map();
-  for (const file of ['js/render/sprites.js', 'index.html', ...styles.map(name => 'css/' + name)]) {
+  // Test the three files that the browser actually downloads. Individual
+  // source modules have development URLs. The build pins full content keys.
+  for (const file of ['dist/js/app.js', 'index.html', 'dist/app.css']) {
     const source = readFileSync(new URL(file, root), 'utf8');
-    for (const [, atlas, query] of source.matchAll(/\/art\/([\w-]+\.webp)(\?v=\d+)?/g)) {
-      if (references.has(atlas)) {
-        assert.equal(query, references.get(atlas), file + ' uses a different cache key for ' + atlas);
+    let count = 0;
+    for (const [, atlas, query] of source.matchAll(/\/art\/([\w/-]+\.webp)(\?v=[\da-f]+)?/g)) {
+      if (!references.has(atlas)) {
+        const data = readFileSync(new URL('art/' + atlas, root));
+        references.set(atlas, '?v=' + createHash('sha256').update(data).digest('hex').slice(0, 16));
       }
-      references.set(atlas, query);
+      assert.equal(query, references.get(atlas), file + ' uses a different cache key for ' + atlas);
+      count++;
     }
+    assert.ok(count > 0, file);
   }
 });
 
@@ -60,11 +66,20 @@ function browser(t) {
   return { requests, native, images, closed };
 }
 
-test('common guide images use the browser image cache, with habit art still loaded on demand', async t => {
+test('the lobby requests only portraits and each battlefield sheet loads on first use', async t => {
   const { requests, native } = browser(t);
   const scene = await import('../js/render/sprites.js?guide');
   const paths = () => native.map(value => new URL(value).pathname.split('/').at(-1));
   const routine = 'wild-habits.webp';
+  assert.deepEqual(paths(), ['portraits.webp']);
+  assert.equal(requests.length, 0);
+  const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, moveTo() {},
+    lineTo() {}, closePath() {}, fill() {}, stroke() {} };
+  scene.terrainSheet();
+  scene.drawSmallFigure({}, { row: 0, pose: 0 });
+  scene.drawSmallFigure({}, { row: 60, pose: 0 });
+  scene.drawFigure(ctx, 'overlord', 0, 0);
+  scene.drawFigure(ctx, 'tyrant', 0, 0);
   assert.ok(!paths().includes(routine));
   scene.drawSmallFigure({}, { daily: { col: 0, row: 0 } });
   await new Promise(resolve => setImmediate(resolve));

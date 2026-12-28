@@ -13,5 +13,5 @@
 ## 修改与检查
 
 1. [神兽站位](battle-of-kunlun/js/core/footing.js)、[出招预瞄](battle-of-kunlun/js/core/skill-targeting.js)和[动作高度](battle-of-kunlun/js/core/beast-motion.js)独立计算。[战斗模拟](battle-of-kunlun/js/engine/)与画面共用地形、轨迹和落点。联机需同步双方能观察到的变化。
-2. 更新[游戏规格](battle-of-kunlun/README.md)、[离线清单](battle-of-kunlun/sw.js)、[安装清单](battle-of-kunlun/manifest.webmanifest) 和入口资源版本。地图发生变化时核对首页、战场和小地图。
+2. 更新[游戏规格](battle-of-kunlun/README.md)、[安装清单](battle-of-kunlun/manifest.webmanifest) 与应用版本。按[修改游戏](../README.md#修改游戏)构建静态资源，自动生成[离线清单](battle-of-kunlun/sw.js)。地图发生变化时核对首页、战场和小地图。
 3. 在根目录运行 `npm test`、`npm run test:pages`。按[质量检查表](../docs/quality-checklist.md) 验证横屏、离线、备份与真实对局，再按[发布规范](../AGENTS.md) 交付。

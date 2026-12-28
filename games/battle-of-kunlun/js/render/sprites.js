@@ -7,10 +7,10 @@ export { artRevision } from './sprite-sheet.js';
 const grove = new SpriteSheet(new URL('../../art/wild-habits.webp?v=220', import.meta.url), { shared: true, deferred: true });
 // The shoal sheet packs 5 × 10 coloured views, followed by five rows
 // of half-size shadows for both directions of the fixed sun.
-const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=227', import.meta.url), { shared: true });
+const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=227', import.meta.url), { shared: true, deferred: true });
 const SHOAL_ROW = 10 * 5;
 const SHOAL_POSES = 10;
-const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url), { shared: true });
+const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url), { shared: true, deferred: true });
 const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=196', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
@@ -85,31 +85,31 @@ function drawPortrait(ctx, index, radius) {
 // The current match uses ten of the twenty large atlases. Do not fetch
 // or retain all of them when browsing the roster or trying a different kit.
 const figureUrls = [
-  new URL('../../art/scarlet-bird.webp?v=196', import.meta.url),
-  new URL('../../art/horned-eagle.webp?v=196', import.meta.url),
-  new URL('../../art/shield-turtle.webp?v=196', import.meta.url),
-  new URL('../../art/five-tails.webp?v=196', import.meta.url),
-  new URL('../../art/rain-dragon.webp?v=196', import.meta.url),
-  new URL('../../art/fire-crane.webp?v=196', import.meta.url),
-  new URL('../../art/thunder-bull.webp?v=196', import.meta.url),
-  new URL('../../art/nine-tails.webp?v=196', import.meta.url),
-  new URL('../../art/flying-fish.webp?v=196', import.meta.url),
-  new URL('../../art/striped-horse.webp?v=196', import.meta.url),
-  new URL('../../art/stone-crow.webp?v=196', import.meta.url),
-  new URL('../../art/quill-boar.webp?v=196', import.meta.url),
-  new URL('../../art/nine-heads.webp?v=196', import.meta.url),
-  new URL('../../art/twin-serpent.webp?v=196', import.meta.url),
-  new URL('../../art/gate-tiger.webp?v=196', import.meta.url),
-  new URL('../../art/flood-stag.webp?v=196', import.meta.url),
-  new URL('../../art/coil-leopard.webp?v=196', import.meta.url),
-  new URL('../../art/tiger-horse.webp?v=196', import.meta.url),
-  new URL('../../art/dancing-sun.webp?v=196', import.meta.url),
-  new URL('../../art/horned-fox.webp?v=196', import.meta.url),
+  ['../../art/scarlet-bird.webp', '../../art/turns/scarlet-bird.webp'],
+  ['../../art/horned-eagle.webp', '../../art/turns/horned-eagle.webp'],
+  ['../../art/shield-turtle.webp', '../../art/turns/shield-turtle.webp'],
+  ['../../art/five-tails.webp', '../../art/turns/five-tails.webp'],
+  ['../../art/rain-dragon.webp', '../../art/turns/rain-dragon.webp'],
+  ['../../art/fire-crane.webp', '../../art/turns/fire-crane.webp'],
+  ['../../art/thunder-bull.webp', '../../art/turns/thunder-bull.webp'],
+  ['../../art/nine-tails.webp', '../../art/turns/nine-tails.webp'],
+  ['../../art/flying-fish.webp', '../../art/turns/flying-fish.webp'],
+  ['../../art/striped-horse.webp', '../../art/turns/striped-horse.webp'],
+  ['../../art/stone-crow.webp', '../../art/turns/stone-crow.webp'],
+  ['../../art/quill-boar.webp', '../../art/turns/quill-boar.webp'],
+  ['../../art/nine-heads.webp', '../../art/turns/nine-heads.webp'],
+  ['../../art/twin-serpent.webp', '../../art/turns/twin-serpent.webp'],
+  ['../../art/gate-tiger.webp', '../../art/turns/gate-tiger.webp'],
+  ['../../art/flood-stag.webp', '../../art/turns/flood-stag.webp'],
+  ['../../art/coil-leopard.webp', '../../art/turns/coil-leopard.webp'],
+  ['../../art/tiger-horse.webp', '../../art/turns/tiger-horse.webp'],
+  ['../../art/dancing-sun.webp', '../../art/turns/dancing-sun.webp'],
+  ['../../art/horned-fox.webp', '../../art/turns/horned-fox.webp'],
 ];
 const figures = new Map();
 const wilds = {
-  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=224', import.meta.url), { shared: true }),
-  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=224', import.meta.url), { shared: true }),
+  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=224', import.meta.url), { shared: true, deferred: true }),
+  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=224', import.meta.url), { shared: true, deferred: true }),
 };
 
 function dropFigure(id) {
@@ -132,10 +132,10 @@ function loadFigure(id) {
   let sheet = figures.get(id);
   if (!sheet) {
     if (figures.size >= 10) dropFigure(figures.keys().next().value);
-    const url = figureUrls[id];
+    const [base, turns] = figureUrls[id];
     sheet = {
-      base: new SpriteSheet(url, { deferred: true }),
-      turns: new SpriteSheet(new URL(url.href.replace('/art/', '/art/turns/')), { deferred: true }),
+      base: new SpriteSheet(new URL(base, import.meta.url), { deferred: true }),
+      turns: new SpriteSheet(new URL(turns, import.meta.url), { deferred: true }),
     };
   } else {
     figures.delete(id);
@@ -152,13 +152,13 @@ export function prepareFigures(mechs, local) {
   own?.turns.prepare();
 }
 
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=233', import.meta.url), { shared: true });
-const passes = new SpriteSheet(new URL('../../art/passes.webp?v=244', import.meta.url), { shared: true });
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=233', import.meta.url), { shared: true, deferred: true });
+const passes = new SpriteSheet(new URL('../../art/passes.webp?v=244', import.meta.url), { shared: true, deferred: true });
 export function passSheet() {
   return ready(passes) ? passes.source : null;
 }
-const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=240', import.meta.url));
-const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=240', import.meta.url));
+const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=240', import.meta.url), { deferred: true });
+const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=240', import.meta.url), { deferred: true });
 
 // One reduced image per static sheet, independent of camera and team.
 // Store pixels only. Which opponents are visible changes every frame.
@@ -388,7 +388,7 @@ export class SpriteAtlas {
 
 // Terrain embellishments and units have the same camera and foot pivot as
 // the arena. One row of large props sits above the six small figures.
-const props = new SpriteSheet(new URL('../../art/shrines.webp?v=196', import.meta.url), { shared: true });
+const props = new SpriteSheet(new URL('../../art/shrines.webp?v=196', import.meta.url), { shared: true, deferred: true });
 const roots = new SpriteSheet(new URL('../../art/reed-roots.webp?v=242', import.meta.url), { deferred: true });
 
 export function drawRootStage(ctx, growth, size) {
