@@ -3,18 +3,20 @@ import { MIGU_TREES, onScree } from '../core/landmarks.js';
 import { isOnWater } from '../core/valley.js';
 import { clamp } from '../core/math.js';
 
-// Small PCM cuts share one decode. The longer pieces load independently,
+// Short cuts share one MP3 decode. The longer pieces load independently,
 // so visiting a drill doesn't require decoding the music or the night.
 const files = {
   weather: new URL('../../audio/weather.mp3?v=248', import.meta.url),
-  cuts: new URL('../../audio/valley-foley.wav?v=236', import.meta.url),
+  cuts: new URL('../../audio/valley-foley.mp3?v=286', import.meta.url),
   ridge: new URL('../../audio/sunlit-ridge.mp3?v=236', import.meta.url),
   night: new URL('../../audio/night-crossing.mp3?v=236', import.meta.url),
   canopy: new URL('../../audio/canopy.mp3?v=236', import.meta.url),
 };
+// Each cut has 120 ms of separation and includes a 44 ms tail so decoders
+// that retain encoder delay still play the attack and release of this cut only.
 const cuts = {
-  fall: [0, .935], wash: [1.003, 2], drop: [3.068, .576], spark: [3.71, .727],
-  drum: [4.502, 1.293], wing: [5.861, .62], snarl: [6.546, 1.012], bell: [7.624, 2.122],
+  fall: [.074, .985], wash: [1.129, 2.05], drop: [3.249, .626], spark: [3.945, .777],
+  drum: [4.792, 1.343], wing: [6.205, .67], snarl: [6.945, 1.062], bell: [8.077, 2.172],
 };
 
 // Names refer to sounds only. The authoritative simulation chooses
@@ -105,7 +107,7 @@ export class ValleyRecordings {
         const pending = this.ctx.decodeAudioData(data, resolve, reject);
         pending?.then(resolve, reject);
       });
-      const minimum = key === 'cuts' ? 9.75 : key === 'weather' ? 13.5 : 0;
+      const minimum = key === 'cuts' ? cuts.bell[0] + cuts.bell[1] : key === 'weather' ? 13.5 : 0;
       if (!buffer?.duration || buffer.duration < minimum) throw new Error('Incomplete recording');
       if (!this.closed) this.buffers.set(key, buffer);
     } catch {

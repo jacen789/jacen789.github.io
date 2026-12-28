@@ -22,7 +22,7 @@ import { getSkillAimSpec } from './engine/skills.js';
 import { clearGuidance, clearQueuedActions } from './engine/unit.js';
 import { canTravel, pilotTimeScale, portalAt } from './core/battle-guide.js';
 import { SimulationWorld } from './engine/world.js';
-import { MultiplayerController } from './net/multiplayer.js';
+import { loadActivities } from './platform/load-activities.js';
 import { syncSoloOptions } from './ui/preparation.js';
 import { CareerStore } from './platform/career.js';
 import { savePlayerProfile } from './platform/profile-store.js';
@@ -115,7 +115,7 @@ export class BattleOfKunlunApp {
       recoverButton: document.getElementById('btn-recover'),
       attackButton: document.getElementById('btn-attack'),
       isRotated: () => this.isCssLandscapeRotated(),
-      isDuelActive: () => this.multiplayer.active,
+      isDuelActive: () => this.multiplayer?.active,
       isPractice: () => Boolean(this.practice),
       ignoresCooldown: () => Boolean(this.practice && !this.world.practice?.liveCooldowns),
       getState: () => this._screenBlocked ? 'blocked' : this.practice?.lesson?.watching ? 'watching' : this.world.state,
@@ -160,7 +160,7 @@ export class BattleOfKunlunApp {
       onSignal: (kind, point) => this.hud.signals?.send(kind, this.hud.leaderboardExpanded ? null : point),
       onClosePopovers: () => this._closeOpenPopovers(),
       onConfirmOverlay: () => {
-        if (this.multiplayer.active) return;
+        if (this.multiplayer?.active) return;
         if (typeof document !== 'undefined' && document.getElementById('overlay-career')?.classList?.contains('visible')) return;
         if (this.world.state === 'menu') this.startGame(false);
         else if (this.world.state === 'gameover') this.startGame(this.world.aiEnabled);
@@ -169,39 +169,7 @@ export class BattleOfKunlunApp {
       onUnlockAudio: () => this.sound.unlock(),
     });
 
-    this.multiplayer = new MultiplayerController({
-      world: this.world,
-      bindDom: false,
-      onSound: (t, a) => this.playSound(t, a),
-      onVibrate: (p) => this.vibrate(p),
-      onStopBGM: () => this.sound.stopBGM(0.15),
-      onStartBGM: () => this.sound.startBGM(),
-      onKillFeed: (entry) => this.hud.pushKillFeed?.(entry, this.world.getLocalMech()?.team),
-      onResetInputs: () => this.input.resetInputs(),
-      onSetAI: (v, silent) => this.setAI(v, silent),
-      onSelectHero: (idx, persist) => this.selectHero(idx, persist),
-      onSelectCoreMod: idx => this.selectCoreMod(idx, false),
-      getCoreMod: () => this.soloCoreMod,
-      onSyncPauseUI: () => this.syncPauseUI(),
-      onSyncSkillUI: () => this.hud.syncSkillPads(this.world),
-      onSyncLeaderboardUI: () => this.hud.syncLeaderboard(this.world),
-      onSyncHudUI: () =>
-        this.hud.syncHUD(this.world, {
-          multiplayerActive: Boolean(this.multiplayer?.active),
-          bestKills: this.bestKills,
-          fps: this.fps,
-        }),
-      onTopBarClearance: () => this.updateTopBarClearance(),
-      onSetSoloSkinFallback: () => this.selectHero(this.soloHeroIdx, false),
-      onReturnToMenuOverlay: () => this.returnToMenu(true),
-      onMatchComplete: (m) => this._recordMultiplayerCareer(m),
-      onExportPoster: (m) => this._exportMultiplayerPoster(m),
-      getSoloHeroIdx: () => this.soloHeroIdx,
-      getSoloTeam: () => this.soloTeam,
-      getSoloCoreMod: () => this.soloCoreMod,
-      isAIEnabled: () => this.world.aiEnabled,
-      getAppVersion: () => APP_VERSION,
-    });
+    this.multiplayer = null;
 
     this.world.preferredHeroIdx = this.soloHeroIdx;
     this.world.preferredTeam = this.soloTeam;
@@ -214,9 +182,20 @@ export class BattleOfKunlunApp {
     this.syncPauseUI();
     this.hud.syncSkillPads(this.world);
     this.hud.syncLeaderboard(this.world, true);
-    this.multiplayer.bindDOM();
+    const room = document.getElementById('btn-multiplayer');
+    const open = async () => {
+      if (this.multiplayer) return; // On subsequent visits the room owns this button.
+      const features = await loadActivities();
+      if (!features || this._destroyed || this._screenBlocked || this.world.state !== 'menu' ||
+          this.practice || this.multiplayer || document.querySelector('dialog[open]')) return;
+      this.multiplayer = features.createRoom(this, APP_VERSION);
+      this.multiplayer.bindDOM();
+      if (!this.multiplayer?.active) this.multiplayer.open();
+    };
+    this._listen(room, 'click', open);
+    if (/^#room=/i.test(window.location.hash)) open();
 
-    if (opts.autoDemo !== false) {
+    if (opts.autoDemo !== false && !/^#room=/i.test(window.location.hash)) {
       this._checkLaunchParam();
     }
     if (opts.startLoop !== false) {
@@ -359,7 +338,7 @@ export class BattleOfKunlunApp {
     if (this.world.state !== 'playing') return false;
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
     if (this.practice) return this.practice.cast(slot, validAim, aimDistance);
-    if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
+    if (this.multiplayer?.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.triggerSkill(slot, validAim, aimDistance);
       this.vibrate(10);
       this.hud.syncSkillPads(this.world);
@@ -382,11 +361,11 @@ export class BattleOfKunlunApp {
     const start = !(unit.recallTimer > 0);
     if (start && !canStartRecall(unit)) return false;
     this._handleManualTakeover();
-    if (start && (unit.moveThrottle > .001 || unit.input?.attackHeld || this.multiplayer._attackHeld)) {
+    if (start && (unit.moveThrottle > .001 || unit.input?.attackHeld || this.multiplayer?._attackHeld)) {
       world.showBanner('停下再回城', '#9ae3ec', .8);
       return false;
     }
-    if (this.multiplayer.active && !this.multiplayer.host) {
+    if (this.multiplayer?.active && !this.multiplayer.host) {
       if (!this.multiplayer.connected) return false;
       this.multiplayer.sendInput(true, start);
       return true;
@@ -405,7 +384,7 @@ export class BattleOfKunlunApp {
     if (!canTravel(local, entry)) return false;
     this.input?.cancelWalk?.();
     this._handleManualTakeover();
-    if (this.multiplayer.active && !this.multiplayer.host) {
+    if (this.multiplayer?.active && !this.multiplayer.host) {
       return this.multiplayer.triggerPortal(entry.id);
     }
     const ok = world.requestPortal(local, entry.id);
@@ -419,7 +398,7 @@ export class BattleOfKunlunApp {
   requestRecover() {
     if (this.practice?.lesson) return false;
     if (this.world.state !== 'playing') return false;
-    if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
+    if (this.multiplayer?.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.triggerRecover();
       this.vibrate(12);
       this.hud.syncSkillPads(this.world);
@@ -446,7 +425,7 @@ export class BattleOfKunlunApp {
     this.world._camAttackAim = pilot && !pilot.dead && this._basicAim !== null
       ? { angle: this._basicAim, range: basicAttackPlan(this.world, pilot, this._basicAim).maxRange }
       : null;
-    if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
+    if (this.multiplayer?.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.setAttackHold?.(on, validAim);
       return;
     }
@@ -458,7 +437,7 @@ export class BattleOfKunlunApp {
     if (this.world.state !== 'playing') return false;
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
     if (this.practice) return this.practice.cast(-1, validAim);
-    if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
+    if (this.multiplayer?.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.triggerBasicAttack?.(validAim);
       return true;
     }
@@ -469,7 +448,7 @@ export class BattleOfKunlunApp {
   }
 
   _toggleAssist() {
-    if (this.multiplayer.active) return;
+    if (this.multiplayer?.active) return;
     this.soloAssist = !this.soloAssist;
     this.world.soloAssist = this.soloAssist;
     if (this.world.state === 'paused') {
@@ -483,7 +462,7 @@ export class BattleOfKunlunApp {
   startGame(aiEnabled = false) {
     if (this._screenBlocked) return;
     this.practice?.close();
-    if (this.multiplayer.active) {
+    if (this.multiplayer?.active) {
       this.multiplayer.leaveRoom();
     }
     this.input.resetInputs();
@@ -524,7 +503,7 @@ export class BattleOfKunlunApp {
 
   returnToMenu(fromMultiplayer = false) {
     if (this.practice) return this.practice.close();
-    if (!fromMultiplayer && this.multiplayer.active) {
+    if (!fromMultiplayer && this.multiplayer?.active) {
       this.multiplayer.leaveRoom();
       return;
     }
@@ -551,7 +530,7 @@ export class BattleOfKunlunApp {
     if (this.multiplayer?.recovery?.pending) return;
     if (this.practice) return this.practice.suspended ? this.practice.resume() : this.practice.suspend();
     if (this._screenBlocked && this.world.state !== 'playing') return;
-    if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {
+    if (this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match) {
       this.multiplayer.togglePause();
       return;
     }
@@ -623,7 +602,7 @@ export class BattleOfKunlunApp {
   }
 
   cycleSpeed() {
-    if (this.multiplayer.active) return;
+    if (this.multiplayer?.active) return;
     this.world.speedIdx = (this.world.speedIdx + 1) % SPEED_LEVELS.length;
     this.syncToolbarUI();
     this._savePreferences();
@@ -741,8 +720,8 @@ export class BattleOfKunlunApp {
   closeCareerModal() { closeAppCareerModal(); }
   _drainWorldAudioAndHaptics() { return drainAppWorldAudioAndHaptics(this); }
 
-  _checkLaunchParam() {
-    if (typeof window === 'undefined' || this.multiplayer.active || this._screenBlocked) return;
+  async _checkLaunchParam() {
+    if (typeof window === 'undefined' || this.multiplayer?.active || this._screenBlocked) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('demo') === '1' || params.get('ai') === '1') return this.startGame(true);
     if (['lesson', 'observe', 'roam', 'sight'].reduce((n, key) => n + params.getAll(key).length, 0) !== 1) return;
@@ -752,7 +731,7 @@ export class BattleOfKunlunApp {
       const hero = HERO_ROSTER.find(h => h.name === name);
       if (!hero && name !== '1') return;
       if (hero) this.selectHero(hero.idx, false);
-      openAppPractice(this, 'roam');
+      await openAppPractice(this, 'roam');
       const sites = params.getAll('site');
       if (sites.length === 1 && Object.hasOwn(LANDMARKS, sites[0])) this.practice?.atlas?.returnToSite(sites[0]);
       const skies = params.getAll('weather');
@@ -769,7 +748,7 @@ export class BattleOfKunlunApp {
     if (subjects.length && (subjects.length !== 1 || (!subject && subjects[0] !== 'combo'))) return;
     // Leave the card selected on return, without replacing the saved hero.
     this.selectHero(hero.idx, false);
-    openAppPractice(this, 'combo', undefined, 'watch', undefined, subject);
+    return openAppPractice(this, 'combo', undefined, 'watch', undefined, subject);
   }
 
   _startLoop() {
@@ -801,7 +780,7 @@ export class BattleOfKunlunApp {
     if (this._screenBlocked) {
       this.sound.listenToValley?.(null);
       const net = this.multiplayer;
-      if (net.active && net.connected && net.match) {
+      if (net?.active && net.connected && net.match) {
         net.setViewportBlocked(true);
         net.update(dt, this.fps);
         this.world.drainEvents();
@@ -820,7 +799,7 @@ export class BattleOfKunlunApp {
       return;
     }
 
-    if (this.multiplayer.active && this.multiplayer.match) {
+    if (this.multiplayer?.active && this.multiplayer.match) {
       this.multiplayer.update(dt, this.fps);
       const ev = this._drainWorldAudioAndHaptics();
       if (this.multiplayer.host && ev.netEvents.length > 0) {
@@ -845,7 +824,7 @@ export class BattleOfKunlunApp {
       }
     }
 
-    const quiet = this.world.state !== 'playing' || this.multiplayer.match?.paused;
+    const quiet = this.world.state !== 'playing' || this.multiplayer?.match?.paused;
     this.sound.listenToValley?.(quiet ? null : this.world);
     if (this.world.state !== 'menu') {
       const local = this.world.getLocalMech();
@@ -855,9 +834,9 @@ export class BattleOfKunlunApp {
       const boosting = Boolean(local && ((local.frenzyTimer || 0) > 0 || (local.hasteTimer || 0) > 0 || (local.redBuffTimer || 0) > 0));
       this.sound.setBGMMood({ danger, boosting });
 
-      const mpLive = Boolean(this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match);
+      const mpLive = Boolean(this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match);
       this.hud.syncHUD(this.world, {
-        multiplayerActive: this.multiplayer.active,
+        multiplayerActive: this.multiplayer?.active,
         matchTimeMs: mpLive ? this.multiplayer.match.simTime : null,
         bestKills: this.bestKills,
         fps: this.fps,
@@ -893,12 +872,13 @@ export class BattleOfKunlunApp {
       destination: this.input?.destination,
       tacticalMap: this.hud.leaderboardExpanded ? this.hud.elTacticalMap : null,
       touchAiming: this._touchAiming,
-      multiplayer: this.multiplayer.getCanvasOverlayState(),
+      multiplayer: this.multiplayer?.getCanvasOverlayState(),
       showThumbAlerts: Boolean(this._isTouchDevice),
     });
   }
 
   destroy() {
+    this._destroyed = true;
     this._clearConfirm();
     if (this._rafId && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this._rafId);
@@ -919,11 +899,7 @@ export class BattleOfKunlunApp {
         this.sound.ctx?.close?.();
       } catch {}
     }
-    if (typeof this.multiplayer.destroy === 'function') {
-      this.multiplayer.destroy();
-    } else {
-      this.multiplayer.cleanup?.();
-    }
+    this.multiplayer?.destroy();
     for (const off of this._cleanups) off?.();
     this._cleanups.length = 0;
   }

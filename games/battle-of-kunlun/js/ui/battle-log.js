@@ -267,11 +267,11 @@ export function bindBattleLog(app, review) {
     openDialog(dialog);
     refresh(app.world);
   };
-  function tryNote(action, index, slot) {
+  async function tryNote(action, index, slot) {
     if (app.world.state !== 'gameover' || app._screenBlocked || app.multiplayer?.active || app.practice) return;
     const offset = list.scrollTop;
     closeDialog(dialog);
-    review(action);
+    await review(action);
     if (!app.practice) return;
     app.practice.resumeReport = () => {
       openReport('note');

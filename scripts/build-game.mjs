@@ -1,7 +1,7 @@
 // Build the files served directly by GitHub Pages. No development server is needed.
 import { build, version as esbuild } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,25 +36,38 @@ function pinMedia(source) {
     });
 }
 
+// Keep all chunks beside app.js so URLs relative to import.meta.url still
+// point at the same images and sounds. Use the same casing for files and imports.
+const chunkPattern = /\b(?:activities|chunk)-[A-Z0-9]{8}\.js\b/g;
+const normalizeChunks = text => text.replace(chunkPattern, name => name.toLowerCase());
 for (const [entry, output] of [['js/app.js', 'dist/js/app.js'], ['css/app.css', 'dist/app.css']]) {
+  const split = entry.endsWith('.js');
   const result = await build({
-    absWorkingDir: game, entryPoints: [entry], outfile: output, write: false,
+    absWorkingDir: game, entryPoints: [entry], write: false,
+    ...(split ? { outdir: dirname(output), splitting: true, chunkNames: '[name]-[hash]' } : { outfile: output }),
     bundle: true, minify: true, format: 'esm', charset: 'utf8', target: 'es2020',
     legalComments: 'inline', external: ['../art/*'], metafile: true,
     // The portal pins shared modules for native imports. Bundle that same file once.
     plugins: [{
       name: 'shared-modules',
       setup(builder) {
+        // Pin before esbuild hashes the chunks so a media update changes its importing chunk.
+        builder.onLoad({ filter: /\.js$/ }, ({ path }) => ({ contents: pinMedia(readFileSync(path, 'utf8')) }));
         builder.onResolve({ filter: /\.js\?v=\d+$/ }, ({ path, resolveDir }) =>
           ({ path: resolve(resolveDir, path.split('?')[0]) }));
       },
     }],
   });
   for (const input of Object.keys(result.metafile.inputs)) inputs.add(input);
-  for (const file of result.outputFiles) outputs.set(local(file.path), pinMedia(file.text));
+  for (const file of result.outputFiles) outputs.set(normalizeChunks(local(file.path)), normalizeChunks(pinMedia(file.text)));
 }
 
-const index = read('index.html').replace(/(name="application-version" content=")\d+"/, '$1' + release + '"')
+const scripts = [...outputs.keys()].filter(name => name.startsWith('dist/js/')).sort();
+const preload = scripts.filter(name => name.startsWith('dist/js/chunk-'))
+  .map(name => '  <link rel="modulepreload" href="./' + name + '" />\n').join('');
+const index = read('index.html').replace(/^  <link rel="modulepreload" href="\.\/dist\/js\/[^"]+" \/>\n/gm, '')
+  .replace('  <script defer data-mobile=', preload + '  <script defer data-mobile=')
+  .replace(/(name="application-version" content=")\d+"/, '$1' + release + '"')
   .replace(/("(?:\.\/)?(?:icons\/icon\.svg|manifest\.webmanifest|dist\/[\w/.-]+)\?v=)\d+"/g, '$1' + release + '"');
 outputs.set('index.html', pinMedia(index));
 const portal = read('../../index.html').replace(/(id="battle-of-kunlun" data-release=")\d+"/, '$1' + release + '"');
@@ -63,7 +76,7 @@ outputs.set('../../index.html', portal);
 // Paths are unversioned inside the code cache. Its name belongs to one release.
 const shell = [
   './', './index.html', './classic.html', './manifest.webmanifest', '../../shared/fx.css', '../../shared/mobile.js',
-  './dist/js/app.js', './dist/app.css', ...readdirSync(join(game, 'icons')).sort().map(name => './icons/' + name),
+  ...scripts.map(name => './' + name), './dist/app.css', ...readdirSync(join(game, 'icons')).sort().map(name => './icons/' + name),
   ...readdirSync(join(game, 'vendor')).sort().filter(name => /\.(js|html)$/.test(name)).map(name => './vendor/' + name),
 ];
 const worker = [
@@ -79,7 +92,7 @@ const worker = [
   ...Object.entries(media).map(([path, hash]) => "  '" + path + "': '" + hash + "',"),
   '};',
   '',
-  'registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL, MEDIA);',
+  `registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL, MEDIA, ${Object.keys(media).reduce((n, file) => n + readFileSync(join(game, file)).length, 0)});`,
   '',
 ].join('\n');
 outputs.set('sw.js', worker);
@@ -90,6 +103,11 @@ const artifacts = Object.fromEntries([...outputs].filter(([name]) => !name.start
   .map(([path, text]) => [path, digest(text)]));
 outputs.set('dist/build.json', JSON.stringify({ esbuild, release, inputs: hashes, outputs: artifacts }, null, 2) + '\n');
 
+for (const name of existsSync(join(game, 'dist/js')) ? readdirSync(join(game, 'dist/js')) : []) {
+  if (!/^(?:chunk|activities)-[a-z0-9]{8}\.js$/.test(name) || outputs.has('dist/js/' + name)) continue;
+  if (check) throw new Error(name + ' is stale. Run npm run build:game.');
+  unlinkSync(join(game, 'dist/js/', name));
+}
 for (const [name, data] of outputs) {
   const path = join(game, name);
   if (existsSync(path) && data === read(name)) continue;

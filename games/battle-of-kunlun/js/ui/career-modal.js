@@ -3,7 +3,12 @@ import { getLengthTier, matchRows } from '../core/roster.js';
 import { computeMatchScore, fieldScoreRows } from '../core/match-score.js';
 import { remainingJadeHp } from '../engine/objectives.js';
 import { getMechLength } from '../engine/unit.js';
-import { downloadBattlePoster } from '../platform/poster.js';
+import { loadActivities } from '../platform/load-activities.js';
+
+async function savePoster(report) {
+  const features = await loadActivities();
+  features?.downloadBattlePoster(report);
+}
 
 let _careerPreviousFocus = null;
 
@@ -50,7 +55,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
       }));
   }
   const myRow = players.find((p) => p.isSelf);
-  downloadBattlePoster({
+  return savePoster({
     victory: win,
     remainingJadeHp: remainingJadeHp(world, win ? myTeam : 1 - myTeam),
     usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),
@@ -94,7 +99,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   }));
   const myRow = players.find((p) => p.isSelf);
   const rawDurationMs = m.summary?.duration || m.simTime || 0;
-  downloadBattlePoster({
+  return savePoster({
     victory: win,
     multiplayer: true,
     remainingJadeHp: m.summary?.remainingJadeHp,

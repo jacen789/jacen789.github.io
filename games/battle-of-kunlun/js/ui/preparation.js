@@ -49,7 +49,7 @@ export function bindPreparation(app, bindBtn, practice) {
   }
   app._listen(training, 'click', e => {
     const action = e.target.closest('button');
-    if (!action || action.id === 'offline-download' || action.hasAttribute('data-dismiss')) return;
+    if (!action || action.closest('#offline-media') || action.hasAttribute('data-dismiss')) return;
     closeDialog(training);
     if (action.dataset.drill) practice(action.dataset.drill);
     if (action.id === 'roam-valley') practice('roam');

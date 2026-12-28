@@ -48,9 +48,19 @@ function browser() {
     };
     runInNewContext(source, context);
     const hashes = Object.fromEntries(Object.entries(files).map(([key, value]) => [key, digest(value)]));
-    context.registerAppShell('arena-', 'arena-v' + version, ['./', './app.js'], hashes);
+    context.registerAppShell('arena-', 'arena-v' + version, ['./', './app.js'], hashes, 150);
     return {
       run(type) { return new Promise((resolve, reject) => listeners[type]({ waitUntil: task => task.then(resolve, reject) })); },
+      async manage(action = 'status') {
+        const updates = [];
+        let job;
+        listeners.message({ data: { type: 'offline-media', action },
+          source: { url: scope }, ports: [{ postMessage(result) { updates.push({ ...result }); } }],
+          waitUntil(task) { job = task; } });
+        assert.ok(job);
+        await job;
+        return updates;
+      },
       get(path) {
         let response;
         listeners.fetch({ request: new Request(url(path)), respondWith(value) { response = value; } });
@@ -67,6 +77,11 @@ test('a code-only release reuses every file, changed art waits for activation an
   const previous = release(2, files);
   await previous.run('install');
   await previous.run('activate');
+  assert.deepEqual(requested, []);
+  assert.deepEqual(await previous.manage(), [{ state: 'ready', count: 0, total: 2, bytes: 150 }]);
+  const first = await previous.manage('download');
+  assert.deepEqual(first.map(item => item.count), [0, 1, 2, 2]);
+  assert.equal(first.at(-1).state, 'ready');
   assert.equal(requested.length, 2);
   requested.length = 0;
   const same = release(3, files);
@@ -78,9 +93,10 @@ test('a code-only release reuses every file, changed art waits for activation an
   other.set(scope, new Response('unrelated'));
   const next = release(4, { ...files, [asset]: 'new image' });
   await next.run('install');
-  assert.deepEqual(requested, [[asset, 'default']]);
+  assert.deepEqual(requested, []);
   assert.equal(await (await same.get(asset + '?old')).text(), 'first image');
   assert.equal(await (await next.get(asset)).text(), 'new image');
+  assert.deepEqual(requested, [[asset, 'default']]);
   assert.equal(cache('arena-media').size, 3);
   await next.run('activate');
   assert.equal(cache('arena-media').size, 2);
@@ -100,29 +116,63 @@ test('migrate identical bytes from a single-bucket install and retry a stale med
     if (stale) { stale = false; return 'stale'; }
   });
   await app.run('install');
+  await app.run('activate');
+  assert.deepEqual(requested, []);
+  assert.equal((await app.manage())[0].count, 1);
+  await app.manage('download');
   assert.deepEqual(requested, [[clip, 'default'], [clip, 'reload']]);
   assert.equal(await (await app.get(asset)).text(), 'land');
   assert.equal(await (await app.get(clip)).text(), 'call');
   assert.equal(await legacy.get(url(clip)).text(), 'old call');
 });
 
-test('a corrupt new file never publishes the entry and retry reuses the other downloads', async () => {
+test('a corrupt file cannot complete the media pack or block the shell and retry only fetches the missing bytes', async () => {
   const { cache, storage, requested, release } = browser();
   const before = release(2, { [asset]: 'a' });
   await before.run('install');
   await before.run('activate');
   const files = { [asset]: 'b', [clip]: 'call' };
   const after = release(3, files, path => path === clip ? 'bad' : null);
-  await assert.rejects(after.run('install'), /Incomplete media/);
-  assert.ok(!storage.has('arena-v3'));
-  assert.ok(cache('arena-v2').has(scope));
+  await after.run('install');
+  assert.ok(storage.has('arena-v3'));
+  assert.deepEqual(requested, []);
   assert.equal(await (await before.get(asset)).text(), 'a');
+  await after.run('activate');
+  const steps = await after.manage('download');
+  assert.equal(steps.at(-1).state, 'failed');
+  assert.equal(steps.at(-1).count, 1);
+  assert.ok(cache('arena-v3').has(scope));
+  assert.ok(!storage.has('arena-v2'));
   requested.length = 0;
   const fixed = release(3, files);
-  await fixed.run('install');
-  assert.deepEqual(requested, [[clip, 'default']]);
   await fixed.run('activate');
+  const retry = await fixed.manage('download');
+  assert.equal(retry.at(-1).state, 'ready');
+  assert.equal(retry.at(-1).count, 2);
+  assert.deepEqual(requested, [[clip, 'default']]);
   cache('arena-media').clear();
   assert.equal(await (await fixed.get(clip + '?v=1')).text(), 'call');
   assert.equal(cache('arena-media').size, 1);
+});
+
+test('concurrent play and download share a request, and explicit clear leaves code and other works alone', async () => {
+  const { cache, requested, release } = browser();
+  const app = release(4, { [asset]: 'a', [clip]: 'b' });
+  cache('other-media').set(scope, new Response('other'));
+  await app.run('install');
+  await app.run('activate');
+  const [a, b, batch, joined] = await Promise.all([
+    app.get(asset), app.get(asset), app.manage('download'), app.manage('download'),
+  ]);
+  assert.deepEqual(await Promise.all([a.text(), b.text()]), ['a', 'a']);
+  assert.deepEqual(batch.at(-1), joined.at(-1));
+  assert.equal(batch.at(-1).count, 2);
+  assert.equal(requested.length, 2);
+  assert.equal((await app.manage('clear')).at(-1).count, 0);
+  assert.ok(cache('arena-v4').has(scope));
+  assert.ok(cache('other-media').has(scope));
+  assert.equal(requested.length, 2);
+  assert.equal(await (await app.get(clip)).text(), 'b');
+  assert.equal(requested.length, 3);
+  assert.equal((await app.manage())[0].count, 1);
 });

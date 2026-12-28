@@ -50,7 +50,10 @@ def join(browser, server_url, relay, seat, errors):
         constructor(opts, ...args) { super({ ...opts, iceServers: [] }, ...args); }
     }""")
     page.goto(server_url)
-    page.wait_for_function('window.__BATTLE_OF_KUNLUN__?.multiplayer')
+    page.wait_for_function('window.__BATTLE_OF_KUNLUN__?.lobby')
+    page.evaluate('document.fonts.ready')
+    page.locator('#btn-multiplayer').click()
+    page.wait_for_function('window.__BATTLE_OF_KUNLUN__?.multiplayer?.transport')
     page.evaluate("""() => {
         window.app = window.__BATTLE_OF_KUNLUN__;
         window.room = app.multiplayer;
@@ -62,8 +65,6 @@ def join(browser, server_url, relay, seat, errors):
             receive(message);
         };
     }""")
-    page.evaluate('document.fonts.ready')
-    page.locator('#btn-multiplayer').click()
     page.locator('#duel-name').fill(['霁川', '长林', '秋谷'][seat])
     page.locator('.duel-swatch[data-hero-idx="2"]').click()
     page.locator('#duel-room').fill('TESTROOM')

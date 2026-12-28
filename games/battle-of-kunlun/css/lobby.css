@@ -475,7 +475,11 @@
   }
   & .training-modes { grid-template-columns: 1fr 1fr }
   & .training-modes button { padding-block: 14px; font-size: 16px }
-  & :is(#guide-btn, #offline-download) { width: 100%; margin-top: 10px; background: transparent; color: #bfdee1 }
+  & .training-tools { display: flex; margin-top: 10px; gap: 7px; flex-wrap: wrap }
+  & #guide-btn { flex: 1 0 auto }
+  & #offline-media:not([hidden]) { flex: 2 1 292px; display: flex; gap: 6px }
+  & #offline-download { flex: 1 1 215px; font-variant-numeric: tabular-nums }
+  & :is(#guide-btn, #offline-media button) { background: transparent; color: #bfdee1 }
   & #difficulty-detail { padding-block: 10px }
   & .solo-choice {
     display: grid;
@@ -494,7 +498,7 @@
     & header { margin-bottom: 1px; margin-top: 0 }
     & h2 { font-size: 18px }
     & h3 { margin-block: 4px }
-    & #guide-btn { margin-top: 4px }
+    & .training-tools { margin-top: 4px }
     & #difficulty-detail, & .solo-choice { padding-block: 5px }
     & .training-modes button { padding-block: 5px }
     & .training-trials { row-gap: 3px }
@@ -627,4 +631,17 @@
     & #lesson-routes button, & #lesson-feature button { min-height: 48px }
     & #lesson-singles button { min-height: 45px }
   }
+}
+
+#activity-status {
+  position: fixed;
+  inset: auto auto max(20px, env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  z-index: 110;
+  background: #0b252cf5;
+  color: #def8ed;
+  border-radius: 10px;
+  padding: 9px 15px;
+  font: 600 14px/1.4 var(--fx-font-sans);
+  pointer-events: none;
 }

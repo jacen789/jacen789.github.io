@@ -271,7 +271,10 @@ test('the published bundle, source inputs and offline media revisions are curren
     assert.equal(digest(path.join(dir, file)), expected, file + ' changed, run npm run build:game');
   }
   const assets = [...worker.matchAll(/'(\.\/(?:art|audio)\/[^']+)': '([a-f0-9]{64})'/g)];
-  const urls = ['dist/app.css', 'dist/js/app.js', 'index.html'].map(name => fs.readFileSync(path.join(dir, name), 'utf8')).join('\n');
+  const scripts = Object.keys(record.outputs).filter(name => name.startsWith('dist/js/'));
+  assert.ok(scripts.some(name => name.startsWith('dist/js/activities-')));
+  for (const name of scripts) assert.ok(worker.includes("'./" + name + "'"), 'Offline module ' + name);
+  const urls = ['dist/app.css', ...scripts, 'index.html'].map(name => fs.readFileSync(path.join(dir, name), 'utf8')).join('\n');
   const paths = new Set(assets.map(m => m[1]));
   for (const name of ['art', 'audio']) {
     for (const file of walkFiles(path.join(dir, name))) {

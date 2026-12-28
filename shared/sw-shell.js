@@ -25,28 +25,13 @@ async function fetchMedia(file, retry = false) {
   return response;
 }
 
-async function installShell(cacheName, shellUrls, entry, media) {
+async function installShell(cacheName, shellUrls, entry) {
   const cache = await caches.open(cacheName);
   const files = [...shellUrls].map(url => new Request(url, { cache: 'reload' }));
   const root = files.find(file => file.url === entry);
   const existing = !root || (await cache.keys()).length > 0;
   const pending = existing ? [] : files.filter(file => file !== root).map(file =>
     () => retryFile(() => cache.add(file)));
-  if (media.files.size) {
-    const store = await caches.open(media.name);
-    // A player can update straight from a single-bucket release. Only trust
-    // those unversioned bytes after verifying them against today's manifest.
-    const previous = (await caches.keys()).reverse().find(name => name !== cacheName && media.ownsVersion(name));
-    const legacy = previous && await caches.open(previous);
-    for (const file of media.files.values()) {
-      pending.push(async () => {
-        if (await store.match(file.key)) return;
-        const prior = await legacy?.match(file.url);
-        const response = await matchesDigest(prior, file.hash) ? prior : await retryFile(retry => fetchMedia(file, retry));
-        await store.put(file.key, response);
-      });
-    }
-  }
 
   let failure;
   async function download() {
@@ -68,7 +53,117 @@ async function installShell(cacheName, shellUrls, entry, media) {
   }
 }
 
-function registerAppShell(cachePrefix, cacheName, appShell, hashes = {}) {
+// Only the active worker writes media. A release can install while another tab
+// still has a match in progress. Never fetch art on install or activation.
+async function activateMedia(media, names, oldName) {
+  if (!media.files.size) return;
+  const live = new Set([...media.files.values()].map(file => file.key));
+  if (names.includes(media.name)) {
+    const store = await caches.open(media.name);
+    for (const request of await store.keys()) if (!live.has(request.url)) await store.delete(request);
+  } else if (oldName) {
+    // Reuse any matching bytes from a pre-split version without going online.
+    const legacy = await caches.open(oldName);
+    const store = await caches.open(media.name);
+    for (const file of media.files.values()) {
+      const response = await legacy.match(file.url);
+      if (await matchesDigest(response, file.hash)) await store.put(file.key, response);
+    }
+  }
+}
+
+function mediaRequests(media) {
+  const pending = new Map();
+  let job;
+  // A match can start while a download is running. Share the transfer, never
+  // fail a playable response just because Cache Storage ran out of space.
+  async function load(file) {
+    const store = await caches.open(media.name).catch(() => null);
+    const previous = await store?.match(file.key).catch(() => null);
+    if (previous) return { response: previous, saved: true };
+    const response = await retryFile(retry => fetchMedia(file, retry));
+    if (store) {
+      try {
+        await store.put(file.key, response.clone());
+        return { response, saved: true };
+      } catch { /* The caller may still use the network response. */ }
+    }
+    return { response, saved: false };
+  }
+  function get(file) {
+    if (!pending.has(file)) pending.set(file, load(file).finally(() => pending.delete(file)));
+    return pending.get(file);
+  }
+  async function status() {
+    const store = await caches.open(media.name);
+    const keys = new Set((await store.keys()).map(request => request.url));
+    return [...media.files.values()].filter(file => !keys.has(file.key));
+  }
+  async function complete(missing, update) {
+    let count = media.files.size - missing.length;
+    update(count);
+    let error;
+    async function next() {
+      while (!error && missing.length) {
+        try {
+          const { saved } = await get(missing.shift());
+          if (!saved) throw new Error('Storage unavailable');
+          update(++count);
+        } catch (e) { error = e; }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, missing.length) }, next));
+    if (error) throw error;
+  }
+  async function manage(action, send) {
+    if (job) {
+      job.ports.add(send);
+      if (job.progress) send(job.progress);
+      return job.finished;
+    }
+    const total = media.files.size;
+    const ports = new Set([send]);
+    const report = message => {
+      for (const notify of ports) notify({ total, bytes: media.bytes, ...message });
+    };
+    if (action === 'status') {
+      const missing = await status();
+      report({ state: 'ready', count: total - missing.length });
+      return;
+    }
+    job = { ports };
+    job.finished = (async () => {
+      try {
+        if (action === 'clear') {
+          await Promise.allSettled([...pending.values()]);
+          await caches.delete(media.name);
+        } else {
+          await complete(await status(), count => {
+            job.progress = { state: 'progress', count, total, bytes: media.bytes };
+            report(job.progress);
+          });
+        }
+        const count = total - (await status()).length;
+        report({ state: action === 'download' && count < total ? 'failed' : 'ready', count });
+      } catch {
+        const missing = await status().catch(() => null);
+        report({ state: 'failed', count: missing ? total - missing.length : 0 });
+      } finally { job = null; }
+    })();
+    return job.finished;
+  }
+  self.addEventListener('message', event => {
+    const { type, action } = event.data || {};
+    const port = event.ports?.[0];
+    if (type !== 'offline-media' || !port || !['status', 'download', 'clear'].includes(action)) return;
+    if (event.source?.url && !event.source.url.startsWith(self.registration.scope)) return;
+    event.waitUntil(manage(action, result => port.postMessage(result))
+      .catch(() => port.postMessage({ state: 'unavailable' })));
+  });
+  return async file => (await get(file)).response.clone();
+}
+
+function registerAppShell(cachePrefix, cacheName, appShell, hashes = {}, bytes = 0) {
   if (typeof self === 'undefined' || !self.registration) return;
   const scope = self.registration.scope;
   const absolute = path => new URL(path, scope).href;
@@ -76,15 +171,16 @@ function registerAppShell(cachePrefix, cacheName, appShell, hashes = {}) {
   const media = {
     name: cachePrefix + 'media',
     ownsVersion: name => name.startsWith(cachePrefix) && /^v\d+$/.test(name.slice(cachePrefix.length)),
-    files: new Map(),
+    files: new Map(), bytes,
   };
   for (const [path, hash] of Object.entries(hashes)) {
     const url = absolute(path);
     media.files.set(url, { url, hash, key: url + '?sha256=' + hash, request: url + '?v=' + hash.slice(0, 16) });
   }
 
+  const getMedia = mediaRequests(media);
   self.addEventListener('install', event => {
-    event.waitUntil(installShell(cacheName, shellUrls, scope, media));
+    event.waitUntil(installShell(cacheName, shellUrls, scope));
   });
 
   // No skipWaiting. A match in a second tab still needs its exact assets.
@@ -92,12 +188,9 @@ function registerAppShell(cachePrefix, cacheName, appShell, hashes = {}) {
     event.waitUntil((async () => {
       const names = await caches.keys();
       const obsolete = names.filter(name => media.ownsVersion(name) && name !== cacheName);
+      // Cache eviction must never make an otherwise valid shell unusable.
+      await activateMedia(media, names, obsolete[obsolete.length - 1]).catch(() => {});
       await Promise.all(obsolete.map(name => caches.delete(name)));
-      if (names.includes(media.name)) {
-        const store = await caches.open(media.name);
-        const live = new Set([...media.files.values()].map(file => file.key));
-        for (const key of await store.keys()) if (!live.has(key.url)) await store.delete(key);
-      }
       await self.clients.claim();
     })());
   });
@@ -108,13 +201,14 @@ function registerAppShell(cachePrefix, cacheName, appShell, hashes = {}) {
     url.search = '';
     url.hash = '';
     const file = media.files.get(url.href);
-    if (!file && !shellUrls.has(url.href)) return;
+    if (file) return event.respondWith(getMedia(file));
+    if (!shellUrls.has(url.href)) return;
     event.respondWith((async () => {
-      const store = await caches.open(file ? media.name : cacheName);
-      const key = file?.key || url.href;
+      const store = await caches.open(cacheName);
+      const key = url.href;
       const cached = await store.match(key);
       if (cached) return cached;
-      const fresh = file ? await fetchMedia(file) : await fetch(event.request);
+      const fresh = await fetch(event.request);
       if (fresh.ok) await store.put(key, fresh.clone()).catch(() => {});
       return fresh;
     })());

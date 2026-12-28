@@ -195,7 +195,7 @@
     "files": {
       "games/battle-of-kunlun/js/audio/sound-engine.js": "bee7156f7e624f30c797f1fe7e14446d273506a4fe979d393cdf7ae0023f51c2",
       "shared/synth.js": "01e472b14feed02ef97c9b36413e749beb1dd704d29e7a9d50b4b1cf1a8d3d24",
-      "games/battle-of-kunlun/js/audio/valley-recordings.js": "9863214c322634b1ec4489a14ff1f74b9688116978ad4fdfa56177d32ad1b1f8"
+      "games/battle-of-kunlun/js/audio/valley-recordings.js": "a8e1bf4c4e6515ebe257d8b145c025cac04183cebe657f47b3190218353ea436"
     }
   },
   "field-sound": {
@@ -217,13 +217,13 @@
     }
   },
   "mountain-recordings": {
-    "source": "本作使用 OpenAI Sound 生成的独立器乐与环境、动作素材，经筛选、裁切、滤波、调音和转码。两首器乐为《岭上行》和《夜渡》。不使用参考曲、第三方录音或语音。",
+    "source": "本作使用 OpenAI Sound 生成的独立器乐与环境、动作素材，经筛选、裁切、滤波、调音和转码。两首器乐为《岭上行》和《夜渡》。动作拟音沿用原有八段录音，增加切片间隔后转为单声道 MP3。不使用参考曲、第三方录音或语音。",
     "review": "原始音频与生成说明分开保留。核对发布时工具使用条款、音频清单和导出校验。生成内容不保证排他性。",
     "files": {
       "games/battle-of-kunlun/audio/canopy.mp3": "432a05b3ab5f6b44872a1dfb44ab7b89c7a89b1533b1ea725967b0988e9d52b0",
       "games/battle-of-kunlun/audio/night-crossing.mp3": "bcd1a15185760a99b9853394bc44a533fd757c12d408728db72f967738fb49f4",
       "games/battle-of-kunlun/audio/sunlit-ridge.mp3": "05d7cac0c7c0578d79b0a87fc8d7e6d278981ace668306ef746374630596ac64",
-      "games/battle-of-kunlun/audio/valley-foley.wav": "24e195dac25874e7c37a26fbd0546ea42a27a8c958b411bfc464fda6899f3561"
+      "games/battle-of-kunlun/audio/valley-foley.mp3": "c8a9682273b091d4e1c0806fe595b26182f442489fc25543efd2f16730f701b8"
     }
   },
   "kunlun-gates": {

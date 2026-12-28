@@ -291,7 +291,7 @@ def check_overview(page, touch):
     assert '乘黄' in page.locator('#first-pick').inner_text()
     assert page.locator('#manual-map [data-breach]').count() == 3
     press(page, '#field-lessons [data-actor="6"]', touch)
-    page.wait_for_function(APP + '.practice?.lesson?.round.lesson?.subject === "trait"')
+    page.wait_for_function(APP + '.practice?.lesson?.round?.lesson?.subject === "trait"')
     assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == 6
     press(page, '#practice-close', touch)
     assert page.locator('#reading-overview').is_visible()
@@ -511,9 +511,9 @@ def check_guide(page, touch):
 
 
 def follow_keys(page, touch, keys):
-    lesson = APP + '.practice.lesson'
+    lesson = APP + '?.practice?.lesson'
     for i, key in enumerate(keys):
-        page.wait_for_function(lesson + f'.index === {i} && ' + lesson + '.phase === "cue"')
+        page.wait_for_function(lesson + f'?.index === {i} && ' + lesson + '?.phase === "cue"')
         assert page.locator('#combo-keys [aria-current]').inner_text() == key
         assert page.locator('.lesson-cue .skill-keycap').inner_text() == key
         check_hit(page, '.lesson-cue')
@@ -521,11 +521,11 @@ def follow_keys(page, touch, keys):
             press(page, '.lesson-cue', True)
         else:
             page.keyboard.press(key.lower())
-    page.wait_for_function(lesson + '.phase === "finished"')
+    page.wait_for_function(lesson + '?.phase === "finished"')
 
 
 def check_lesson(page, touch):
-    lesson = APP + '.practice.lesson'
+    lesson = APP + '?.practice?.lesson'
     press(page, '#learn-combo', touch)
     assert page.locator('#lesson-routes button').count() == 3
     assert page.locator('#lesson-routes kbd').first.text_content() == 'Q → J → J → F → J'
@@ -537,15 +537,15 @@ def check_lesson(page, touch):
     press(page, '#learn-combo', touch)
     press(page, '#lesson-routes [data-subject="combo"]', touch)
     page.wait_for_function(APP + '.practice?.lesson?.mode === "watch"')
-    page.wait_for_function(lesson + '.index >= 1')
+    page.wait_for_function(lesson + '?.index >= 1')
     assert page.locator('#combo-keys kbd').all_text_contents() == list('QJJFJ')
     press(page, '#combo-show', touch)
     assert page.evaluate(APP + '.practice.suspended')
     press(page, '#combo-follow', touch)
     press(page, '#btn-attack', touch)
-    assert page.evaluate(lesson + '.wrong && ' + APP + '.world.simTime === 0')
+    assert page.evaluate(lesson + '?.wrong && ' + APP + '.world.simTime === 0')
     follow_keys(page, touch, 'QJJFJ')
-    assert page.evaluate(lesson + '.round.hits === 5')
+    assert page.evaluate(lesson + '?.round.hits === 5')
     press(page, '#practice-scene', touch)
     assert page.evaluate('!' + lesson + ' && ' + APP + '.world.practice.exchange.hits === 0')
     assert page.locator('.lesson-cue').count() == 0
@@ -555,10 +555,10 @@ def check_lesson(page, touch):
     press(page, '#guide-btn', touch)
     check_hit(page, '#manual-show')
     press(page, '#manual-show', touch)
-    assert page.evaluate(lesson + '.mode === "watch"')
-    page.wait_for_function(lesson + '.phase === "finished"', timeout=30000)
+    assert page.evaluate(lesson + '?.mode === "watch"')
+    page.wait_for_function(lesson + '?.phase === "finished"', timeout=30000)
     assert page.locator('#combo-show').inner_text() == '看原速'
-    last_at = page.evaluate(lesson + '.lastCastAt')
+    last_at = page.evaluate(lesson + '?.lastCastAt')
     # The last J kills immediately. Observing the actual pads catches
     # a release cleared by the result display in that same frame.
     playback = page.evaluate_handle("""() => {
@@ -573,27 +573,28 @@ def check_lesson(page, touch):
         return () => { observer.disconnect(); return shown; };
     }""")
     press(page, '#combo-show', touch)
-    assert page.evaluate(lesson + '.mode === "realtime"')
-    page.wait_for_function(lesson + '.phase === "finished"')
+    assert page.evaluate(lesson + '?.mode === "realtime"')
+    page.wait_for_function(lesson + '?.phase === "finished"')
     assert playback.evaluate('read => read()') == [[key, key] for key in 'QJJFJ']
     playback.dispose()
-    assert page.evaluate(lesson + '.lastCastAt') == last_at
-    assert page.evaluate(lesson + '.round.hits === 5')
+    assert page.evaluate(lesson + '?.lastCastAt') == last_at
+    assert page.evaluate(lesson + '?.round.hits === 5')
     assert page.locator('#practice-reset').inner_text() == '再看'
     assert page.locator('#combo-show').inner_text() == '看慢放'
     press(page, '#combo-show', touch)
-    assert page.evaluate(lesson + '.mode === "watch"')
+    assert page.evaluate(lesson + '?.mode === "watch"')
     press(page, '#practice-close', touch)
 
 
 def check_lesson_library(page, touch):
-    lesson = APP + '.practice.lesson'
+    lesson = APP + '?.practice?.lesson'
     press(page, '#hero-orb-e', touch)
     assert '御兵' in page.locator('#learn-skill').get_attribute('aria-label')
     press(page, '#learn-skill', touch)
+    page.wait_for_function(lesson + '?.round?.lesson?.subject === "E"')
     assert page.locator('#combo-keys kbd').all_text_contents() == ['E']
     assert '御兵' in page.locator('#combo-keys').inner_text()
-    page.wait_for_function(lesson + '.phase === "finished"')
+    page.wait_for_function(lesson + '?.phase === "finished"')
     assert '截住来箭' in page.locator('#practice-help').inner_text()
     press(page, '#lesson-change', touch)
     assert page.locator('#lesson-routes button').count() == 3
@@ -601,18 +602,18 @@ def check_lesson_library(page, touch):
     assert page.locator('#lesson-library [aria-current]').get_attribute('data-subject') == 'E'
     check_hit(page, '#lesson-feature button')
     press(page, '#lesson-routes [data-subject="counter"]', touch)
-    page.wait_for_function(lesson + '.round.lesson?.subject === "counter"')
+    page.wait_for_function(lesson + '?.round?.lesson?.subject === "counter"')
     assert page.locator('#combo-keys kbd').all_text_contents() == list('EQJ')
     assert page.locator('#combo-keys > span > span').all_text_contents() == ['御兵', '虎搏', '虎齿']
     press(page, '#combo-follow', touch)
     follow_keys(page, touch, 'EQJ')
-    assert page.evaluate(lesson + '.pilot.featHits > 0')
+    assert page.evaluate(lesson + '?.pilot.featHits > 0')
     press(page, '#practice-close', touch)
     press(page, '#learn-trait', touch)
-    page.wait_for_function(lesson + '.phase === "finished"')
+    page.wait_for_function(lesson + '?.phase === "finished"')
     assert '虎搏可以再用' in page.locator('#practice-help').inner_text()
     press(page, '#practice-tide', touch)
-    page.wait_for_function(lesson + '.phase === "finished"')
+    page.wait_for_function(lesson + '?.phase === "finished"')
     assert '虎搏仍在冷却' in page.locator('#practice-help').inner_text()
     assert '虎搏可以再用' in page.locator('#combo-hint').inner_text()
     press(page, '#practice-close', touch)
@@ -620,7 +621,7 @@ def check_lesson_library(page, touch):
 
 def check_free_combo(page, touch):
     # Start Jingwei's Q E J, then deliberately play a different opening.
-    lesson = APP + '.practice.lesson'
+    lesson = APP + '?.practice?.lesson'
     attempt = APP + '.world.practice.attempt'
     press(page, 'button.hero-card[data-hero-idx="10"]', touch)
     press(page, '#learn-combo', touch)
@@ -648,16 +649,16 @@ def check_free_combo(page, touch):
     assert abs(page.locator('#combo-show').bounding_box()['y'] - before['y']) < 1
     assert page.evaluate('!' + lesson)
     press(page, '#combo-show', touch)
-    page.wait_for_function(lesson + '?.round.lesson?.subject === "counter"')
-    assert page.evaluate(lesson + '.mode === "watch"')
-    page.wait_for_function(lesson + '.phase === "finished"', timeout=30000)
+    page.wait_for_function(lesson + '?.round?.lesson?.subject === "counter"')
+    assert page.evaluate(lesson + '?.mode === "watch"')
+    page.wait_for_function(lesson + '?.phase === "finished"', timeout=30000)
     assert '留 E 归山' in page.locator('#practice-help').inner_text()
-    assert page.evaluate(lesson + '.pilot.skillCooldowns[1] <= 0')
+    assert page.evaluate(lesson + '?.pilot.skillCooldowns[1] <= 0')
     press(page, '#practice-close', touch)
 
 
 def check_weather_lesson(page, touch):
-    lesson = APP + '.practice.lesson'
+    lesson = APP + '?.practice?.lesson'
     formation = APP + '.world.mechs.map(m => [m.heroIdx, m.x, m.y, m.hp, m.shieldTimer])'
     for hero, action, keys, outcome in [(6, '雨中练', 'EQF', '余雷传到后排'), (8, '入夜', 'EQJF', 'Q 射中 3 箭')]:
         press(page, f'button.hero-card[data-hero-idx="{hero}"]', touch)
@@ -669,7 +670,7 @@ def check_weather_lesson(page, touch):
         check_hit(page, '#practice-tide')
         press(page, '#practice-tide', touch)
         assert page.locator('#combo-keys kbd').all_text_contents() == list(keys)
-        assert page.evaluate(lesson + '.mode === "follow"')
+        assert page.evaluate(lesson + '?.mode === "follow"')
         opening = page.evaluate(formation)
         follow_keys(page, touch, keys)
         assert outcome in page.locator('#combo-hint').inner_text()
@@ -854,6 +855,7 @@ def check_choices(page, touch):
     assert page.locator('.hero-card.selected').get_attribute('data-hero-idx') == '19'
     check_guide(page, touch)
     press(page, '#btn-multiplayer', touch)
+    page.wait_for_function(APP + '?.multiplayer?.active')
     page.locator('#duel-room').wait_for()
     assert order('.duel-swatch') == roster
     if touch:
@@ -1623,7 +1625,7 @@ def check_study_links(page, url, touch):
     assert page.locator('#atlas-name').inner_text() == '青丘'
     # A cold offline start must have the recorded cues and both scores, even
     # when this browser has no audio output and keeps the context suspended.
-    for clip in ['valley-foley.wav', 'night-crossing.mp3', 'sunlit-ridge.mp3', 'canopy.mp3']:
+    for clip in ['valley-foley.mp3', 'night-crossing.mp3', 'sunlit-ridge.mp3', 'canopy.mp3']:
         assert page.evaluate('''async src => {
             const response = await fetch(src);
             return response.ok && (await response.arrayBuffer()).byteLength > 100000;
@@ -1679,8 +1681,8 @@ def check_report_practice(page, touch):
     }""")
     before = page.evaluate(APP + '.world.battleLogs')
     press(page, '#go-note-try', touch)
-    lesson = APP + '.practice?.lesson'
-    page.wait_for_function(lesson + '?.round.lesson?.subject === "counter"')
+    lesson = APP + '?.practice?.lesson'
+    page.wait_for_function(lesson + '?.round?.lesson?.subject === "counter"')
     assert page.locator('#combo-keys kbd').all_text_contents() == list('QF')
     press(page, '#practice-close', touch)
     press(page, '#go-note-more', touch)
@@ -1693,7 +1695,7 @@ def check_report_practice(page, touch):
     page.locator(button).wait_for(state='visible')
     assert page.locator(button).inner_text() == '看余雷传导'
     press(page, button, touch)
-    page.wait_for_function(lesson + '?.round.lesson?.subject === "trait"')
+    page.wait_for_function(lesson + '?.round?.lesson?.subject === "trait"')
     assert page.evaluate(APP + '.practice.settings.heroIdx') == 6
     press(page, '#practice-close', touch)
     page.wait_for_selector('#round-log[open] .field-trials button:focus')
@@ -1702,8 +1704,21 @@ def check_report_practice(page, touch):
     press(page, '#btn-log-close', touch)
 
 
-def check_offline(context, page, url, touch):
+def download_media(page, touch):
     page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
+    press(page, '#training-menu', touch)
+    control = page.locator('#offline-download')
+    control.wait_for()
+    if '已就绪' not in control.inner_text():
+        press(page, '#offline-download', touch)
+    page.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')", timeout=60000)
+    assert page.locator('#training-dialog').is_visible()
+    assert re.search(r'(\d+)/\1$', control.inner_text()), control.inner_text()
+    press(page, '#training-dialog [data-dismiss]', touch)
+
+
+def check_offline(context, page, url, touch):
+    download_media(page, touch)
     context.set_offline(True)
     try:
         response = page.reload()
@@ -1806,6 +1821,7 @@ def check(browser, base, touch):
     resize(page, *((640, 360) if touch else (1366, 768)))
     check_match(page, touch, training)
     check_report_practice(page, touch)
+    press(page, '#btn-back-menu', touch)
     check_offline(context, page, url, touch)
     assert not errors, errors
     context.close()
@@ -1924,7 +1940,7 @@ def check_restricted_browser(browser, base):
 
 
 def check_cold_lobby(browser, base):
-    # Separate foreground requests from the background offline install.
+    # With workers blocked the menu must not imply a previous failed download.
     page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True,
                             service_workers='block')
     paths = []
@@ -1938,7 +1954,11 @@ def check_cold_lobby(browser, base):
         assert media == [base + GAME + 'art/portraits.webp'], media
         assert len([path for path in paths if path.endswith('.js')]) <= 3, paths
         assert len(paths) <= 12, paths
+        assert not any('/dist/js/activities-' in path for path in paths), paths
         total = len(paths)
+        press(page, '#training-menu', True)
+        assert not page.locator('#offline-media').is_visible()
+        press(page, '#training-dialog [data-dismiss]', True)
         page.locator('#btn-start').tap()
         page.wait_for_function(APP + '.world.awaitingPilot')
         page.wait_for_function("""performance.getEntriesByType('resource').some(
@@ -1952,11 +1972,12 @@ def check_cold_lobby(browser, base):
 
 
 def check_updating_game(browser):
-    # Serve a previous package, then drop one image once and hold a second
-    # response during the update. Neither launch link may await the retry.
+    # Hold a shell response during update. Neither launch link may await it.
+    # Only explicit download (or actual play) may fetch replacement media.
     published, blocked, finish = Event(), Event(), Event()
-    art_requests = []
+    art_requests, shell_requests, initial = [], [], []
     worker = Path(GAME + 'sw.js').read_text()
+    total = len(re.findall(r"'\./(?:art|audio)/[^']+': '[a-f0-9]{64}'", worker))
     # Install two older images from local fixtures. Other media must survive
     # the update without a network request or a second copy.
     previous = re.sub(r'(\$\{CACHE_PREFIX\}v)\d+', r'\g<1>0', worker)
@@ -1985,18 +2006,18 @@ def check_updating_game(browser):
                 self.wfile.write(old_images[self.path])
                 return
             path = self.path.split('?')[0]
-            if published.is_set() and path.startswith(('/' + GAME + 'art/', '/' + GAME + 'audio/')):
-                if not path.endswith(('/wild-habits.webp', '/valley.webp')):
-                    art_requests.append(path)
-            if path == '/' + GAME + 'art/wild-habits.webp' and published.is_set():
-                art_requests.append('habits')
-                if art_requests.count('habits') == 1:
+            if path.startswith(('/' + GAME + 'art/', '/' + GAME + 'audio/')):
+                (art_requests if published.is_set() else initial).append(path)
+                if published.is_set() and path.endswith('/wild-habits.webp') and art_requests.count(path) <= 2:
                     self.send_response(503)
                     self.send_header('Cache-Control', 'no-store')
                     self.end_headers()
                     return
-            if path == '/' + GAME + 'art/valley.webp' and published.is_set():
-                art_requests.append('map')
+            if published.is_set() and path == '/' + GAME + 'classic.html':
+                shell_requests.append(path)
+                if len(shell_requests) == 1:
+                    return self.send_error(503)
+            if published.is_set() and path == '/' + GAME + 'icons/icon-512.png':
                 blocked.set()
                 if not finish.wait(60):
                     return self.send_error(504)
@@ -2010,16 +2031,26 @@ def check_updating_game(browser):
         page = ctx.new_page()
         errors = track_failures(page)
         try:
-            page.add_init_script("Object.defineProperty(navigator, 'connection', {value: {saveData: true}})")
             page.goto(url)
             page.wait_for_function(APP + '?.lobby')
-            press(page, '#training-menu', True)
-            assert not page.evaluate('navigator.serviceWorker.controller')
-            check_hit(page, '#offline-download')
-            press(page, '#offline-download', True)
-            assert page.locator('#training-dialog').is_visible()
             page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
-            page.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')")
+            # Exercise the former idle installer on a normal connection.
+            page.wait_for_timeout(6100)
+            assert initial == ['/' + GAME + 'art/portraits.webp'], initial
+            press(page, '#training-menu', True)
+            page.locator('#offline-download').wait_for()
+            check_hit(page, '#offline-download')
+            assert '重试' not in page.locator('#offline-download').inner_text()
+            page.evaluate('''() => {
+                window.progress = [];
+                const status = document.querySelector('#offline-download');
+                new MutationObserver(() => progress.push(status.textContent))
+                    .observe(status, {childList: true});
+            }''')
+            press(page, '#offline-download', True)
+            page.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')", timeout=60000)
+            assert page.locator('#training-dialog').is_visible()
+            assert any(re.search(rf'\b[1-9]/{total}$', row) for row in page.evaluate('progress'))
             old_cache = GAME.split('/')[1] + '-v0'
             assert old_cache in page.evaluate('caches.keys()')
             published.set()
@@ -2048,7 +2079,37 @@ def check_updating_game(browser):
             page.close()
             other.wait_for_function("!window.release.waiting && window.release.active?.state === 'activated'")
             assert old_cache not in other.evaluate('caches.keys()')
-            assert sorted(art_requests) == ['habits', 'habits', 'map'], art_requests
+            assert len(shell_requests) == 2 and not art_requests, (shell_requests, art_requests)
+            other.goto(url)
+            other.wait_for_function(APP + '?.lobby')
+            press(other, '#training-menu', True)
+            other.wait_for_function("progress => document.querySelector('#offline-download').textContent.includes(progress)",
+                                    arg=f'{total - 2}/{total}')
+            press(other, '#offline-download', True)
+            other.wait_for_function("document.querySelector('#offline-download').textContent.includes('重试')")
+            assert other.locator('#offline-download').inner_text().endswith(f'{total - 1}/{total}')
+            press(other, '#offline-download', True)
+            other.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')")
+            assert sorted(Path(p).name for p in art_requests) == ['valley.webp'] + ['wild-habits.webp'] * 3, art_requests
+            other.once('dialog', lambda dialog: dialog.dismiss())
+            press(other, '#offline-clear', True)
+            assert other.locator('#offline-clear').is_visible()
+            other.once('dialog', lambda dialog: dialog.accept())
+            press(other, '#offline-clear', True)
+            other.locator('#offline-clear').wait_for(state='hidden')
+            assert other.evaluate('''async () => {
+                const bucket = await caches.open('battle-of-kunlun-media');
+                return (await bucket.keys()).length === 0;
+            }''')
+            # On-demand read after clear should fetch only the requested asset.
+            assert other.evaluate("fetch('./art/portraits.webp').then(r => r.ok)")
+            # The normal HTTP cache may still have this file after clearing the offline copy.
+            assert art_requests[4:] in ([], ['/' + GAME + 'art/portraits.webp']), art_requests
+            assert other.evaluate('''async () => {
+                const keys = await (await caches.open('battle-of-kunlun-media')).keys();
+                return keys.length === 1 && new URL(keys[0].url).pathname.endsWith('/portraits.webp');
+            }''')
+            other.goto(base)
             ctx.set_offline(True)
             other.locator('.card-link').click()
             other.wait_for_function(APP + '?.lobby')
