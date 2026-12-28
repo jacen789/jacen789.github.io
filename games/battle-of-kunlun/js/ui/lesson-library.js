@@ -81,7 +81,8 @@ export function bindLessonLibrary(app, start) {
     const resume = ground && !ground.suspended && !ground.finished;
     if (resume) ground.suspend();
     session = { ground, heroIdx, resume };
-    populate(dialog, heroIdx, ground && (ground.settings.subject || 'combo'));
+    const variant = ground?.world.practice.attempt?.variants?.choice;
+    populate(dialog, heroIdx, ground && (variant?.subject || ground.settings.subject || 'combo'));
     openDialog(dialog);
     dialog.scrollTop = 0;
     const current = dialog.querySelector('[aria-current]') || dialog.querySelector('#lesson-routes button');

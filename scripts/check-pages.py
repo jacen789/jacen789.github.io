@@ -504,6 +504,7 @@ def check_guide(page, touch):
     press(page, '#practice-close', touch)
     check_lesson(page, touch)
     check_lesson_library(page, touch)
+    check_free_combo(page, touch)
     check_weather_lesson(page, touch)
     page.locator('#practice').wait_for(state='hidden')
     press(page, 'button.hero-card[data-hero-idx="19"]', touch)
@@ -614,6 +615,37 @@ def check_lesson_library(page, touch):
     page.wait_for_function(lesson + '.phase === "finished"')
     assert '虎搏仍在冷却' in page.locator('#practice-help').inner_text()
     assert '虎搏可以再用' in page.locator('#combo-hint').inner_text()
+    press(page, '#practice-close', touch)
+
+
+def check_free_combo(page, touch):
+    # Start Jingwei's Q E J, then deliberately play a different opening.
+    lesson = APP + '.practice.lesson'
+    attempt = APP + '.world.practice.attempt'
+    press(page, 'button.hero-card[data-hero-idx="10"]', touch)
+    press(page, '#learn-combo', touch)
+    press(page, '#lesson-routes [data-subject="combo"]', touch)
+    page.wait_for_function(lesson + '?.mode === "watch"')
+    press(page, '#practice-scene', touch)
+    page.wait_for_function(attempt + '?.index === 0')
+    before = page.locator('#combo-show').bounding_box()
+    if touch:
+        press(page, '#btn-phase', True)
+    else:
+        page.keyboard.press('f')
+    page.wait_for_function(attempt + '?.variants?.recent.length === 1 && ' + APP + '.world.simTime > .24')
+    if touch:
+        press(page, '#btn-skill-1', True)
+    else:
+        page.keyboard.press('q')
+    page.wait_for_function("document.getElementById('lesson-title').textContent.includes('填海逼退')")
+    assert page.locator('#combo-keys kbd').all_text_contents() == list('FQ')
+    assert not page.locator('.lesson-cue').count()
+    assert abs(page.locator('#combo-show').bounding_box()['y'] - before['y']) < 1
+    assert page.evaluate('!' + lesson)
+    press(page, '#combo-show', touch)
+    page.wait_for_function(lesson + '?.round.lesson?.subject === "counter"')
+    assert page.evaluate(lesson + '.mode === "watch"')
     press(page, '#practice-close', touch)
 
 

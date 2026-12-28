@@ -128,6 +128,68 @@ test('free practice only credits real releases, including a queued J and a buffe
   assert.ok(shield.pilot.skillCooldowns[2] > 0);
 });
 
+test('a real alternate sequence can lead to a lesson without resetting the ongoing fight', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { cast, pilot, wait, attempt, world, hint } = manual('stone', { team });
+    const seen = attempt.variants;
+    const round = world.practice.exchange;
+    assert.ok(cast(2));
+    assert.equal(seen.choice, null);
+    assert.match(hint(), /F.*填海/);
+    wait(19);
+    assert.ok(cast(0));
+    assert.equal(seen.choice.subject, 'counter');
+    assert.equal(seen.choice.title, '填海逼退');
+    assert.match(hint(), /AI 示范/);
+    assert.equal(round, world.practice.exchange);
+    assert.equal(world.practice.coached, undefined);
+    assert.ok(pilot.skillCooldowns[2] > 0 && world.simTime > 0);
+    assert.ok(!cast(2));
+    assert.equal(seen.recent.length, 2);
+    assert.equal(seen.choice.subject, 'counter');
+  }
+});
+
+test('recognition checks the actual turn and the long song beat, and leaves other exercises alone', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const front = team === TEAM_BLUE ? 0 : Math.PI;
+    for (const retreat of [false, true]) {
+      const { cast, wait, attempt } = manual('ghost', { team });
+      assert.ok(cast(0, front + (retreat ? Math.PI : 0)));
+      wait(18);
+      assert.ok(cast(1, front));
+      assert.equal(attempt.variants.choice?.subject, retreat ? 'counter' : undefined);
+    }
+    for (const name of ['trait', 'E', 'J']) {
+      assert.equal(manual('ghost', { subject: name, team }).attempt.variants, null);
+    }
+    for (const late of [false, true]) {
+      const { cast, wait, attempt } = manual('greed', { team });
+      assert.ok(cast(2));
+      wait(29);
+      assert.ok(cast(-1));
+      wait(late ? 171 : 109);
+      assert.ok(cast(0));
+      assert.equal(attempt.variants.choice?.subject, late ? undefined : 'special');
+    }
+  }
+});
+
+test('an opening shared with a short variant does not steal the last key of a longer exercise', () => {
+  const { cast, wait, attempt } = manual('barrage', { skyIndex: 2 });
+  assert.ok(cast(1));
+  wait(17);
+  assert.ok(cast(0));
+  wait(18);
+  assert.ok(cast(-1));
+  assert.equal(attempt.index, 3);
+  assert.equal(attempt.variants.choice, null);
+  wait(18);
+  assert.ok(cast(2));
+  assert.equal(attempt.index, 4);
+  assert.equal(attempt.variants.choice, null);
+});
+
 test('a correct key sequence can miss the landing, the opponent, or the water', () => {
   for (const team of [0, 1]) {
     const late = manual('pulse', { team });

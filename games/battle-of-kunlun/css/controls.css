@@ -744,6 +744,15 @@
 
 @layer responsive {
   .app-shell[data-lesson] :is(.mobile-left, .skill-slot-recover) { visibility: hidden }
+  /* The sparring partner starts on the same horizontal line. Keep
+     healing next to Q, below the opponent and out of the landing. */
+  @media (min-width: 450px) and (max-width: 680px) and (min-height: 266px) {
+    .app-shell[data-combo]:not([data-lesson]) .skill-slot-recover {
+      bottom: 7px;
+      right: 166px;
+      @media (max-width: 559px), (max-height: 314px) { right: 136px }
+    }
+  }
   .app-shell[data-practice] .skill-keycap:not(.keycap-recover) {
     display: block;
     font: bold 12px/17px system-ui, sans-serif;

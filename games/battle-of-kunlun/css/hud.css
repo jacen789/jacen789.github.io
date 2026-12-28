@@ -52,8 +52,13 @@
   }
   #lesson-title { color: #ffe3a3; font-weight: 700 }
   #combo-keys {
+    --key-height: clamp(15px, 5.6vh, 25px);
+    --key-gap: 2px;
     display: grid;
-    gap: 2px;
+    grid-auto-rows: 1fr;
+    gap: var(--key-gap);
+    /* Hold the controls steady as free practice recognises a different route. */
+    min-height: calc(var(--combo-rows, 1) * (var(--key-height) + var(--key-gap)) - var(--key-gap));
     & > span {
       display: flex;
       align-items: center;
@@ -70,6 +75,7 @@
   }
   #combo-hint { text-wrap: balance; color: #dcf6ef; font-weight: 600 }
   .combo-options { display: flex; gap: 3px }
+  .combo-options button:focus-visible { outline-offset: -2px }
   .combo-options button {
     flex: 1;
     min-height: 44px;
@@ -593,7 +599,7 @@
   .app-shell[data-combo] { --ledger-width: clamp(146px, 20vw, 182px) }
   @media (max-height: 345px) {
     #combo-coach:not([hidden]) { gap: 2px; padding-block: 2px; font-size: 11px; line-height: 1.2 }
-    #combo-keys { gap: 1px }
+    #combo-keys { --key-gap: 1px }
     .combo-options { gap: 2px }
     .combo-options button { font-size: 11px }
   }
@@ -666,7 +672,7 @@
   display: grid;
   place-items: center;
   width: clamp(18px, 2.55vw, 24px);
-  height: clamp(15px, 5.6vh, 25px);
+  height: var(--key-height);
   border-radius: 5px;
   padding: 0;
   min-width: 0;

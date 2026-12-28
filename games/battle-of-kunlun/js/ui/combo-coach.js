@@ -1,10 +1,10 @@
 import { HERO_ROSTER } from '../core/constants.js';
-import { buttonName } from '../engine/lesson-scenes.js';
+import { buttonName, LESSON_KEYS } from '../engine/lesson-scenes.js';
 import { ROUTES } from '../engine/combo-routes.js';
 import { lessonResult } from './lesson-result.js';
 import { glideSource, hasWaterPath } from '../core/valley.js';
 import { basicAttackPlan } from '../engine/basic-attack.js';
-import { comboKeys, comboSteps } from '../engine/combo-lesson.js';
+import { comboSteps } from '../engine/combo-lesson.js';
 
 const finishTips = {
   barrage: '看飞鳞连续追射', sniper: '看猎影再次扑来', greed: '留在伤员身边',
@@ -16,7 +16,16 @@ const finishTips = {
 export function attemptHint(world, pilot) {
   const { attempt, exchange: round, echoHits } = world.practice;
   const { index, steps, fan, jump } = attempt;
+  const trace = attempt.variants;
+  if (trace?.choice) return '点 AI 示范看用法';
   if (attempt.aimHint && index) return attempt.aimHint;
+  if (!index && trace?.recent.length) {
+    if (trace.recent.length === 1) {
+      const { slot } = trace.recent[0];
+      return LESSON_KEYS[slot + 1] + ' · ' + buttonName(pilot.heroIdx, slot);
+    }
+    return '刚才 ' + trace.recent.map(press => LESSON_KEYS[press.slot + 1]).join('→');
+  }
   if (!index && attempt.started) return '试从 ' + steps[0].key + ' 起手';
   if (round.lesson?.subject?.length === 1) {
     const { slot, key, hint } = steps[0];
@@ -94,14 +103,25 @@ export class ComboCoach {
     this.show.textContent = 'AI 示范';
     this.follow.textContent = '跟练';
     this.hint.textContent = 'J 普攻 · 按顺序出招';
+    const trace = this.ground.world.practice.attempt?.variants;
+    if (trace) this.row.style.setProperty('--combo-rows', trace.limit);
+    else this.row.style.removeProperty('--combo-rows');
+    this.showSteps(pilot);
+    if (lesson) this.sync();
+    else if (this.ground.world.practice.attempt) this.review(pilot);
+  }
+
+  showSteps(pilot, variant = null) {
+    this.variant = variant;
+    this.state = '';
     const round = this.ground.world.practice.exchange;
     const subject = round.lesson?.subject;
     const { name, skill } = HERO_ROSTER[pilot.heroIdx];
     const main = ROUTES[skill].combo;
-    this.caption.textContent = subject === 'trait' ? round.lesson.title :
+    this.caption.textContent = variant ? '按法 · ' + variant.title : subject === 'trait' ? round.lesson.title :
       name + ' · ' + (subject?.length === 1 ? '单招' : round.rear ? '借水传雷' : round.lesson?.title || main.title);
-    const steps = comboSteps(skill, round);
-    this.row.setAttribute('aria-label', comboKeys(skill, round));
+    const steps = variant?.steps ?? comboSteps(skill, round);
+    this.row.setAttribute('aria-label', steps.map(s => s.key + (s.back ? '向后' : '')).join(' → '));
     this.keys = [];
     this.row.replaceChildren(...steps.map(step => {
       const line = document.createElement('span');
@@ -118,16 +138,17 @@ export class ComboCoach {
       }
       return line;
     }));
-    if (lesson) this.sync();
-    else if (this.ground.world.practice.attempt) this.review(pilot);
   }
 
   review(pilot) {
     const { world } = this.ground;
     const { attempt } = world.practice;
-    if (this.state !== attempt.index) {
-      this.state = attempt.index;
-      this.keys.forEach((key, i) => key.classList.toggle('complete', i < attempt.index));
+    const variant = attempt.variants?.choice ?? null;
+    if (this.variant !== variant) this.showSteps(pilot, variant);
+    const completed = variant ? variant.steps.length : attempt.index;
+    if (this.state !== completed) {
+      this.state = completed;
+      this.keys.forEach((key, i) => key.classList.toggle('complete', i < completed));
     }
     const hint = attemptHint(world, pilot);
     if (this.hint.textContent !== hint) this.hint.textContent = hint;

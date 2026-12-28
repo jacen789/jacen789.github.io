@@ -1,3 +1,6 @@
+export const CAST_GAP = 1.45;
+export const CAST_WINDOW = 3.6;
+
 // The same commit point drives a player's practice attempt and an
 // observer's short log. A plan, buffered input or cooldown is not a cast.
 export function recordCast(world, actor, slot) {
@@ -9,8 +12,8 @@ export function recordCast(world, actor, slot) {
   const at = world.simTime;
   const previous = actor.recentCasts;
   const last = previous?.at(-1);
-  const chain = last && at >= last.at && at - last.at <= 1.45
-    ? previous.filter(cast => at - cast.at <= 3.6) : [];
+  const chain = last && at >= last.at && at - last.at <= CAST_GAP
+    ? previous.filter(cast => at - cast.at <= CAST_WINDOW) : [];
   let count = 1;
   if (slot === -1 && chain.at(-1)?.slot === slot) count += chain.pop().count;
   chain.push({ slot, at, count });

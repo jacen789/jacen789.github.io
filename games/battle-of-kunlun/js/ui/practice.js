@@ -56,6 +56,15 @@ export class TrainingGround {
   startLesson(mode) {
     if (!this.world.practice.exchange) return;
     if (mode === this.lessonMode && this.suspended && !this.finished) return this.resume();
+    // Switch the scene only after an explicit request. Recognising
+    // another sequence cannot interrupt the player's current fight.
+    const variant = this.world.practice.attempt?.variants?.choice;
+    if (variant && (mode === 'follow' || mode === 'watch')) {
+      this.settings.subject = variant.subject === 'combo' ? undefined : variant.subject;
+      this.settings.skyIndex = undefined;
+      this.settings.cover = 'open';
+      this.settings.frontline = false;
+    }
     if (!mode) this.settings.subject = this.settings.skyIndex = undefined;
     this.lessonMode = mode;
     this.reset();

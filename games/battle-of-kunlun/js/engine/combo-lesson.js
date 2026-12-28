@@ -1,3 +1,4 @@
+import { practiceVariants } from './combo-variants.js';
 import { castPracticeSkill } from './practice.js';
 import { stepExample, tap } from './lesson-scenes.js';
 
@@ -89,13 +90,19 @@ export function comboKeys(skill, round) {
 export class ComboAttempt {
   constructor(world) {
     const { exchange } = world.practice;
-    this.steps = comboSteps(world.getLocalMech().ownSkill, exchange);
+    const skill = world.getLocalMech().ownSkill;
+    this.steps = comboSteps(skill, exchange);
+    this.variants = practiceVariants(skill, exchange, recipes[skill]);
     this.index = 0;
     this.started = false;
   }
 
   record(world, pilot, slot) {
     if (pilot.id !== world.localMechId || world.practice.exchange.done) return;
+    const { rival } = world.practice.exchange;
+    const aimed = slot >= 0 && Number.isFinite(pilot.castAimAngle);
+    const back = aimed && Math.cos(pilot.castAimAngle - Math.atan2(rival.y - pilot.y, rival.x - pilot.x)) < 0;
+    this.variants?.record(slot, world.simTime, back, world.weather);
     const first = this.steps[0].slot === slot;
     if (this.index === this.steps.length && !first) return;
     this.started = true;
@@ -107,11 +114,7 @@ export class ComboAttempt {
       this.echoes = world.practice.echoHits || 0;
     }
     const step = this.steps[this.index];
-    if (step.back && Number.isFinite(pilot.castAimAngle)) {
-      const { rival } = world.practice.exchange;
-      const towards = Math.atan2(rival.y - pilot.y, rival.x - pilot.x);
-      if (Math.cos(pilot.castAimAngle - towards) >= 0) this.aimHint = step.key + ' 要背向对手';
-    }
+    if (step.back && !back) this.aimHint = step.key + ' 要背向对手';
     if (pilot.ownSkill === 'pulse' && slot === 1 && this.steps[this.index + 1]?.key === 'Q') {
       this.jump = pilot.landing;
       this.beforeJump = pilot.featHits || 0;
