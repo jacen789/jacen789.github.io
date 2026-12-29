@@ -111,7 +111,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     sn.healingDone = w.st[idx + 3] || 0;
     const contributions = {
       allyHealing: w.st[idx + 4], siegeDamage: w.st[idx + 5], wildDamage: w.st[idx + 6],
-      bossClaims: w.st[idx + 7], fangClaims: w.st[idx + 8],
+      bossClaims: w.st[idx + 7], fangClaims: w.st[idx + 8], mitigatedDamage: w.st[idx + 9],
     };
     Object.assign(sn, contributions);
     if (sn.playerId >= 0 && world.duelStats?.[sn.playerId]) {

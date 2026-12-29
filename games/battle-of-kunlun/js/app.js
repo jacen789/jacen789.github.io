@@ -2,11 +2,8 @@ import { BattleOfKunlunApp } from './game-controller.js';
 import { retireMissingShells } from '../../../shared/retire-shells.js';
 import { prepareOffline } from './platform/offline.js';
 
-// Replays and browser checks can place a pair or render a single effect
-// using the active release, even when only the offline bundle is available.
-export { placePracticeTarget } from './engine/practice.js';
-export { BEAST_SPACING } from './core/constants.js';
-export { drawShockwaves } from './render/impacts.js';
+// Replays await the same versioned modules that are used during a game.
+export { loadBattle, loadActivities } from './platform/load-activities.js';
 
 function isNativeShell() {
   if (typeof window === 'undefined') return false;

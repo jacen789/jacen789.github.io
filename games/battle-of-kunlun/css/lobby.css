@@ -477,7 +477,12 @@
   & .training-modes { grid-template-columns: 1fr 1fr }
   & .training-modes button { padding-block: 14px; font-size: 16px }
   & .training-tools { display: flex; margin-top: 10px; gap: 7px; flex-wrap: wrap }
-  & #guide-btn { flex: 1 0 auto }
+  /* Keep the hit target still while the worker reads the media inventory. */
+  & #guide-btn { flex: 0 0 120px }
+  @media (width < 500px) {
+    & #guide-btn { flex-basis: 100% }
+    & .training-tools { align-content: start; min-height: 95px }
+  }
   & #offline-media:not([hidden]) { flex: 2 1 292px; display: flex; gap: 6px }
   & :is(#offline-download, #offline-confirm) { flex: 1 1 215px; font-variant-numeric: tabular-nums }
   & :is(#guide-btn, #offline-media button) { background: transparent; color: #bfdee1 }
@@ -489,7 +494,8 @@
     gap: 14px;
     padding-block: 11px;
     border-top: 1px solid #b6e9e324;
-    & button::after { content: "关"; color: #afc4ce; padding-left: .6em }
+    & #solo-keys { padding-inline: 2px; font-size: 13px; font-weight: 700 }
+    & button[aria-pressed]::after { content: "关"; color: #afc4ce; padding-left: .6em }
     & button[aria-pressed=true]::after { content: "开"; color: inherit }
     & #solo-blessing[aria-pressed=true] { background: #342a1c; color: #ffe4ad; border-color: #efd08c }
   }
@@ -575,6 +581,19 @@
     & #go-note { order: 1 }
     & #go-pilot-summary, & #go-stats, & #go-awards, & #btn-go-log, & #go-new-best { order: 2 }
   }
+}
+
+#sparring-dialog {
+  width: min(432px, 94vw);
+  & .sparring-choice, & .sparring-levels, & footer { display: flex; gap: 8px; align-items: center }
+  & .sparring-choice { margin-block: 10px }
+  & .sparring-levels, & [data-level], & select { flex: 1 }
+  & select {
+    min-width: 0; min-height: 44px; padding-inline: 8px;
+    color: #e5f7f3; background: #0a2431; border: 1px solid #8cc8d553; border-radius: 9px; font: inherit;
+  }
+  & footer { border-top: 1px solid #8cc8d533; padding-top: 10px; justify-content: space-between }
+  & #sparring-apply { padding-inline: 14px; flex-shrink: 0 }
 }
 
 #lesson-library {

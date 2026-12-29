@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERO_ROSTER } from '../js/core/constants.js';
+import { getMechTier } from '../js/core/roster.js';
+import { HERO_ROSTER, getHeroMaxHp } from '../js/core/constants.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
 import { damageMech } from '../js/engine/damage.js';
 
@@ -77,4 +78,27 @@ test('a shield and a missed swing start no clock, damage at time zero and multip
   assert.equal(round.lastAt, .5);
   assert.equal(round.hits, 3);
   assert.ok(f.input.attackHeld);
+});
+
+test('custom duels allow all mirrors at three real growth thresholds without changing a lesson', () => {
+  for (const { idx } of HERO_ROSTER) for (const duelLevel of [1, 11, 21]) {
+    const w = createPracticeWorld({ heroIdx: idx, team: idx % 2, scene: 'combo', rivalIdx: idx, duelLevel, coreMod: 1 });
+    const { rival, level } = w.practice.exchange;
+    const self = w.getLocalMech();
+    assert.equal(level, duelLevel);
+    assert.notEqual(self.team, rival.team);
+    assert.equal(w.mechs.length, 2);
+    for (const actor of [self, rival]) {
+      assert.equal(actor.heroIdx, idx);
+      assert.equal(getMechTier(actor).level, level);
+      assert.equal(actor.hp, getHeroMaxHp(idx, actor.powerLen, actor === self ? 1 : 0));
+      assert.equal(actor.hp, actor.maxHp);
+    }
+  }
+  for (const teaching of [true, false]) {
+    const w = createPracticeWorld({ heroIdx: 1, team: 0, scene: 'combo', teaching,
+      rivalIdx: teaching ? 1 : 99, duelLevel: teaching ? 21 : 17 });
+    assert.notEqual(w.practice.exchange.rival.heroIdx, 1);
+    assert.equal(w.practice.exchange.level, 1);
+  }
 });

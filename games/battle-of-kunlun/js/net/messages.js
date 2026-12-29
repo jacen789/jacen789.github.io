@@ -1,5 +1,6 @@
 import { canCoverSeat, roomRules } from './room-rules.js';
 import { clearPilot } from './room-recovery.js';
+import { switchRoomTeam } from './room-session.js';
 import { receiveSignal } from './team-signals.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { receiveBattleUpdates } from './events.js';
@@ -32,6 +33,12 @@ function cleanCoreMod(raw) {
 export function handleNetMessage(ctrl, m) {
   if (!m || typeof m !== 'object') return;
   // A guest cannot reject the host, or use a secondary channel to change seats.
+  if (m.type === 'host_left') {
+    if (!ctrl.host && ctrl.active && ctrl.connected && Number.isSafeInteger(m.round) && m.round >= ctrl.round) {
+      ctrl.fail('房主已退出，房间已关闭。');
+    }
+    return;
+  }
   if (m.type === 'reject' && !ctrl.host) {
     ctrl.fail(typeof m.message === 'string' && m.message ? m.message : '该房间已满或版本不一致，请换一个房间号。');
     return;
@@ -195,6 +202,13 @@ export function handleNetMessage(ctrl, m) {
     return;
   }
 
+  if (m.type === 'swap_team') {
+    if (ctrl.host && m.round === ctrl.round && m.revision === (ctrl.roomRules?.revision ?? 0) &&
+        Number.isInteger(m._fromId) && m._fromId > 0 && ctrl.transport.clients.has(m._fromId)) {
+      switchRoomTeam(ctrl, m._fromId);
+    }
+    return;
+  }
   if (m.type === 'ready' && ctrl.host && m.round === ctrl.round && typeof m.ready === 'boolean') {
     if (ctrl.match && ctrl.match.phase !== 'over') return;
     if ((m.revision ?? 0) !== (ctrl.roomRules?.revision ?? 0)) return;

@@ -263,6 +263,7 @@ export class TrainingGround {
 
   destroy() {
     this.abort.abort();
+    this.sparring?.close();
     closeLessons();
     this.atlas?.close();
     if (this.music) {

@@ -28,6 +28,16 @@ export function creditDamage(world, actor, amount, category) {
   if (category) creditContribution(world, actor, category, amount);
 }
 
+// Count health that would actually have been lost, not overkill or the
+// universal single-hit limit. Taking unmitigated damage isn't a reward.
+export function creditGuard(world, actor, incoming, actual = 0) {
+  const saved = Math.min(actor.hp, Math.round(incoming)) - Math.round(actual);
+  if (saved > 0) {
+    creditContribution(world, actor, 'mitigatedDamage', saved);
+    world.leaderboardDirty = true;
+  }
+}
+
 export function creditFang(world, carrier) {
   creditContribution(world, carrier, 'fangClaims');
 }
@@ -35,7 +45,7 @@ export function creditFang(world, carrier) {
 export function creditBoss(world, camp, team, killer) {
   const { helpers, attackers, cutoff } = contributors(world, team, killer, camp.hunters);
   for (const ally of world.mechs) {
-    if (ally.team !== team || ally.dead) continue;
+    if (ally.team !== team) continue;
     if (ally === killer || attackers?.get(ally.id) >= cutoff || helpers.has(ally.id)) {
       creditContribution(world, ally, 'bossClaims');
     }

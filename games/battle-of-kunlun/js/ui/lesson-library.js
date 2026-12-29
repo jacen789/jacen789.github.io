@@ -1,12 +1,12 @@
+import { keyLabel } from './key-layout.js';
+import { comboSteps, FEATURES, LESSON_KEYS, buttonName } from '../engine/lesson-steps.js';
 import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
 import { HERO_ROSTER } from '../core/constants.js';
-import { comboSteps } from '../engine/combo-lesson.js';
 import { ROUTES, lessonSubject } from '../engine/combo-routes.js';
-import { FEATURES, LESSON_KEYS, buttonName } from '../engine/lesson-scenes.js';
 
 function label(tag, text) {
   const el = document.createElement(tag);
-  el.textContent = text;
+  el.textContent = keyLabel(text);
   return el;
 }
 

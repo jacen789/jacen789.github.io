@@ -1,4 +1,4 @@
-import { creditDamage } from './contribution.js';
+import { creditDamage, creditGuard } from './contribution.js';
 import { heroDamage, softenFocus } from './hero-combat.js';
 import { recordNote } from '../core/battle-log.js';
 import { enterCombat } from '../core/team-sight.js';
@@ -175,13 +175,8 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
     return { killed: false, dmg: 0 };
   }
   target.recallTimer = 0;
-  if (!opts.bypassShield && (target.shieldTimer || 0) > 0) {
-    enterCombat(target);
-    const rotateOnHit = Boolean(opts.hitWall || opts.bounceOnSurvive);
-    consumeShieldDeflect(world, target, Boolean(opts.hitWall), opts.shieldLabel || '🛡️ 护盾抵挡伤害!', rotateOnHit);
-    return { killed: false, blocked: true, dmg: 0 };
-  }
-  syncMechMaxHp(target, false);
+  const blocked = !opts.bypassShield && target.shieldTimer > 0;
+  if (!blocked) syncMechMaxHp(target, false);
 
   const attacker = world && attackerId ? world.getMechById?.(attackerId) : null;
   const modDmgMult = (!opts.ignoreCoreMod && attacker && !isSameTeam(attacker, target))
@@ -192,19 +187,32 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
     : 1;
 
   const duel = !opts.ignoreBurstCap && opts.dmgSource !== 'env' && attacker && !isSameTeam(attacker, target);
-  const ground = duel && attacker.role === 'mage' && opts.dmgSource !== 'basic' &&
+  const ground = !blocked && duel && attacker.role === 'mage' && opts.dmgSource !== 'basic' &&
     world.battleLogs && !world.practice && !(target.graceTimer > 0) ? {} : null;
-  const power = duel ? heroDamage(world, attacker, target, amount, opts, ground) : amount;
+  const power = duel ? heroDamage(world, attacker, target, amount, opts, ground, !blocked) : amount;
   let scaled = power * modDmgMult * tyrantDmgMult;
+  const limit = Math.max(1, Math.round(target.maxHp * SKILL_CONFIG.maxSingleHitRatio));
+  if (blocked) {
+    // Previewing the blocked hit must not mark prey, spend focus, or
+    // advance a volley. Only hostile heroes and gate fire count.
+    if ((attacker && !isSameTeam(attacker, target) && opts.dmgSource !== 'env') ||
+        (opts.tower && opts.ownerTeam === 1 - target.team)) {
+      creditGuard(world, target, opts.ignoreBurstCap ? scaled : Math.min(scaled, limit));
+    }
+    enterCombat(target);
+    consumeShieldDeflect(world, target, Boolean(opts.hitWall), opts.shieldLabel || '🛡️ 护盾抵挡伤害!', Boolean(opts.hitWall || opts.bounceOnSurvive));
+    return { killed: false, blocked: true, dmg: 0 };
+  }
   if (!opts.ignoreBurstCap) {
-    const limit = Math.max(1, Math.round(target.maxHp * SKILL_CONFIG.maxSingleHitRatio));
     if (duel) {
       if (ground?.power) {
         // Query the pre-hit budget. Never spend focus or count a second projectile.
         const base = Math.min(ground.power * modDmgMult * tyrantDmgMult, limit);
         ground.normal = Math.max(1, Math.round(softenFocus(world, target, attacker, base, false)));
       }
-      scaled = softenFocus(world, target, attacker, Math.min(scaled, limit));
+      const capped = Math.min(scaled, limit);
+      scaled = softenFocus(world, target, attacker, capped);
+      if (scaled < capped) creditGuard(world, target, capped, Math.max(1, Math.round(scaled)));
       target.recentHits = (target.recentDamageTimer > 0 ? target.recentHits || 0 : 0) + 1;
       target.recentDamageTimer = SKILL_CONFIG.burstWindow;
     } else {

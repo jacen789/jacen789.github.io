@@ -1,10 +1,10 @@
+import { keyLabel } from './key-layout.js';
+import { buttonName, LESSON_KEYS, comboSteps } from '../engine/lesson-steps.js';
 import { HERO_ROSTER } from '../core/constants.js';
-import { buttonName, LESSON_KEYS } from '../engine/lesson-scenes.js';
 import { ROUTES } from '../engine/combo-routes.js';
 import { lessonResult } from './lesson-result.js';
 import { glideSource, hasWaterPath } from '../core/valley.js';
 import { basicAttackPlan } from '../engine/basic-attack.js';
-import { comboSteps } from '../engine/combo-lesson.js';
 
 const finishTips = {
   barrage: '看飞鳞连续追射', sniper: '看猎影再次扑来', greed: '留在伤员身边',
@@ -102,7 +102,7 @@ export class ComboCoach {
     this.card.hidden = false;
     this.show.textContent = 'AI 示范';
     this.follow.textContent = '跟练';
-    this.hint.textContent = 'J 普攻 · 按顺序出招';
+    this.hint.textContent = keyLabel('J 普攻 · 按顺序出招');
     const trace = this.ground.world.practice.attempt?.variants;
     if (trace) this.row.style.setProperty('--combo-rows', trace.limit);
     else this.row.style.removeProperty('--combo-rows');
@@ -121,12 +121,12 @@ export class ComboCoach {
     this.caption.textContent = variant ? '按法 · ' + variant.title : subject === 'trait' ? round.lesson.title :
       name + ' · ' + (subject?.length === 1 ? '单招' : round.rear ? '借水传雷' : round.lesson?.title || main.title);
     const steps = variant?.steps ?? comboSteps(skill, round);
-    this.row.setAttribute('aria-label', steps.map(s => s.key + (s.back ? '向后' : '')).join(' → '));
+    this.row.setAttribute('aria-label', steps.map(s => keyLabel(s.key) + (s.back ? '向后' : '')).join(' → '));
     this.keys = [];
     this.row.replaceChildren(...steps.map(step => {
       const line = document.createElement('span');
       const k = document.createElement('kbd');
-      k.textContent = step.key;
+      k.textContent = keyLabel(step.key);
       this.keys.push(k);
       const label = document.createElement('span');
       label.textContent = buttonName(pilot.heroIdx, step.slot);
@@ -150,7 +150,7 @@ export class ComboCoach {
       this.state = completed;
       this.keys.forEach((key, i) => key.classList.toggle('complete', i < completed));
     }
-    const hint = attemptHint(world, pilot);
+    const hint = keyLabel(attemptHint(world, pilot));
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
   }
 
@@ -190,7 +190,7 @@ export class ComboCoach {
       if (watching) document.getElementById('practice-reset').textContent = '再看';
       this.hint.textContent = success ? (watching ? '点跟练，换你试试' : '点自由练，自己连') : '再试一次';
       if (!success) {
-        help.textContent = next ? '没接上 ' + next.key + ' · ' + buttonName(pilot.heroIdx, next.slot) : '自己先倒下了';
+        help.textContent = keyLabel(next ? '没接上 ' + next.key + ' · ' + buttonName(pilot.heroIdx, next.slot) : '自己先倒下了');
         return;
       }
       if (live) {
@@ -216,14 +216,14 @@ export class ComboCoach {
         } else if (round.lesson.steps.length === 1) {
           this.hint.textContent = watching ? '点跟练，自己试' : '点换课，看另一招';
         }
-        help.textContent = result;
+        help.textContent = keyLabel(result);
         return;
       }
       if (lesson.fan) {
         const hits = lesson.fan.get(round.rival.id) || 0;
-        this.hint.textContent = sky + ' · Q 射中 ' + hits + ' 箭';
+        this.hint.textContent = keyLabel(sky + ' · Q 射中 ' + hits + ' 箭');
       }
-      help.textContent = lessonResult(lesson);
+      help.textContent = keyLabel(lessonResult(lesson));
       return;
     }
     const action = watching ? (sky ? '示范 ' : 'AI 示范 ') : '跟练 ';
@@ -238,21 +238,21 @@ export class ComboCoach {
     if (live) {
       this.hint.textContent = '看右侧按键节奏';
       const last = steps[index - 1];
-      help.textContent = last ? 'AI 按 ' + last.key + ' · ' + buttonName(pilot.heroIdx, last.slot) : '准备出招';
+      help.textContent = keyLabel(last ? 'AI 按 ' + last.key + ' · ' + buttonName(pilot.heroIdx, last.slot) : '准备出招');
       return;
     }
     if (!cue) {
       const last = steps[index - 1];
-      this.hint.textContent = next ? '等 ' + next.key + ' 亮起' :
-        (watching ? 'AI 已按 ' : '已按 ') + last.key + ' · ' + buttonName(pilot.heroIdx, last.slot);
-      help.textContent = next?.hint || (round.rear ? '看蛊雕的血条' : round.lesson ? last.hint : finishTips[pilot.ownSkill] || '看招式生效');
+      this.hint.textContent = keyLabel(next ? '等 ' + next.key + ' 亮起' :
+        (watching ? 'AI 已按 ' : '已按 ') + last.key + ' · ' + buttonName(pilot.heroIdx, last.slot));
+      help.textContent = keyLabel(next?.hint || (round.rear ? '看蛊雕的血条' : round.lesson ? last.hint : finishTips[pilot.ownSkill] || '看招式生效'));
       return;
     }
     const { slot, key } = next;
     renderer.setSkillAim(slot < 0 ? { slot, basic: basicAttackPlan(world, pilot, null) } :
       { slot, angle: lesson.angle, distance: next.distance, manual: next.back });
     const name = buttonName(pilot.heroIdx, slot);
-    this.hint.textContent = (watching ? 'AI 按 ' : wrong ? '请按 ' : '按 ') + key + ' · ' + name;
+    this.hint.textContent = keyLabel((watching ? 'AI 按 ' : wrong ? '请按 ' : '按 ') + key + ' · ' + name);
     let tip = next.hint;
     if (round.rear && slot === 2) {
       tip = hasWaterPath(world, round.rival, round.rear) ? '积水已连到河里' : '陆吾脚下是干地';
@@ -263,6 +263,6 @@ export class ComboCoach {
       tip = '展羽治疗伤员';
     }
     if (!watching && next.back) tip = '跟练代瞄 · 自由练向后拖';
-    help.textContent = wrong ? '点右侧亮起的键' : tip;
+    help.textContent = keyLabel(wrong ? '点右侧亮起的键' : tip);
   }
 }

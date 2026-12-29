@@ -1,3 +1,4 @@
+import { keyAction } from './key-layout.js';
 import { pickGround, screenAngle, teamPoint, usesAimDistance } from '../core/valley.js';
 import { CANVAS_H, CANVAS_W, CONTROL_TUNING, WORLD_H, WORLD_W } from '../core/constants.js';
 import { clamp, mapTouchPoint } from '../core/math.js';
@@ -214,8 +215,7 @@ export function bindDesktopInput(ctrl) {
   ctrl._listen(window, 'keydown', (e) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
         e.target?.closest?.('input, textarea, select, [contenteditable], dialog')) return;
-    const code = e.code || '';
-    const key = (e.key || '').toLowerCase();
+    const { code, key } = keyAction(e);
     if ((key === 'enter' || key === ' ' || code === 'Space') && e.target?.closest?.('button, summary, a')) return;
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key) || code === 'Space') {
       e.preventDefault();
@@ -389,8 +389,7 @@ export function bindDesktopInput(ctrl) {
   });
 
   ctrl._listen(window, 'keyup', (e) => {
-    const code = e.code || '';
-    const key = (e.key || '').toLowerCase();
+    const { code, key } = keyAction(e);
     const relSlot = (key === 'q' || code === 'KeyQ' || code === 'Digit1')
       ? 0
       : (key === 'e' || code === 'KeyE' || code === 'Digit2')

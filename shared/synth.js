@@ -18,6 +18,15 @@ export function pentatonicFreq(step = 0, baseHz = 261.63) {
   return baseHz * Math.pow(2, semi / 12);
 }
 
+// A trusted click may precede a dynamic import. Keep that same context
+// for the eventual synth rather than trying to unlock a second one.
+export function openAudioContext() {
+  if (typeof window === 'undefined') return null;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  try { return new Ctx(); } catch { return null; }
+}
+
 export class Synth {
   constructor(options = {}) {
     if (typeof options === 'boolean') {
@@ -95,13 +104,12 @@ export class Synth {
     return this.setMuted(!this.muted);
   }
 
-  ensure() {
+  ensure(context = null) {
     if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return null;
       try {
-        this.ctx = new Ctx();
+        this.ctx = context || openAudioContext();
+        if (!this.ctx) return null;
         this.master = this.ctx.createGain();
         this.master.gain.value = this.muted ? 0 : this.masterGain;
         this.master.connect(this.ctx.destination);

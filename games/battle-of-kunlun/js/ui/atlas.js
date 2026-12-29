@@ -1,3 +1,4 @@
+import { keyLabel } from './key-layout.js';
 import { blocksRepair, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { regrowthRate, STUBBLE } from '../core/reeds.js';
 import { CONDITIONS, isRaining } from '../core/river-weather.js';
@@ -39,6 +40,7 @@ export const TRAILS = {
 const labels = { mulberry: [13, 13], grove: [48, 18], jade: [17, 41], crag: [22, 69], ford: [46, 47], bend: [76, 66] };
 const $ = id => document.getElementById('atlas-' + id);
 function write(element, text) {
+  text = keyLabel(text);
   if (element.textContent !== text) element.textContent = text;
 }
 

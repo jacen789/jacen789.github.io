@@ -5,25 +5,25 @@ import { isOnWater, naturalWater } from '../core/valley.js';
 
 // A pursuit belongs to the beast actually struck. A dash into empty
 // ground, a shield block or hitting the creep in front earns nothing.
-function pursuit(attacker, target, at, basic, enhanced, tier) {
-  if (!basic) {
+function pursuit(attacker, target, at, basic, enhanced, tier, commit) {
+  if (!basic && commit) {
     attacker.preyUntil ??= new WeakMap();
     attacker.preyUntil.set(target, at + 1.6);
-  } else if (enhanced && attacker.preyUntil?.get(target) >= at) {
-    attacker.preyUntil.delete(target);
+  } else if (basic && enhanced && attacker.preyUntil?.get(target) >= at) {
+    if (commit) attacker.preyUntil.delete(target);
     return 10 + .5 * tier;
   }
   return 0;
 }
 
-function roleDamage(world, attacker, target, amount, opts, ground) {
+function roleDamage(world, attacker, target, amount, opts, ground, commit) {
   const basic = opts.dmgSource === 'basic';
   const tier = getMechTier(attacker).tier;
   // Growth here affects only heroes. Basic attacks already grow with
   // training, while skills have their own milestones every five levels.
   let power = amount * (1 + tier * (basic ? .0125 : .025));
   if (attacker.role === 'assassin') {
-    power += pursuit(attacker, target, world.simTime, basic, opts.spellblade, tier);
+    power += pursuit(attacker, target, world.simTime, basic, opts.spellblade, tier, commit);
   } else if (attacker.role === 'marksman' && basic && opts.origin) {
     // Measure from the release point. A dash after firing cannot turn
     // a point-blank hit into a long shot.
@@ -44,11 +44,11 @@ function roleDamage(world, attacker, target, amount, opts, ground) {
 
 // Only the later projectiles of this fan share its falloff. Two spells
 // arriving together, an ordinary attack or another enemy's fan do not.
-export function heroDamage(world, attacker, target, amount, opts, ground = null) {
-  let power = roleDamage(world, attacker, target, amount, opts, ground);
+export function heroDamage(world, attacker, target, amount, opts, ground = null, commit = true) {
+  let power = roleDamage(world, attacker, target, amount, opts, ground, commit);
   if (opts.salvo) {
     const previous = opts.salvo.get(target.id) || 0;
-    opts.salvo.set(target.id, previous + 1);
+    if (commit) opts.salvo.set(target.id, previous + 1);
     if (previous > 0) {
       // The channeled fan repeats automatically and can grow to seven
       // arrows. Keep the central shot strong without rewarding overlap.

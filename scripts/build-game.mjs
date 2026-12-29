@@ -39,7 +39,8 @@ function pinMedia(source) {
 
 // Keep all chunks beside app.js so URLs relative to import.meta.url still
 // point at the same images and sounds. Use the same casing for files and imports.
-const chunkPattern = /\b(?:activities|chunk)-[A-Z0-9]{8}\.js\b/g;
+const startup = new Set();
+const chunkPattern = /\b(?:activities|battle-runtime|chunk)-[A-Z0-9]{8}\.js\b/g;
 const normalizeChunks = text => text.replace(chunkPattern, name => name.toLowerCase());
 for (const [entry, output] of [['js/app.js', 'dist/js/app.js'], ['css/app.css', 'dist/app.css']]) {
   const split = entry.endsWith('.js');
@@ -53,18 +54,40 @@ for (const [entry, output] of [['js/app.js', 'dist/js/app.js'], ['css/app.css', 
       name: 'shared-modules',
       setup(builder) {
         // Pin before esbuild hashes the chunks so a media update changes its importing chunk.
-        builder.onLoad({ filter: /\.js$/ }, ({ path }) => ({ contents: pinMedia(readFileSync(path, 'utf8')) }));
+        builder.onLoad({ filter: /\.js$/ }, ({ path }) => {
+          // Give both lazy entries the same already-loaded lobby dependencies.
+          // Otherwise esbuild emits tiny app/room and app/battle chunks as
+          // separate startup requests. No battle code is pulled into the lobby.
+          const common = ['js/activities.js', 'js/battle-runtime.js'].includes(local(path))
+            ? ['../../../shared/synth.js', './engine/observation.js', './ui/lesson-library.js',
+              './ui/hero-grid.js', './platform/profile-store.js'].map(name => `import '${name}';`).join('') : '';
+          return { contents: common + pinMedia(readFileSync(path, 'utf8')) };
+        });
         builder.onResolve({ filter: /\.js\?v=\d+$/ }, ({ path, resolveDir }) =>
           ({ path: resolve(resolveDir, path.split('?')[0]) }));
       },
     }],
   });
+  if (split) {
+    // Only preload the static import graph. Shared chunks used exclusively
+    // by practice and battle must not escape their dynamic boundary.
+    const visit = name => {
+      for (const dependency of result.metafile.outputs[name].imports) {
+        if (dependency.kind !== 'import-statement' || dependency.external) continue;
+        const path = normalizeChunks(dependency.path);
+        if (startup.has(path)) continue;
+        startup.add(path);
+        visit(dependency.path);
+      }
+    };
+    visit(output);
+  }
   for (const input of Object.keys(result.metafile.inputs)) inputs.add(input);
   for (const file of result.outputFiles) outputs.set(normalizeChunks(local(file.path)), normalizeChunks(pinMedia(file.text)));
 }
 
 const scripts = [...outputs.keys()].filter(name => name.startsWith('dist/js/')).sort();
-const preload = scripts.filter(name => name.startsWith('dist/js/chunk-'))
+const preload = scripts.filter(name => startup.has(name))
   .map(name => '  <link rel="modulepreload" href="./' + name + '" />\n').join('');
 const index = read('index.html').replace(/^  <link rel="modulepreload" href="\.\/dist\/js\/[^"]+" \/>\n/gm, '')
   .replace('  <script defer data-mobile=', preload + '  <script defer data-mobile=')
@@ -114,7 +137,7 @@ const artifacts = Object.fromEntries([...outputs].filter(([name]) => !name.start
 outputs.set('dist/build.json', JSON.stringify({ esbuild, release, inputs: hashes, outputs: artifacts }, null, 2) + '\n');
 
 for (const name of existsSync(join(game, 'dist/js')) ? readdirSync(join(game, 'dist/js')) : []) {
-  if (!/^(?:chunk|activities)-[a-z0-9]{8}\.js$/.test(name) || outputs.has('dist/js/' + name)) continue;
+  if (!/^(?:chunk|activities|battle-runtime)-[a-z0-9]{8}\.js$/.test(name) || outputs.has('dist/js/' + name)) continue;
   if (check) throw new Error(name + ' is stale. Run npm run build:game.');
   unlinkSync(join(game, 'dist/js/', name));
 }

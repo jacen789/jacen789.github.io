@@ -59,6 +59,7 @@ import {
   changeRoomRule,
   isHeroRoleTakenOnTeam,
   leaveRoomOverlay,
+  switchRoomTeam,
   openRoomOverlay,
   syncControllerLocalProfile,
   syncRoomProfiles,
@@ -240,6 +241,7 @@ export class MultiplayerController {
       e.preventDefault();
       this.connect('auto');
     });
+    on('duel-switch', 'onclick', () => switchRoomTeam(this));
     on('duel-ready', 'onclick', () => this.ready());
     const selectInvite = (val) => {
       const link = $('duel-link');
@@ -488,7 +490,10 @@ export class MultiplayerController {
     this.lobby.resetLobbyUI(supportsPaste);
   }
 
-  cleanup() {
+  cleanup(departing = false) {
+    const notify = departing && this.active && this.host && this.connected;
+    if (notify) this.transport.sendAll({ type: 'host_left', round: this.round }, true);
+    this.manualTeams = false;
     this.recovery.clear();
     clearInterval(this.watchdog);
     this.watchdog = null;
@@ -501,7 +506,7 @@ export class MultiplayerController {
     this._attackPulse = false;
     this._pendingAim = null;
     this._pendingAttackAim = null;
-    this.transport.cleanup();
+    this.transport.cleanup(notify);
     this.players = [];
     this.connected = false;
     this.ping = null;

@@ -536,7 +536,7 @@ export class PeerTransport {
     this.sendOnChannel(null, message, urgent, encodeOpts);
   }
 
-  cleanup() {
+  cleanup(drain = false) {
     this.generation++;
     clearTimeout(this.deadline);
     clearTimeout(this.retryTimer);
@@ -562,22 +562,28 @@ export class PeerTransport {
     this.conn = null;
     this.fastConn = null;
 
-    for (const c of clients) {
-      if (c.fastConn && c.fastConn !== fast) {
-        try { c.fastConn.close(); } catch {}
+    // Detach immediately, then give PeerJS time to flush the reliable
+    // host_left packet. This closure only touches the detached generation.
+    const close = () => {
+      for (const c of clients) {
+        if (c.fastConn && c.fastConn !== fast) {
+          try { c.fastConn.close(); } catch {}
+        }
+        if (c.conn && c.conn !== conn) {
+          try { c.conn.close(); } catch {}
+        }
       }
-      if (c.conn && c.conn !== conn) {
-        try { c.conn.close(); } catch {}
+      if (fast) {
+        try { fast.close(); } catch {}
       }
-    }
-    if (fast) {
-      try { fast.close(); } catch {}
-    }
-    if (conn) {
-      try { conn.close(); } catch {}
-    }
-    if (peer) {
-      try { peer.destroy(); } catch {}
-    }
+      if (conn) {
+        try { conn.close(); } catch {}
+      }
+      if (peer) {
+        try { peer.destroy(); } catch {}
+      }
+    };
+    if (drain && clients.length) setTimeout(close, 250);
+    else close();
   }
 }

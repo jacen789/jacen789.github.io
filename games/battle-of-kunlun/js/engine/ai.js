@@ -544,7 +544,7 @@ export class ArenaAI {
       preyId: mech.ownSkill === 'hunt' && !siegeWindow && !clearing ? opponent?.id : undefined,
       skill1: first,
       skill2: second,
-      phase: skills.wantsUlt && (!casual || (!hold && !first && !second)),
+      phase: counter?.reserve !== 2 && skills.wantsUlt && (!casual || (!hold && !first && !second)),
       spaced: casual,
       attackAim,
       skillDistance1: qDistance,

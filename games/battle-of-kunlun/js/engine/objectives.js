@@ -1,3 +1,5 @@
+import { getTeamBase } from '../core/match-score.js';
+export { getTeamBase, remainingJadeHp } from '../core/match-score.js';
 import { creditDamage } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
@@ -68,20 +70,6 @@ export function initArenaStructures(world) {
   }));
   if (world) world.structures = structures;
   return structures;
-}
-
-export function getTeamBase(world, team) {
-  if (!world?.structures) return null;
-  const targetTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-  return world.structures.find((s) => s.kind === 'base' && s.team === targetTeam) || null;
-}
-
-// Freeze the surviving jade at the same precision as the live HUD.
-// A draw has no winning side. Never default a missing result to blue.
-export function remainingJadeHp(world, winnerTeam) {
-  if (winnerTeam !== TEAM_BLUE && winnerTeam !== TEAM_RED) return undefined;
-  const jade = getTeamBase(world, winnerTeam);
-  return jade?.hp > 0 && !jade.destroyed ? Math.ceil(jade.hp) : undefined;
 }
 
 export function getTeamTurret(world, team, lane = 'mid') {
@@ -428,7 +416,7 @@ export function stepStructuresAndNeutrals(world, dt) {
           null,
           s.kind === 'base' ? '被敌方木禾击倒' : '被敌方开明兽击倒',
           {
-            ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense',
+            ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense', tower: s.kind === 'turret',
             color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',
           }
         );

@@ -1,9 +1,7 @@
 import { SOLO_LEVELS } from '../core/battle-guide.js';
 import { HERO_ROSTER, portraitPosition } from '../core/heroes.js';
-import { getLengthTier, matchRows } from '../core/roster.js';
-import { computeMatchScore, fieldScoreRows } from '../core/match-score.js';
-import { remainingJadeHp } from '../engine/objectives.js';
-import { getMechLength } from '../engine/unit.js';
+import { getLengthTier, getMechLength, matchRows } from '../core/roster.js';
+import { computeMatchScore, fieldScoreRows, remainingJadeHp } from '../core/match-score.js';
 import { loadActivities } from '../platform/load-activities.js';
 
 async function savePoster(report) {

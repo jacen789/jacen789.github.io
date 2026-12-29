@@ -3,6 +3,17 @@ import { SOLO_LEVELS } from '../core/battle-guide.js';
 
 function byId(id) { return document.getElementById(id); }
 
+export function syncLobbyAudio(sound, music) {
+  for (const [id, on, label] of [['btn-lobby-sound', sound, '音效 (M)'], ['btn-lobby-bgm', music, '背景音乐 (B)']]) {
+    const button = byId(id);
+    if (!button) continue;
+    button.classList.toggle('muted', !on);
+    button.setAttribute('aria-pressed', String(on));
+    button.title = (on ? '关闭' : '开启') + label;
+    button.setAttribute('aria-label', button.title);
+  }
+}
+
 export function syncSoloOptions(app) {
   const level = SOLO_LEVELS[app.difficulty] || SOLO_LEVELS.standard;
   const menu = byId('solo-menu');
@@ -30,7 +41,7 @@ export function syncSoloOptions(app) {
     pause.setAttribute('aria-pressed', String(assist));
   }
   const tip = byId('pause-tip');
-  if (tip) tip.textContent = (app.world.soloBlessing ? '新手护佑 · 不计战绩。' : '') +
+  if (tip) tip.textContent = (app.world?.soloBlessing ? '新手护佑 · 不计战绩。' : '') +
     (assist ? '点跟队或按住普攻自动前进。三招由你出手。' : '手动走位和出招。开辅助可跟队、自动普攻和急救。');
 }
 

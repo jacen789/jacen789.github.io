@@ -1,8 +1,9 @@
+import { keyLabel } from './key-layout.js';
 import { svgEl } from '../../../../shared/app-kit.js';
 import { ARENA_BASES, ARENA_TURRETS, LANES, LANE_PATHS, VALLEY_MARGIN, WORLD_H, WORLD_W } from '../../../../shared/kunlun-map.js';
 import { HERO_ROSTER } from '../core/constants.js';
 import { portraitPosition } from '../core/heroes.js';
-import { FEATURES } from '../engine/lesson-scenes.js';
+import { FEATURES } from '../engine/lesson-steps.js';
 
 // One decision to try immediately, tied to what the demonstration shows.
 export const FIRST_DECISION = {
@@ -49,7 +50,7 @@ function lessonButton(doc, actor, title, small) {
 
 export function fillOverview(doc, hero) {
   doc.getElementById('first-pick').textContent = hero.name + ' · ' + hero.roleLabel;
-  doc.getElementById('first-style').textContent = FIRST_DECISION[hero.skill];
+  doc.getElementById('first-style').textContent = keyLabel(FIRST_DECISION[hero.skill]);
   const own = doc.getElementById('first-feature');
   own.dataset.actor = hero.idx;
   own.setAttribute('aria-label', '看' + hero.name + '的特性演示');

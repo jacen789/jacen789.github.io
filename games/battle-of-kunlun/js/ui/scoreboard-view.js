@@ -44,6 +44,7 @@ function endStats(e) {
     '攻城 ' + Math.round(e.siegeDamage || 0),
     '经验 ' + Math.max(0, (e.length || 5) - 5),
   ];
+  if (e.mitigatedDamage) fields.push('抵挡 ' + e.mitigatedDamage);
   if (e.bossClaims) fields.push('首领 ' + e.bossClaims);
   if (e.fangClaims) fields.push('夺牙 ' + e.fangClaims);
   const label = e.isSelf && e.heroName ? e.heroName + ' · ' + (e.name && e.name !== e.heroName ? e.name : '我')

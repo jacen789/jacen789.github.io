@@ -99,6 +99,7 @@ function balanceSeats(ctrl) {
     }
     return;
   }
+  if (ctrl.manualTeams) return; // Bots fill the vacant seats after a manual switch.
   const teams = [[], []];
   for (const p of ctrl.players) teams[p.team].push(p);
   const [small, large] = teams.sort((a, b) => a.length - b.length);
@@ -147,6 +148,37 @@ export function hostBroadcastLobbyState(ctrl) {
   );
 }
 
+// Only toggle the authenticated seat. The host resolves its team and role.
+export function switchRoomTeam(ctrl, id = ctrl.localId) {
+  if (!ctrl.active || !ctrl.connected || (ctrl.match && ctrl.match.phase !== 'over')) return false;
+  const rules = roomRules(ctrl.roomRules);
+  if (rules.teamMode !== 'versus' || ctrl.players.length < 2) return false;
+  const seat = ctrl.players.find(p => p.id === id);
+  if (!seat) return false;
+  const team = 1 - seat.team;
+  if (ctrl.players.filter(p => p.team === team).length >= roomCapacity('coop')) return false;
+  if (!ctrl.host) {
+    ctrl.transport.send({ type: 'swap_team', round: ctrl.round, revision: rules.revision }, true);
+    return true;
+  }
+  const pick = findFreeHeroForTeam(team, ctrl.players, id, seat.color);
+  const changed = seat.color !== pick.heroIdx;
+  seat.team = team;
+  seat.color = pick.heroIdx;
+  if (id === ctrl.localId) ctrl.localProfile.color = seat.color;
+  ctrl.manualTeams = true;
+  ctrl.roomRules = { ...rules, revision: rules.revision + 1 };
+  for (const player of ctrl.players) player.ready = false;
+  ctrl._hostBroadcastLobby();
+  ctrl.showReady();
+  if (changed) {
+    const message = '同队职责重复，已换为' + HERO_ROSTER[seat.color].name + '，可重新选择。';
+    if (id === ctrl.localId) ctrl.status(message);
+    else ctrl.transport.sendOnChannel(ctrl.transport.clients.get(id), { type: 'notice', message }, true);
+  }
+  return true;
+}
+
 export function changeRoomRule(ctrl, key, value) {
   if (!ctrl.host || (ctrl.match && ctrl.match.phase !== 'over')) return;
   const previous = roomRules(ctrl.roomRules);
@@ -157,6 +189,7 @@ export function changeRoomRule(ctrl, key, value) {
     return;
   }
   if (next[key] === previous[key]) return;
+  if (key === 'teamMode') ctrl.manualTeams = false;
   next.revision++;
   ctrl.roomRules = next;
   for (const p of ctrl.players) p.ready = false;
@@ -164,7 +197,7 @@ export function changeRoomRule(ctrl, key, value) {
   if (ctrl.connected) ctrl.showReady();
   else {
     syncRoomRulesView(ctrl);
-    ctrl.status(next.teamMode === 'coop' ? '同队 2 至 5 人，空位由标准电脑补齐。' : '自动对抗 2 至 10 人，两边电脑强度一致。');
+    ctrl.status(next.teamMode === 'coop' ? '同队 2 至 5 人，空位按所选强度补齐。' : '自动对抗 2 至 10 人，两边电脑强度一致。');
   }
 }
 
@@ -175,6 +208,13 @@ export function syncRoomRulesView(ctrl) {
   const bar = ctrl.lobby.$('duel-rules-bar');
   const aiChk = ctrl.lobby.$('duel-rule-ai');
   if (bar) bar.hidden = !inLobbyOrOver;
+  const swap = ctrl.lobby.$('duel-switch');
+  if (swap) {
+    const me = ctrl.players.find(p => p.id === ctrl.localId);
+    swap.hidden = !inLobbyOrOver || !ctrl.connected || !me || ctrl.players.length < 2 || ctrl.roomRules?.teamMode === 'coop';
+    swap.disabled = !me || ctrl.players.filter(p => p.team !== me.team).length >= roomCapacity('coop');
+    swap.title = swap.disabled ? '对方已满五人' : '换到另一队。同职自动换兽，所有人重新准备';
+  }
 
   const rules = roomRules(ctrl.roomRules);
   const assignment = ctrl.lobby.$('duel-assignment');
@@ -280,7 +320,7 @@ export function openRoomOverlay(ctrl) {
 }
 
 export function leaveRoomOverlay(ctrl) {
-  ctrl.cleanup();
+  ctrl.cleanup(true);
   ctrl.active = false;
   ctrl.match = null;
   ctrl.seenEventId = 0;

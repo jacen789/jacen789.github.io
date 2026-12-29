@@ -300,7 +300,7 @@ export class RoomViewController {
     if (this.$('duel-join')) this.$('duel-join').disabled = false;
     if (this.$('duel-retry')) this.$('duel-retry').hidden = true;
     if (this.$('duel-paste')) this.$('duel-paste').hidden = !supportsPaste;
-    this.setStatus('2 至 10 人同号开战，空位由电脑补齐。');
+    this.setStatus('可同队打电脑或分队对抗 · 休闲 / 标准 / 强敌');
   }
 
   _portrait(idx) {

@@ -156,6 +156,7 @@
   .duel-footer:has(#duel-ready[hidden]) #duel-ready-count { display: none }
   .duel-rule-check { min-height: 44px; cursor: pointer }
   #duel-rule-ai { width: 18px; height: 18px; margin: 0; accent-color: #eabe70 }
+  #duel-switch { min-height: 44px; min-width: 52px; padding-inline: 8px; white-space: nowrap }
   #duel-ready { min-width: clamp(86px,24%,260px); padding-inline: 10px; margin-left: auto }
   @container room (width < 620px) {
     .duel-card .duel-rules-bar { gap: 5px }

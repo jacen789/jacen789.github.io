@@ -1,4 +1,5 @@
-import { LESSON_KEYS, buttonName } from '../engine/lesson-scenes.js';
+import { keyLabel } from './key-layout.js';
+import { LESSON_KEYS, buttonName } from '../engine/lesson-steps.js';
 import { observedCasts } from '../engine/cast-history.js';
 
 // Give a short maneuver time to be read. Urgent decisions, a new
@@ -35,7 +36,7 @@ export function syncCastList(list, cache, world, actor) {
   list.replaceChildren(...chain.map(({ slot, count }) => {
     const row = doc.createElement('li');
     const key = doc.createElement('kbd');
-    key.textContent = LESSON_KEYS[slot + 1];
+    key.textContent = keyLabel(LESSON_KEYS[slot + 1]);
     row.append(key, buttonName(actor.heroIdx, slot));
     if (count > 1) {
       const repeats = doc.createElement('small');

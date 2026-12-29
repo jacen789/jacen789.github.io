@@ -1,8 +1,4 @@
-import { HERO_ROSTER } from '../core/constants.js';
-import { updateMatchWeather } from '../core/river-weather.js';
-import { tap, LESSON_KEYS, observeExample } from './lesson-scenes.js';
-import { wildFootprint } from './wild-hunt.js';
-import { performBasicAttack } from './basic-attack.js';
+import { tap, LESSON_KEYS } from './lesson-steps.js';
 
 // The first route uses the ordinary sparring opponent who fights back.
 // A different job needs its own starting distance, teammate or incoming shot.
@@ -202,30 +198,4 @@ export const ROUTES = {
 export function lessonSubject(skill, value) {
   return (value?.length === 1 && LESSON_KEYS.includes(value)) || value === 'trait' ||
     ((value === 'counter' || value === 'special') && ROUTES[skill]?.[value]) ? value : undefined;
-}
-
-export function stageRoute(world, atFord, hero, subject) {
-  const plan = ROUTES[hero.skill][subject];
-  const { title, steps, gap, ally, when } = plan;
-  const indexOf = skill => HERO_ROSTER.find(h => h.skill === skill).idx;
-  const start = plan.relay ? -226 : plan.bank ? 205 : -gap / 2;
-  const pilot = atFord(hero.idx, false, start, 0, 0);
-  const rival = atFord(indexOf(hero.skill === 'sniper' ? 'barrage' : 'sniper'), true, start + gap, 0, 0);
-  let patient;
-  if (ally != null) {
-    patient = atFord(indexOf(hero.skill === 'shield' ? 'pulse' : 'shield'), false, start + ally, 97, 0);
-    patient.hp = Math.ceil(patient.maxHp * .3);
-  }
-  if (plan.relay) atFord(indexOf('pulse'), false, 0, 126, 0);
-  if (plan.dry) world.zones.push(wildFootprint('earth_boar', 'lesson', rival));
-  if (plan.night) world.weather = updateMatchWeather({}, 92);
-  if (plan.hurt) rival.hp = Math.floor(rival.maxHp / 2);
-  if (hero.skill === 'flood' || hero.skill === 'hunt') pilot.hp -= 35;
-  if (plan.shot) {
-    const target = plan.shot === 'ally' ? patient : pilot;
-    performBasicAttack(world, rival, Math.atan2(target.y - rival.y, target.x - rival.x));
-  }
-  const lesson = { subject, title, steps, patient, when, stopAfter: plan.stopAfter };
-  observeExample(world, lesson, pilot, rival);
-  return { rival, lesson };
 }

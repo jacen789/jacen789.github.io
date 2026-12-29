@@ -1,5 +1,6 @@
 import { MultiplayerController } from './net/multiplayer.js';
 
+export { placePracticeTarget } from './engine/practice.js';
 export { TrainingGround } from './ui/practice.js';
 export { downloadBattlePoster } from './platform/poster.js';
 

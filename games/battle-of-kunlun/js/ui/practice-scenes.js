@@ -1,6 +1,8 @@
 import { updateMatchWeather } from '../core/river-weather.js';
 import { hiddenFrom, isBrushExposed, pilotSight } from '../core/team-sight.js';
 import { performBasicAttack } from '../engine/basic-attack.js';
+import { keyLabel } from './key-layout.js';
+import { chooseSparring } from './sparring.js';
 import { getHeroKit, SKILL_CONFIG } from '../core/constants.js';
 import { portalAt } from '../core/battle-guide.js';
 import { hasWaterPath, isOnWater } from '../core/valley.js';
@@ -36,7 +38,7 @@ const scenes = {
   roam: { title: '游山海', hint: '点山海图看风物', action: '山海图' },
   observe: { title: '观兽', hint: '站在巢外观察', action: '换一处' },
   weather: { title: '河湾', hint: '击鼓震鱼', action: '换精卫' },
-  combo: { title: '满血后排', hint: '对手受伤后还击', action: '换前排' },
+  combo: { title: '满血后排', hint: '对手受伤后还击', action: '换对手' },
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练攻门' },
   siege: { title: '攻门试招', hint: '等白甲蛫进圈', next: 'defense', action: '练守门' },
   defense: { title: '守门试招', hint: '移动开练 · 躲猎影', next: 'jungle', action: '练打野' },
@@ -64,7 +66,7 @@ export function switchScene(ground) {
   if (ground.settings.scene === 'weather') {
     ground.settings.defending = !ground.settings.defending;
     ground.settings.wetStart = ground.settings.defending;
-  } else if (ground.settings.scene === 'combo') ground.settings.frontline = !ground.settings.frontline;
+  } else if (ground.settings.scene === 'combo') return chooseSparring(ground);
   else if (ground.settings.scene === 'skip') ground.settings.bank = !ground.settings.bank;
   else ground.settings.scene = scenes[ground.settings.scene].next;
   ground.settings.campKind = undefined;
@@ -115,9 +117,7 @@ export function changeTide(ground) {
 
 export function prepareScene(ground, manual) {
   const { settings } = ground;
-  const scene = settings.frontline && settings.scene === 'combo'
-    ? { ...scenes.combo, title: '满血前排', action: '换后排' }
-    : settings.scene === 'skip' && settings.bank
+  const scene = settings.scene === 'skip' && settings.bank
     ? { title: '土坡首投', hint: '横移 · 试狸力土坡', action: '换弱水' }
     : scenes[settings.scene];
   const defending = settings.scene === 'defense';
@@ -130,7 +130,7 @@ export function prepareScene(ground, manual) {
   const jungle = settings.scene === 'jungle';
   ground.running = ground.atlas || ground.world.practice.lookout || settings.scene === 'weather' || ground.world.practice.observation ? Infinity : ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
     (settings.scene === 'river' || manual) && pilot.ownSkill === 'coil' ? .6 : 0;
-  ground.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
+  ground.hint = settings.scene === 'river' ? keyLabel(OPENING_HINTS[pilot.ownSkill]) :
     jungle ? openingHunt(ground.camp, pilot) : scene.hint;
   const { exchange, weather, ford } = ground.world.practice;
   const hunt = exchange && !exchange.lesson && pilot.ownSkill === 'hunt';
@@ -161,6 +161,10 @@ export function prepareScene(ground, manual) {
   document.getElementById('practice-rule').textContent = !ground.tide.hidden ? '' : settings.scene === 'combo'
     ? '实战冷却' : settings.scene === 'portal'
     ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
+  if (exchange && !ground.lessonMode) {
+    ground.title.textContent = exchange.rival.name + ' · ' + exchange.level + '级';
+    document.getElementById('practice-rule').textContent = '';
+  }
   document.getElementById('practice-scene').textContent = settings.defending ? '换夔' : scene.action;
   if (ground.world.practice.observation) {
     showClearing(ground);

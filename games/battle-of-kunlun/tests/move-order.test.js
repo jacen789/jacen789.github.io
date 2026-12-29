@@ -4,9 +4,21 @@ import { acrossPass, MOUNTAIN_PASSES, setOpenPasses } from '../js/core/mountain-
 import { projectGround } from '../js/core/valley.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { stepMechTurnAndMove } from '../js/engine/unit.js';
+import { keyAction } from '../js/ui/key-layout.js';
 import { InputController } from '../js/ui/input.js';
 import { createMouseCanvasHandlers } from '../js/ui/input-desktop.js';
 import { createMoveOrder, steerToOrder } from '../js/ui/move-order.js';
+
+test('mouse layout translates both press and release without overloading movement or restart', () => {
+  for (const [physical, action] of Object.entries({ Q: 'Q', W: 'E', E: 'J', R: 'F', D: 'H', F: 'G', X: 'R' })) {
+    const press = { key: physical, code: 'Key' + physical };
+    assert.deepEqual(keyAction(press, true), { key: action.toLowerCase(), code: 'Key' + action });
+    assert.equal(keyAction({ code: press.code }, true).code, 'Key' + action);
+    assert.equal(keyAction(press, false).code, press.code);
+  }
+  assert.equal(keyAction({ code: 'KeyA' }, true).key, '');
+  assert.equal(keyAction({ code: 'ArrowLeft' }, true).code, 'ArrowLeft');
+});
 
 test('both seats walk to the same screen point with right-click only when enabled', () => {
   for (const team of [0, 1]) {

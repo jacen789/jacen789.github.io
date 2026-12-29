@@ -1,10 +1,11 @@
+import { keyLabel } from './key-layout.js';
 import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
 import { drawKunlunDiagram } from '../../../../shared/kunlun-diagram.js';
 import { BEAST_ARTS } from '../core/beast-arts.js';
 import { HERO_ROSTER, ROLE_ORDER } from '../core/constants.js';
 import { portraitPosition, roleTip } from '../core/heroes.js';
 import { drawBreach, fillOverview, FIRST_DECISION } from './overview.js';
-import { comboKeys } from '../engine/combo-lesson.js';
+import { comboKeys } from '../engine/lesson-steps.js';
 
 // Mythology informs the characters. Skills and the contest at Kunlun are original.
 export const BEAST_TALES = Object.freeze({
@@ -32,7 +33,7 @@ function fillIndex(list, selected) {
   const doc = list.ownerDocument;
   const make = (tag, text, cls) => {
     const node = doc.createElement(tag);
-    if (text) node.textContent = text;
+    if (text) node.textContent = keyLabel(text);
     if (cls) node.className = cls;
     return node;
   };
@@ -140,8 +141,8 @@ export function setupGuide(dialog, selectedHero, onPick) {
     dialog.querySelector('#reading-play .manual-portrait').style.setProperty('--portrait', portraitPosition(hero.idx));
     doc.getElementById('manual-hero').textContent = hero.name;
     doc.getElementById('manual-role').textContent = roleTip(hero);
-    doc.getElementById('manual-tip').textContent = comboKeys(hero.skill);
-    doc.getElementById('manual-kit').textContent = 'J ' + hero.attack.name + '（普攻）　' + hero.skills.map(s => s.key + ' ' + s.name).join('　');
+    doc.getElementById('manual-tip').textContent = keyLabel(comboKeys(hero.skill));
+    doc.getElementById('manual-kit').textContent = keyLabel('J ' + hero.attack.name + '（普攻）　' + hero.skills.map(s => s.key + ' ' + s.name).join('　'));
     chooseWildTrial(false);
     show(index);
     openDialog(dialog);

@@ -130,6 +130,8 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       intangible,
       blast: expert && dHead < 580 ? blastWarning(sn) : null,
       hook: intangible ? 0 : hookReach(snapshot, sn, hx, hy, dHead),
+      // The coil animation is public. The intended aim and cooldown aren't.
+      winding: expert && sn.ownSkill === 'coil' ? sn.coilRest : 0,
       shield: (sn.shieldTimer || 0) > 0,
       frenzy: recFrenzy,
       frost: (sn.frostTimer || 0) > 0,
@@ -226,14 +228,17 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     const warning = zone.delay > 0 && zone.delay <= .55;
     const heat = zone.kind === 'dry' && zone.sk?.id === 'drought' && zone.beats < 2;
     if ((warning || heat) && Math.hypot(zone.x - hx, zone.y - hy) < zone.radius + 185) {
-      bossAoes.push({ x: zone.x, y: zone.y, r: zone.radius });
+      const path = expert && warning && (zone.artId === 'venom' || zone.artId === 'flood') &&
+        !zone.seen?.has(selfId) && snapshot.hasSight?.(selfTeam, zone) !== false;
+      bossAoes.push({ x: zone.x, y: zone.y, r: zone.radius, tell: path ? zone : null });
     }
   }
   for (const stream of snapshot.streams || []) {
     if (stream.team === selfTeam || !(stream.remaining > 0)) continue;
     const d = Math.min(stream.remaining, stream.skill.speed * .17);
     arrows.push({ x: stream.x2, y: stream.y2, nx1: stream.x2 + stream.dx * d, ny1: stream.y2 + stream.dy * d,
-      nx2: stream.x2 + stream.dx * stream.remaining, ny2: stream.y2 + stream.dy * stream.remaining, r: stream.radius });
+      nx2: stream.x2 + stream.dx * stream.remaining, ny2: stream.y2 + stream.dy * stream.remaining, r: stream.radius,
+      stream: expert && !stream.hits?.has(selfId) ? stream : null });
   }
   const neutrals = snapshot.neutrals || [];
   for (let i = 0; i < neutrals.length; i++) {
@@ -325,6 +330,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       x: ar.x,
       y: ar.y,
       stone,
+      shot: expert && !stone ? ar : null,
       blockable: true,
       nx1: ar.x + vx * short,
       ny1: ar.y + vy * short,

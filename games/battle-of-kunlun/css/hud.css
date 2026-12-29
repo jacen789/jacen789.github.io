@@ -708,7 +708,8 @@
 #combo-keys .complete { color: #94e6d6; background: #11433e; border-color: #599289 }
 #combo-keys [aria-current] { color: #102738; background: #ffdb8b; border-color: #fff1cd; box-shadow: 0 0 8px #ffdb8b4d }
 
+#btn-key-layout { font-size: 12px; font-variant-numeric: tabular-nums }
 #btn-click-move[aria-pressed=true] { color: #9afce9; border-color: #87e0cb }
 @media (hover: none) and (pointer: coarse) and (not (any-pointer: fine)) {
-  #btn-click-move, #solo-dialog .solo-choice:has(#solo-walk) { display: none }
+  #btn-key-layout, #solo-dialog .key-choice, #btn-click-move, #solo-dialog .solo-choice:has(#solo-walk) { display: none }
 }

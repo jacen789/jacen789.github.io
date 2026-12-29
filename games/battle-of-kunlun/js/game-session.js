@@ -1,9 +1,8 @@
-import { LESSON_KEYS } from './engine/lesson-scenes.js';
+import { bindKeyLayout } from './ui/key-layout.js';
+import { LESSON_KEYS } from './engine/lesson-steps.js';
 import { SOLO_LEVELS } from './core/battle-guide.js';
 import { bindLessonLibrary } from './ui/lesson-library.js';
 import { bindPreparation } from './ui/preparation.js';
-import { bindSignals } from './ui/signals.js';
-import { bindBattleLog } from './ui/battle-log.js';
 import {
   AI_STANCES,
   CAMERA_VIEW_MODES,
@@ -12,7 +11,7 @@ import {
   STORAGE_KEYS,
   TEAM_BLUE,
 } from './core/constants.js';
-import { getMechLength } from './engine/unit.js';
+import { getMechLength } from './core/roster.js';
 import { loadPlayerProfile } from './platform/profile-store.js';
 import { closeDialog, openDialog } from '../../../shared/app-kit.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
@@ -35,7 +34,7 @@ export function loadBestKills() {
 
 export function loadAppPreferencesAndProfile(app) {
   if (typeof window !== 'undefined' && window.innerWidth >= 1024 && !hasTouch()) {
-    app.world.setCameraMode?.('standard');
+    app.preferences.cameraMode = 'standard';
   }
   try {
     const raw = readStorageItem(STORAGE_KEYS.prefs);
@@ -44,20 +43,21 @@ export function loadAppPreferencesAndProfile(app) {
       if (Object.hasOwn(SOLO_LEVELS, prefs.difficulty)) app.difficulty = prefs.difficulty;
       if (typeof prefs.soloAssist === 'boolean') app.soloAssist = prefs.soloAssist;
       if (typeof prefs.speedIdx === 'number' && prefs.speedIdx >= 0 && prefs.speedIdx < SPEED_LEVELS.length) {
-        app.world.speedIdx = prefs.speedIdx;
+        app.preferences.speedIdx = prefs.speedIdx;
       }
       if (typeof prefs.soundEnabled === 'boolean') {
-        app.sound.setEnabled(prefs.soundEnabled);
+        app.preferences.soundEnabled = prefs.soundEnabled;
       }
       if (typeof prefs.bgmEnabled === 'boolean') {
-        app.sound.setBGMEnabled(prefs.bgmEnabled);
+        app.preferences.bgmEnabled = prefs.bgmEnabled;
       }
       if (typeof prefs.aiStance === 'string' && AI_STANCES.includes(prefs.aiStance)) {
-        app.world.aiStance = prefs.aiStance;
+        app.preferences.aiStance = prefs.aiStance;
       }
-      app.clickMove = prefs.clickMove === true;
+      if (typeof prefs.clickMove === 'boolean') app.clickMove = prefs.clickMove;
+      app.mouseKeys = app.clickMove && prefs.mouseKeys === true;
       if (typeof prefs.cameraMode === 'string' && CAMERA_VIEW_MODES.some((m) => m.id === prefs.cameraMode)) {
-        app.world.setCameraMode?.(prefs.cameraMode);
+        app.preferences.cameraMode = prefs.cameraMode;
       }
     }
   } catch {}
@@ -70,31 +70,32 @@ export function loadAppPreferencesAndProfile(app) {
 }
 
 export function saveAppPreferences(app) {
-  writeStorageItem(
-    STORAGE_KEYS.prefs,
-    JSON.stringify({
-      speedIdx: app.world.speedIdx,
-      soloAssist: app.soloAssist,
-      difficulty: app.difficulty,
-      clickMove: Boolean(app.clickMove),
-      soundEnabled: app.sound.enabled,
-      bgmEnabled: app.sound.bgmEnabled,
-      aiStance: app.world.aiStance,
-      cameraMode: app.world.cameraMode,
-    })
-  );
+  const { world, sound, preferences } = app;
+  if (world) Object.assign(preferences, {
+    speedIdx: world.speedIdx,
+    aiStance: world.aiStance,
+    cameraMode: world.cameraMode,
+  });
+  if (sound) Object.assign(preferences, { soundEnabled: sound.enabled, bgmEnabled: sound.bgmEnabled });
+  writeStorageItem(STORAGE_KEYS.prefs, JSON.stringify({
+    ...preferences,
+    soloAssist: app.soloAssist,
+    difficulty: app.difficulty,
+    clickMove: app.clickMove,
+    mouseKeys: !!app.mouseKeys,
+  }));
 }
 
 // Opening a shared lesson is not a sound-unlocking user gesture.
 export async function openAppPractice(app, scene, campKind, lessonMode, reviewHero, subject) {
-  const review = app.world.state === 'gameover' && Number.isInteger(reviewHero);
-  if (app._screenBlocked || app.practice || (!review && app.world.state !== 'menu') || app.multiplayer?.active) return;
   const initial = app.world;
-  const state = initial.state;
-  const features = await loadActivities();
+  const state = app.state;
+  const review = state === 'gameover' && Number.isInteger(reviewHero);
+  if (app._screenBlocked || app.practice || (!review && state !== 'menu') || app.multiplayer?.active) return;
+  const [features, ready] = await Promise.all([loadActivities(), app.ensureBattle()]);
   // A player may start a match, leave the results or rotate during a cold import.
-  if (!features || app._destroyed || app._screenBlocked || app.practice || app.multiplayer?.active ||
-      app.world !== initial || initial.state !== state || document.querySelector('dialog[open]')) return;
+  if (!features || !ready || app._destroyed || app._screenBlocked || app.practice || app.multiplayer?.active ||
+      (initial && app.world !== initial) || app.state !== state || document.querySelector('dialog[open]')) return;
   app.practice = new features.TrainingGround(app);
   const actor = Number.isInteger(reviewHero) && HERO_ROSTER[reviewHero] ? reviewHero : app.soloHeroIdx;
   app.practice.open(actor, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode, subject);
@@ -125,7 +126,7 @@ export function bindToolbarAndOverlayButtons(app) {
   };
 
   const startPractice = (scene, campKind, lessonMode, subject) => {
-    app.sound.unlock();
+    app.unlockAudio();
     openAppPractice(app, scene, campKind, lessonMode, undefined, subject);
   };
   bindBtn('try-skill', startPractice);
@@ -149,7 +150,7 @@ export function bindToolbarAndOverlayButtons(app) {
       const panel = tour.closest('[role=tabpanel]');
       const scroll = panel.scrollTop;
       closeDialog(guide);
-      app.sound.unlock();
+      app.unlockAudio();
       await openAppPractice(app, scene, undefined, demo ? 'watch' : undefined, Number(actor), demo ? 'trait' : undefined);
       if (app.practice) app.practice.resumeGuide = () => {
         openDialog(guide);
@@ -216,23 +217,7 @@ export function bindToolbarAndOverlayButtons(app) {
   });
   bindBtn('btn-speed', () => app.cycleSpeed());
   bindBtn('btn-cam-mode', () => app.cycleCameraMode());
-  const walkButton = document.getElementById('btn-click-move');
-  const setupWalk = document.getElementById('solo-walk');
-  const syncWalk = () => {
-    setupWalk?.setAttribute('aria-pressed', String(Boolean(app.clickMove)));
-    if (!walkButton) return;
-    walkButton.setAttribute('aria-pressed', String(Boolean(app.clickMove)));
-    walkButton.textContent = app.clickMove ? '右键走位开' : '右键走位关';
-  };
-  syncWalk();
-  const toggleWalk = () => {
-    app.clickMove = !app.clickMove;
-    app.input.cancelWalk();
-    syncWalk();
-    app._savePreferences();
-  };
-  bindBtn('btn-click-move', toggleWalk);
-  bindBtn('solo-walk', toggleWalk);
+  bindKeyLayout(app, bindBtn);
   bindBtn('btn-lb-open', () => app.toggleLeaderboard());
   bindBtn('btn-go-poster', () => app._exportSoloPoster());
   bindBtn('btn-career', () => app.openCareerModal());
@@ -252,11 +237,6 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   }
 
-  app.hud.signals = bindSignals(app);
-  app.hud.battleLog = bindBattleLog(app, ({ scene, campKind, lessonMode, heroIdx, subject }) => {
-    app.sound.unlock();
-    return openAppPractice(app, scene, campKind, lessonMode, heroIdx, subject);
-  });
   bindBtn('btn-lb-map', () => app.hud.showTacticalMap(!app.hud.elLeaderboard.classList.contains('show-map')));
 
   const lbToggle = document.getElementById('btn-lb-toggle');
@@ -294,11 +274,11 @@ export function bindToolbarAndOverlayButtons(app) {
   }
   app._listen(document, 'visibilitychange', () => {
     if (document.hidden) {
-      app.sound.pauseForHidden?.();
+      app.sound?.pauseForHidden?.();
     } else {
-      app.sound.resumeFromHidden?.();
+      app.sound?.resumeFromHidden?.();
       if (
-        app.world.state === 'playing' &&
+        app.world?.state === 'playing' &&
         app.sound.bgmEnabled &&
         app.sound._bgmWanted &&
         !app.sound.isBGMPlaying?.()
@@ -309,9 +289,9 @@ export function bindToolbarAndOverlayButtons(app) {
   });
   if (typeof window !== 'undefined') {
     app._listen(window, 'pagehide', () => {
-      app.sound.stopBGM(0.05);
-      app.sound.pauseForHidden?.();
-      app.multiplayer?.cleanup?.();
+      app.sound?.stopBGM(0.05);
+      app.sound?.pauseForHidden?.();
+      app.multiplayer?.cleanup?.(true);
     });
   }
 }
@@ -329,7 +309,7 @@ export function bindViewportObservers(app) {
     lastVw = vw;
     lastVh = vh;
     if (dw > 80 || dh > 140) {
-      app.input.resetInputs();
+      app.input?.resetInputs();
     }
   };
   const onFullscreenResize = () => {
@@ -340,6 +320,10 @@ export function bindViewportObservers(app) {
   };
   app._listen(window, 'screen-block-change', ({ detail }) => {
     app._screenBlocked = detail.blocked;
+    if (!app.world) {
+      if (!detail.blocked) onResize();
+      return;
+    }
     app.input.resetInputs();
     app._handleSkillAim(null);
     app.world.setCameraPeek?.(null);
@@ -389,7 +373,7 @@ export function syncAppLayoutMode(app) {
   document.documentElement.classList.toggle('mobile-landscape', isMobileTwin);
   document.documentElement.classList.remove('auto-landscape');
   if (app.input?.joyGuideCenter) {
-    app.input.joyGuideCenter.textContent = isTouch ? '360°' : 'WASD';
+    app.input.joyGuideCenter.textContent = isTouch ? '360°' : app.mouseKeys ? '右键' : 'WASD';
   }
   app.syncToolbarUI?.();
   app.fitCanvasFrame();

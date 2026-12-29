@@ -1,3 +1,19 @@
+import { TEAM_BLUE, TEAM_RED } from './constants.js';
+
+export function getTeamBase(world, team) {
+  if (!world?.structures) return null;
+  const targetTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
+  return world.structures.find((s) => s.kind === 'base' && s.team === targetTeam) || null;
+}
+
+// Freeze the surviving jade at the same precision as the live HUD.
+// A draw has no winning side. Never default a missing result to blue.
+export function remainingJadeHp(world, winnerTeam) {
+  if (winnerTeam !== TEAM_BLUE && winnerTeam !== TEAM_RED) return undefined;
+  const jade = getTeamBase(world, winnerTeam);
+  return jade?.hp > 0 && !jade.destroyed ? Math.ceil(jade.hp) : undefined;
+}
+
 // Keep totals for the report, but value each point just once. A long
 // duel, a repeatedly healed camp or one full-health building has a
 // diminishing return. No weights depend on the hero, team or result.
@@ -10,12 +26,13 @@ export function objectiveStats(source) {
     wildDamage: Math.round(count(source?.wildDamage)),
     bossClaims: count(source?.bossClaims),
     fangClaims: count(source?.fangClaims),
+    mitigatedDamage: count(source?.mitigatedDamage),
   };
 }
 
 export function computeMatchScore(entry) {
   if (!entry || typeof entry !== 'object') return 0;
-  const { siegeDamage, wildDamage, bossClaims, fangClaims } = objectiveStats(entry);
+  const { siegeDamage, wildDamage, bossClaims, fangClaims, mitigatedDamage } = objectiveStats(entry);
   const combat = Math.max(0, count(entry.damageDealt) - siegeDamage - wildDamage);
   const healing = count(entry.healingDone);
   const aid = Math.min(healing, count(entry.allyHealing));
@@ -25,7 +42,7 @@ export function computeMatchScore(entry) {
     count(entry.deaths) * .55 + credit(combat, 2700, 45) +
     credit(siegeDamage, 2400, 32) + credit(wildDamage, 2500, 4) +
     credit(healing - aid, 1500, 4) + credit(aid, 760, 28) +
-    credit(bossClaims, 4, 20) + credit(fangClaims, 2, 9);
+    credit(bossClaims, 4, 20) + credit(fangClaims, 2, 9) + credit(mitigatedDamage, 600, 8);
   return Number(score.toFixed(2));
 }
 

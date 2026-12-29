@@ -1,4 +1,4 @@
-import { ENRAGED_BOSS } from './snapshot-decode.js';
+import { ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
 import { submergedEmber } from '../core/valley.js';
 import { quietGround } from '../core/river-weather.js';
 import { visibleCastTime } from '../core/beast-motion.js';
@@ -270,7 +270,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   const [rb, rOrig, rStride] = rival ? getBodySample(rival) : [[], 0, 1];
 
   const statsOf = (s) => {
-    if (!s) return [0, 0, 0, 0, 0, 0, 0, 0];
+    if (!s) return new Array(STAT_STRIDE - 1).fill(0);
     const dst = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
     const hst = s.kind === 'bot' ? (world.getHeroStat?.(s.team, s.heroIdx) || world.heroStats?.[s.heroIdx]) : null;
     const as = Math.min(255, Math.max(0, Math.round(dst?.assists ?? hst?.assists ?? s.assists ?? 0)));
@@ -279,7 +279,8 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     const ally = Math.min(hl, Math.max(0, Math.round(s.allyHealing ?? hst?.allyHealing ?? 0)));
     const siege = Math.min(dm, Math.max(0, Math.round(s.siegeDamage || 0)));
     const wild = Math.min(dm - siege, Math.max(0, Math.round(s.wildDamage || 0)));
-    return [as, dm, hl, ally, siege, wild, Math.min(255, s.bossClaims || 0), Math.min(255, s.fangClaims || 0)];
+    const guard = Math.min(65535, Math.max(0, Math.round(s.mitigatedDamage ?? hst?.mitigatedDamage ?? 0)));
+    return [as, dm, hl, ally, siege, wild, Math.min(255, s.bossClaims || 0), Math.min(255, s.fangClaims || 0), guard];
   };
   const modCount = CORE_MODULES?.length || 3;
   const cleanMod = (v) => (Number.isInteger(v) && v >= 0 && v < modCount ? v : 0);

@@ -36,9 +36,8 @@ export const ARROW_STYLES = Object.freeze(['arrow', 'scute', 'claw', 'fireball',
 
 export const HUNT_PHASES = Object.freeze([null, 'alert', 'chase', 'push', 'shock', 'strike', ...WILD_ACTIONS]);
 export const EXT_MAGIC = 0xa5;
-// Slow stats per seat: key, assists, damage, effective healing, subset given to teammates.
-// actor, assists, damage, healing, aid, siege, wild, boss participation, fang
-export const STAT_STRIDE = 9;
+// actor, assists, damage, healing, aid, siege, wild, boss participation, fang, mitigation
+export const STAT_STRIDE = 10;
 function validStats(stats, k) {
   return stats[k + 1] <= 255 && stats[k + 4] <= stats[k + 3] &&
     stats[k + 5] + stats[k + 6] <= stats[k + 2] &&
@@ -445,6 +444,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           st[k + 6] = u16();
           st[k + 7] = u8();
           st[k + 8] = u8();
+          st[k + 9] = u16();
           if (!validStats(st, k)) return null;
         }
       } else {
@@ -663,7 +663,7 @@ function validFieldScore(score, teamKills) {
 }
 
 function validContributions(p) {
-  return [p.allyHealing, p.siegeDamage, p.wildDamage, p.bossClaims, p.fangClaims]
+  return [p.allyHealing, p.siegeDamage, p.wildDamage, p.bossClaims, p.fangClaims, p.mitigatedDamage]
     .every(n => n === undefined || (Number.isSafeInteger(n) && n >= 0)) &&
     (p.allyHealing ?? 0) <= (p.healingDone ?? 0) &&
     (p.siegeDamage ?? 0) + (p.wildDamage ?? 0) <= (p.damageDealt ?? 0);

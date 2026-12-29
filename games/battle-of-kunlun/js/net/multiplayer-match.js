@@ -78,6 +78,7 @@ export function beginMultiplayerMatch(ctrl, meta) {
   ctrl.round = meta.round;
   ctrl.inputSeq = 0;
   ctrl.match = meta;
+  ctrl.recovery?.watchHostExit?.();
   ctrl.finishedRound = 0;
   for (const p of ctrl.players || []) p.ready = false;
   ctrl.phaseSequence = 0;
@@ -300,6 +301,7 @@ export function syncMultiplayerState(ctrl) {
 
   if (m.phase === 'over' && ctrl.finishedRound !== m.round) {
     ctrl.finishedRound = m.round;
+    ctrl.recovery?.removeExit?.();
     ctrl.onResetInputs();
     ctrl.onStopBGM();
     ctrl.renderSettlement(m);

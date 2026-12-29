@@ -80,8 +80,9 @@ export function battleMix(kind, origin, renderer) {
 }
 
 export class SoundEngine extends Synth {
-  constructor() {
+  constructor(context = null) {
     super({ muted: false, gain: 1.0 });
+    if (context) super.ensure(context);
     this.enabled = true;
     this.bgmEnabled = true;
 

@@ -1,42 +1,12 @@
-import { HERO_ROSTER, getHeroKit } from '../core/constants.js';
+import { HERO_ROSTER } from '../core/constants.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { wildFootprint } from './wild-hunt.js';
 import { performBasicAttack } from './basic-attack.js';
 import { activateHeroSkill } from './skills.js';
+import { LESSON_KEYS, FEATURES, buttonName, tap } from './lesson-steps.js';
+import { ROUTES } from './combo-routes.js';
+export { LESSON_KEYS, buttonName } from './lesson-steps.js';
 
-export const LESSON_KEYS = 'JQEF';
-
-export function tap(key, hint, after = 0, ready = null) {
-  return { key, slot: LESSON_KEYS.indexOf(key) - 1, hint, after, ready };
-}
-
-// The label is also the question the second take answers. Conditions
-// belong to a drill, never to the hero's combat configuration.
-export const FEATURES = {
-  frenzy: ['截箭多回血', '有来箭', '无来箭'],
-  sniper: ['猎影拖回水中敌人', '涉水', '土坡'],
-  shield: ['披甲反箭', '箭到前', '箭到后'],
-  ghost: ['五尾交点', '交点', '远端'],
-  frost: ['借水推远', '涉水', '土坡'],
-  blaze: ['水上足火只冒汽', '干地', '水面'],
-  pulse: ['余雷传到后排', '雨天', '晴天'],
-  decoy: ['真身推，狐影拉', '远处', '近处'],
-  barrage: ['夜里从岸上飞远', '夜晚', '白天'],
-  greed: ['同伴传歌', '有人接力', '断开'],
-  stone: ['归山借石护身', '先铺石', '直接飞'],
-  quill: ['回收旧刺', '先投刺', '直接收'],
-  venom: ['水中拉得更痛', '涉水', '土坡'],
-  drought: ['蒸泽多一段伤害', '涉水', '土坡'],
-  warden: ['阵内不受推拉', '阵内', '阵外'],
-  flood: ['水中顶角回血', '涉水', '土坡'],
-  coil: ['停步甩出长尾', '等半秒', '立刻甩'],
-  hunt: ['追扑刷新虎搏', '残血', '满血'],
-  dance: ['每拍再跳一次', '起舞', '不跳舞'],
-  longevity: ['延年挡致命一击', '箭到前', '箭到后'],
-};
-
-// Each line points to one visible cue. The pad's name and key are
-// always taken from the unit actually performing the demonstration.
 const cues = {
   frenzy: ['看彩羽飞向谁', '带伤员一起加速', '迎箭展翼，看伤员回血', '留意护盾和自动飞羽'],
   sniper: ['看钩羽的射程', '看长翎穿过目标', '爪印先到，随后落爪', '看猎影扑中后拉多远'],
@@ -59,10 +29,6 @@ const cues = {
   dance: ['看振翅打中对手', '跳近伤员，落地治疗', '推开敌人，给同伴加盾', '每落一拍，踏歌会亮起'],
   longevity: ['看角光命中', '奔向伤员，落地治疗', '看伤员能否撑过这一箭', '越危险的队友回复越多'],
 };
-
-export function buttonName(heroIdx, slot) {
-  return slot < 0 ? HERO_ROSTER[heroIdx].attack.name : getHeroKit(heroIdx)[slot].name;
-}
 
 // Body gaps put a normal tap in range. In particular a melee basic
 // needs a closer start than a typical combo that opens with a dash.
@@ -194,4 +160,30 @@ export function stepExample(world, pilot, round, since) {
     activateHeroSkill(world, round.rival, 1);
     example.repulse = false;
   }
+}
+
+export function stageRoute(world, atFord, hero, subject) {
+  const plan = ROUTES[hero.skill][subject];
+  const { title, steps, gap, ally, when } = plan;
+  const indexOf = skill => HERO_ROSTER.find(h => h.skill === skill).idx;
+  const start = plan.relay ? -226 : plan.bank ? 205 : -gap / 2;
+  const pilot = atFord(hero.idx, false, start, 0, 0);
+  const rival = atFord(indexOf(hero.skill === 'sniper' ? 'barrage' : 'sniper'), true, start + gap, 0, 0);
+  let patient;
+  if (ally != null) {
+    patient = atFord(indexOf(hero.skill === 'shield' ? 'pulse' : 'shield'), false, start + ally, 97, 0);
+    patient.hp = Math.ceil(patient.maxHp * .3);
+  }
+  if (plan.relay) atFord(indexOf('pulse'), false, 0, 126, 0);
+  if (plan.dry) world.zones.push(wildFootprint('earth_boar', 'lesson', rival));
+  if (plan.night) world.weather = updateMatchWeather({}, 92);
+  if (plan.hurt) rival.hp = Math.floor(rival.maxHp / 2);
+  if (hero.skill === 'flood' || hero.skill === 'hunt') pilot.hp -= 35;
+  if (plan.shot) {
+    const target = plan.shot === 'ally' ? patient : pilot;
+    performBasicAttack(world, rival, Math.atan2(target.y - rival.y, target.x - rival.x));
+  }
+  const lesson = { subject, title, steps, patient, when, stopAfter: plan.stopAfter };
+  observeExample(world, lesson, pilot, rival);
+  return { rival, lesson };
 }

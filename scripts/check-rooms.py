@@ -99,7 +99,14 @@ def exercise(browser, url, count, coop=False):
     for i, page in enumerate(pages):
         page.wait_for_function('n => room.connected && room.players.length === n', arg=count)
         page.locator('#duel-seal button').nth((i + 1) % 3).click()
+    if count == 2:
+        guest.locator('#duel-switch').click()
+        host.wait_for_function("room.players[0].team === room.players[1].team")
+        assert host.evaluate("room.players[0].color !== room.players[1].color")
+        host.locator('#duel-switch').click()
+        guest.wait_for_function("room.roomRules.revision === 2 && room.players[0].team !== room.players[1].team")
     if coop:
+        assert not guest.locator('#duel-switch').is_visible()
         guest.locator('#duel-ready').click()
         host.wait_for_function('room.players.at(-1).ready')
         host.locator('#duel-rule-level').select_option('expert')
@@ -152,6 +159,11 @@ def exercise(browser, url, count, coop=False):
     assert guest.evaluate('world.getLocalMech().team') == host.evaluate('unit.team')
     guest.keyboard.press('q')
     host.wait_for_function('unit.skillCooldowns[0] > 0', timeout=6000)
+    assert not host.evaluate("dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+    assert guest.evaluate("dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+    host.evaluate('room.leave()')
+    for peer in pages[1:]:
+        peer.wait_for_function("!room.match && !room.recovery.pending && document.querySelector('#duel-status').textContent.includes('房主已退出')", timeout=5000)
     assert not errors, errors
     mode = 'cooperative expert and rotation' if coop else 'versus'
     print(f'PASS {count} Firefox seats, local WebRTC, {mode}, live loadout, dropout and return', flush=True)

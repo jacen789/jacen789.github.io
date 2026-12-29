@@ -62,6 +62,22 @@ def press(page, selector, touch):
         page.locator(selector).click()
 
 
+def open_drill_tab(page, tab):
+    # Entry gestures are covered in check_lobby/guide and on the first drill.
+    # Reopen the same dialogs in one trip on subsequent drills, checking
+    # the real hit target at each step. The drill button still gets a pointer.
+    assert page.evaluate("""tab => {
+        for (const id of ['training-menu', 'guide-btn', 'manual-' + tab]) {
+            const el = document.getElementById(id);
+            const r = el.getBoundingClientRect();
+            if (el.disabled || !el.contains(document.elementFromPoint(
+                r.x + r.width / 2, r.y + r.height / 2))) return false;
+            el.click();
+        }
+        return true;
+    }""", tab), tab
+
+
 def advance_practice(page, condition):
     # Exercise the same input, simulation, HUD and coach ticks as RAF. Batch
     # only unobserved intermediate canvas paints while waiting for game time.
@@ -239,7 +255,9 @@ def check_body_block(page, touch):
     x, y, gap = page.evaluate("""async () => {
         const w = window.__BATTLE_OF_KUNLUN__.practice.world;
         const [pilot, defender] = w.mechs;
-        const { placePracticeTarget, BEAST_SPACING } = await import(document.querySelector('script[type=module]').src);
+        const api = await import(document.querySelector('script[type=module]').src);
+        const { placePracticeTarget } = await api.loadActivities();
+        const { BEAST_SPACING } = await api.loadBattle();
         placePracticeTarget(w, defender, pilot.x + 160, pilot.y);
         return [defender.x, defender.y, BEAST_SPACING];
     }""")
@@ -429,9 +447,12 @@ def check_trials(page, touch):
     trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), ('lane', 'sight'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal'), ('terrain', 'weather')]
     for tab, key in trials:
-        press(page, '#training-menu', touch)
-        press(page, '#guide-btn', touch)
-        press(page, '#manual-' + tab, touch)
+        if key == 'combo':
+            press(page, '#training-menu', touch)
+            press(page, '#guide-btn', touch)
+            press(page, '#manual-' + tab, touch)
+        else:
+            open_drill_tab(page, tab)
         scene = 'jungle' if key in camps else key
         trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]:not([data-lesson])'
         if scene in ('fang', 'weather', 'sight'):
@@ -484,11 +505,27 @@ def check_trials(page, touch):
             page.locator('#btn-skill-1.cooling').wait_for()
             advance_practice(page, APP + '.world.practice.exchange.hits > 0')
             press(page, '#practice-scene', touch)
+            press(page, '#sparring-toggle', touch)
             assert page.evaluate(target + '.hp === 205')
             assert page.evaluate(pilot + '.skillCooldowns[0] === 0')
             press(page, '#practice-reset', touch)
             assert page.evaluate(target + '.hp === 205')
-            assert page.locator('#practice-scene').inner_text() == '换后排'
+            assert page.locator('#practice-scene').inner_text() == '换对手'
+            press(page, '#practice-scene', touch)
+            assert page.locator('#sparring-toggle').inner_text() == '换后排'
+            assert page.locator('#sparring-rival option').count() == 20
+            page.locator('#sparring-rival').select_option('3')
+            press(page, '#sparring-dialog [data-level="21"]', touch)
+            press(page, '#sparring-apply', touch)
+            assert page.evaluate(target + '.heroIdx === 3 && ' + target + '.growthTier === 20')
+            assert page.evaluate(pilot + '.growthTier === 20')
+            press(page, '#practice-reset', touch)
+            assert page.evaluate(target + '.heroIdx === 3 && ' + target + '.growthTier === 20')
+            press(page, '#practice-scene', touch)
+            press(page, '#sparring-dialog [data-level="11"]', touch)
+            press(page, '#sparring-dialog [data-dismiss]', touch)
+            page.wait_for_function('!' + APP + '.practice?.sparring')
+            assert page.evaluate(pilot + '.growthTier === 20')
         if scene == 'skip':
             practice = APP + '.world.practice'
             assert page.evaluate(practice + '.firstStone.dist') == 0
@@ -1525,6 +1562,31 @@ def check_quick_orders(page, touch):
         page.keyboard.press('Space')
         assert page.evaluate(APP + '.input._keyAimSlot === null')
         assert page.evaluate(pilot + '.skillCooldowns[2]') == pre
+        press(page, '#arena-settings summary', False)
+        press(page, '#btn-key-layout', False)
+        assert page.locator('#btn-phase').get_attribute('aria-keyshortcuts') == 'R'
+        assert page.locator('#btn-attack .skill-keycap').text_content() == 'E'
+        # Exercise real keydown/up and cancellation, observing orders before
+        # the simulation consumes them. Leave the match untouched for HUD tests.
+        page.evaluate('''() => {
+            const {input} = window.__BATTLE_OF_KUNLUN__;
+            window.orders = [];
+            window.bound = {};
+            for (const name of ['onSkill','onRecover','onPortal','onRestart']) {
+                bound[name] = input[name];
+                input[name] = slot => orders.push(name === 'onSkill' ? slot : name);
+            }
+        }''')
+        for key in ('q', 'w', 'r', 'd', 'f'):
+            page.keyboard.press(key)
+        assert page.evaluate('orders') == [0, 1, 2, 'onRecover', 'onPortal']
+        page.evaluate('Object.assign(window.__BATTLE_OF_KUNLUN__.input, bound); void 0')
+        if not page.locator('#arena-settings').evaluate('el => el.open'):
+            press(page, '#arena-settings summary', False)
+        press(page, '#btn-key-layout', False)
+        assert page.locator('#btn-phase').get_attribute('aria-keyshortcuts') == 'F'
+        if page.locator('#arena-settings').evaluate('el => el.open'):
+            press(page, '#arena-settings summary', False)
     assert not page.evaluate(APP + '.hud.leaderboardExpanded')
 
 
@@ -1557,7 +1619,7 @@ def check_clock(page):
 
 def check_match(page, touch, training=None):
     press(page, '#btn-start', touch)
-    page.wait_for_function(APP + ".world.state === 'playing'")
+    page.wait_for_function(APP + ".world?.state === 'playing'")
     assert page.locator('.practice-only:visible').count() == 0
     assert page.locator('#btn-recall').is_disabled()
     if training:
@@ -1585,7 +1647,7 @@ def check_match(page, touch, training=None):
     assert t == page.evaluate(APP + '.world.simTime')
     press(page, '#btn-resume', touch)
     # Assisted play waits for fresh input after resuming. A released key cannot restart it.
-    page.wait_for_function(APP + ".world.state === 'playing' && " + APP + '.world.awaitingPilot')
+    page.wait_for_function(APP + ".world.state === 'playing' && " + APP + '.world?.awaitingPilot')
     assert t == page.evaluate(APP + '.world.simTime')
     # Measure while the match awaits input. A live fight can kill the pilot
     # between viewports and correctly hide the follow button until respawn.
@@ -1671,7 +1733,8 @@ def check_impact_edges(page):
     # Four separated wave meshes can still read as a single hoop. Check
     # pixels after compositing, not only the individual Canvas paths.
     rings = page.evaluate("""async () => {
-        const {drawShockwaves} = await import(document.querySelector('script[type=module]').src);
+        const api = await import(document.querySelector('script[type=module]').src);
+        const { drawShockwaves } = await api.loadBattle();
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 448;
         const ctx = canvas.getContext('2d', {willReadFrequently: true});
@@ -1713,7 +1776,7 @@ def check_impact_edges(page):
 def check_mountain_weather(page, url, touch):
     response = page.goto(url + '?roam=夫诸&site=crag&weather=storm')
     assert response.ok and response.from_service_worker
-    page.wait_for_function(APP + '?.world.practice?.roam?.hold && ' + APP + '.world.weather.condition === "storm"')
+    page.wait_for_function(APP + '?.world?.practice?.roam?.hold && ' + APP + '.world.weather.condition === "storm"')
     assert page.locator('#practice-title').inner_text() == '章莪·雷雨'
     # Thunderstorms wet the seam, so a lone F suffices. The reverse
     # operation still requires a free passage when the stone lands.
@@ -1776,7 +1839,7 @@ def check_study_links(page, url, touch):
     press(page, '#practice-close', touch)
     response = page.goto(url + '?roam=文鳐鱼')
     assert response.ok and response.from_service_worker
-    page.wait_for_function(APP + '?.world.practice?.roam?.site === "mulberry"')
+    page.wait_for_function(APP + '?.world?.practice?.roam?.site === "mulberry"')
     press(page, '#practice-scene', touch)
     page.locator('#valley-atlas[open]').wait_for()
     t = page.evaluate(APP + '.world.simTime')
@@ -1823,8 +1886,17 @@ def check_study_links(page, url, touch):
     check_mountain_weather(page, url, touch)
     for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳',
                   '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1', '?sight=1&roam=1', '?sight=2']:
-        page.goto(url + query)
-        page.wait_for_function(APP + '?.lobby')
+        if query == '?lesson=夔&observe=1':
+            page.goto(url + query)
+            page.wait_for_function(APP + '?.lobby')
+        else:
+            # The first case exercises navigation. Reuse the production
+            # parser without reinitializing the same idle lobby nine times.
+            assert page.evaluate('''async q => {
+                history.replaceState(null, '', q);
+                await window.__BATTLE_OF_KUNLUN__._checkLaunchParam();
+                return !window.__BATTLE_OF_KUNLUN__.world;
+            }''', query)
         assert page.evaluate('!' + APP + '.practice && ' + APP + '.soloHeroIdx === 7')
     page.goto(url + '?lesson=夔#room=AB12')
     page.locator('#duel-room').wait_for()
@@ -1901,6 +1973,10 @@ def check_offline(context, page, url, touch):
         page.wait_for_function(APP + '?.lobby')
         assert count_visible_screen_controls(page) == 1
         press(page, '#training-menu', touch)
+        guide = page.locator('#guide-btn')
+        start = guide.bounding_box()
+        page.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')")
+        assert guide.bounding_box() == start, 'Cache inventory moved the guide button'
         press(page, '#guide-btn', touch)
         with context.expect_page() as tab:
             press(page, '.manual-credits a', touch)
@@ -1917,7 +1993,7 @@ def check_offline(context, page, url, touch):
         check_study_links(page, url, touch)
         page.goto(url + 'classic.html?demo=1#lobby')
         page.wait_for_url(url + '?demo=1#lobby')
-        page.wait_for_function(APP + '?.world.simTime > .1')
+        page.wait_for_function(APP + '?.world?.simTime > .1')
         assert page.evaluate(APP + '.world.aiEnabled')
         resize(page, 360, 640)
         page.reload()
@@ -1989,8 +2065,15 @@ def check_lobby(page, touch):
     press(page, '#solo-menu', touch)
     assert page.locator('#solo-blessing').get_attribute('aria-pressed') == 'false'
     if not touch:
-        assert not page.evaluate(APP + '.clickMove')
+        assert page.evaluate(APP + '.clickMove')
         press(page, '#solo-walk', touch)
+        assert not page.evaluate(APP + '.clickMove')
+        press(page, '#solo-keys', touch)
+        assert page.evaluate(APP + '.mouseKeys')
+        assert page.locator('#hero-orb-e small').text_content() == 'W'
+        assert page.locator('#hero-orb-f small').text_content() == 'R'
+        press(page, '#solo-keys', touch)
+        assert not page.evaluate(APP + '.mouseKeys')
         assert page.locator('#btn-click-move').get_attribute('aria-pressed') == 'true'
     for level in ('expert', 'casual', 'standard'):
         press(page, f'#solo-dialog [data-difficulty={level}]', touch)
@@ -2082,8 +2165,9 @@ def check_preferences(page, base):
     assert page.locator('#overlay-career').is_hidden()
     assert page.locator('.hero-card.selected strong').inner_text() == '乘黄'
     assert page.locator('.core-mod-btn[aria-checked="true"]').get_attribute('data-mod') == '1'
-    assert page.evaluate(APP + '.world.state !== "playing"')
+    assert page.evaluate(APP + '.state === "menu"')
     page.locator('#btn-start').tap()
+    page.wait_for_function(APP + ".world?.state === 'playing'")
     page.wait_for_timeout(200)
     assert page.evaluate('locks') == 0
     page.goto(base + '#game-backup')
@@ -2129,6 +2213,7 @@ def check_restricted_browser(browser, base):
     assert count_visible_screen_controls(page) == 0
     resize(page, 640, 360)
     page.locator('#btn-start').tap()
+    page.wait_for_function(APP + ".world?.state === 'playing'")
     page.keyboard.down('w')
     page.wait_for_function(APP + '.world.simTime > .2')
     page.keyboard.up('w')
@@ -2152,7 +2237,12 @@ def check_cold_lobby(browser, base):
         assert media == [base + GAME + 'art/portraits.webp'], media
         assert len([path for path in paths if path.endswith('.js')]) <= 3, paths
         assert len(paths) <= 12, paths
-        assert not any('/dist/js/activities-' in path for path in paths), paths
+        assert not any('/activities-' in path or '/battle-runtime-' in path for path in paths), paths
+        assert page.evaluate('!{0}.world && !{0}.renderer && !{0}.sound'.format(APP))
+        startup_bytes = page.evaluate('''performance.getEntriesByType('resource')
+            .filter(e => new URL(e.name).pathname.endsWith('.js'))
+            .reduce((sum, e) => sum + e.decodedBodySize, 0)''')
+        assert 0 < startup_bytes <= 280_000, startup_bytes
         total = len(paths)
         press(page, '#training-menu', True)
         assert not page.locator('#offline-media').is_visible()
@@ -2160,7 +2250,9 @@ def check_cold_lobby(browser, base):
         assert not any('/audio/' in path for path in paths), paths
         press(page, '#training-dialog [data-dismiss]', True)
         page.locator('#btn-start').tap()
-        page.wait_for_function(APP + '.world.awaitingPilot')
+        page.wait_for_function(APP + '.world?.awaitingPilot')
+        assert sum('/battle-runtime-' in path for path in paths) == 1
+        assert not any('/activities-' in path for path in paths)
         page.wait_for_function("""performance.getEntriesByType('resource').some(
             e => e.name.includes('/art/valley.webp') && e.decodedBodySize > 0)""")
         page.wait_for_function("""performance.getEntriesByType('resource').some(
@@ -2170,7 +2262,7 @@ def check_cold_lobby(browser, base):
         assert not errors, errors
     finally:
         page.close()
-    print('PASS cold lobby,', total, 'requests, portraits only, terrain fetched on play', flush=True)
+    print('PASS cold lobby,', total, 'requests,', startup_bytes, 'JS bytes, portraits only, terrain fetched on play', flush=True)
 
 
 def check_updating_game(browser):
@@ -2294,7 +2386,7 @@ def check_updating_game(browser):
             other.goto(base)
             other.locator('.demo').click()
             other.wait_for_url(url + '?demo=1', wait_until='commit', timeout=5000)
-            other.wait_for_function(APP + '?.world.aiEnabled')
+            other.wait_for_function(APP + '?.world?.aiEnabled')
             other.goto(base)
             other.evaluate('async url => { window.release = await navigator.serviceWorker.getRegistration(url); }', url)
             finish.set()
@@ -2409,7 +2501,7 @@ def check_portal(browser, base):
         page.keyboard.press('Escape')
         page.locator('#arena-info').wait_for(state='hidden')
     page.locator('.demo').tap()
-    page.wait_for_function(APP + '?.world.aiEnabled')
+    page.wait_for_function(APP + '?.world?.aiEnabled')
     assert not errors, errors
     context.close()
     print('PASS landing page, projected map, shortcuts and demo', flush=True)
@@ -2473,6 +2565,7 @@ def check_device(browser, base, device, steps):
     touch = device == 'mobile'
     context = browser.new_context(viewport=dict(width=360, height=640) if touch else dict(width=1366, height=768),
                                   is_mobile=touch, has_touch=touch, reduced_motion='reduce',
+                                  service_workers='allow' if check_offline in steps else 'block',
                                   device_scale_factor=.5 if steps[0] in (check_trials, check_overview, check_lesson) else 1)
     try:
         if any(s in steps for s in (check_lobby, check_match, check_report_practice, check_fullscreen, check_quick_orders)):
@@ -2485,6 +2578,7 @@ def check_device(browser, base, device, steps):
                 page.set_viewport_size(dict(width=640, height=360))
             page.goto(base + GAME)
             page.wait_for_function(APP + '?.lobby')
+        page.evaluate('document.fonts.ready')
         training = None
         for step in steps:
             start = monotonic()

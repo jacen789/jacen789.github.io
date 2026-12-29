@@ -30,7 +30,7 @@ import { MultiplayerController } from '../js/net/multiplayer.js';
 import { RoomViewController } from '../js/net/room-view.js';
 import { handleNetMessage } from '../js/net/messages.js';
 import { botDifficulty } from '../js/engine/ai.js';
-import { changeRoomRule, handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
+import { changeRoomRule, switchRoomTeam, handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
 import { assignedTeam, getHeroRole, matchRows, teamPalette } from '../js/core/roster.js';
 import { healMech } from '../js/engine/progression.js';
 import { grantKillRewards } from '../js/engine/death-respawn.js';
@@ -638,6 +638,50 @@ test('one guest tap between ticks survives release, cursor updates track the hol
   guest.setAttackHold(false);
   guest.setAttackHold(true);
   assert.equal(remote.input.attackAimAngle, null);
+});
+
+test('versus swaps are seat-bound, preserve free roles and invalidate all stale ready packets', () => {
+  const { host, guest } = linkedPlayers();
+  host.active = guest.active = true;
+  host.match = guest.match = null;
+  host.showReady = host.status = host.transport.sendAll = host.transport.sendOnChannel = () => {};
+  host.players = host.players.map(({ id, team }) => ({ id, team, color: 3, ready: true }));
+  const [first, second] = host.players;
+  assert.equal(switchRoomTeam(guest), true);
+  assert.equal(first.team, second.team);
+  assert.notEqual(getHeroRole(first.color), getHeroRole(second.color));
+  assert.equal(host.profiles[1].color, second.color);
+  assert.ok(host.players.every(p => !p.ready));
+  for (const type of ['ready', 'swap_team']) {
+    host.receive({ type, _fromId: 1, ready: true, round: host.round, revision: 0 });
+  }
+  host.receive({ type: 'swap_team', id: 0, round: host.round, revision: 1 });
+  assert.equal(second.ready, false);
+  assert.equal(first.team, second.team);
+  assert.equal(switchRoomTeam(host), true);
+  assert.notEqual(first.team, second.team);
+  host.match = { phase: 'playing' };
+  assert.equal(switchRoomTeam(host), false);
+  host.match = null;
+  changeRoomRule(host, 'teamMode', 'coop');
+  assert.equal(switchRoomTeam(host), false);
+});
+
+test('only intentional host departure emits host_left, a guest cannot terminate the match', () => {
+  const { host, guest } = linkedPlayers();
+  host.active = guest.active = true;
+  const calls = [];
+  host.fail = guest.fail = reason => calls.push(reason);
+  host.receive({ type: 'host_left', round: host.round, _fromId: 1 });
+  guest.receive({ type: 'host_left', round: host.round - 1 });
+  assert.equal(calls.length, 0);
+  host.transport.sendAll = (packet, reliable) => {
+    assert.equal(reliable, true);
+    guest.receive(packet);
+  };
+  host.cleanup(true);
+  assert.deepEqual(calls, ['房主已退出，房间已关闭。']);
+  guest.cleanup(true);
 });
 
 test('cooperative rooms reserve unique roles, reject a sixth player and invalidate stale ready messages', () => {
@@ -1294,7 +1338,7 @@ test('both teams see the actual seals and only effective, friendly healing in sl
   host.startMultiplayer({ players, localPlayerId: 0 });
   const healer = host.getHumanMech(0);
   const ally = host.getHumanMech(2);
-  const objective = { siegeDamage: 2000, wildDamage: 313, damageDealt: 3045, bossClaims: 3, fangClaims: 2 };
+  const objective = { siegeDamage: 2000, wildDamage: 313, damageDealt: 3045, bossClaims: 3, fangClaims: 2, mitigatedDamage: 352 };
   Object.assign(healer, objective);
   Object.assign(host.duelStats[0], objective);
   healer.hp -= 10;
@@ -1320,7 +1364,7 @@ test('both teams see the actual seals and only effective, friendly healing in sl
       }
     }
   }
-  for (const st of [[0, 0, 0, 13, 14, 0, 0, 0, 0], [0, 0, 20, 0, 0, 10, 11, 0, 0]]) {
+  for (const st of [[0, 0, 0, 13, 14, 0, 0, 0, 0, 1], [0, 0, 20, 0, 0, 10, 11, 0, 0, 1]]) {
     const world = { ...state, st };
     assert.equal(validWorld(world), false);
     assert.equal(decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 4 }, world }, { includeSlow: true })), null);

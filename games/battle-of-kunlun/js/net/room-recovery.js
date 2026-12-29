@@ -23,7 +23,25 @@ export class RoomRecovery {
     this.clear();
   }
 
+  // Canceling the browser prompt must not send a leave packet. pagehide
+  // and the in-game departure action are the two committed exit paths.
+  watchHostExit() {
+    if (!this.ctrl.host || !globalThis.window?.addEventListener || this.removeExit) return;
+    const prompt = event => {
+      const { active, host, match } = this.ctrl;
+      if (!active || !host || !match || match.phase === 'over') return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', prompt);
+    this.removeExit = () => {
+      window.removeEventListener('beforeunload', prompt);
+      this.removeExit = null;
+    };
+  }
+
   clear() {
+    this.removeExit?.();
     this.stopRetries();
     this.seats.clear();
     this.key = null;

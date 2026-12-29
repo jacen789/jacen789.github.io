@@ -12,10 +12,15 @@ const url = new URL('../art/five-tails.webp?v=196', import.meta.url);
 test('the guide, roster and renderer reuse the same URL for each shared atlas', () => {
   const root = new URL('../', import.meta.url);
   const references = new Map();
-  // Test the three files that the browser actually downloads. Individual
-  // source modules have development URLs. The build pins full content keys.
-  for (const file of ['dist/js/app.js', 'index.html', 'dist/app.css']) {
-    const source = readFileSync(new URL(file, root), 'utf8');
+  // Check every shipped chunk. A cold lobby need not contain a single
+  // field image URL. All field references still need the same content key.
+  const { outputs } = JSON.parse(readFileSync(new URL('dist/build.json', root), 'utf8'));
+  const scripts = Object.keys(outputs).filter(name => name.startsWith('dist/js/'));
+  assert.ok(scripts.includes('dist/js/app.js'));
+  assert.ok(scripts.some(name => name.startsWith('dist/js/battle-runtime-')));
+  for (const files of [scripts, ['index.html'], ['dist/app.css']]) {
+    const source = files.map(file => readFileSync(new URL(file, root), 'utf8')).join('\n');
+    const file = files.join(', ');
     let count = 0;
     for (const [, atlas, query] of source.matchAll(/\/art\/([\w/-]+\.webp)(\?v=[\da-f]+)?/g)) {
       if (!references.has(atlas)) {
@@ -26,6 +31,11 @@ test('the guide, roster and renderer reuse the same URL for each shared atlas', 
       count++;
     }
     assert.ok(count > 0, file);
+    if (files === scripts) {
+      for (const atlas of ['portraits.webp', 'valley.webp', 'stone-ford.webp']) {
+        assert.ok(references.has(atlas), 'missing bundled atlas ' + atlas);
+      }
+    }
   }
 });
 

@@ -1,7 +1,7 @@
+import { keyLabel } from './key-layout.js';
+import { FEATURES, LESSON_KEYS, comboKeys } from '../engine/lesson-steps.js';
 import { createHeroGrid } from './hero-grid.js';
 import { BEAST_TALES, setupGuide } from './guide.js';
-import { FEATURES, LESSON_KEYS } from '../engine/lesson-scenes.js';
-import { comboKeys } from '../engine/combo-lesson.js';
 import { drawEmblem } from './emblems.js';
 import { portraitPosition } from '../core/heroes.js';
 import {
@@ -80,7 +80,7 @@ export class LobbyView {
     const skill = this.skills?.[basic ? 0 : this.activeSkillSlot + 1];
     if (!skill) return;
     const touch = usesTouch();
-    const letter = touch ? '' : basic ? 'J' : LESSON_KEYS[this.activeSkillSlot + 1];
+    const letter = touch ? '' : keyLabel(basic ? 'J' : LESSON_KEYS[this.activeSkillSlot + 1]);
     const label = this._el('lesson-label');
     if (label) label.textContent = touch ? '当前招' : '单招';
     const badge = this._el('lesson-letter');
@@ -115,7 +115,7 @@ export class LobbyView {
     const copy = this._el('skill-copy');
     if (copy) copy.scrollTop = 0;
     stats?.setAttribute?.('data-basic', basic ? skill.name : '');
-    if (details) details.textContent = basic ? skill.desc : skill.summary;
+    if (details) details.textContent = keyLabel(basic ? skill.desc : skill.summary);
     const ultimate = skill.kind === 'ult';
     const growth = this._el('hero-spot-ult');
     const heading = this._el('hero-spot-heading');
@@ -263,7 +263,7 @@ export class LobbyView {
     const [chapter, tale] = BEAST_TALES[hero.skill];
     const story = '《' + chapter + '》' + tale;
     setTxt('beast-tale', story);
-    const keys = usesTouch() ? '' : comboKeys(hero.skill);
+    const keys = usesTouch() ? '' : keyLabel(comboKeys(hero.skill));
     setTxt('lesson-keys', keys);
     const learn = this._el('learn-combo');
     const label = 'AI 演示特性 · ' + hero.name + ' · ' + FEATURES[hero.skill][0];
@@ -272,8 +272,8 @@ export class LobbyView {
     const action = '学连招 · 三套打法 · ' + hero.name + (keys ? ' · ' + keys : '') + ' · AI 示范和跟练';
     learn?.setAttribute?.('title', action);
     learn?.setAttribute?.('aria-label', action);
-    setTxt('try-cue', OPENING_HINTS[hero.skill]);
-    this._el('try-skill')?.setAttribute?.('aria-label', '试招 · ' + hero.name + ' · ' + OPENING_HINTS[hero.skill]);
+    setTxt('try-cue', keyLabel(OPENING_HINTS[hero.skill]));
+    this._el('try-skill')?.setAttribute?.('aria-label', '试招 · ' + hero.name + ' · ' + keyLabel(OPENING_HINTS[hero.skill]));
     setTxt('hero-spot-lore', story);
     setTxt('hero-spot-name', hero.name);
     setTxt('hero-spot-role', hero.roleLabel);
@@ -299,7 +299,7 @@ export class LobbyView {
       orb?.setAttribute('aria-label', ['普攻', '技能一', '技能二', '大招'][index] + ' · ' + skill.name);
       setTxt(id + '-name', skill.name);
       setTxt(id + '-tag', attack ? reach : skill.tag);
-      setTxt(id + '-desc', attack ? aa.tip : SKILL_TIPS[skill.id]);
+      setTxt(id + '-desc', keyLabel(attack ? aa.tip : SKILL_TIPS[skill.id]));
     });
     this.syncSkillDetails();
   }

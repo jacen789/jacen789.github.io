@@ -1,3 +1,4 @@
+import { keyLabel } from './key-layout.js';
 import { isRaining } from '../core/river-weather.js';
 import { glideSource, isOnWater, zoneContains } from '../core/valley.js';
 import { hiddenFrom } from '../core/team-sight.js';
@@ -158,7 +159,7 @@ export function syncHudPortal(hud, world, local) {
   hud.portalAction.textContent = action;
   hud.portalExit.textContent = direction + ' ' + exit.lair;
   hud.portal.style.setProperty('--exit', exit.color);
-  hud.portal.title = 'G 传送到' + exit.lair + '巢穴附近';
+  hud.portal.title = keyLabel('G 传送到') + exit.lair + '巢穴附近';
   hud.portal.setAttribute('aria-label', hud.portal.title + (hud.portal.disabled ? ' · ' + action : ''));
 }
 
@@ -194,7 +195,7 @@ export function syncHudSkillPads(hud, world) {
     if (!ui?.btn) continue;
     const s = ui.slot;
     const sk = kit[s] || kit[2];
-    const keyChar = sk.key || (s === 0 ? 'Q' : s === 1 ? 'E' : 'F');
+    const keyChar = keyLabel(sk.key || 'QEF'[s]);
     const cdVal = local && showCooldowns ? (local.skillCooldowns?.[s] || 0) : 0;
     const effCd = skillCooldown(sk, local);
     const cooling = cdVal > 0;
@@ -214,7 +215,7 @@ export function syncHudSkillPads(hud, world) {
       (disabled ? 32 : 0) |
       (cue ? 64 : 0);
     const dash = String(Math.round(326.73 * Math.min(1, cdVal / Math.max(1, effCd))));
-    const keySig = `${hero.idx}:${sk.id}`;
+    const keySig = `${hero.idx}:${sk.id}:${keyChar}`;
 
     if (c.skillKeys[s] !== keySig) {
       c.skillKeys[s] = keySig;
@@ -290,7 +291,7 @@ export function syncHudSkillPads(hud, world) {
     const aaFlags = (empowered ? 1 : 0) | (cooling ? 2 : 0) | (disabled ? 4 : 0);
     const assisted = isAssisted(world, local);
     const blessed = hasBlessing(world, local);
-    const aaKey = `${hero.idx}:${role}:${assisted}:${blessed}:${world.awaitingPilot}`;
+    const aaKey = keyLabel('J') + `${hero.idx}:${role}:${assisted}:${blessed}:${world.awaitingPilot}`;
     const aaDash = String(Math.round(326.73 * Math.min(1, aaCd / Math.max(0.2, cfg.cd || 0.6))));
 
     if (c.attackKey !== aaKey) {
@@ -300,7 +301,7 @@ export function syncHudSkillPads(hud, world) {
       ui.btn.classList.toggle('ready-to-start', Boolean(assisted && world.awaitingPilot));
       if (ui.title) ui.title.textContent = assisted ? '普攻' : cfg.name || '普攻';
       const hint = assisted ? '按住普攻或 J 自动前进，松手停下。' : `J / 鼠标左键 · ${cfg.name} · ${cfg.desc || ''}`;
-      ui.btn.setAttribute('title', hint + (blessed ? '新手护佑 · 每四击触发灵爆。' : ''));
+      ui.btn.setAttribute('title', keyLabel(hint) + (blessed ? '新手护佑 · 每四击触发灵爆。' : ''));
       if (ui.pips[3]) ui.pips[3].hidden = !blessed;
       c.attackCombo = -1;
     }
@@ -311,7 +312,7 @@ export function syncHudSkillPads(hud, world) {
         ui.pips[p].classList.toggle('lit', p < count);
       }
       ui.btn.setAttribute('aria-description', blessed ? '新手护佑 · 灵爆已蓄能 ' + count + ' 格'
-        : `${cfg.name}（J / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
+        : `${cfg.name}（${keyLabel('J')} / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
     }
     if (c.attackFlags !== aaFlags) {
       c.attackFlags = aaFlags;

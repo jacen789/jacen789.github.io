@@ -73,6 +73,7 @@ test('boss credit counts each recent combatant and healer once, excluding bystan
   ally.hp -= 15;
   healMech(w, ally, 20, undefined, healer);
   healMech(w, ally, 25, undefined, bystander);
+  ally.dead = healer.dead = late.dead = true; // Death must not erase a recent tag or refresh an old one.
   const hp = dragon.hp;
   assert.equal(hit(killer, 500).dmg, hp);
   for (const m of [killer, ally, healer]) assert.equal(m.bossClaims, 1);
@@ -95,4 +96,49 @@ test('the impact still shows full force, but a finisher only earns the remaining
       assert.equal(entry.damageDealt, 3);
     }
   }
+});
+
+test('mitigation scores saved health, only from enemies and gates, with bounded returns', () => {
+  const w = new SimulationWorld();
+  const me = w.startSolo({ team: 0, heroIdx: 1, assist: false });
+  const enemy = w.mechs.find(m => m.team === 1);
+  const ally = w.mechs.find(m => m.team === 0 && m !== me);
+  const block = (actor, opts = {}) => {
+    me.shieldTimer = 2;
+    const hit = damageMech(w, me, 40, actor?.id, 'guard', opts);
+    assert.ok(hit.blocked);
+    return me.mitigatedDamage || 0;
+  };
+  assert.equal(block(null, { dmgSource: 'env', ownerTeam: 1, fieldSource: 'defense' }), 0);
+  assert.equal(block(null, { dmgSource: 'env', ownerTeam: 1 }), 0);
+  assert.equal(block(null, { tower: true, ownerTeam: 0 }), 0);
+  assert.equal(block(ally), 0);
+  const salvo = new Map();
+  enemy.role = 'assassin';
+  const saved = block(enemy, { salvo });
+  assert.ok(saved > 0 && saved < me.maxHp);
+  assert.equal(salvo.size, 0);
+  assert.equal(enemy.preyUntil?.has(me) ?? false, false);
+  assert.equal(me.focusDamage || 0, 0);
+  me.hp = 12;
+  assert.equal(block(null, { tower: true, ownerTeam: 1, ignoreBurstCap: true }), saved + 12);
+  assert.equal(w.getLeaderboardEntries().find(p => p.team === me.team && p.heroIdx === me.heroIdx).mitigatedDamage, saved + 12);
+  const score = mitigatedDamage => computeMatchScore({ mitigatedDamage });
+  assert.equal(score(600), 4);
+  assert.ok(score(1200) - score(600) < score(600));
+  assert.ok(score(1e6) <= 8);
+  assert.equal(score(-1), 0);
+});
+
+test('focus mitigation counts the difference after the single-hit cap, never the raw hit', () => {
+  const w = new SimulationWorld();
+  const me = w.startSolo({ team: 0, heroIdx: 1, assist: false });
+  const [first, second] = w.mechs.filter(m => m.team === 1);
+  me.shieldTimer = 0;
+  damageMech(w, me, 9000, first.id);
+  assert.equal(me.mitigatedDamage || 0, 0);
+  me.focusDamage = me.maxHp;
+  const hit = damageMech(w, me, 25, second.id, '', { dmgSource: 'basic', ignoreCoreMod: true });
+  assert.ok(me.mitigatedDamage > 0);
+  assert.equal(me.mitigatedDamage + hit.dmg, 25);
 });

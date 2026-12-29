@@ -157,8 +157,6 @@ export class HudView {
     this.elBtnSpeed = this._el('btn-speed');
     this.elBtnSound = this._el('btn-sound');
     this.elBtnBgm = this._el('btn-bgm');
-    this.elBtnLobbySound = this._el('btn-lobby-sound');
-    this.elBtnLobbyBgm = this._el('btn-lobby-bgm');
 
     this.elOvStart = this._el('overlay-start');
     this.elOvPause = this._el('overlay-pause');
@@ -310,14 +308,6 @@ export class HudView {
       this.elBtnSound.setAttribute?.('title', soundLabel);
       this._setBtnIconLabel(this.elBtnSound, soundOn ? '🔊' : '🔇', soundOn ? '音效' : '静音');
     }
-    if (this.elBtnLobbySound) {
-      const soundOn = soundEnabled !== false;
-      this.elBtnLobbySound.classList?.toggle?.('muted', !soundOn);
-      this.elBtnLobbySound.setAttribute?.('aria-pressed', String(soundOn));
-      const soundLabel = soundOn ? '关闭音效 (M)' : '开启音效 (M)';
-      this.elBtnLobbySound.setAttribute?.('aria-label', soundLabel);
-      this.elBtnLobbySound.setAttribute?.('title', soundLabel);
-    }
     if (this.elBtnBgm) {
       const on = bgmEnabled !== false;
       this.elBtnBgm.classList?.toggle?.('muted', !on);
@@ -326,14 +316,6 @@ export class HudView {
       this.elBtnBgm.setAttribute?.('aria-label', bgmLabel);
       this.elBtnBgm.setAttribute?.('title', bgmLabel);
       this._setBtnIconLabel(this.elBtnBgm, on ? '🎵' : '🔕', on ? '音乐' : '静音');
-    }
-    if (this.elBtnLobbyBgm) {
-      const on = bgmEnabled !== false;
-      this.elBtnLobbyBgm.classList?.toggle?.('muted', !on);
-      this.elBtnLobbyBgm.setAttribute?.('aria-pressed', String(on));
-      const bgmLabel = on ? '关闭背景音乐 (B)' : '开启背景音乐 (B)';
-      this.elBtnLobbyBgm.setAttribute?.('aria-label', bgmLabel);
-      this.elBtnLobbyBgm.setAttribute?.('title', bgmLabel);
     }
   }
 

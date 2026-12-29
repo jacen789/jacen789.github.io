@@ -2,7 +2,6 @@ import { lessonSubject } from './engine/combo-routes.js';
 import { LANDMARKS } from './core/landmarks.js';
 import { chosenReach, usesAimDistance } from './core/valley.js';
 import { observationKind } from './engine/observation.js';
-import { canStartRecall } from './engine/recall.js';
 import {
   AI_STANCE_LABELS,
   APP_VERSION,
@@ -16,20 +15,13 @@ import {
   TEAM_BLUE,
 } from './core/constants.js';
 import { assignedTeam } from './core/roster.js';
-import { SoundEngine } from './audio/sound-engine.js';
-import { basicAttackPlan } from './engine/basic-attack.js';
-import { getSkillAimSpec } from './engine/skills.js';
-import { clearGuidance, clearQueuedActions } from './engine/unit.js';
 import { canTravel, pilotTimeScale, portalAt } from './core/battle-guide.js';
-import { SimulationWorld } from './engine/world.js';
-import { loadActivities } from './platform/load-activities.js';
-import { syncSoloOptions } from './ui/preparation.js';
+import { openAudioContext } from '../../../shared/synth.js';
+import { loadActivities, loadBattle } from './platform/load-activities.js';
+import { syncLobbyAudio, syncSoloOptions } from './ui/preparation.js';
 import { CareerStore } from './platform/career.js';
 import { savePlayerProfile } from './platform/profile-store.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
-import { GameRenderer } from './render/renderer.js';
-import { HudView } from './ui/hud.js';
-import { InputController } from './ui/input.js';
 import { LobbyView } from './ui/lobby.js';
 import {
   armAppConfirm,
@@ -61,10 +53,9 @@ export class BattleOfKunlunApp {
     this.canvas = canvas;
     this.version = APP_VERSION;
 
-    this.world = new SimulationWorld();
-    this.renderer = new GameRenderer(canvas);
-    this.sound = new SoundEngine();
-    this.hud = new HudView(document);
+    this.world = null;
+    this.preferences = { soundEnabled: true, bgmEnabled: true };
+    this.runLoop = opts.startLoop !== false;
     this.career = new CareerStore();
 
     this.bestKills = this._loadBestKills();
@@ -73,7 +64,7 @@ export class BattleOfKunlunApp {
     this.soloCoreMod = 0;
     this.soloAssist = true;
     this.soloBlessing = false;
-    this.clickMove = false;
+    this.clickMove = window.matchMedia?.('(pointer: fine)')?.matches ?? false;
     this.difficulty = 'standard';
     this._loadPreferencesAndProfile();
 
@@ -99,7 +90,72 @@ export class BattleOfKunlunApp {
       onSelectCoreMod: (idx, persist = true) => this.selectCoreMod(idx, persist),
     });
 
-    this.input = new InputController({
+    this.multiplayer = null;
+
+    this.lobby.init({ heroIdx: this.soloHeroIdx, coreMod: this.soloCoreMod });
+    this._bindToolbarAndOverlayButtons();
+    this._bindViewportObservers();
+
+    this.syncLayoutMode();
+    this._listen(window, 'keydown', event => {
+      if (this.input || this._screenBlocked || event.defaultPrevented || event.repeat ||
+          event.altKey || event.ctrlKey || event.metaKey ||
+          event.target.closest?.('input, textarea, select, [contenteditable], dialog')) return;
+      if (event.key === 'Escape') return this._closeOpenPopovers();
+      if (!['Enter', ' '].includes(event.key) || event.target.closest?.('button, summary, a') ||
+          document.querySelector('dialog[open], #overlay-career.visible')) return;
+      event.preventDefault();
+      this.startGame(false);
+    });
+    const room = document.getElementById('btn-multiplayer');
+    const open = async () => {
+      if (this.multiplayer) return; // On subsequent visits the room owns this button.
+      const [features, ready] = await Promise.all([loadActivities(), this.ensureBattle()]);
+      if (!features || !ready || this._destroyed || this._screenBlocked || this.world.state !== 'menu' ||
+          this.practice || this.multiplayer || document.querySelector('dialog[open]')) return;
+      this.multiplayer = features.createRoom(this, APP_VERSION);
+      this.multiplayer.bindDOM();
+      if (!this.multiplayer?.active) this.multiplayer.open();
+    };
+    this._listen(room, 'click', open);
+    if (/^#room=/i.test(window.location.hash)) open();
+
+    if (opts.autoDemo !== false && !/^#room=/i.test(window.location.hash)) {
+      this._checkLaunchParam();
+    }
+  }
+
+  get state() { return this.world?.state ?? 'menu'; }
+
+  unlockAudio() {
+    if (this.sound) return this.sound.unlock();
+    if (!this.preferences.soundEnabled && !this.preferences.bgmEnabled) return;
+    if (!this.audioContext) this.audioContext = openAudioContext();
+    if (this.audioContext?.state === 'suspended') this.audioContext.resume().catch(() => {});
+  }
+
+  async ensureBattle() {
+    if (this.world) return true;
+    const runtime = await loadBattle();
+    if (!runtime || this._destroyed || this._screenBlocked) return false;
+    if (this.world) return true; // Multiple clicks can share one import.
+    this.runtime = runtime;
+    const { preferences } = this;
+    this.world = new runtime.SimulationWorld();
+    this.world.preferredHeroIdx = this.soloHeroIdx;
+    this.world.preferredTeam = this.soloTeam;
+    this.world.preferredCoreMod = this.soloCoreMod;
+    if (preferences.cameraMode) this.world.setCameraMode(preferences.cameraMode);
+    if (preferences.speedIdx != null) this.world.speedIdx = preferences.speedIdx;
+    if (preferences.aiStance) this.world.aiStance = preferences.aiStance;
+    this.renderer = new runtime.GameRenderer(this.canvas);
+    this.sound = new runtime.SoundEngine(this.audioContext);
+    this.sound.setEnabled(preferences.soundEnabled);
+    this.sound.setBGMEnabled(preferences.bgmEnabled);
+    if (this.audioContext) this.sound.unlock();
+    this.audioContext = null;
+    this.hud = new runtime.HudView(document);
+    this.input = new runtime.InputController({
       canvas: this.canvas,
       joyPad: document.getElementById('joy-pad'),
       joyBase: document.getElementById('joy-base'),
@@ -133,7 +189,7 @@ export class BattleOfKunlunApp {
         w: this.renderer.logicalW || 1600,
         h: this.renderer.logicalH || 900,
       }),
-      getSkillAimSpec: (slot) => getSkillAimSpec(this.world.getLocalMech(), slot, this.world),
+      getSkillAimSpec: (slot) => runtime.getSkillAimSpec(this.world.getLocalMech(), slot, this.world),
       onManualTakeover: () => this._handleManualTakeover(),
       onSteerAngle: (angle, manual, throttle) => this._handleSteerAngle(angle, manual, throttle),
       onMoveStop: () => this._handleMoveStop(),
@@ -169,41 +225,18 @@ export class BattleOfKunlunApp {
       onUnlockAudio: () => this.sound.unlock(),
     });
 
-    this.multiplayer = null;
-
-    this.world.preferredHeroIdx = this.soloHeroIdx;
-    this.world.preferredTeam = this.soloTeam;
-    this.world.preferredCoreMod = this.soloCoreMod;
-    this.lobby.init({ heroIdx: this.soloHeroIdx, coreMod: this.soloCoreMod });
-    this._bindToolbarAndOverlayButtons();
-    this._bindViewportObservers();
-
+    this.hud.signals = runtime.bindSignals(this);
+    this.hud.battleLog = runtime.bindBattleLog(this, ({ scene, campKind, lessonMode, heroIdx, subject }) => {
+      this.sound.unlock();
+      return openAppPractice(this, scene, campKind, lessonMode, heroIdx, subject);
+    });
     this.syncLayoutMode();
     this.syncPauseUI();
     this.hud.syncSkillPads(this.world);
     this.hud.syncLeaderboard(this.world, true);
-    const room = document.getElementById('btn-multiplayer');
-    const open = async () => {
-      if (this.multiplayer) return; // On subsequent visits the room owns this button.
-      const features = await loadActivities();
-      if (!features || this._destroyed || this._screenBlocked || this.world.state !== 'menu' ||
-          this.practice || this.multiplayer || document.querySelector('dialog[open]')) return;
-      this.multiplayer = features.createRoom(this, APP_VERSION);
-      this.multiplayer.bindDOM();
-      if (!this.multiplayer?.active) this.multiplayer.open();
-    };
-    this._listen(room, 'click', open);
-    if (/^#room=/i.test(window.location.hash)) open();
-
-    if (opts.autoDemo !== false && !/^#room=/i.test(window.location.hash)) {
-      this._checkLaunchParam();
-    }
-    if (opts.startLoop !== false) {
-      this._startLoop();
-    }
+    if (this.runLoop) this._startLoop();
+    return true;
   }
-
-  get state() { return this.world.state; }
 
   _listen(target, type, fn, options) {
     if (!target || typeof target.addEventListener !== 'function') return;
@@ -220,6 +253,7 @@ export class BattleOfKunlunApp {
   syncLayoutMode() { syncAppLayoutMode(this); }
 
   fitCanvasFrame() {
+    if (!this.renderer) return;
     this.renderer.syncDpr();
     this.updateTopBarClearance();
     this.practice?.fitOpening();
@@ -235,7 +269,7 @@ export class BattleOfKunlunApp {
   _handleAutoPause() { handleAppAutoPause(this); }
 
   _handleWakeStatus(status) {
-    this.hud.setWakeStatus(status, Boolean(this.world.aiEnabled && this.world.state === 'playing'));
+    this.hud?.setWakeStatus(status, Boolean(this.world.aiEnabled && this.world.state === 'playing'));
   }
 
   _syncScreenAwake() {
@@ -270,18 +304,18 @@ export class BattleOfKunlunApp {
     const hero = HERO_ROSTER[resolvedIdx] || DEFAULT_HERO_SKIN;
 
     this.soloHeroIdx = resolvedIdx;
-    this.world.preferredHeroIdx = resolvedIdx;
+    if (this.world) this.world.preferredHeroIdx = resolvedIdx;
 
     if (persist) {
       savePlayerProfile({ hero: resolvedIdx, color: resolvedIdx });
     }
 
-    if (!this.multiplayer?.active && this.hud.elMechName) {
+    if (!this.multiplayer?.active && this.hud?.elMechName) {
       this.hud.elMechName.textContent = hero.name;
     }
 
     this.lobby.updateHeroSelection(resolvedIdx);
-    this.hud.syncSkillPads(this.world);
+    this.hud?.syncSkillPads(this.world);
   }
 
   selectCoreMod(idx = 0, persist = true) {
@@ -289,14 +323,14 @@ export class BattleOfKunlunApp {
     const valid = Number.isInteger(idx) && idx >= 0 && idx < modCount;
     const resolved = valid ? idx : 0;
     this.soloCoreMod = resolved;
-    this.world.preferredCoreMod = resolved;
+    if (this.world) this.world.preferredCoreMod = resolved;
 
     if (persist) {
       savePlayerProfile({ coreMod: resolved });
     }
 
     this.lobby.updateCoreModSelection?.(resolved);
-    this.hud.syncSkillPads?.(this.world);
+    this.hud?.syncSkillPads(this.world);
   }
 
   _handleManualTakeover() {
@@ -359,7 +393,7 @@ export class BattleOfKunlunApp {
     if (!unit || unit.dead) return false;
     this.input?.cancelWalk?.();
     const start = !(unit.recallTimer > 0);
-    if (start && !canStartRecall(unit)) return false;
+    if (start && !this.runtime.canStartRecall(unit)) return false;
     this._handleManualTakeover();
     if (start && (unit.moveThrottle > .001 || unit.input?.attackHeld || this.multiplayer?._attackHeld)) {
       world.showBanner('停下再回城', '#9ae3ec', .8);
@@ -423,7 +457,7 @@ export class BattleOfKunlunApp {
     this._basicAim = on ? validAim : null;
     const pilot = this.world.getLocalMech();
     this.world._camAttackAim = pilot && !pilot.dead && this._basicAim !== null
-      ? { angle: this._basicAim, range: basicAttackPlan(this.world, pilot, this._basicAim).maxRange }
+      ? { angle: this._basicAim, range: this.runtime.basicAttackPlan(this.world, pilot, this._basicAim).maxRange }
       : null;
     if (this.multiplayer?.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.setAttackHold?.(on, validAim);
@@ -450,17 +484,22 @@ export class BattleOfKunlunApp {
   _toggleAssist() {
     if (this.multiplayer?.active) return;
     this.soloAssist = !this.soloAssist;
-    this.world.soloAssist = this.soloAssist;
-    if (this.world.state === 'paused') {
+    if (this.world) this.world.soloAssist = this.soloAssist;
+    if (this.state === 'paused') {
       this.world.usedSoloAssist ||= this.soloAssist && !this.world.aiEnabled;
-      clearGuidance(this.world.getLocalMech());
+      this.runtime.clearGuidance(this.world.getLocalMech());
     }
     this._savePreferences();
     syncSoloOptions(this);
   }
 
-  startGame(aiEnabled = false) {
+  async startGame(aiEnabled = false) {
     if (this._screenBlocked) return;
+    if (!this.world) {
+      if (navigator.userActivation?.isActive !== false) this.unlockAudio();
+      if (!await this.ensureBattle() || this.state !== 'menu' || this.practice || this.multiplayer?.active ||
+          document.querySelector('dialog[open], #overlay-career.visible')) return;
+    }
     this.practice?.close();
     if (this.multiplayer?.active) {
       this.multiplayer.leaveRoom();
@@ -540,7 +579,7 @@ export class BattleOfKunlunApp {
     this.toggleLeaderboard(false);
     if (this.world.state === 'playing') {
       this.world.state = 'paused';
-      clearQueuedActions(this.world.getLocalMech());
+      this.runtime.clearQueuedActions(this.world.getLocalMech());
       this.input.resetInputs();
       this._handleSkillAim(null);
       this.world.setCameraPeek?.(null);
@@ -564,7 +603,7 @@ export class BattleOfKunlunApp {
     this.world.aiEnabled = next;
     const local = this.world.getLocalMech?.();
     if (local) {
-      if (local.aiAuto !== next) clearGuidance(local);
+      if (local.aiAuto !== next) this.runtime.clearGuidance(local);
       if (!next) local.recentCasts = null;
       local.aiAuto = next;
       if (!next && !this.world.duelMode && this.world.soloAssist) this.world.usedSoloAssist = true;
@@ -631,7 +670,7 @@ export class BattleOfKunlunApp {
     this.renderer.setSkillAim?.(aim);
     if (!this.world?.setCameraSkillAim) return;
     if (aim && Number.isInteger(aim.slot)) {
-      const spec = getSkillAimSpec(this.world.getLocalMech(), aim.slot, this.world);
+      const spec = this.runtime.getSkillAimSpec(this.world.getLocalMech(), aim.slot, this.world);
       this.world.setCameraSkillAim({
         ...aim,
         range: usesAimDistance(spec) ? chosenReach(spec.range, aim.distance) : spec?.range || 320,
@@ -656,15 +695,16 @@ export class BattleOfKunlunApp {
   }
 
   toggleSound() {
-    this.sound.toggle();
-    if (this.sound.enabled) this.sound.unlock();
+    if (this.sound) {
+      if (this.sound.toggle()) this.sound.unlock();
+    } else this.preferences.soundEnabled = !this.preferences.soundEnabled;
     this.syncToolbarUI();
     if (!this.practice) this._savePreferences();
   }
 
   toggleBGM() {
-    const enabled = this.sound.toggleBGM();
-    if (enabled && this.world.state === 'playing') {
+    if (!this.sound) this.preferences.bgmEnabled = !this.preferences.bgmEnabled;
+    else if (this.sound.toggleBGM() && this.world.state === 'playing') {
       this.sound.unlock();
       this.sound.startBGM();
     }
@@ -688,6 +728,8 @@ export class BattleOfKunlunApp {
   }
 
   syncToolbarUI() {
+    syncLobbyAudio(this.sound?.enabled ?? this.preferences.soundEnabled, this.sound?.bgmEnabled ?? this.preferences.bgmEnabled);
+    if (!this.hud) return;
     const duelMode = Boolean(this.multiplayer?.active || this.world.duelMode);
     this.hud.syncToolbar({
       state: this.world.state,
@@ -864,7 +906,7 @@ export class BattleOfKunlunApp {
   renderWorld() {
     const pilot = Number.isFinite(this._basicAim) && this.world.state === 'playing' && this.world.getLocalMech();
     this.renderer.render(this.world, {
-      basicAim: pilot && !pilot.dead ? basicAttackPlan(this.world, pilot, this._basicAim) : null,
+      basicAim: pilot && !pilot.dead ? this.runtime.basicAttackPlan(this.world, pilot, this._basicAim) : null,
       topBarClearance: this.getTopBarClearance(),
       hudLayout: this._hudLayout,
       inlineSiege: this.hud.inlineSiege,
@@ -887,19 +929,14 @@ export class BattleOfKunlunApp {
     }
     this._resizeObserver?.disconnect?.();
     this.practice?.destroy();
-    this.input.destroy();
+    this.input?.destroy();
     this.lobby.destroy?.();
-    this.hud.destroy?.();
-    this.renderer.destroy?.();
+    this.hud?.destroy?.();
+    this.renderer?.destroy?.();
     this.screenAwake.destroy();
-    this.sound.stopBGM(0.05);
-    if (typeof this.sound.dispose === 'function') {
-      this.sound.dispose();
-    } else {
-      try {
-        this.sound.ctx?.close?.();
-      } catch {}
-    }
+    this.audioContext?.close?.();
+    this.sound?.stopBGM(0.05);
+    this.sound?.dispose();
     this.multiplayer?.destroy();
     for (const off of this._cleanups) off?.();
     this._cleanups.length = 0;

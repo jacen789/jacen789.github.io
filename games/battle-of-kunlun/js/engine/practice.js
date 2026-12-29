@@ -1,11 +1,11 @@
 import { updateMatchWeather } from '../core/river-weather.js';
-import { lessonSubject, stageRoute } from './combo-routes.js';
-import { stageExample } from './lesson-scenes.js';
+import { lessonSubject } from './combo-routes.js';
+import { stageExample, stageRoute } from './lesson-scenes.js';
 import { beginRoam } from './roaming.js';
 import { lessonWeather, openClearing } from './observation.js';
 import { openBend } from './weather-trial.js';
 import { createMulberry32 } from '../../../../shared/rng.js';
-import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
+import { BEAST_SPACING, HEAD_R, HERO_ROSTER, LENGTH_TIERS, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
 import { laneProjection } from '../core/lanes.js';
 import { clamp } from '../core/math.js';
 import { holdsGround, resolveObstacleCollision, resolveStructureCollision, teamPoint } from '../core/valley.js';
@@ -34,8 +34,8 @@ const campApproaches = {
 };
 
 // Rehearse a real river fight without a second set of skill/target rules.
-// Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, subject, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, cover = 'open', defending = false, wetStart = false }) {
+// Rotate the whole crossing for red. Use a different default opponent unless the player chose a mirror.
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, subject, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, rivalIdx, duelLevel, cover = 'open', defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene, liveCooldowns: ['combo', 'weather', 'roam', 'sight'].includes(scene) };
   world.state = 'playing';
@@ -44,6 +44,8 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
   initArenaNeutrals(world);
   spawnPortals(world);
   const flip = team !== TEAM_BLUE;
+  const sparring = scene === 'combo' && !teaching;
+  const tier = LENGTH_TIERS[sparring && [11, 21].includes(duelLevel) ? duelLevel - 1 : 0];
   function addUnit(index, enemy, x, y, bearing = -.36) {
     const playerId = world.mechs.length;
     const angle = (enemy !== flip ? Math.PI : 0) + bearing;
@@ -51,8 +53,9 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
       id: 'player_' + playerId, kind: playerId ? 'remote' : 'local', playerId,
       name: HERO_ROSTER[index].name, heroIdx: index, coreMod: playerId ? 0 : coreMod,
       x: flip ? WORLD_W - x : x, y: flip ? WORLD_H - y : y,
-      angle, team: enemy ? 1 - team : team,
+      angle, team: enemy ? 1 - team : team, length: tier.minLen,
     });
+    unit.growthTier = tier.tier;
     syncMechMaxHp(unit, true);
     unit.moveThrottle = unit.input.moveThrottle = unit.spawnProtectTimer = 0;
     unit.input.angle = angle;
@@ -182,7 +185,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     let comparison = teaching && !subject ? lessonWeather(world, skill, skyIndex) : null;
     if (drum) comparison = lessonWeather(world, skill, skyIndex ? 2 : 1);
     const offset = HERO_ROSTER[heroIdx].role === 'marksman' ? 166 : 105;
-    const index = frontline ? other('shield', 'warden') : other('sniper', 'barrage');
+    const index = sparring && Number.isInteger(rivalIdx) && HERO_ROSTER[rivalIdx] ? rivalIdx : frontline ? other('shield', 'warden') : other('sniper', 'barrage');
     let rival, rear, lesson;
     const separate = teaching && subject && !drum;
     if (separate) {
@@ -224,7 +227,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
       if (cover === 'bank') world.zones.push(wildFootprint('earth_boar', 'practice', guard));
     }
     world.practice.exchange = {
-      rival, rear, comparison, lesson, cover: escorted ? cover : 'open',
+      rival, rear, comparison, lesson, level: tier.level, cover: escorted ? cover : 'open',
       hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false,
     };
     return world;

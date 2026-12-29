@@ -218,3 +218,64 @@ test('expert may open a contested pass for a fang, never through an exposed enem
   w.structures.push({ team: 0, ...target, attackRange: 300 });
   assert.equal(cut(), undefined);
 });
+
+function counterTrial(prepare, hero = 'shield') {
+  const { w, bot, foe } = encounter(hero);
+  foe.abilityWindup = 0;
+  const advance = prepare(w, bot, foe);
+  const state = {};
+  return dt => {
+    w.simTime += dt;
+    advance?.(dt);
+    const threats = w.ai._collectLocalThreats(w, bot, bot.x, bot.y, 650, true);
+    return readCounter(w, bot, threats, state, () => false);
+  };
+}
+
+test('expert reacts to the moving front of a visible dangerous shot, not a passing or expired one', () => {
+  const reader = (overrides, visible = true) => counterTrial((w, bot, foe) => {
+    const arrow = { ownerTeam: foe.team, owner: foe.id, x: bot.x - 260, y: bot.y, speed: 750, dirX: 1, dirY: 0,
+      dist: 0, maxRange: 450, radius: 8, slowDur: .8, dmg: 26, ...overrides };
+    w.barrageArrows = [arrow];
+    w.hasSight = () => visible;
+    return dt => { arrow.x += arrow.dirX * arrow.speed * dt; arrow.dist += arrow.speed * dt; };
+  });
+  const watch = reader({});
+  assert.equal(watch(0), undefined);
+  assert.equal(watch(.08), undefined);
+  assert.ok(watch(.08)?.skill2);
+  for (const options of [{ dirX: -1 }, { maxRange: 130 }, { y: 1600 }, { slowDur: .25 }, { ownerTeam: 1 }, null]) {
+    const ignore = reader(options || {}, !!options);
+    for (const dt of [0, .08, .08]) assert.equal(ignore(dt), undefined);
+  }
+});
+
+test('the hook has a visible coil, not a projectile or privileged aim information', () => {
+  const face = dir => counterTrial((w, bot, foe) => {
+    Object.assign(foe, { ownSkill: 'coil', heroIdx: idx('coil'), coilRest: .18, angle: dir, dirX: Math.cos(dir), dirY: 0 });
+    return dt => { foe.coilRest += dt; };
+  });
+  for (const dir of [0, Math.PI]) {
+    const watch = face(dir);
+    watch(0); watch(.08);
+    assert.equal(Boolean(watch(.08)?.skill2), dir === 0);
+  }
+});
+
+test('boss and path warnings can spend a spare ultimate but never a hidden or spent footprint', () => {
+  for (const kind of ['boss', 'flood', 'venom', 'spent', 'hidden']) {
+    const watch = counterTrial((w, bot, foe) => {
+      bot.hp = bot.maxHp * .36;
+      bot.skillCooldowns = [8, 8, 0];
+      const camp = { x: bot.x + 32, y: bot.y, alive: true, aoeWindup: .32, aoeRadius: 162 };
+      const zone = { x: bot.x, y: bot.y, team: foe.team, artId: kind === 'spent' ? 'flood' : kind, radius: 88, delay: .32 };
+      if (kind === 'spent') zone.seen = new Set([bot.id]);
+      if (kind === 'hidden') w.hasSight = () => false;
+      if (kind === 'boss' || kind === 'hidden') w.neutrals = [camp];
+      else w.zones = [zone];
+      return dt => { camp.aoeWindup -= dt; zone.delay -= dt; };
+    });
+    watch(0); watch(.08);
+    assert.equal(Boolean(watch(.08)?.phase), !['spent', 'hidden'].includes(kind), kind);
+  }
+});

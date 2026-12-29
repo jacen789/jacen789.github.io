@@ -29,7 +29,7 @@ function showExchange(ground, round, won) {
   let comparison = '';
   if (won && !ground.world.practice.attempt) {
     const time = Math.round((round.lastAt - round.firstAt) * 100);
-    const key = round.rival.heroIdx + '/' + round.cover;
+    const key = [round.rival.heroIdx, round.level, round.cover].join('/');
     const previous = ground.lastWins.get(key);
     if (previous != null) {
       const delta = previous - time;
