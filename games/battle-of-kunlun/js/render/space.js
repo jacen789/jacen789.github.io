@@ -27,6 +27,7 @@ export function strokeDanger(ctx, view, width = 3.5) {
 }
 
 export function dangerEdge(ctx, view, x, y, radius, start, end, normal) {
+  if (view?.clean && !view.highContrast) return;
   if (!view?.highContrast) return markEdge(ctx, x, y, radius, start, end, normal ?? ENEMY, true);
   if (radius <= 1 || end <= start) return;
   ctx.beginPath();
@@ -107,7 +108,8 @@ function shadowTexture(color) {
   tint.addColorStop(1, color + '00');
   g.fillStyle = tint;
   g.fillRect(0, 0, 80, 80);
-  if (shadows.size >= 48) shadows.clear();
+  // A new light in a long battle should never evict every warm texture.
+  if (shadows.size >= 48) shadows.delete(shadows.keys().next().value);
   shadows.set(color, c);
   return c;
 }
@@ -222,6 +224,7 @@ export function markEdge(ctx, x, y, r, a, b, color, hostile = false, fine = fals
 // A transparent centre keeps the fight legible. The feathered band
 // tapers to zero at the actual limit without covering it in a hard line.
 export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b', view) {
+  if (view?.clean && !view.highContrast) return;
   const g = ctx.createRadialGradient(x, y, r * .12, x, y, r);
   const ink = hostile ? enemyColor(view, '#fb492c') : color;
   g.addColorStop(0, ink + '02');
@@ -234,6 +237,8 @@ export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b', v
 
 // The advancing tips reach the boundary at the moment of impact.
 export function telegraph(ctx, x, y, r, hostile, progress, primary = false, charged = false, view) {
+  // Keep the actual forks of the thunderbolt, drop the tactical arrows.
+  if (!charged && view?.clean && !view.highContrast) return;
   const color = hostile ? enemyColor(view) : primary ? SELF : ALLY;
   ctx.save();
   ctx.translate(x, y);

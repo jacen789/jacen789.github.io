@@ -272,6 +272,9 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   // before the hit, even if a life-saving blessing fires afterwards.
   const credited = Math.min(dmg, Math.max(0, before));
   recordDamage(target, dmgSimNow, credited, attacker, opts);
+  if (world?.cinema && !world.duelMode && credited >= 24) {
+    world.pushSound?.('fieldImpact', { x: target.x, y: target.y });
+  }
 
   const isLocalTarget = world && target.id === world.localMechId;
   const isLocalAttacker = world && attackerId === world.localMechId;

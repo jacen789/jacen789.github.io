@@ -123,6 +123,7 @@ export class Theater {
     this.replay = replay;
     this.report = null;
     this.app.world.cinema = this.app.world.finale = null;
+    this.app.sound.slowMotion(false);
     delete this.shell.dataset.film;
     this.skip.hidden = this.strip.hidden = true;
     for (const key of ['idle', 'moment', 'wide', 'fade', 'paused', 'loading']) delete this.stage.dataset[key];
@@ -141,6 +142,7 @@ export class Theater {
     renderer.reset(world.getLocalMech().angle);
     this.app.toggleLeaderboard(false);
     this.app.updateTopBarClearance();
+    this.app.sound.listenToValley(world, renderer);
     this.app.hud.syncSkillPads(world);
     this.app.hud.syncHUD(world, { multiplayerActive: false, bestKills: this.app.bestKills });
     this.app.renderWorld();

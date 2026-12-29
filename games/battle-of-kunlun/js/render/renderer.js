@@ -1,5 +1,7 @@
 import { visibleCastTime } from '../core/beast-motion.js';
 import { audience } from '../core/director.js';
+import { prepareLight } from './valley-light.js';
+import { drawForeground } from './weather-effects.js';
 import { observedField } from './scouting.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
@@ -239,6 +241,7 @@ export class GameRenderer {
       this._lastPilot = local;
       prepareFigures(world.mechs, local);
       prepareRidges();
+      prepareLight();
       if (world.weather) prepareRiver();
     }
     if (local) this.headAngle = local.angle;
@@ -321,7 +324,9 @@ export class GameRenderer {
     const plan = planAim(world, local, aim);
     this._minimapState.highContrast = this.highContrast;
     const view = {
-      clean, highContrast: this.highContrast,
+      clean, cinema: !!film?.pure, detail: this.qualityScale === 1, highContrast: this.highContrast,
+      light: Math.max(field.weather?.night || 0, (field.weather?.rain || 0) * .74,
+        field.weather?.condition === 'storm' ? field.weather.strength : 0),
       // Practice can freeze its simulation while the player aims.
       surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveVisible: viewState.objectiveVisible,
@@ -375,6 +380,7 @@ export class GameRenderer {
     if (clean) {
       ctx.restore();
       if (world.finale) drawCurtain(ctx, world.finale, view);
+      else drawForeground(ctx, view);
       ctx.restore();
       return;
     }

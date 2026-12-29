@@ -22,7 +22,7 @@ function eye(ctx, x, y, side, color, strength) {
 // A pair of golden clasps at the threshold marks a siege wave, not a timer.
 function guardian(ctx, s, enemy, view, exposed, color) {
   const { height, post, span } = gate(s);
-  const night = view.world.weather?.night || 0;
+  const night = view.light ?? view.world.weather?.night ?? 0;
   const direction = enemy ? -1 : 1;
   const armed = !s.obscured && (s.lockedTargetId != null || s.laserBeamTimer > 0);
   const hit = !s.obscured && s.hitFlashTimer > 0;

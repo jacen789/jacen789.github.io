@@ -129,9 +129,11 @@ export class Director {
     }
     if (this.held >= HOLD && there.score > 0 &&
         (here.score < 0 || there.score > here.score * 1.18 + 5)) {
-      this.from.x = current.x;
-      this.from.y = current.y;
-      this.from.zoom = current.zoom;
+      // A moving subject can lead the actual lens by a few strides.
+      // A cut must start at the last frame, not at the subject's feet.
+      this.from.x = world._camPeek?.followX ?? world.camX;
+      this.from.y = world._camPeek?.followY ?? world.camY;
+      this.from.zoom = world.camZoom;
       this.fly = this.reduced ? 0 : SHOT;
       this.held = 0;
       Object.assign(current, there);

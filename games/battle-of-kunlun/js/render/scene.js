@@ -1,3 +1,4 @@
+import { drawLight } from './valley-light.js';
 import { drawWeatherEffects } from './weather-effects.js';
 import { drawSnowTracks, drawSurfaceTrail } from './surface-trails.js';
 import { drawChangedGround, drawFieldWarnings } from './spell-fields.js';
@@ -30,7 +31,7 @@ function stageCreature(ctx, view, bodies, body, shadow, draw) {
 }
 
 function addTarget(view, actor, height, radius) {
-  if (view.world.cinema) return;
+  if (view.clean || view.world.cinema) return;
   const { x, y } = actor;
   const point = projectGround(x, y, height, view.camera, view.width, view.height);
   view.targets.push({ actor: actor.worldActor ?? actor, ...point, radius: radius * view.camera.camZoom });
@@ -47,6 +48,7 @@ export function drawBattlefield(ctx, w, view) {
   view.crowded = active >= 7 || bursts >= 5;
   drawArenaDeck(ctx, w, view);
   drawWeatherEffects(ctx, w, view);
+  drawLight(ctx, view, w.weather);
   ctx.save();
   clipGround(ctx, view);
   drawRiverSurface(ctx, w, view);
@@ -75,7 +77,7 @@ export function drawBattlefield(ctx, w, view) {
       stageWildStrike(ctx, c, view, bodies);
     }
     if (!inView(c.x, c.y, 325)) continue;
-    if (!view.clean) drawWildRange(ctx, c, view);
+    drawWildRange(ctx, c, view);
     if (c.alive) {
       stageCreature(ctx, view, bodies, c, drawWildShadow, drawWild);
       addTarget(view, c, c.parentId ? 21 : 33, c.r);
@@ -123,7 +125,7 @@ export function drawBattlefield(ctx, w, view) {
   bodies.sort((a, b) => a.depth - b.depth);
   // A near jumper can pass in front of the pilot. Fade the part of its
   // flight where their projected centres coincide, keeping depth order.
-  const self = heroes[0]?.self && heroes[0];
+  const self = !view.clean && heroes[0]?.self && heroes[0];
   if (self) {
     const index = bodies.findIndex(b => b.body === self);
     for (let i = index + 1; i < bodies.length; i++) {
@@ -156,7 +158,7 @@ export function drawBattlefield(ctx, w, view) {
   }
   for (const s of w.structures) {
     if (s.destroyed || !inView(s.x, s.y, 480)) continue;
-    if (s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);
+    if (!view.clean && s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);
     if (s.laserBeamTimer > 0) drawStructureBeam(ctx, s, team, view.highContrast);
   }
   // A shell shedding heat and the spray at a skip rise above ground.

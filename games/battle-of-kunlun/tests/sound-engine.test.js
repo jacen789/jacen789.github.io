@@ -760,3 +760,105 @@ test('wind and river share the score output, attack cues and footsteps use the e
   assert.equal(engine._musicBus.gain.value, 0);
   engine.dispose();
 });
+
+test('the listening point moves with a broadcast or living ally, never a free minimap peek', () => {
+  const { engine, w, me, voices, step } = shore();
+  Object.assign(me, { x: 3110, y: 370 });
+  Object.assign(w, { camX: 1800, camY: 1800, _camPeek: { active: true } });
+  step();
+  assert.equal(engine.field.listener, me);
+  assert.equal(voices.get('river').level, 0);
+  Object.assign(w, { aiEnabled: true, cinema: {}, _camPeek: null });
+  step();
+  assert.notEqual(engine.field.listener, me);
+  assert.ok(voices.get('river').level > .1);
+  const ear = engine.field.listener;
+  for (let i = 0; i < 12; i++) {
+    w.camX += 12;
+    w.camY += 12;
+    step();
+  }
+  assert.equal(engine.field.listener, ear);
+  assert.equal(ear.x, w.camX);
+  assert.equal(ear.y, w.camY);
+  assert.ok(!voices.has('splash'), 'a moving camera has no feet');
+  me.dead = true;
+  Object.assign(w, { cinema: null, duelMode: true, _camAlly: 7 });
+  step();
+  assert.equal(engine.field.listener, ear);
+  assert.equal(ear.full, false);
+  Object.assign(w, { _camAlly: null });
+  step();
+  assert.equal(engine.field.listener, null);
+  me.dead = false;
+  step();
+  assert.equal(engine.field.listener, me);
+  engine.dispose();
+});
+
+test('the score ignores hidden fights and low-pass releases to the new stage without touching faders', () => {
+  const { w, me, engine, ctx, step } = shore();
+  engine.setVolumes(.42, .61);
+  const advance = () => { w.simTime += .25; step(); };
+  const music = engine._bgmFilter.frequency;
+  const fx = engine._sfxFilter.frequency;
+  const ambience = engine._ambientBus.gain;
+  const first = music.value;
+  const boss = { isBoss: true, x: 1800, y: 1800, hp: 1, maxHp: 1000, alive: true };
+  w.neutrals = [boss];
+  w.hasSight = () => false;
+  w.mechs = [me, { team: 1, x: me.x, y: me.y, combatDelay: 3 }];
+  advance();
+  assert.equal(music.value, first);
+  w.hasSight = () => true;
+  advance();
+  const fight = music.value;
+  assert.ok(fight > first && ambience.value < .85);
+  Object.assign(w, { aiEnabled: true, cinema: { slow: .45 }, camX: me.x, camY: me.y });
+  step();
+  assert.equal(music.value, 650);
+  assert.equal(fx.value, 650);
+  w.simTime = 421;
+  engine.setBGMMood({ danger: true });
+  advance();
+  assert.equal(music.value, 650);
+  engine.setBGMMood({});
+  w.cinema = null;
+  step();
+  assert.ok(music.value > fight);
+  assert.equal(fx.value, ctx.sampleRate / 2);
+  assert.equal(engine._musicBus.gain.value, .61);
+  assert.equal(engine._sfxBus.gain.value, .85 * .42);
+  w.finale = { time: .3 };
+  step();
+  assert.equal(fx.value, 650);
+  engine.listenToValley(w, { _reducedMotion: true });
+  assert.equal(fx.value, ctx.sampleRate / 2);
+  w.duelMode = true;
+  step();
+  assert.equal(fx.value, ctx.sampleRate / 2);
+  engine.listenToValley(null);
+  assert.equal(music.value, first);
+  engine.dispose();
+});
+
+test('a camera cast is mirrored and a distant lock cannot duck the score for a spectator', () => {
+  const { ctx } = createStrictAudioContext();
+  const engine = new SoundEngine();
+  engine.ctx = ctx;
+  engine._ensureGraph();
+  const view = { camera: { camX: 1000, camY: 1500, camZoom: 1, team: 1 }, logicalW: 800, logicalH: 500 };
+  let cast, warning;
+  engine.recordings = {
+    cast(skill, slot, mix) { cast = { skill, slot, mix }; return true; },
+    warn() { warning = true; },
+  };
+  engine.playEvent('fieldCast', { x: 1200, y: 1500, skill: 'pulse', slot: 2 }, view);
+  assert.equal(cast.skill, 'pulse');
+  assert.equal(cast.slot, 2);
+  assert.ok(cast.mix.side < 0);
+  engine.playEvent('fieldLock', { x: 3300, y: 1500 }, view);
+  assert.ok(!warning);
+  engine.recordings = null;
+  engine.dispose();
+});

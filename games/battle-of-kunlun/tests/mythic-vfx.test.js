@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STONE_SOURCE, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { drawSwoops, drawShot } from '../js/render/projectiles.js';
-import { drawStructureBeam } from '../js/render/structures.js';
+import { dangerEdge } from '../js/render/space.js';
+import { drawStructureBeam, drawWildRange } from '../js/render/structures.js';
 import { drawShellImpact, drawMinion } from '../js/render/minions.js';
 import { paintStrike } from '../js/render/strikes.js';
 import { drawVfxArcs } from '../js/render/effects.js';
@@ -64,14 +65,14 @@ test('combat skill, structure, and minion renderers eliminate neon laser beam im
   }
 });
 
-test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills, and spirit arcs render curved/fletched Kunlun geometry', () => {
-  if (!globalThis.document) {
-    globalThis.document = {
-      createElement() {
-        return { width: 80, height: 80, getContext: () => createMockCanvasCtx() };
-      },
-    };
-  }
+function mockCanvas(t) {
+  const saved = globalThis.document;
+  t.after(() => { if (saved === undefined) delete globalThis.document; else globalThis.document = saved; });
+  globalThis.document = { createElement: () => ({ getContext: createMockCanvasCtx }) };
+}
+
+test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills, and spirit arcs render curved/fletched Kunlun geometry', t => {
+  mockCanvas(t);
   const view = {
     team: TEAM_BLUE,
     time: 1.4,
@@ -142,4 +143,22 @@ test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills,
     { x1: 640, y1: 460, x2: 440, y2: 510, life: 0.20, maxLife: 0.30, style: 'siphon', color: '#10b981', seed: 2.3 },
   ], view);
   assert.ok(arcCtx.ops.some(([op]) => op === 'bezierCurveTo' || op === 'quadraticCurveTo'), 'spirit arcs use smooth celestial curves');
+});
+
+test('a clean shot keeps the fang in flight but drops its disk, health bars and targeting marks', t => {
+  mockCanvas(t);
+  for (const clean of [true, false]) {
+    const view = { clean, time: 1, team: TEAM_BLUE, tags: [], visible: [], world: {} };
+    const ctx = createMockCanvasCtx();
+    drawWildRange(ctx, { kind: 'overlord', alive: false, x: 0, y: 0, dropTime: 4 }, view);
+    assert.equal(view.tags.length, clean ? 0 : 1);
+    assert.ok(ctx.ops.some(([op]) => op === 'closePath'));
+    assert.equal(ctx.ops.some(([op]) => op === 'arc'), !clean);
+    ctx.ops.length = 0;
+    dangerEdge(ctx, view, 0, 0, 72, 0, 2);
+    assert.equal(ctx.ops.length > 0, !clean);
+    ctx.ops.length = 0;
+    drawMinion(ctx, { x: 0, y: 0, ranged: true, team: TEAM_RED, hp: 14, maxHp: 80, serial: 1 }, view);
+    assert.equal(ctx.ops.some(([op]) => op === 'fillRect'), !clean);
+  }
 });

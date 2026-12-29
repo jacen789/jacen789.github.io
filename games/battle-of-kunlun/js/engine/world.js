@@ -179,6 +179,9 @@ export class SimulationWorld {
   }
 
   pushSound(type, arg = null) {
+    // Pilot-only sounds cannot narrate a different battle across the map.
+    if (this.cinema && this.state === 'playing' && !Number.isFinite(arg?.x) &&
+        type !== 'bossSpawn' && type !== 'shutdown') return;
     this.soundEvents.push({ type, arg });
   }
 
@@ -189,6 +192,7 @@ export class SimulationWorld {
   }
 
   pushVibrate(pattern) {
+    if (this.cinema) return;
     this.vibrateEvents.push(pattern);
   }
 

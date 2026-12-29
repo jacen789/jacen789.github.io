@@ -23,7 +23,13 @@ export function updatePasses(world, mask, live = true) {
   if (!changed) return;
   const team = live && world.state === 'playing' ? world.getLocalMech?.()?.team : null;
   const announce = (pass, open) => {
-    if (team == null || !world.hasSight?.(team, pass)) return;
+    if (team == null) return;
+    if (!world.hasSight?.(team, pass)) {
+      // Only the cinema can hear the distant breach. Never leave a
+      // full-field minimap ping behind for a subsequent takeover.
+      if (world.cinema && open && !world.duelMode) world.pushSound?.('mountainBreak', { x: pass.x, y: pass.y });
+      return;
+    }
     if (open) world.pushSound?.('mountainBreak', { x: pass.x, y: pass.y });
     const color = open ? '#ffcd71' : '#9be3ed';
     world.addMinimapPing?.(pass.x, pass.y, color, 14, .85);

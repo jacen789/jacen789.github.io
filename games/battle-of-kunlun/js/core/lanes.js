@@ -2,11 +2,12 @@ import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_PATHS, TEAM_RED, laneHalfWidth } f
 import { clamp } from './math.js';
 
 export const MARCH_SPEED = 148;
+export const FINAL_MARCH = 7 * 60;
 
 // Only travel time changes. Use the same simulation clock on the road
 // and in the battle log, including after a pause or a reconnection.
 export function openRoadSpeed(time = 0) {
-  const progress = clamp((time - 7 * 60) / 60, 0, 1);
+  const progress = clamp((time - FINAL_MARCH) / 60, 0, 1);
   return 212 + 44 * progress;
 }
 

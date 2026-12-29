@@ -233,3 +233,51 @@ export function drawWeatherEffects(ctx, world, view) {
   paint[sky.condition](ctx, world, view, view.reduced ? 0 : view.time);
   ctx.restore();
 }
+
+// A distant wisp and a few near seeds. Wrap on an oversized strip so
+// no sprite can jump between visible edges. The centre stays clear.
+export function drawForeground(ctx, view) {
+  if (!view.cinema || view.reduced) return;
+  const { camX, camY, camZoom } = view.camera;
+  const { width, height, time } = view;
+  const sky = view.world.weather;
+  const snow = sky?.condition === 'snow';
+  const breeze = sky?.condition === 'wind';
+  const veil = sky?.condition === 'mist';
+  const count = view.detail ? 8 : 4;
+  const travelX = (camX - WORLD_W * .5) * camZoom * 1.25;
+  const travelY = (camY - WORLD_H * .5) * camZoom * GROUND_SCALE * 1.25;
+  const span = width * 1.34, depth = height * 1.58;
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const cloud = i < 2;
+    const ember = !cloud && view.embers && (i & 1);
+    const wind = cloud ? 17 : 34 + 6 * i + (breeze ? 62 : 0);
+    const fall = cloud ? -4 : ember ? -126 : snow ? 85 : 44;
+    const u = .12 + i * .618 + (wind * time - travelX) / span;
+    const v = .31 + i * .373 + (fall * time - travelY) / depth;
+    const x = (u - Math.floor(u) - .5) * span;
+    const y = (v - Math.floor(v) - .5) * depth;
+    const edge = Math.max(Math.abs(x) / width, Math.abs(y) / height);
+    if (edge < .32 || edge > .64) continue;
+    const fade = Math.min(1, (edge - .32) * 8, (.64 - edge) * 11);
+    ctx.save();
+    ctx.translate(width / 2 + x, height / 2 + y);
+    if (cloud) {
+      ctx.rotate(-.18);
+      ctx.globalAlpha = fade * (veil ? .8 : .45);
+      ctx.drawImage(plume(i === 0), -.19 * width, -.16 * height, .38 * width, .32 * height);
+    } else {
+      ctx.rotate(i * 2 + time * (ember ? .3 : .92));
+      const r = height * (.011 + (i % 3) * .004);
+      if (ember) halo(ctx, 0, 0, r * .45, r * 1.62, '#ffb85e', fade * .84);
+      else if (snow) halo(ctx, 0, 0, r, r, '#f6feff', fade * .65 * sky.strength);
+      else if (!sky?.rain) {
+        halo(ctx, 0, 0, r * 1.7, r * .68, '#d98821', fade * .54);
+        halo(ctx, -r * .32, -r * .16, r, r * .4, '#ffdf65', fade * .55);
+      }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}

@@ -267,6 +267,28 @@ function moonlight(ctx, w, view, time) {
   ctx.restore();
 }
 
+// Gradients use world coordinates, so pans and device-pixel changes
+// need no new colour stops. Keep one pair per canvas context.
+const valleyLight = new WeakMap();
+function lightAt(ctx) {
+  let pair = valleyLight.get(ctx);
+  if (!pair) {
+    const night = ctx.createLinearGradient(0, WORLD_H, WORLD_W, 0);
+    night.addColorStop(0, '#10143c');
+    night.addColorStop(.42, '#081341');
+    night.addColorStop(.5, '#153666');
+    night.addColorStop(.58, '#081341');
+    night.addColorStop(1, '#10143c');
+    const dawn = ctx.createLinearGradient(0, WORLD_H, WORLD_W, 0);
+    dawn.addColorStop(0, '#ffd88e');
+    dawn.addColorStop(.5, '#ffcfa0');
+    dawn.addColorStop(1, '#ffaca2');
+    pair = { night, dawn };
+    valleyLight.set(ctx, pair);
+  }
+  return pair;
+}
+
 export function drawRiverWeather(ctx, w, view) {
   const sky = w.weather;
   const time = view.reduced ? 0 : view.time;
@@ -286,23 +308,13 @@ export function drawRiverWeather(ctx, w, view) {
   if (sky.night || sky.rain) {
     // Moonlight follows the river, not the camera. Include the terrain
     // outside the playable square at the two starting fountains.
-    const night = ctx.createLinearGradient(0, WORLD_H, WORLD_W, 0);
-    night.addColorStop(0, '#10143c');
-    night.addColorStop(.42, '#081341');
-    night.addColorStop(.5, '#153666');
-    night.addColorStop(.58, '#081341');
-    night.addColorStop(1, '#10143c');
-    ctx.fillStyle = night;
+    ctx.fillStyle = lightAt(ctx).night;
     ctx.globalAlpha = sky.night * .58 + sky.rain * .084;
     ctx.fillRect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
   }
   if (sky.dawn) {
-    const dawn = ctx.createLinearGradient(0, WORLD_H, WORLD_W, 0);
-    dawn.addColorStop(0, '#ffd88e');
-    dawn.addColorStop(.5, '#ffcfa0');
-    dawn.addColorStop(1, '#ffaca2');
     ctx.globalAlpha = sky.dawn * .19;
-    ctx.fillStyle = dawn;
+    ctx.fillStyle = lightAt(ctx).dawn;
     ctx.fillRect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
   }
   moonlight(ctx, w, view, time);

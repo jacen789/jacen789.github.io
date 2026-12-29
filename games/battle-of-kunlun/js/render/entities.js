@@ -115,7 +115,7 @@ function drawRain(ctx, unit, hostile, view) {
   ctx.strokeStyle = crowded ? '#c5f7ff9d' : '#e3ffffe0';
   ctx.stroke();
   ctx.restore();
-  if (hostile) showNearEdge(ctx, unit, view.local, radius, enemyColor(view));
+  if (!view.clean && hostile) showNearEdge(ctx, unit, view.local, radius, enemyColor(view));
 }
 
 function drawSong(ctx, m, view, companion) {
@@ -125,7 +125,7 @@ function drawSong(ctx, m, view, companion) {
   let recipients = 0;
   for (const ally of view.visible || []) {
     if (ally === m || ally.team !== m.team || ally.dead) continue;
-    if (m === view.local || ally === view.local) showNearEdge(ctx, m, ally, radius, '#ffde77');
+    if (!view.clean && (m === view.local || ally === view.local)) showNearEdge(ctx, m, ally, radius, '#ffde77');
     const dx = ally.x - m.x, dy = ally.y - m.y;
     if (dx * dx + dy * dy > radius * radius || (companion && ally !== view.local)) continue;
     recipients++;
@@ -158,7 +158,7 @@ const PLUMES = ['#ffc93d', '#f65862', '#69f4b2', '#59d1ff', '#cb97fc'];
 function danceFeathers(ctx, m, view, companion) {
   const hostile = m.team !== view.team;
   const radius = SKILL_CONFIG.frenzyZapRadius;
-  if (hostile) showNearEdge(ctx, m, view.local, radius, enemyColor(view));
+  if (!view.clean && hostile) showNearEdge(ctx, m, view.local, radius, enemyColor(view));
   ctx.save();
   ctx.translate(m.x, m.y);
   ctx.rotate(m.lastSpeed > 8 ? m.strideAngle ?? m.angle : m.angle);
@@ -205,7 +205,7 @@ export function drawFootprint(ctx, actor, view) {
   if (wet) reflect(ctx, actor, view);
   ctx.translate(x, y);
   drawSunShadow(ctx, m.heroIdx, actor.spriteAngle ?? angle, actor.pose, size, height, actor.turn);
-  if (self && m.overlordBuffTimer > 0) {
+  if (!view.clean && self && m.overlordBuffTimer > 0) {
     markEdge(ctx, 0, 0, FANG_REACH, 0, TAU, '#ffe084a6', false, true);
   }
   halo(ctx, 0, 1, shadow * .84, shadow * .63, '#062126', .8 / (1 + height / 24));
@@ -226,7 +226,7 @@ export function drawFootprint(ctx, actor, view) {
     ctx.restore();
   }
   if (view.highContrast && m.team !== view.team) markOpponent(ctx, 39 * size, 2.3 * size);
-  if (self || m.attackCombo >= 2) {
+  if (!view.clean && (self || m.attackCombo >= 2)) {
     for (const sign of [-1, 1]) {
       const x = 30 * size * sign;
       polygon(ctx, [x * 1.32, 7, x, 27, x * .34, 35, x * .83, 22],
@@ -262,7 +262,7 @@ export function drawFootprint(ctx, actor, view) {
   if (m.lastSpeed > 8 && height < 30 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
     for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
   }
-  if (self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
+  if (!view.clean && self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
   ctx.restore();
 }
 

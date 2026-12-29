@@ -53,8 +53,14 @@ test('a four-second hold and a smooth crane shot precede a new duel, then widen 
   film.tick(w, OPENING, false);
   projectShot(w, 1);
   assert.ok(w.camX < 800 && !film.fly);
+  // The last rendered position can lag behind a quick turn.
+  w.camX += 73;
+  w.camY -= 49;
+  w.camZoom = .94;
+  const previous = [w.camX, w.camY, w.camZoom];
   film.tick(w, 1.3, false);
   projectShot(w, 1 / 60);
+  assert.deepEqual([w.camX, w.camY, w.camZoom], previous);
   assert.ok(film.fly && w.camX < 800);
   assert.equal(film.current.zoom, 1.12);
   const inFlight = [w.camX, w.camY, w.camZoom];

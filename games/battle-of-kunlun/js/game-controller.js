@@ -902,14 +902,15 @@ export class BattleOfKunlunApp {
     }
 
     const quiet = this.world.state !== 'playing' || this.multiplayer?.match?.paused;
-    this.sound.listenToValley?.(quiet ? null : this.world);
+    this.sound.listenToValley?.(quiet && !this.world.finale ? null : this.world, this.renderer);
     if (this.world.state !== 'menu') {
       const local = this.world.getLocalMech();
       const maxHp = local?.maxHp || 100;
       const baseThreatened = Boolean((this.world.structures || []).some((s) => s.kind === 'base' && !s.destroyed && s.maxHp > 0 && s.hp / s.maxHp <= 0.55));
       const danger = Boolean((local && !local.dead && local.hp / maxHp <= 0.32) || baseThreatened);
       const boosting = Boolean(local && ((local.frenzyTimer || 0) > 0 || (local.hasteTimer || 0) > 0 || (local.redBuffTimer || 0) > 0));
-      this.sound.setBGMMood({ danger, boosting });
+      const listening = this.world.cinema || this.world._camAlly != null;
+      this.sound.setBGMMood({ danger: !listening && danger, boosting: !listening && boosting });
 
       const mpLive = Boolean(this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match);
       this.hud.syncHUD(this.world, {

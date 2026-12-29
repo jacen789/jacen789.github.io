@@ -187,9 +187,11 @@ export function drawStructureLight(ctx, s, view) {
   const red = s.team !== view.team;
   const ruined = s.destroyed || s.hp <= 0;
   halo(ctx, s.x, s.y, radius * 1.22, radius * 1.14, '#041324', ruined ? .32 : .65);
-  const night = view.world.weather?.night || 0;
+  const night = view.light ?? view.world.weather?.night ?? 0;
   if (night && !ruined) {
-    halo(ctx, s.x + (red ? -10 : 10), s.y + 64, radius * 1.42, radius * 1.07, '#ffb35a', .42 * night);
+    const lantern = s.kind === 'base' ? '#ffd274' : '#ffb35a';
+    const intensity = view.cinema ? .7 : .45;
+    halo(ctx, s.x + (red ? -10 : 10), s.y + 64, radius * 1.56, radius * 1.09, lantern, intensity * night);
   }
 }
 
@@ -204,7 +206,7 @@ export function drawStructure(ctx, s, view) {
   const shielded = base && view.towers[s.team];
   stand(ctx, s.x, s.y);
   drawGate(ctx, s, view, red, exposed, shielded, color);
-  if (!ruined) {
+  if (!view.clean && !ruined) {
     const locked = red && s.lockedTargetId != null && s.lockedTargetId === view.local?.id;
     const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
     // The tree has no separate gate-lock instruction in the HUD.
@@ -282,16 +284,16 @@ export function drawWildRange(ctx, camp, view) {
     const lift = view.reduced ? 33 : 33 + (flight > 0 ? 112 * arc : Math.sin(view.time * 3.6) * 4);
     const rim = contested ? '#ff8568' : '#ffdf75';
     ctx.save();
-    disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, contested ? '#f45a462e' : '#ffce512e', rim, 3.5);
+    if (!view.clean) disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, contested ? '#f45a462e' : '#ffce512e', rim, 3.5);
     stand(ctx, camp.x, camp.y, lift);
     halo(ctx, 0, 0, 52, 44, '#ffb22b', .9);
     drawFang(ctx, 0, 0, 1);
     // The tooth can arc behind a player. Keep its countdown on the rim
     // and place it only after the heroes' health bars have been reserved.
     const title = contested ? '争夺中' : flight > 0 ? '即将落牙' : '穷奇牙';
-    view.tags.push({ target: camp, fang: true, title, value: Math.ceil(camp.dropTime) + 's', color: rim });
+    if (!view.clean) view.tags.push({ target: camp, fang: true, title, value: Math.ceil(camp.dropTime) + 's', color: rim });
     ctx.restore();
-  } else if (!camp.alive && camp.respawnTimer > 0 && view.local) {
+  } else if (!view.clean && !camp.alive && camp.respawnTimer > 0 && view.local) {
     const nest = { x: camp.homeX ?? camp.x, y: camp.homeY ?? camp.y };
     if (Math.hypot(view.local.x - nest.x, view.local.y - nest.y) < 345 &&
         !view.visible.some(m => Math.hypot(m.x - nest.x, m.y - nest.y) < 114)) {
@@ -343,6 +345,10 @@ export function drawWild(ctx, camp, view, motion = drawWildShadow(ctx, camp, vie
     if (!drawSmallFigure(ctx, frame)) gem(ctx, 0, -25, 19, 26, col);
   }
   if (camp.hitFlashTimer > 0) halo(ctx, 0, -30, 38, 29, '#ffffbc', .9);
+  if (view.clean) {
+    ctx.restore();
+    return;
+  }
   if (camp.parentId) {
     if (camp.hp < camp.maxHp) {
       view.tags.push({ target: camp, young: true, color: camp.accent, y: kind === 'fledgling' ? -47 : -54 });

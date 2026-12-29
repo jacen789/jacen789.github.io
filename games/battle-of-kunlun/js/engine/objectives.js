@@ -101,10 +101,14 @@ export function syncLockWarning(world) {
   let warn;
   for (const s of world.structures) {
     const onMe = !s.destroyed && s.lockedTargetId != null && s.lockedTargetId === world.localMechId;
-    if (onMe && !s.prevLockedLocal) warn ??= s;
+    if (world.cinema && !world.duelMode) {
+      const lock = !s.destroyed && s.lockedTargetId != null && !s.lockedTargetId.startsWith('wave_');
+      if (lock && !s.filmLock && (s.x - world.camX) ** 2 + (s.y - world.camY) ** 2 < 750 ** 2) warn ??= s;
+      s.filmLock = lock;
+    } else if (onMe && !s.prevLockedLocal) warn ??= s;
     s.prevLockedLocal = onMe;
   }
-  if (warn) world.pushSound?.('turretLock', { x: warn.x, y: warn.y });
+  if (warn) world.pushSound?.(world.cinema ? 'fieldLock' : 'turretLock', { x: warn.x, y: warn.y });
 }
 
 // Reliable cues carry a world index, never the host's colour or wording.

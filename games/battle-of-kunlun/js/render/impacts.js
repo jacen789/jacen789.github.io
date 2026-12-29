@@ -20,7 +20,10 @@ function stroke(ctx, color, width) {
 
 // A single descending branch, with the large fork reserved for the
 // drum-and-leap combination. The aftershock outruns the stone fragments.
-function thunder(ctx, { radius: r, charged }, t, quiet) {
+function thunder(ctx, { radius: r, charged }, t, quiet, view) {
+  if (view.light && !quiet && (view.cinema || view.detail)) {
+    halo(ctx, 0, 0, 176, 121, '#a491ff', view.light * (view.cinema ? .66 : .28) * (1 - t));
+  }
   const size = charged ? 1.26 : 1;
   const h = (quiet ? 118 : 215) * size;
   halo(ctx, 0, 0, 98, 83, '#9971ff', .86);

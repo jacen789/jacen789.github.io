@@ -50,7 +50,7 @@ export function drawShellImpact(ctx, unit, view) {
 export function drawMinionShadow(ctx, unit, view) {
   const { x, y, ranged } = unit;
   const { color, dark, id } = teamPalette(unit.team, view.team, view.highContrast);
-  const led = ledByFang(unit, view.visible);
+  const led = !view.clean && ledByFang(unit, view.visible);
   const { angle, pose, recoil } = minionMotion(unit, view);
   const frame = smallFrame(2 + id * 2 + Number(ranged), angle, pose);
   ctx.save();
@@ -85,7 +85,7 @@ export function drawMinion(ctx, unit, view, motion = drawMinionShadow(ctx, unit,
     }
   }
   ctx.restore();
-  if (unit.hp < unit.maxHp) {
+  if (!view.clean && unit.hp < unit.maxHp) {
     const top = ranged ? -59 : -45;
     ctx.fillStyle = INK;
     ctx.fillRect(-17, top, 34, 6);

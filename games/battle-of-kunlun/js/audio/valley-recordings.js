@@ -168,8 +168,8 @@ export class ValleyRecordings {
     if (!key) return skill === 'hunt' && slot === 0;
     if (skill === 'ghost' && key === 'fall') return this.strike(key, 1.67, .74, 0, this.crag && !mix, mix);
     if (skill === 'shield' && slot === 1) {
-      if (!this.strike('fall', .68, .67)) return false;
-      this.strike('drum', 1.62, .58, .04);
+      if (!this.strike('fall', .68, .67, 0, false, mix)) return false;
+      this.strike('drum', 1.62, .58, .04, false, mix);
       return true;
     }
     const rate = skill === 'pulse' ? .82 : skill === 'flood' ? .78 : skill === 'quill' ? 1.48 :

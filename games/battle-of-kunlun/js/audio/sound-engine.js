@@ -1,6 +1,7 @@
 import { projectGround } from '../core/valley.js';
 import { ValleyRecordings, routeEffect } from './valley-recordings.js';
-import { ValleySound } from './valley-sound.js';
+import { audience } from '../core/director.js';
+import { listenPoint, scorePhase, ValleySound } from './valley-sound.js';
 import { Synth } from '../../../../shared/synth.js';
 import { clamp } from '../../../../shared/app-kit.js';
 
@@ -79,6 +80,10 @@ export function battleMix(kind, origin, renderer) {
   };
 }
 
+// Drive the existing score and ambience buses, never the user's faders.
+const brightness = [7400, 9950, 12800];
+const airLevel = [.85, .54, .64];
+
 export class SoundEngine extends Synth {
   constructor(context = null) {
     super({ muted: false, gain: 1.0 });
@@ -96,6 +101,11 @@ export class SoundEngine extends Synth {
     this._valleyQuiet = true;
     this._valleyNight = 0;
     this._valleyBusy = false;
+    this._ear = { hp: 1, maxHp: 1 };
+    this._phase = 0;
+    this._phaseAt = -1;
+    this._submerged = false;
+    this._sfxFilter = null;
     this._sfxBus = null;
     this._sfxCompressor = null;
     this._bgmGain = null;
@@ -120,6 +130,11 @@ export class SoundEngine extends Synth {
     if (!this._sfxBus) {
       const sfxGain = this.ctx.createGain();
       sfxGain.gain.value = this.enabled ? .85 * this.sfxVolume : 0;
+      const filter = this._sfxFilter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.value = -3;
+      filter.frequency.value = this._submerged ? 650 : this.ctx.sampleRate / 2;
+      sfxGain.connect(filter);
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const comp = this.ctx.createDynamicsCompressor();
         Object.assign(comp.threshold, { value: -12 });
@@ -127,11 +142,11 @@ export class SoundEngine extends Synth {
         comp.ratio.value = 6;
         comp.attack.value = 0.004;
         comp.release.value = 0.12;
-        sfxGain.connect(comp);
+        filter.connect(comp);
         comp.connect(this.ctx.destination);
         this._sfxCompressor = comp;
       } else {
-        sfxGain.connect(this.ctx.destination);
+        filter.connect(this.ctx.destination);
       }
       this._sfxBus = sfxGain;
     }
@@ -143,13 +158,13 @@ export class SoundEngine extends Synth {
       this._musicBus.connect(this.ctx.destination);
       // Preserve the old field mix's 0.85 trim at full slider level.
       this._ambientBus = this.ctx.createGain();
-      this._ambientBus.gain.value = .85;
+      this._ambientBus.gain.value = airLevel[this._phase];
       this._ambientBus.connect(this._musicBus);
     }
     if (!this._bgmFilter || !this._bgmGain) {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = this._bgmDanger ? 5200 : 10800;
+      filter.frequency.value = this._cutoff();
       filter.Q.value = 0.7;
       const gain = this.ctx.createGain();
       gain.gain.value = 0.0001;
@@ -251,11 +266,39 @@ export class SoundEngine extends Synth {
     if (nextDanger === this._bgmDanger && nextBoosting === this._bgmBoosting) return;
     this._bgmDanger = nextDanger;
     this._bgmBoosting = nextBoosting;
-    if (this.ctx && this._bgmFilter) {
-      try {
-        this._bgmFilter.frequency.setTargetAtTime((nextDanger ? 5200 : 10800) + (nextBoosting ? 580 : 0), this.ctx.currentTime, 0.08);
-      } catch (_) {}
-    }
+    if (!this._submerged) this._tune(.16);
+  }
+
+  _cutoff() {
+    if (this._submerged) return 650;
+    return (this._bgmDanger ? 5200 : brightness[this._phase]) + (this._bgmBoosting ? 580 : 0);
+  }
+
+  _tune(seconds) {
+    this._bgmFilter?.frequency.setTargetAtTime(this._cutoff(), this.ctx.currentTime, seconds);
+  }
+
+  // The tails of voices already playing need to pass through the same
+  // filter as newly triggered ones. Retune on an edge, never per frame.
+  slowMotion(active) {
+    if (this._submerged === active) return;
+    this._submerged = active;
+    if (!this.ctx) return;
+    const seconds = active ? .014 : .086;
+    this._tune(seconds);
+    this._sfxFilter?.frequency.setTargetAtTime(active ? 650 : this.ctx.sampleRate / 2, this.ctx.currentTime, seconds);
+  }
+
+  _followScore(world, listener) {
+    const now = world?.simTime || 0;
+    if (world && this._phaseAt >= 0 && this._phaseAt <= now && now - this._phaseAt < .2) return;
+    this._phaseAt = world ? now : -1;
+    const phase = scorePhase(world, listener);
+    if (listener?.camera) listener.combatDelay = phase === 1 ? 1 : 0;
+    if (phase === this._phase) return;
+    this._phase = phase;
+    if (!this._submerged) this._tune(.43);
+    this._ambientBus?.gain.setTargetAtTime(airLevel[phase], this.ctx.currentTime, .39);
   }
 
   _fadeBgm(target, sec) {
@@ -293,8 +336,13 @@ export class SoundEngine extends Synth {
     this.recordings?.stopMusic(fadeSec);
   }
 
-  listenToValley(world) {
-    const pilot = world?.getLocalMech();
+  listenToValley(world, renderer) {
+    const final = world?.finale && !world.duelMode;
+    const slow = final || world?.cinema && audience(world)?.slow > 0;
+    this.slowMotion(!!slow && !renderer?._reducedMotion);
+    if (final) return;
+    const pilot = listenPoint(world, world?.getLocalMech(), this._ear);
+    this._followScore(world, pilot);
     this._valleyQuiet = !world;
     this._valleyNight = world?.weather?.night || 0;
     this._valleyBusy = pilot?.combatDelay > 0;
@@ -316,7 +364,7 @@ export class SoundEngine extends Synth {
       if (world && effects) this.recordings?.acquire('cuts');
       this.recordings?.forest(world, pilot, ambience ? this._ambientBus : null);
       this.field ??= new ValleySound(this.ctx, this._getSfxDestination(), this.recordings, this._ambientBus);
-      if (world) this.field.listen(world, this._heardBeats, effects, ambience);
+      if (world) this.field.listen(world, this._heardBeats, effects, ambience, pilot);
       else {
         this.field.stop();
         // Get the three short cues ready while the player chooses a beast.
@@ -330,6 +378,7 @@ export class SoundEngine extends Synth {
   }
 
   pauseForHidden() {
+    this.slowMotion(false);
     this.field?.stop();
     this.recordings?.stopEffects();
     this.recordings?.stopMusic(.04);
@@ -358,11 +407,12 @@ export class SoundEngine extends Synth {
     this.stopBGM(0.05);
     this.recordings?.dispose();
     this.recordings = null;
-    disconnectNodes([this._sfxBus, this._sfxCompressor, this._bgmFilter, this._bgmGain, this._ambientBus, this._musicBus]);
+    disconnectNodes([this._sfxBus, this._sfxFilter, this._sfxCompressor, this._bgmFilter, this._bgmGain, this._ambientBus, this._musicBus]);
     this._musicBus = null;
     this._ambientBus = null;
     this.field = null;
     this._sfxBus = null;
+    this._sfxFilter = null;
     this._sfxCompressor = null;
     this._bgmFilter = null;
     this._bgmGain = null;
@@ -381,7 +431,7 @@ export class SoundEngine extends Synth {
 
   _tickBGM() {
     if (!this._bgmWanted || !this.bgmEnabled || !this.ctx || !this._bgmFilter || this.ctx.state !== 'running') return;
-    const pressure = this._valleyBusy || this._bgmDanger;
+    const pressure = this._phase === 1 || this._valleyBusy || this._bgmDanger;
     if (this.recordings?.score(this._valleyNight, pressure, this._valleyQuiet)) return;
     if (this._valleyQuiet || this.ctx.currentTime < this._bgmNextTime) return;
     const now = this.ctx.currentTime + .02;
@@ -557,6 +607,21 @@ export class SoundEngine extends Synth {
 
   playEvent(ev, arg, renderer) {
     if (!ev || !this._canPlaySfx()) return;
+    if (ev === 'fieldCast' || ev === 'fieldImpact' || ev === 'fieldLock') {
+      const mix = battleMix(ev, arg, renderer);
+      if (!mix.level) return;
+      if (ev === 'fieldLock') return this._playRecipe('turretLock', mix);
+      if (ev === 'fieldImpact') {
+        if (!this.throttle(ev, 105)) return;
+        this.playTone(133, .14, 'triangle', .13, 46, 0, 0, mix);
+      } else {
+        if (arg.slot !== 2) mix.level *= .61;
+        if (!this.recordings?.cast(arg.skill, arg.slot, mix) && this.throttle(ev, 130)) {
+          this._playRecipe('spellblade', mix);
+        }
+      }
+      return;
+    }
     if (ev === 'enemyUlt' || ev === 'mountainBreak' || ev === 'turretLock') {
       const mix = battleMix(ev, arg, renderer);
       if (!mix.level) return;

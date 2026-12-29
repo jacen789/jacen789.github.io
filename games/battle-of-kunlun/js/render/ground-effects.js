@@ -278,7 +278,7 @@ export function drawBlazeZones(ctx, zones, view) {
   // Only a dangerous flame needs a full, toothed outline.
   const clock = view.reduced ? 0 : view.time;
   if (friends.length) fireSparks(ctx, friends, clock);
-  if (foes.length) fireLine(ctx, foes, view);
+  if (foes.length && (!view.clean || view.highContrast)) fireLine(ctx, foes, view);
   for (const spots of [friends, foes]) {
     const hostile = spots === foes;
     const color = hostile ? enemyColor(view, '#ff5033') : '#ff9c40';
@@ -286,16 +286,22 @@ export function drawBlazeZones(ctx, zones, view) {
       const t = 1 - z.fuse / z.maxFuse;
       ctx.save();
       ctx.translate(z.x, z.y);
+      if (view.cinema) view.embers = true;
+      if (view.light && (view.cinema || !view.crowded && view.detail)) {
+        halo(ctx, 0, 4, 94, 63, '#ff932f', view.light * (view.cinema ? .6 : .27));
+      }
       // Bi Fang's single three-toed print carries the team colour.
       // The lit quill shortens towards the heel as the delay runs out.
       const edge = hostile ? enemyColor(view) : ALLY;
       halo(ctx, 0, 0, 36, 28, INK, .8);
       polygon(ctx, [-4, 6, -23, -7, -20, -11, -6, -6, 0, -23, 5, -6,
         20, -11, 23, -7, 4, 6, 0, 11], edge, INK, 2.5);
-      const length = Math.max(2, 36 * (1 - t));
-      polygon(ctx, [-19, 10, 19, 10, 15, 16, -15, 16], INK);
-      polygon(ctx, [-length / 2, 11, length / 2, 11, length / 2 - 1, 15,
-        1 - length / 2, 15], '#fff2bd');
+      if (!view.clean) {
+        const length = Math.max(2, 36 * (1 - t));
+        polygon(ctx, [-19, 10, 19, 10, 15, 16, -15, 16], INK);
+        polygon(ctx, [-length / 2, 11, length / 2, 11, length / 2 - 1, 15,
+          1 - length / 2, 15], '#fff2bd');
+      }
       stand(ctx, 0, 0);
       halo(ctx, 0, -17, 33, 38, color, .86);
       flame(ctx, 0, 1, 30 + 22 * t, clock + z.x, color);

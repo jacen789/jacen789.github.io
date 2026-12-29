@@ -445,8 +445,8 @@ function drawSpring(ctx, f, view) {
   const inside = distance <= f.r;
   const healing = safe && inside && local.hp < local.maxHp;
   halo(ctx, f.x, f.y, f.r, f.r, safe ? '#14efc4' : '#f64a29', safe ? (healing ? .71 : .35) : .66);
-  if (safe) bankEdge(ctx, f, local, distance, false);
-  else dangerEdge(ctx, view, f.x, f.y, f.r, 0, TAU);
+  if (!safe) dangerEdge(ctx, view, f.x, f.y, f.r, 0, TAU);
+  else if (!view.clean) bankEdge(ctx, f, local, distance, false);
 
   // Small, staggered reflections leave the stonework visible underfoot.
   // Only the local pilot's recovery brightens the spring.

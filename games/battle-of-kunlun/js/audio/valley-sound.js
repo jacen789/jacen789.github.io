@@ -1,3 +1,5 @@
+import { audience } from '../core/director.js';
+import { FINAL_MARCH } from '../core/lanes.js';
 import { nightInsects, snowCover, valleyWind } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { FIELD_RATE, fieldSamples } from './field-samples.js';
@@ -11,7 +13,38 @@ import { nestKeeper } from '../core/wild-strike.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { isOnWater, viewSign } from '../core/valley.js';
 
-// No remote actor or camera data enters the continuous soundscape.
+// The spectator's camera is not a body. Reuse a single listener across
+// cuts and never convert the flight of the lens into footsteps.
+export function listenPoint(world, pilot, ear) {
+  if (!world || !pilot) return pilot;
+  const full = audience(world);
+  if (!full && (world._camAlly == null || (!pilot.dead && (world.duelMode || !world.aiEnabled)))) return pilot;
+  ear.team = pilot.team;
+  ear.x = (full ? null : world._camPeek?.followX) ?? world.camX;
+  ear.y = (full ? null : world._camPeek?.followY) ?? world.camY;
+  ear.camera = true;
+  ear.full = !!full;
+  return ear;
+}
+
+// In a player's view count only local allies in combat or an already
+// visible boss. A hidden skirmish must not change the soundtrack.
+export function scorePhase(world, me) {
+  if (!world || !me || world.practice) return 0;
+  if (world.simTime >= FINAL_MARCH) return 2;
+  const full = me.full;
+  let fighters = 0;
+  if (world.mechs) for (const m of world.mechs) {
+    if (m.dead || !(m.combatDelay > 0) || !full && m.team !== me.team) continue;
+    if ((m.x - me.x) ** 2 + (m.y - me.y) ** 2 < 560 ** 2 && ++fighters >= (full ? 3 : 2)) return 1;
+  }
+  if (world.neutrals) for (const c of world.neutrals) {
+    if (!c.alive || !c.isBoss || c.obscured || !(c.hp < c.maxHp)) continue;
+    if ((c.x - me.x) ** 2 + (c.y - me.y) ** 2 < 630 ** 2 && (full || world.hasSight?.(me.team, c))) return 1;
+  }
+  return 0;
+}
+
 export function fieldMix(world, me) {
   const u = (me.x + me.y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
   const shore = Math.abs((me.y - me.x) * Math.SQRT1_2 - riverBend(u)) - riverWidth(u);
@@ -42,7 +75,7 @@ export function hearsCall(world, me, fish) {
   return fish.alive && !fish.obscured && fish.strike?.remaining >= .3 &&
     Math.hypot(fish.x - me.x, fish.y - me.y) <= 232 &&
     !lineBlockedByWalls(me.x, me.y, fish.x, fish.y, world.obstacles) &&
-    world.hasSight(me.team, fish);
+    (me.full || world.hasSight(me.team, fish));
 }
 
 const beds = ['river', 'rain', 'reeds'];
@@ -55,7 +88,7 @@ const footfalls = [12.4, 12.8, 13.2];
 function nearNest(world, me, animal) {
   return Math.hypot(animal.x - me.x, animal.y - me.y) < 320 &&
     !lineBlockedByWalls(me.x, me.y, animal.x, animal.y, world.obstacles) &&
-    world.hasSight(me.team, animal);
+    (me.full || world.hasSight(me.team, animal));
 }
 
 // One hunter per team. The event can reach a guest a full leap
@@ -63,9 +96,9 @@ function nearNest(world, me, animal) {
 function hearsHoof(world, me, wave) {
   return wave.hoof && wave.alpha >= .55 && Math.hypot(wave.x - me.x, wave.y - me.y) <= 280 &&
     !lineBlockedByWalls(me.x, me.y, wave.x, wave.y, world.obstacles) &&
-    world.hasSight(me.team, wave) && world.mechs.some(u =>
+    (me.full || world.hasSight(me.team, wave) && world.mechs.some(u =>
       u.team === wave.hoof.team && u.ownSkill === 'hunt' &&
-      !u.dead && !u.obscured && !hiddenFrom(world, u, me.team));
+      !u.dead && !u.obscured && !hiddenFrom(world, u, me.team)));
 }
 
 // The audio context belongs to the game. Buffer sources belong to this
@@ -179,9 +212,8 @@ export class ValleySound {
     }
   }
 
-  listen(world, heard, effects = true, ambience = true) {
+  listen(world, heard, effects = true, ambience = true, me = world?.getLocalMech()) {
     this.effectsEnabled = effects;
-    const me = world?.getLocalMech();
     if (!me || me.dead || world.state !== 'playing') return this.stop();
     this.prepare(world.weather);
     const now = world.simTime;
@@ -210,7 +242,7 @@ export class ValleySound {
     this.y = me.y;
     // Water over the mineral shelf replaces the clatter immediately.
     // Never inherit part of a step from dry ground or a portal jump.
-    const contact = dt <= .25 && walked <= dt * 380 + 6 && !(me.pulsePushTime > 0) &&
+    const contact = !me.camera && dt <= .25 && walked <= dt * 380 + 6 && !(me.pulsePushTime > 0) &&
       !(me.ghostTimer > 0) && !isAirborne(me);
     const ground = !contact ? null : isOnWater(world, me) ? 'splash' :
       onScree(me.x, me.y) || bedUnderfoot(world, me)?.artId === 'causeway' ? 'scree' :

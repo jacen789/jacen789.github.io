@@ -2798,10 +2798,14 @@ def check_cinema(browser, base):
         press(page, '#film-mode', True)
         press(page, '#film-director', True)
         # Advance only presentation time to check inactivity, not an entire match.
-        page.evaluate("""() => {
-            const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
+        assert page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, w = app.world, a = app.sound;
             app.theater.tick(3.1);
             w.cinema.mark(w.getLocalMech(), '夔鼓裂山 · 两岸开道', 42, true);
+            a.listenToValley(w, app.renderer);
+            const ear = a.field?.listener;
+            return a._submerged && ear?.camera && ear.x === w.camX && ear.y === w.camY &&
+              a._sfxFilter?.type === 'lowpass' && a._bgmFilter?.type === 'lowpass';
         }""")
         page.locator('#chapter[data-line]').wait_for()
         assert page.locator('#theater[data-idle]').count()
@@ -2810,8 +2814,9 @@ def check_cinema(browser, base):
         assert page.evaluate(APP + '.world.aiEnabled')
         press(page, '#film-take', True)
         assert page.evaluate("""() => {
-            const {world: w, renderer: r} = window.__BATTLE_OF_KUNLUN__;
-            return !w.cinema && !w.aiEnabled && !w._camPeek && w._camAlly == null &&
+            const {world: w, renderer: r, sound: a} = window.__BATTLE_OF_KUNLUN__;
+            return !a._submerged && a.field.listener === w.getLocalMech() &&
+              !w.cinema && !w.aiEnabled && !w._camPeek && w._camAlly == null &&
               r.camera.camZoom === w.camZoom && w.mechs.length === 10 &&
               !r.targets.some(t => t.actor.heroIdx != null && t.actor.team !== w.getLocalMech().team);
         }""")
@@ -2820,8 +2825,8 @@ def check_cinema(browser, base):
         page.evaluate(APP + '.setAI(true)')
         assert not page.evaluate(APP + '.world.cinema')
 
-        def end_match():
-            page.evaluate("""() => {
+        def end_match(watch_curtain=False):
+            assert page.evaluate("""watch => {
                 const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
                 w.awaitingPilot = false;
                 const tree = w.structures.find(s => s.kind === 'base' && s.team !== w.getLocalMech().team);
@@ -2829,7 +2834,15 @@ def check_cinema(browser, base):
                 tree.destroyed = true;
                 w.checkTeamVictory();
                 app._tick(.04);
-            }""")
+                if (!watch) return !!w.finale === app.sound._submerged;
+                const at = w.simTime;
+                app.theater.tick(.97);
+                app.renderWorld();
+                if (!w.finale || !app.sound._submerged || !document.querySelector('#theater[data-wide]') ||
+                    document.querySelector('#overlay-gameover.visible')) return false;
+                app.theater.tick(1.04);
+                return w.simTime === at && !w.finale && !app.theater.report && !app.sound._submerged;
+            }""", watch_curtain)
 
         page.evaluate(APP + '.setAI(false)')
         end_match()
@@ -2839,11 +2852,23 @@ def check_cinema(browser, base):
         page.keyboard.press('Enter')
         page.locator('#overlay-gameover.visible').wait_for()
         assert '再来一局' in page.locator('#btn-play-again').text_content()
+        assert not page.evaluate(APP + '.sound._submerged')
+
+        page.evaluate(APP + '.startGame(true)')
+        page.evaluate(APP + '.theater.skipScene()')
+        end_match(watch_curtain=True)
+        page.locator('#overlay-gameover.visible').wait_for()
+        assert '连播下一场' in page.locator('#btn-play-again').text_content()
 
         page.emulate_media(reduced_motion='reduce')
         page.wait_for_function(APP + '.renderer._reducedMotion')
         page.evaluate(APP + '.startGame(true)')
-        assert page.evaluate(APP + '.world.cinema.intro') == 0
+        assert page.evaluate("""() => {
+            const {world: w, sound: a, renderer: r} = window.__BATTLE_OF_KUNLUN__;
+            w.cinema.mark(w.getLocalMech(), '穷奇倒地 · 谁人夺牙', 50, true);
+            a.listenToValley(w, r);
+            return !w.cinema.intro && !w.cinema.slow && !a._submerged;
+        }""")
         assert not page.locator('#film-skip').is_visible()
         resize(page, 568, 320)
         check_hits(page, buttons, minimum=44)
