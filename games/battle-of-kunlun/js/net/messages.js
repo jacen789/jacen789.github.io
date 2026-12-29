@@ -1,3 +1,4 @@
+import { validDeathRecap } from '../core/death-recap.js';
 import { canCoverSeat, roomRules } from './room-rules.js';
 import { clearPilot } from './room-recovery.js';
 import { switchRoomTeam } from './room-session.js';
@@ -44,7 +45,8 @@ export function handleNetMessage(ctrl, m) {
     return;
   }
   if (m.type === 'notice' && !ctrl.host && typeof m.message === 'string') {
-    ctrl.status(m.message, Boolean(m.error));
+    if (ctrl.match && ctrl.match.phase !== 'over') ctrl.world.showBanner?.(m.message.slice(0, 60), '#fde68a', 1.5);
+    else ctrl.status(m.message, Boolean(m.error));
     return;
   }
   if (m.type === 'hello') {
@@ -100,6 +102,14 @@ export function handleNetMessage(ctrl, m) {
   if (ctrl.recovery?.pending && (!ctrl.recovery.confirmed || m.type !== 'state' || m.meta?.round !== ctrl.round)) return;
   const fromId = Number.isInteger(m._fromId) ? m._fromId : 1;
 
+  if (m.type === 'guest_left' && ctrl.host && m.round === ctrl.round &&
+      (!ctrl.match || ctrl.match.phase === 'over') && Number.isInteger(m._fromId) &&
+      m._fromId > 0 && ctrl.transport.clients.has(m._fromId)) {
+    ctrl.recovery.seats.delete(m._fromId);
+    ctrl.transport.forceDropClient(m._fromId);
+    return;
+  }
+
   if (m.type === 'profile' && ctrl.host && typeof m.name === 'string' &&
       Number.isInteger(m.color) && m.color >= 0 && m.color < HERO_ROSTER.length) {
     const seat = ctrl.players.find(p => p.id === fromId);
@@ -120,6 +130,18 @@ export function handleNetMessage(ctrl, m) {
     ctrl._hostBroadcastLobby();
     if (ctrl.match?.phase === 'over') ctrl.renderScoreboard();
     ctrl.showReady();
+    return;
+  }
+
+  if (m.type === 'recap') {
+    if (ctrl.host || !ctrl.match || m.round !== ctrl.round ||
+        !Number.isSafeInteger(m.deaths) || !validDeathRecap(m.recap)) return;
+    const me = ctrl.world.getLocalMech();
+    if (me?.dead && me.deaths === m.deaths) me.deathBreakdown = m.recap;
+    // During rejoin the current body may still belong to the old pool.
+    if (me && (m.deaths > me.deaths || (me.dead && me.deaths === m.deaths))) {
+      ctrl.sync.pendingRecap = { deaths: m.deaths, report: m.recap };
+    }
     return;
   }
 
@@ -229,6 +251,7 @@ export function handleNetMessage(ctrl, m) {
         coreMod: cleanCoreMod(pr.coreMod),
         team: pr.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
         ready: Boolean(pr.ready),
+        offline: pr.offline === true,
         isHost: Boolean(pr.isHost),
       }));
       const me = ctrl.players.find((p) => p.id === ctrl.localId);
@@ -401,7 +424,11 @@ export function handleNetMessage(ctrl, m) {
   }
 
   if (m.type === 'pause' && ctrl.host && m.round === ctrl.round && typeof m.paused === 'boolean') {
-    ctrl.setPaused(m.paused);
+    const id = m._fromId;
+    if (Number.isInteger(id) && id > 0 && ctrl.transport.clients.has(id) &&
+        ctrl.players.some(p => p.id === id) && ctrl.match && m.epoch === ctrl.match.inputEpoch) {
+      ctrl.setPaused(m.paused, id);
+    }
     return;
   }
 
@@ -410,6 +437,8 @@ export function handleNetMessage(ctrl, m) {
     if (meta.round < ctrl.round || (meta.round === ctrl.round && ctrl.match && meta.tick < ctrl.match.tick && meta.phase !== 'over')) {
       return;
     }
+    // A delayed fast snapshot can share the same tick as a pause.
+    if (ctrl.match && meta.round === ctrl.round && meta.inputEpoch < ctrl.match.inputEpoch) return;
     if (ctrl.match && meta.round === ctrl.round && ctrl.match.phase === 'over' && meta.phase !== 'over') {
       return;
     }

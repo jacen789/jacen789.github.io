@@ -149,6 +149,7 @@ function restPlan(world, unit, strat, threats) {
 }
 
 export function botDifficulty(world, mech) {
+  if (world.practice?.exchange?.rival === mech) return world.practice.exchange.difficulty;
   if (mech.kind !== 'bot' || world.practice) return 'standard';
   const friendly = world.duelMode ? world.coopTeam : world.preferredTeam;
   return mech.team === friendly ? 'standard' : world.difficulty;

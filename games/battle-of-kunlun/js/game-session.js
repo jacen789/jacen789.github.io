@@ -596,6 +596,8 @@ export function handleSoloGameOverSession(app) {
     assists: local?.assists || 0,
     damageDealt: local?.damageDealt || 0,
     healingDone: local?.healingDone || 0,
+    coreMod: local?.coreMod ?? app.soloCoreMod,
+    teamKills: app.world.teamKills?.[local?.team ?? app.soloTeam],
     maxCombo: app.world.maxCombo || 0,
     maxLen: localPeakLen,
     isMultiplayer: false,
@@ -633,6 +635,8 @@ export function recordMultiplayerCareerSession(app, m) {
     assists: meSummary?.assists ?? local?.assists ?? 0,
     damageDealt: meSummary?.damageDealt ?? local?.damageDealt ?? 0,
     healingDone: meSummary?.healingDone ?? local?.healingDone ?? 0,
+    coreMod: meSummary?.coreMod ?? local?.coreMod,
+    teamKills: (m.summary?.teamKills ?? app.world.teamKills)?.[myTeam],
     maxCombo: Math.max(meSummary?.maxCombo || 0, app.world.maxCombo || 0),
     maxLen: Math.max(5, meSummary?.maxLen ?? meSummary?.length ?? local?.maxLen ?? (local ? getMechLength(local) : 5)),
     isMultiplayer: true,
@@ -647,11 +651,11 @@ export function recordMultiplayerCareerSession(app, m) {
 }
 
 export function exportAppSoloPoster(app) {
-  exportSoloBattlePoster(app.world, app.soloHeroIdx, app.soloTeam);
+  exportSoloBattlePoster(app.world, app.soloHeroIdx, app.soloTeam, app.preferences?.highContrast);
 }
 
 export function exportAppMultiplayerPoster(app, matchArg = null) {
-  exportMultiplayerBattlePoster(app.world, app.multiplayer, app.soloHeroIdx, app.soloTeam, matchArg);
+  exportMultiplayerBattlePoster(app.world, app.multiplayer, app.soloHeroIdx, app.soloTeam, matchArg, app.preferences?.highContrast);
 }
 
 export function openAppCareerModal(app) {

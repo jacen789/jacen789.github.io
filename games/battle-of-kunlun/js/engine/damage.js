@@ -1,3 +1,4 @@
+import { recordDamage } from '../core/death-recap.js';
 import { creditDamage, creditGuard } from './contribution.js';
 import { heroDamage, softenFocus } from './hero-combat.js';
 import { recordNote } from '../core/battle-log.js';
@@ -267,15 +268,10 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
     exchange[opts.dmgSource === 'basic' ? 'basic' : 'skill'] += before - target.hp;
     if (target.hp > 0 && !exchange.lesson) target.input.attackHeld = true;
   }
-  if (!target.dmgRec || (dmgSimNow - (target.dmgRec.lastAt || 0)) > 6.5) {
-    target.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: dmgSimNow };
-  }
-  const dmgBucket = opts.dmgSource === 'basic' ? 'basic' : opts.dmgSource === 'env' ? 'env' : 'skill';
   // A finisher still displays its full impact. Credit the life at risk
   // before the hit, even if a life-saving blessing fires afterwards.
   const credited = Math.min(dmg, Math.max(0, before));
-  target.dmgRec[dmgBucket] = (target.dmgRec[dmgBucket] || 0) + credited;
-  target.dmgRec.lastAt = dmgSimNow;
+  recordDamage(target, dmgSimNow, credited, attacker, opts);
 
   const isLocalTarget = world && target.id === world.localMechId;
   const isLocalAttacker = world && attackerId === world.localMechId;

@@ -304,7 +304,7 @@ export function stepStructuresAndNeutrals(world, dt) {
               ownerTeam: f.team,
               ignoreBurstCap: true,
               bypassShield: true,
-              dmgSource: 'env', fieldSource: 'defense',
+              dmgSource: 'env', fieldSource: 'defense', structureRole: 'spring',
               color: '#ef4444',
             });
             if (world.state !== 'playing') return;
@@ -417,6 +417,7 @@ export function stepStructuresAndNeutrals(world, dt) {
           s.kind === 'base' ? '被敌方木禾击倒' : '被敌方开明兽击倒',
           {
             ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense', tower: s.kind === 'turret',
+            structureRole: s.kind === 'base' ? 'base' : s.role,
             color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',
           }
         );

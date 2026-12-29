@@ -138,6 +138,8 @@ export class CareerStore {
     assists = 0,
     damageDealt = 0,
     healingDone = 0,
+    coreMod = 0,
+    teamKills = 0,
     maxCombo = 0,
     maxLen = 5,
     isMultiplayer = false,
@@ -153,6 +155,8 @@ export class CareerStore {
     d.recentMatches.unshift({
       heroIdx: count(hKey), win: !!win, usedAI: !!usedAI, isMvp: !!isMvp,
       kills: count(kills), deaths: count(deaths), assists: count(assists), durationSec: count(durationSec),
+      damageDealt: count(damageDealt), healingDone: count(healingDone),
+      coreMod: coreMod === 1 || coreMod === 2 ? coreMod : 0, teamKills: count(teamKills),
       mode: isMultiplayer ? (cooperative ? 'coop' : 'versus') : 'solo',
       difficulty: Object.hasOwn(SOLO_LEVELS, difficulty) ? difficulty : null,
     });

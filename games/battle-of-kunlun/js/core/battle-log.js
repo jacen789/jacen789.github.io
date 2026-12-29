@@ -29,7 +29,7 @@ export function laneStrike(code) {
 }
 
 export function combatantName(id) {
-  return HERO_ROSTER[id]?.name ?? camps.get(id)?.name ?? soldiers.get(id) ?? fieldNames.get(id);
+  return isHero(id) ? HERO_ROSTER[id].name : camps.get(id)?.name ?? soldiers.get(id) ?? fieldNames.get(id);
 }
 
 export function localBattleLog(world) {

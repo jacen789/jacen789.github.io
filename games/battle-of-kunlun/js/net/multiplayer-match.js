@@ -12,6 +12,7 @@ import { stepGuestAutoAI } from './input-queue.js';
 import { computeNetTier } from './sync.js';
 
 const INPUT_INTERVAL = 1 / 30;
+const PAUSE_INTERVAL_MS = 15000;
 
 export function runMultiplayerHeartbeat(ctrl) {
   if (ctrl.recovery?.pending) return ctrl.recovery.refreshPrompt();
@@ -75,6 +76,7 @@ export function beginMultiplayerMatch(ctrl, meta) {
   if (ctrl.host && lineupChanged(ctrl.match?.summary?.players, ctrl.players)) {
     ctrl.wins = [0, 0];
   }
+  ctrl.pauseTimes = new Map();
   ctrl.round = meta.round;
   ctrl.inputSeq = 0;
   ctrl.match = meta;
@@ -187,7 +189,7 @@ export function syncMultiplayerViewportPause(ctrl) {
   for (const client of ctrl.transport.clients.values()) wait ||= client.viewportBlocked === true;
   if (wait === Boolean(m.waitingForScreen)) return;
   m.waitingForScreen = wait;
-  if (wait && !m.paused) return ctrl.setPaused(true);
+  if (wait && !m.paused) return ctrl.setPaused(true, null);
   ctrl.syncState();
   ctrl.broadcast(true);
 }
@@ -205,15 +207,37 @@ export function toggleMultiplayerPause(ctrl) {
   }
   const paused = (typeof document !== 'undefined' && document.hidden) || !ctrl.match.paused;
   if (ctrl.host) ctrl.setPaused(paused);
-  else ctrl.transport.send({ type: 'pause', round: ctrl.round, paused }, true);
+  else if (paused || canResume(ctrl)) {
+    ctrl.transport.send({ type: 'pause', round: ctrl.round, epoch: ctrl.match.inputEpoch, paused }, true);
+  }
 }
 
-export function setMultiplayerPaused(ctrl, paused) {
+function canResume(ctrl, id = ctrl.localId) {
+  return id === 0 || ctrl.match.pausedBy == null || ctrl.match.pausedBy === id;
+}
+
+// The clock here is wall time, including the pause itself. Only a
+// successful manual pause spends that seat's cooldown. A screen lock
+// has no owner and does not displace a manual pause already in progress.
+export function setMultiplayerPaused(ctrl, paused, by = 0) {
   if (!ctrl.match || ctrl.match.phase === 'over' || (!paused && ((typeof document !== 'undefined' && document.hidden) || (!ctrl.host && performance.now() - ctrl.lastHeard > 3500)))) {
     return;
   }
-  if (ctrl.match.paused === paused) return;
-  if (!paused && ctrl.match.waitingForScreen) return;
+  if (!ctrl.host || ctrl.match.paused === paused) return;
+  if (!paused && (ctrl.match.waitingForScreen || !canResume(ctrl, by))) return;
+  if (paused && by != null) {
+    const times = ctrl.pauseTimes ??= new Map();
+    const now = performance.now();
+    const left = (times.get(by) ?? -Infinity) + PAUSE_INTERVAL_MS - now;
+    if (left > 0) {
+      const message = '还要 ' + Math.ceil(left / 1000) + ' 秒才能再次暂停';
+      if (by === 0) ctrl.world.showBanner?.(message, '#fde68a', 1.5);
+      else ctrl.transport.sendOnChannel(ctrl.transport.clients.get(by), { type: 'notice', message }, true);
+      return;
+    }
+    times.set(by, now);
+  }
+  ctrl.match.pausedBy = paused ? by : null;
   ctrl.match.paused = paused;
   ctrl.match.inputEpoch++;
   ctrl.phaseSequence = 0;
@@ -292,10 +316,13 @@ export function syncMultiplayerState(ctrl) {
     overlay?.classList?.toggle?.('visible', visible);
     overlay?.setAttribute?.('aria-hidden', String(!visible));
     const resume = ctrl.lobby.$('btn-resume');
-    if (resume) resume.disabled = waiting;
+    const locked = visible && !canResume(ctrl);
+    if (resume) resume.disabled = waiting || locked;
     if (m.paused && m.phase !== 'over') {
       const pillText = ctrl.lobby.qs('.pause-pill-text');
-      if (pillText) pillText.textContent = waiting ? '已暂停 · 等待所有人回到横屏' : '双方已暂停，可以继续';
+      const title = m.pausedBy == null ? '已暂停' : ctrl.playerName(m.pausedBy) + ' 暂停了对战';
+      const action = waiting ? '等待所有人回到横屏' : locked ? '等待发起者或房主继续' : '可以继续';
+      if (pillText) pillText.textContent = title + ' · ' + action;
     }
   }
 

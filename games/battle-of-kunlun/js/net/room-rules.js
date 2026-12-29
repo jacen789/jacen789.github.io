@@ -14,6 +14,11 @@ export function roomCapacity(teamMode) {
   return teamMode === 'coop' ? MAX_ARENA_MECHS / 2 : MAX_ARENA_MECHS;
 }
 
+export function canReady(players, mode) {
+  return players.length >= 2 && !players.some(p => p.offline) &&
+    (mode === 'coop' || players.some(p => p.team !== players[0].team));
+}
+
 export function canCoverSeat(ctrl) {
   return ctrl.players?.length >= 3 && ctrl.roomRules?.allowAI !== false;
 }

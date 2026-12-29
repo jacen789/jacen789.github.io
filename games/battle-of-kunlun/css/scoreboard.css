@@ -172,8 +172,35 @@
       color: #fecdd3;
     }
   }
+  .lb-insight {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    font-size: clamp(11px, 3.6cqi, 13px);
+    line-height: 1.45;
+    color: #dcf4ff;
+    padding: 3px 6px;
+    background: #102838;
+    border-radius: 6px;
+  }
+  .lb-follow {
+    flex: none;
+    min-width: 46px;
+    min-height: 44px;
+    background: #113d42;
+    color: #a7f3e5;
+    font: inherit;
+    border-radius: 8px;
+    border: 1px solid #61cabd70;
+  }
   .lb-row {
+    text-align: left;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+    min-width: 0;
     color: #e2edf5;
+    &:focus-visible, &[aria-expanded=true] { outline: 1px solid #f6cf84; outline-offset: -1px }
     line-height: 1.25;
     &.is-ally { background: rgba(56, 189, 248, 0.08); }
     &.is-enemy { background: rgba(244, 63, 94, 0.08); }
@@ -1067,7 +1094,7 @@
 
 /* The alternate palette is local to the display. Team IDs never change. */
 .high-contrast {
-  & .battle-log { --enemy: #ffce63 }
+  & :is(.battle-log, .duel-card) { --enemy: #ffce63 }
   & .hud-base-bar.red .hud-base-fill { background: #ffbd32 }
   & .hud-base-bar.red .hud-base-val { color: #fff; text-shadow: 0 1px 2px #000, 0 -1px 2px #000 }
   & :is(.kf-name.red, .lb-team-divider.enemy, .tracking-towers .red .hud-base-val, .lb-row.is-enemy .lb-team-badge) { color: #ffce63 }

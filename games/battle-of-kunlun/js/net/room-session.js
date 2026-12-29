@@ -99,7 +99,8 @@ function balanceSeats(ctrl) {
     }
     return;
   }
-  if (ctrl.manualTeams) return; // Bots fill the vacant seats after a manual switch.
+  if (ctrl.manualTeams && ctrl.players.some(p => p.team !== ctrl.players[0].team)) return;
+  ctrl.manualTeams = false; // A departure must not turn versus into co-op.
   const teams = [[], []];
   for (const p of ctrl.players) teams[p.team].push(p);
   const [small, large] = teams.sort((a, b) => a.length - b.length);
@@ -140,6 +141,7 @@ export function hostBroadcastLobbyState(ctrl) {
         coreMod: normalizeCoreMod(p.coreMod),
         team: p.team,
         ready: Boolean(p.ready),
+        ...(p.offline ? { offline: true } : {}),
         isHost: p.id === 0,
       })),
       rules: roomRules(ctrl.roomRules),
@@ -148,34 +150,69 @@ export function hostBroadcastLobbyState(ctrl) {
   );
 }
 
+function notifySeat(ctrl, id, message) {
+  if (id === ctrl.localId) ctrl.status(message);
+  else ctrl.transport.sendOnChannel(ctrl.transport.clients.get(id), { type: 'notice', message }, true);
+}
+
+function commitTeams(ctrl, moved) {
+  // Resolve roles after vacating both seats, never swap IDs or tickets.
+  const changed = [];
+  for (const seat of moved) {
+    const pick = findFreeHeroForTeam(seat.team, ctrl.players, seat.id, seat.color);
+    if (seat.color !== pick.heroIdx) changed.push(seat);
+    seat.color = pick.heroIdx;
+    if (seat.id === ctrl.localId) ctrl.localProfile.color = seat.color;
+  }
+  ctrl.manualTeams = true;
+  const rules = roomRules(ctrl.roomRules);
+  ctrl.roomRules = { ...rules, revision: rules.revision + 1 };
+  for (const player of ctrl.players) player.ready = false;
+  ctrl._hostBroadcastLobby();
+  ctrl.showReady();
+  for (const seat of changed) {
+    notifySeat(ctrl, seat.id, '同队职责重复，已换为' + HERO_ROSTER[seat.color].name + '，可重新选择。');
+  }
+  return true;
+}
+
+function arranging(ctrl) {
+  return ctrl.active && ctrl.connected && (!ctrl.match || ctrl.match.phase === 'over');
+}
+
 // Only toggle the authenticated seat. The host resolves its team and role.
 export function switchRoomTeam(ctrl, id = ctrl.localId) {
-  if (!ctrl.active || !ctrl.connected || (ctrl.match && ctrl.match.phase !== 'over')) return false;
   const rules = roomRules(ctrl.roomRules);
-  if (rules.teamMode !== 'versus' || ctrl.players.length < 2) return false;
+  if (!arranging(ctrl) || rules.teamMode !== 'versus' || ctrl.players.length < 2) return false;
   const seat = ctrl.players.find(p => p.id === id);
-  if (!seat) return false;
+  if (!seat || seat.offline || (!ctrl.host && id !== ctrl.localId)) return false;
+  if (!ctrl.players.some(p => p !== seat && p.team === seat.team && !p.offline)) {
+    notifySeat(ctrl, id, '对抗双方都要有人，想一起玩请房主选「同队打电脑」。');
+    return false;
+  }
   const team = 1 - seat.team;
   if (ctrl.players.filter(p => p.team === team).length >= roomCapacity('coop')) return false;
   if (!ctrl.host) {
     ctrl.transport.send({ type: 'swap_team', round: ctrl.round, revision: rules.revision }, true);
     return true;
   }
-  const pick = findFreeHeroForTeam(team, ctrl.players, id, seat.color);
-  const changed = seat.color !== pick.heroIdx;
   seat.team = team;
-  seat.color = pick.heroIdx;
-  if (id === ctrl.localId) ctrl.localProfile.color = seat.color;
-  ctrl.manualTeams = true;
-  ctrl.roomRules = { ...rules, revision: rules.revision + 1 };
-  for (const player of ctrl.players) player.ready = false;
-  ctrl._hostBroadcastLobby();
-  ctrl.showReady();
-  if (changed) {
-    const message = '同队职责重复，已换为' + HERO_ROSTER[seat.color].name + '，可重新选择。';
-    if (id === ctrl.localId) ctrl.status(message);
-    else ctrl.transport.sendOnChannel(ctrl.transport.clients.get(id), { type: 'notice', message }, true);
-  }
+  return commitTeams(ctrl, [seat]);
+}
+
+export function exchangeRoomSeats(ctrl, a, b) {
+  if (!ctrl.host || !arranging(ctrl) || ctrl.roomRules.teamMode !== 'versus') return false;
+  const [x, y] = [a, b].map(id => ctrl.players.find(p => p.id === id && !p.offline));
+  if (!x || !y || x.team === y.team) return false;
+  [x.team, y.team] = [y.team, x.team];
+  return commitTeams(ctrl, [x, y]);
+}
+
+export function removeOfflineSeat(ctrl, id) {
+  if (!ctrl.host || !arranging(ctrl) || !id || ctrl.clients.has(id) ||
+      !ctrl.players.some(p => p.id === id && p.offline)) return false;
+  ctrl.recovery.seats.delete(id);
+  handleClientDroppedSlot(ctrl, id);
   return true;
 }
 
@@ -445,12 +482,18 @@ export function handleIncomingClientSlot(ctrl, slotId, profile) {
 }
 
 export function handleClientDroppedSlot(ctrl, slotId, reasonMsg) {
-  if (ctrl.recovery.hold(slotId)) return;
+  if (ctrl.recovery.hold(slotId)) {
+    if (!ctrl.match || ctrl.match.phase === 'over') {
+      ctrl._hostBroadcastLobby();
+      ctrl.showReady();
+    }
+    return;
+  }
   const leftPlayer = ctrl.players.find((p) => p.id === slotId);
   ctrl.players = ctrl.players.filter((p) => p.id !== slotId);
   if (ctrl.transport.clients.size === 0) {
     ctrl.overAcked = true;
-    if (!ctrl.match) ctrl.connected = false;
+    if (!ctrl.match && ctrl.players.length === 1) ctrl.connected = false;
   }
   ctrl._hostBroadcastLobby();
   ctrl.showReady();

@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=15733eccba86a145');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v302`;
+const CACHE_NAME = `${CACHE_PREFIX}v303`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,11 +10,11 @@ const APP_SHELL = [
   './manifest.webmanifest',
   '../../shared/fx.css',
   '../../shared/mobile.js',
-  './dist/js/activities-f6bzbwks.js',
+  './dist/js/activities-nprktbni.js',
   './dist/js/app.js',
-  './dist/js/battle-runtime-zd7crr4q.js',
-  './dist/js/chunk-ovtxm2jm.js',
-  './dist/js/chunk-vufn63l2.js',
+  './dist/js/battle-runtime-4qsmjdaw.js',
+  './dist/js/chunk-2sznzcrq.js',
+  './dist/js/chunk-gnjedi3a.js',
   './dist/app.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,12 +23,12 @@ const APP_SHELL = [
   './vendor/third-party-notices.html',
 ];
 const BUNDLES = {
-  './dist/js/activities-f6bzbwks.js': 'e8087434e84460348bdf08cdfaa0576b7d9727db94f948b6566f2d7201455c15',
-  './dist/js/app.js?v=302': 'df0ca57ab2fd3fcf44cb6cbb49ea08c34b58c8ef8727c321eb21e92134f55bc4',
-  './dist/js/battle-runtime-zd7crr4q.js': 'b5f121e548822b389cbcde127ab1389cfbb3391b738e75e450c21d531b7c1e8f',
-  './dist/js/chunk-ovtxm2jm.js': 'a583ce86579b48b983a697708329f85d7e689d3d23f46bbcf129ba829d74534b',
-  './dist/js/chunk-vufn63l2.js': '7b4ddf1079e6c7a51da7a43ae5e88245092d5e14b63f4c28c3b83c3e1ab41d96',
-  './dist/app.css?v=302': '36b614e5f5d46cc9752a677bdaaa1417a8562bea000d545cd628980202e9e891',
+  './dist/js/activities-nprktbni.js': '1e181aba675edc08794344f0233a254db30b06356177f19544b3aa57024b6054',
+  './dist/js/app.js?v=303': '81209c034e74190abab479e77f0c37d2f056272ab81a9849fae7908fc9d02745',
+  './dist/js/battle-runtime-4qsmjdaw.js': 'f8e652c12f248d9bc9fb1c28f0363115109ec754b6ffbb26a46f6efe8a6dab12',
+  './dist/js/chunk-2sznzcrq.js': '50f5557662f21bd96d921bbcc28b578b1a4c06158aea726c8d89bea5795e6e00',
+  './dist/js/chunk-gnjedi3a.js': '1769b14d055fe9c719538b0e4f169f08332ef5299268efd2fca077d8dc40714f',
+  './dist/app.css?v=303': '5707d44a589d46b4eee04e54947beb1ff0db41d949c98319ebaac6a406483644',
 };
 const MEDIA = {
   './art/coil-leopard.webp': ['c5c09e1222b6cd8a6ce8f67960225c1d0a1322347496ac19b310aa41a9b4ffaa', 287710],
@@ -48,7 +48,7 @@ const MEDIA = {
   './art/nine-heads.webp': ['0d2d0ac3c03d59843a7a291efaa6f9e875de4b4fb04222d3aac52fb6b5045c9a', 467652],
   './art/nine-tails.webp': ['1b45d97cdf291e726f448c59910d46a778894f12e155b38fd53a25e0ab28c98e', 380844],
   './art/passes.webp': ['7456f7959b9396f662413bec67b0815e80002c04c5217f515aa8dc8c816ad220', 362244],
-  './art/portraits.webp': ['8ea8d6a380e897fb5b10f1cc1c570f1708f9df7bc8a9b99a091376fa002f1eb6', 1061288],
+  './art/portraits.webp': ['8d3b819d54d52d4128afc297d528890ab1a85a5f59e028feb5728c93d05b11e4', 261224],
   './art/quill-boar.webp': ['aa651a17596cb8ab49e6d32ff1336649aba8f83dc98ae0c57829c7fa6470186f', 401932],
   './art/rain-dragon.webp': ['dda8172c7330d813cf17a7008b9a5e1708c5b9e1bdda7ba3ef91d87cbb4add27', 525102],
   './art/reed-roots.webp': ['e53cc3d33b64dbf768e5a11d0c725df88a6d7f5b7f9c8d47341e38f4157cfb15', 116540],

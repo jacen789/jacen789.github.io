@@ -472,6 +472,12 @@
     & .panel-eyebrow { grid-column: 1 / -1; color: var(--gold-hok); padding: 1px 4px }
     & .icon-btn { background: #ffffff0d; padding-inline: 3px; font-size: 13px }
     overscroll-behavior: contain;
+    @container (height < 355px) {
+      & .panel-eyebrow { display: none }
+    }
+    & .restart-action { color: #ffcca0; border-color: #ffb46b40 }
+  }
+  :is(.toolbar-popover, #play-dialog) {
     & .volume-control {
       grid-column: 1 / -1;
       display: grid;
@@ -489,10 +495,6 @@
     & output { color: #c6ebe6; font: 600 13px/1 var(--fx-font-sans); font-variant-numeric: tabular-nums; text-align: right }
     & .view-option[aria-pressed=true] { color: #affced; background: #194842; border-color: #81cabc }
     & .view-option[aria-pressed=true]::before { content: "✓ "; }
-    @container (height < 355px) {
-      & .panel-eyebrow { display: none }
-    }
-    & .restart-action { color: #ffcca0; border-color: #ffb46b40 }
   }
   .personal-stats {
     display: grid;

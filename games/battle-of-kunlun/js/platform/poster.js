@@ -1,8 +1,8 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, TEAM_META } from '../core/constants.js';
 import { SOLO_LEVELS } from '../core/battle-guide.js';
-import { jadeResult } from '../core/match-score.js';
-import { formatCombatantLabel, getLengthTier, teamRows } from '../core/roster.js';
+import { contributionTags, jadeResult } from '../core/match-score.js';
+import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
 import { drawBeast } from '../render/sprites.js';
 
 export function renderBattlePoster(matchData = {}, opts = {}) {
@@ -26,7 +26,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
 
   const victory = Boolean(matchData.victory);
   const draw = Boolean(matchData.draw);
-  const [ally, enemy] = TEAM_META;
+  const ally = TEAM_META[0], enemy = teamPalette(1, 0, matchData.highContrast);
   const heroIdx = Number.isInteger(matchData.heroIdx) ? matchData.heroIdx : 4;
   const hero = HERO_ROSTER[heroIdx % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
   const skill = SKILL_TYPES[hero.skill] || {};
@@ -39,6 +39,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   const damage = Math.round(matchData.damageDealt ?? 0);
   const healing = Math.round(matchData.healingDone ?? 0);
   const localRow = players.find(p => p.isSelf);
+  const guarded = Math.round(matchData.mitigatedDamage ?? localRow?.mitigatedDamage ?? 0);
   const endLevel = getLengthTier(localRow?.length ?? localRow?.maxLen ?? matchData.maxLen ?? 5).level;
   const maxCombo = matchData.maxCombo ?? 0;
 
@@ -123,7 +124,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
 
   ctx.fillStyle = '#fde68a';
   ctx.font = '800 22px system-ui, sans-serif';
-  ctx.fillText(`K/D/A  ${kills}/${deaths}/${assists}       伤害 ${damage}       治疗 ${healing}`, 208, 405, W - 280);
+  ctx.fillText(`K/D/A  ${kills}/${deaths}/${assists}    伤害 ${damage}    治疗 ${healing}    抵挡 ${guarded}`, 208, 405, W - 280);
 
   // Scoreboard
   ctx.fillStyle = '#94a3b8';
@@ -152,24 +153,22 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillStyle = side.light;
     const badge = p.mvpBadge ? ` [${p.mvpBadge}]` : '';
     const label = formatCombatantLabel(p.name, pHero.name);
-    const seal = CORE_MODULES[p.coreMod]?.shortName;
-    ctx.fillText(label + badge, 131, y + (seal ? 14 : 23), 299);
-    if (seal) {
-      ctx.font = '500 15px system-ui, sans-serif';
-      ctx.fillStyle = '#bfd6e1';
-      ctx.fillText(seal + '  ·  助疗 ' + Math.round(p.allyHealing || 0) + '  ·  攻城 ' + Math.round(p.siegeDamage || 0), 131, y + 34, 299);
-      ctx.font = '700 19px system-ui, sans-serif';
-    }
+    ctx.fillText(label + badge, 131, y + 14, 299);
+    ctx.font = '500 15px system-ui, sans-serif';
+    ctx.fillStyle = '#bfd6e1';
+    const tags = [CORE_MODULES[p.coreMod]?.shortName, ...contributionTags(p)].filter(Boolean);
+    ctx.fillText(tags.join('  ·  '), 131, y + 35, W - 203);
+    ctx.font = '700 19px system-ui, sans-serif';
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fde68a';
-    ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`, 550, y + 23, 110);
+    ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`, 550, y + 14, 110);
     ctx.fillStyle = '#d6e2f0';
-    ctx.fillText(String(Math.round(p.damageDealt || 0)), 658, y + 23, 94);
+    ctx.fillText(String(Math.round(p.damageDealt || 0)), 658, y + 14, 94);
     ctx.fillStyle = '#91dbba';
-    ctx.fillText(String(Math.round(p.healingDone || 0)), 756, y + 23, 88);
+    ctx.fillText(String(Math.round(p.healingDone || 0)), 756, y + 14, 88);
     ctx.fillStyle = '#d6e2f0';
-    ctx.fillText(String(getLengthTier(p.length || p.maxLen || 5).level), 828, y + 23);
+    ctx.fillText(String(getLengthTier(p.length || p.maxLen || 5).level), 828, y + 14);
     y += 52;
   }
 

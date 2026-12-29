@@ -269,13 +269,15 @@ export function encodeStateBin(m, opts = {}) {
   const hasMoba = !!w.openPasses || (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
   const areas = w.areas || [];
   const nuP = Array.isArray(w.nuP) && w.nuP.length >= 2 ? w.nuP : null;
-  const flags = (nuP ? 128 : 0) | (areas.length ? 64 : 0) | (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
+  const owner = meta.paused && Number.isInteger(meta.pausedBy);
+  const flags = (owner ? 4 : 0) | (nuP ? 128 : 0) | (areas.length ? 64 : 0) | (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
   u8(MSG_BIN_STATE);
   u8(flags);
   u16(meta.round || 0);
   u32(meta.tick || 0);
   u32(meta.simTime || 0);
   u16(meta.inputEpoch || 0);
+  if (owner) u8(meta.pausedBy);
   u8(PHASE_CODE[meta.phase] ?? 1);
   u8(clamp(Math.round((meta.countdown || 0) * 10), 0, 255));
   u16(wins[0] || 0);

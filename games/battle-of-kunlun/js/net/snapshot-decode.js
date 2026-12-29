@@ -299,6 +299,8 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
     const tick = u32();
     const simTime = u32();
     const inputEpoch = u16();
+    const pausedBy = flags & 4 ? u8() : null;
+    if (pausedBy != null && (!paused || pausedBy >= MAX_ARENA_MECHS)) return null;
     const phase = PHASE_NAME[u8()] || 'playing';
     const countdown = u8() / 10;
     const win0 = u16();
@@ -636,6 +638,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       meta: {
         round, tick, simTime, inputEpoch, phase, countdown, paused,
         waitingForScreen: Boolean(flags & 32),
+        ...(pausedBy == null ? {} : { pausedBy }),
         winner: null,
         reason: '',
         events: [],
@@ -825,6 +828,8 @@ export function validMeta(m) {
     Number.isSafeInteger(m.inputEpoch) &&
     ['countdown', 'playing', 'over'].includes(m.phase) &&
     typeof m.paused === 'boolean' &&
+    (m.pausedBy == null || (m.paused && Number.isInteger(m.pausedBy) &&
+      m.pausedBy >= 0 && m.pausedBy < MAX_ARENA_MECHS)) &&
     (m.waitingForScreen === undefined || typeof m.waitingForScreen === 'boolean') &&
     num(m.countdown) &&
     (m.winner === null || (Number.isSafeInteger(m.winner) && m.winner >= -1 && m.winner < MAX_ARENA_MECHS)) &&

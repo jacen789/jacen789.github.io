@@ -1,5 +1,6 @@
+import { canReady } from './room-rules.js';
 import { fieldScoreNodes } from '../ui/scoreboard-view.js';
-import { jadeResult } from '../core/match-score.js';
+import { contributionTags, jadeResult } from '../core/match-score.js';
 import { drawEmblem } from '../ui/emblems.js';
 import { createHeroGrid } from '../ui/hero-grid.js';
 import { portraitPosition } from '../core/heroes.js';
@@ -310,11 +311,14 @@ export class RoomViewController {
     return el;
   }
 
-  renderTeamsBoard(players, myTeam, localId, rosterSeed) {
+  renderTeamsBoard(players, myTeam, localId, rosterSeed, onSwap, onRemove) {
     if (!this.$('duel-teams-board')) return;
     const { bots } = buildBalanced5v5Roster(
       players.slice().sort((a, b) => a.id - b.id).map(p => ({ heroIdx: p.color, team: p.team })), rosterSeed,
     );
+    let picked = null;
+    const hint = this.$('duel-assignment');
+    const original = hint?.textContent;
     for (const side of [myTeam, 1 - myTeam]) {
       const { tone } = teamPalette(side, myTeam);
       const humans = players.filter(p => p.team === side);
@@ -326,15 +330,31 @@ export class RoomViewController {
       const rows = humans.map(p => {
         const hero = HERO_ROSTER[p.color] || DEFAULT_HERO_SKIN;
         const mine = p.id === localId;
-        const row = this.createElement('div');
+        const action = p.offline ? onRemove : onSwap;
+        const row = this.createElement(action ? 'button' : 'div');
         row.className = 'duel-slot-row';
+        if (action) {
+          row.type = 'button';
+          row.dataset.seat = p.id;
+          row.title = (p.offline ? '移出离线成员 ' : '点两队各一人互换位置 · ') + p.name;
+          if (!p.offline) row.setAttribute('aria-pressed', 'false');
+          row.onclick = () => {
+            if (p.offline) return onRemove(p.id);
+            picked?.row.setAttribute('aria-pressed', 'false');
+            if (picked && picked.player.team !== p.team) return onSwap(picked.player.id, p.id);
+            picked = picked?.player === p ? null : { player: p, row };
+            row.setAttribute('aria-pressed', String(!!picked));
+            if (hint) hint.textContent = picked ? '再点另一队互换' : original;
+          };
+        }
+        if (p.offline) row.classList.add('offline');
         const name = this._span('duel-slot-name', p.name);
         name.title = p.name;
         row.append(this._portrait(hero.idx), name);
         if (mine || p.isHost) row.append(this._span('duel-tag', mine ? '你' : '房主'));
         row.append(
           this._span('duel-slot-hero', hero.name),
-          this._span(`duel-slot-ready${p.ready ? '' : ' wait'}`, p.ready ? '已准备' : '未准备'),
+          this._span(`duel-slot-ready${p.ready ? '' : ' wait'}`, p.offline ? (action ? '离线·移出' : '离线') : p.ready ? '已准备' : '未准备'),
         );
         return row;
       });
@@ -354,18 +374,25 @@ export class RoomViewController {
     }
   }
 
-  renderReady({ code, round = 0, host, connected, localId, players, match, overAcked }) {
+  renderReady({ code, round = 0, host, connected, localId, players, match, overAcked,
+    teamMode, onSwap, onRemove }) {
     const me = players?.find(p => p.id === localId);
     // A guest may have received hello with an ID before the first roster.
     // Don't advertise a provisional side or allow a premature ready.
-    const canStart = Boolean(connected && me && players.length >= 2);
+    const hasRoster = connected && me && players.length >= 2;
+    const canStart = hasRoster && canReady(players, teamMode);
+    const manage = host && (!match || match.phase === 'over');
+    const swap = manage && teamMode === 'versus' && onSwap;
     const assignment = this.$('duel-assignment');
-    if (assignment && canStart) {
+    if (assignment && hasRoster) {
       assignment.dataset.assigned = '';
-      assignment.textContent = '我方蓝色 · 左下出发';
+      assignment.textContent = swap ? '点两队各一人互换' : '我方蓝色 · 左下出发';
     }
     if (code && this.$('duel-code')) this.$('duel-code').textContent = code;
-    if (canStart) this.renderTeamsBoard(players, me.team, localId, code + '/' + (round + 1));
+    const board = this.$('duel-teams-board');
+    if (board) board.hidden = !hasRoster;
+    if (hasRoster) this.renderTeamsBoard(players, me.team, localId, code + '/' + (round + 1),
+      swap, manage && onRemove);
     const count = this.$('duel-ready-count');
     if (count && players) count.textContent = `已准备 ${players.filter(p => p.ready).length} / ${players.length}`;
     const readyBtn = this.$('duel-ready');
@@ -378,9 +405,9 @@ export class RoomViewController {
     const toggle = this.$('duel-invite-toggle');
     if (toggle) {
       toggle.hidden = !host || Boolean(match && match.phase !== 'over');
-      if (toggle.hidden || (canStart && !toggle.dataset.joined)) {
+      if (toggle.hidden || (hasRoster && !toggle.dataset.joined)) {
         this.setInviteExpanded(false);
-        if (canStart) toggle.dataset.joined = 'true';
+        if (hasRoster) toggle.dataset.joined = 'true';
       }
     }
     if (this.$('duel-cancel-wait')) this.$('duel-cancel-wait').hidden = connected;
@@ -494,14 +521,16 @@ export class RoomViewController {
         const contributions = this._span('duel-stat-val right', '伤害');
         contributions.append(this._span('duel-stat-heal', '治疗'));
         hdr.append(
-          this._span('duel-stat-val left', '阵营 · 玩家'),
+          this._span('duel-stat-val left', '点行看贡献'),
           this._span('duel-stat-label', 'K/D/A'),
           contributions,
           this._span('duel-stat-val right', '等级')
         );
         nodes.push(hdr);
         for (const p of matchRows(summary, myTeam)) {
-          const row = this.createElement('div');
+          const detail = this.createElement('details');
+          detail.className = 'duel-stat-entry';
+          const row = this.createElement('summary');
           row.className = 'duel-stat-row';
           const sameSide = p.team === myTeam;
           const hero = HERO_ROSTER[p.heroIdx] || DEFAULT_HERO_SKIN;
@@ -518,7 +547,10 @@ export class RoomViewController {
           impact.append(this._span('duel-stat-heal', String(Math.round(p.healingDone || 0))));
           const level = this._span('duel-stat-val right', String(getLengthTier(p.length ?? p.maxLen).level));
           row.append(sL, sM, impact, level);
-          nodes.push(row);
+          const tags = this._span('duel-contributions');
+          for (const tag of contributionTags(p)) tags.append(this._span('', tag));
+          detail.append(row, tags);
+          nodes.push(detail);
         }
         nodes.push(...fieldScoreNodes(this, summary.fieldScore, myTeam));
       } else {

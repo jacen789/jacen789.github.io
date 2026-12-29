@@ -105,6 +105,7 @@ test('optional recent summaries round-trip without names, room codes or settings
   for (let i = 0; i < 13; i++) {
     store.recordMatch({
       heroIdx: i, kills: i + 1, assists: i, durationSec: i + .6, win: i % 2 === 0, usedAI: i === 11,
+      damageDealt: 1400.4 + i, healingDone: 300.6 + i, teamKills: 21 + i, coreMod: i % 3,
       difficulty: 'expert', isMultiplayer: i > 9, cooperative: i === 12, nickname: 'private', roomCode: 'ABCD',
     });
   }
@@ -121,7 +122,18 @@ test('optional recent summaries round-trip without names, room codes or settings
   assert.equal(recent[3].mode, 'solo');
   assert.deepEqual(recent, store.data.recentMatches);
   const row = recent[0];
+  assert.deepEqual([row.damageDealt, row.healingDone, row.teamKills, recent[1].coreMod], [1412, 313, 33, 2]);
+  assert.ok(Buffer.byteLength(JSON.stringify(recent)) < 4096);
+  const old = { ...recent[1] };
+  for (const key of ['coreMod', 'damageDealt', 'healingDone', 'teamKills']) delete old[key];
+  const mixed = JSON.parse(saved);
+  mixed.records[CAREER_STORAGE_KEY].recentMatches[1] = old;
+  const restored = memory();
+  restoreRecords(JSON.stringify(mixed), restored);
+  assert.deepEqual(new CareerStore(restored).getSummary().recentMatches[1], old);
   for (const invalid of [
+    [{ ...row, coreMod: 3 }], [{ ...row, teamKills: -1 }], [{ ...old, healingDone: 0 }],
+    [{ ...row, damageDealt: '3' }], [{ ...row, healingDone: .2 }],
     [row, ...recent], [{ ...row, heroIdx: 20 }], [{ ...row, room: 'private' }],
     [{ ...row, deaths: -1 }], [{ ...row, mode: 'unknown' }], [{ ...row, win: 1 }],
     [{ ...row, durationSec: .4 }], Array(8).fill(row), {}, null,

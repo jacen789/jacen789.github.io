@@ -75,6 +75,7 @@ export class GuestSyncState {
     this._lastAppliedSlowSeq = -1;
     this._lastBinSlowWorld = null;
     this._mechPool.clear();
+    this.pendingRecap = null;
     this._prevEnScratch.clear();
     this._statMapScratch.clear();
     this._pidMechScratch.clear();

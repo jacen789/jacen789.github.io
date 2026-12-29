@@ -51,6 +51,7 @@ export class InputController {
     this.onRecover = opts.onRecover || (() => {});
     this.onAttackHold = opts.onAttackHold || (() => {});
     this.onAttackTap = opts.onAttackTap || (() => {});
+    this.onFollowAlly = opts.onFollowAlly;
     this.onCameraPeek = opts.onCameraPeek || (() => {});
     this.onTouchActivity = opts.onTouchActivity || (() => {});
     this.onCycleCameraMode = opts.onCycleCameraMode || (() => {});

@@ -3,6 +3,7 @@ import {
   CANVAS_H,
   CANVAS_W,
   DEFAULT_CAMERA_MODE,
+  HERO_ROSTER,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
@@ -217,8 +218,53 @@ function frameLesson(world, dt, width, height, sign) {
     width / world.camZoom, height / (world.camZoom * GROUND_SCALE));
 }
 
+export function canFollowAlly(world) {
+  return world.state === 'playing' && !world.practice &&
+    Boolean(world.getLocalMech?.()?.dead || (world.aiEnabled && !world.duelMode));
+}
+
+// Use the unique team/hero slot. A guest receives new unit objects and
+// sometimes new bot IDs. Never switch pilot, controls or team visibility.
+export function followAlly(world, choice) {
+  const pilot = world.getLocalMech();
+  if (!pilot) return false;
+  if (choice === null) {
+    setCameraPeek(world, null);
+    snapCameraToLocal(world);
+    return true;
+  }
+  if (!canFollowAlly(world)) return false;
+  const allies = world.mechs.filter(m => !m.dead && m.team === pilot.team && m !== pilot);
+  if (!allies.length) return false;
+  let target;
+  if (choice === 'next') {
+    allies.sort((a, b) => a.heroIdx - b.heroIdx);
+    const i = allies.findIndex(m => m.heroIdx === world._camAlly);
+    target = allies[(i + 1) % allies.length];
+  } else if (choice?.radius > 0) {
+    let best = choice.radius;
+    for (const m of allies) {
+      const d = Math.hypot(m.x - choice.x, m.y - choice.y);
+      if (d < best) { best = d; target = m; }
+    }
+  } else {
+    target = allies.find(m => m.heroIdx === choice);
+  }
+  if (!target) return false;
+  setCameraPeek(world, null);
+  world._camAlly = target.heroIdx;
+  snapCamera(world, target);
+  world.showBanner?.('跟随 · ' + HERO_ROSTER[target.heroIdx].name, '#a5f3fc', 1.1);
+  return true;
+}
+
 export function snapCameraToLocal(world) {
-  const local = world.getLocalMech();
+  if (world._camAlly != null) setCameraPeek(world, null);
+  world._camAlly = null;
+  snapCamera(world, world.getLocalMech());
+}
+
+function snapCamera(world, local) {
   if (!local) return;
   const modeCfg = getCameraModeConfig(world);
   world._camLookX = 0;
@@ -239,11 +285,17 @@ export function snapCameraToLocal(world) {
 }
 
 export function updateWorldCamera(world, dt) {
-  const local = world.getLocalMech();
-  if (!local) return;
-  const sign = viewSign(local.team);
+  const pilot = world.getLocalMech();
+  if (!pilot) return;
+  let local = pilot;
+  if (world._camAlly != null) {
+    local = canFollowAlly(world) && world.mechs.find(m =>
+      !m.dead && m.team === pilot.team && m.heroIdx === world._camAlly);
+    if (!local) return snapCameraToLocal(world);
+  }
+  const sign = viewSign(pilot.team);
   const modeCfg = getCameraModeConfig(world);
-  const aim = !local.dead && (world._camSkillAim || world._camAttackAim);
+  const aim = local === pilot && !pilot.dead && (world._camSkillAim || world._camAttackAim);
   const aimActive = Boolean(aim && !aim.cancelled && Number.isFinite(aim.angle) && aim.directional !== false);
   const cw = world._viewLogicalW || CANVAS_W;
   const ch = world._viewLogicalH || CANVAS_H;

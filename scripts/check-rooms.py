@@ -100,11 +100,14 @@ def exercise(browser, url, count, coop=False):
         page.wait_for_function('n => room.connected && room.players.length === n', arg=count)
         page.locator('#duel-seal button').nth((i + 1) % 3).click()
     if count == 2:
+        team = host.evaluate('room.players[0].team')
         guest.locator('#duel-switch').click()
-        host.wait_for_function("room.players[0].team === room.players[1].team")
-        assert host.evaluate("room.players[0].color !== room.players[1].color")
-        host.locator('#duel-switch').click()
-        guest.wait_for_function("room.roomRules.revision === 2 && room.players[0].team !== room.players[1].team")
+        guest.wait_for_function("document.querySelector('#duel-status').textContent.includes('对抗双方')")
+        assert host.evaluate('room.roomRules.revision === 0 && room.players[0].team !== room.players[1].team')
+        host.locator('[data-seat="0"]').click()
+        assert host.locator('[data-seat="0"]').get_attribute('aria-pressed') == 'true'
+        host.locator('[data-seat="1"]').click()
+        guest.wait_for_function('t => room.roomRules.revision === 1 && room.players[1].team === t && room.players[0].team !== t', arg=team)
     if coop:
         assert not guest.locator('#duel-switch').is_visible()
         guest.locator('#duel-ready').click()
@@ -135,6 +138,23 @@ def exercise(browser, url, count, coop=False):
         guest.wait_for_function("signals.includes('attack')")
         assert host.evaluate("world.teamSignals[world.getLocalMech().team]?.kind") == 'attack'
         assert pages[1].evaluate('signals') == []
+        guest.keyboard.press('p')
+        for page in pages:
+            page.wait_for_function("room.match.pausedBy === 2 && world.state === 'paused'")
+            assert '秋谷' in page.locator('.pause-pill-text').inner_text()
+        assert pages[1].locator('#btn-resume').is_disabled()
+        pages[1].keyboard.press('p')
+        assert host.evaluate('room.match.paused')
+        host.locator('#btn-resume').click()
+        guest.wait_for_function("!room.match.paused && world.state === 'playing'")
+        guest.keyboard.press('p')
+        guest.wait_for_function("world.banner?.text.includes('秒才能再次暂停')")
+        assert not host.evaluate('room.match.paused')
+        pages[1].keyboard.press('p')
+        host.wait_for_function('room.match.pausedBy === 1')
+        pages[1].locator('#btn-resume').click()
+        for page in pages:
+            page.wait_for_function("!room.match.paused && world.state === 'playing'")
 
     host.evaluate("""id => {
         window.slot = id;

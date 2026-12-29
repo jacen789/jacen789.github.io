@@ -129,13 +129,13 @@
   },
   "portrait-art": {
     "source": "二十只神兽立绘 · OpenAI 生成图，上下各两排",
-    "review": "已逐组对照原图，待补生成记录、输入授权和人工编排记录",
+    "review": "已逐组对照原图。五列四行，用 Lanczos 等比缩至 1000 × 800，WebP 质量 80。待补生成记录、输入授权和人工编排记录",
     "reference": {
       "portraits-top.png": "d8412d8f121a7b7296c20f193b7e1428467f0a8ccfab0dc7087cb87387bd2f0a",
       "portraits-bottom.png": "34ec8e9c1b2984030c68d35af5cbe60bcb4368ade7dc201ddade9f1568af8a74"
     },
     "files": {
-      "games/battle-of-kunlun/art/portraits.webp": "8ea8d6a380e897fb5b10f1cc1c570f1708f9df7bc8a9b99a091376fa002f1eb6"
+      "games/battle-of-kunlun/art/portraits.webp": "8d3b819d54d52d4128afc297d528890ab1a85a5f59e028feb5728c93d05b11e4"
     }
   },
   "mountain-art": {

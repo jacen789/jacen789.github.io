@@ -527,7 +527,11 @@ def check_trials(page, touch):
             assert page.locator('#sparring-toggle').inner_text() == '换后排'
             assert page.locator('#sparring-rival option').count() == 20
             page.locator('#sparring-rival').select_option('3')
+            page.locator('#sparring-seal').select_option('1')
+            page.locator('#sparring-difficulty').select_option('expert')
             press(page, '#sparring-dialog [data-level="21"]', touch)
+            rival_hp = page.locator('#sparring-hp').inner_text().split('对手 ')[1]
+            check_hits(page, ['#sparring-seal', '#sparring-difficulty'], minimum=44)
             check_hits(page, ['#sparring-rival', '#sparring-toggle', '#sparring-apply',
                               '#sparring-dialog [data-dismiss]', '#sparring-dialog [data-level="21"]'], minimum=44)
             assert page.evaluate('''() => {
@@ -543,9 +547,14 @@ def check_trials(page, touch):
             press(page, '#sparring-apply', touch)
             assert page.evaluate(target + '.heroIdx === 3 && ' + target + '.growthTier === 20')
             assert page.evaluate(pilot + '.growthTier === 20')
+            assert page.evaluate(target + '.coreMod') == 1
+            assert str(page.evaluate(target + '.maxHp')) + ' 血' == rival_hp
+            assert page.evaluate(APP + '.practice.world.practice.exchange.difficulty') == 'expert'
             press(page, '#practice-reset', touch)
             assert page.evaluate(target + '.heroIdx === 3 && ' + target + '.growthTier === 20')
             press(page, '#practice-scene', touch)
+            assert page.locator('#sparring-seal').input_value() == '1'
+            assert page.locator('#sparring-difficulty').input_value() == 'expert'
             press(page, '#sparring-dialog [data-level="11"]', touch)
             press(page, '#sparring-dialog [data-dismiss]', touch)
             page.wait_for_function('!' + APP + '.practice?.sparring')
@@ -833,6 +842,7 @@ def check_rematch_layout(page, touch):
         const players = [19, 13].map((color, id) => ({
             color, id, team: 1 - id, name: id ? '北海' : '归山', kills: 12, deaths: 5, assists: 11,
             damageDealt: 10245, healingDone: 11245, maxLen: 128,
+            mitigatedDamage: 235, allyHealing: 618, siegeDamage: 2457, bossClaims: 3,
         }));
         const bots = [16, 8, 5, 6, 14, 11, 18, 17].map((color, i) => ({
             color, team: Number(i < 4), kills: i === 4 ? 1 : 2, deaths: i === 4 ? 5 : 4, assists: 3, length: 60,
@@ -842,12 +852,16 @@ def check_rematch_layout(page, touch):
                 fieldScore: [{ minionKills: 0, defenseKills: 1, wildDeaths: 0 },
                              { minionKills: 2, defenseKills: 0, wildDeaths: 1 }] } };
         const options = { players, match, code: 'TEST', round: 7, host: true, overAcked: true,
+            teamMode: 'versus', onSwap: (a, b) => { window.seatSwap = [a, b]; },
+            onRemove: id => { window.removedSeat = id; },
             localId: 0, connected: true, wins: [3, 4], skipSound: true };
         for (const id of ['duel-rules-bar', 'duel-ready', 'duel-teams-board', 'duel-emotes'])
             document.getElementById(id).hidden = false;
         document.getElementById('duel-connect').hidden = true;
         lobby.renderSettlement(options);
         lobby.renderReady(options);
+        window.testSeat = offline => lobby.renderReady({...options,
+            players: [players[0], {...players[1], offline}]});
     }""", page.evaluate_handle(APP))
     table = page.locator('#duel-stats-body')
     assert table.locator('.duel-stat-row.blue').count() == table.locator('.duel-stat-row.red').count() == 5
@@ -871,6 +885,12 @@ def check_rematch_layout(page, touch):
                             e.clientHeight <= parseFloat(getComputedStyle(e).lineHeight) + 1);
                 });
             }'''), page.viewport_size
+    detail = table.locator('.duel-stat-entry').filter(has=page.locator('.duel-stat-player.lead'))
+    press(page, '#duel-stats-body .duel-stat-entry:has(.duel-stat-player.lead) summary', touch)
+    assert detail.locator('.duel-contributions span').all_text_contents() == [
+        '助疗 618', '攻城 2457', '抵挡 235', '首领 3']
+    assert detail.locator('.duel-contributions').is_visible()
+    assert detail.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
     sources = table.locator('.field-score-row')
     assert sources.count() == 3
     assert sources.locator('.allies').all_text_contents() == ['我方 2', '我方 0', '我方 1']
@@ -885,6 +905,16 @@ def check_rematch_layout(page, touch):
         }""")
     press(page, '#duel-edit-profile', touch)
     assert page.locator('#duel-edit-profile').inner_text() == '看战报'
+    press(page, '[data-seat="0"]', touch)
+    assert page.locator('[data-seat="0"]').get_attribute('aria-pressed') == 'true'
+    press(page, '[data-seat="1"]', touch)
+    assert page.evaluate('window.seatSwap') == [0, 1]
+    page.evaluate('window.testSeat(true)')
+    assert page.locator('#duel-ready').is_disabled()
+    assert '移出' in page.locator('[data-seat="1"]').inner_text()
+    press(page, '[data-seat="1"]', touch)
+    assert page.evaluate('window.removedSeat') == 1
+    page.evaluate('window.testSeat(false)')
     assert page.locator('#duel-result').is_hidden()
     assert page.locator('.duel-swatch').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
         const r = card.getBoundingClientRect();
@@ -1547,7 +1577,63 @@ def check_hud_insets(page):
     session.detach()
 
 
+def check_observer(page, touch):
+    # Hold the clock at the fountain so a press, a live stat refresh and
+    # a revival all work without waiting for a particular battle outcome.
+    ally = page.evaluate('''() => {
+        const {world: w} = window.__BATTLE_OF_KUNLUN__, me = w.getLocalMech();
+        const a = w.mechs.find(m => m !== me && m.team === me.team);
+        const saved = [a.id, a.x, a.y, a.heroIdx, w.banner];
+        Object.assign(me, {dead: true, respawnTimer: 9});
+        Object.assign(a, {x: w.worldW / 2, y: w.worldH / 2});
+        return saved;
+    }''')
+    try:
+        box = visible_box(page, '#minimap-space')
+        point = (box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        (page.touchscreen.tap if touch else page.mouse.click)(*point)
+        assert page.evaluate(APP + '.world._camAlly') == ally[3]
+        if not touch:
+            page.keyboard.press('Tab')
+            assert page.evaluate(APP + '.world._camAlly') not in (ally[3], None)
+            page.keyboard.press('Space')
+            assert page.evaluate(APP + '.world._camAlly') is None
+            page.keyboard.press('i')
+        else:
+            press(page, '#hud-strip', True)
+        enemy = page.locator('#lb-body .lb-row.is-enemy').first
+        (enemy.tap if touch else enemy.click)()
+        assert page.locator('.lb-insight').inner_text().strip()
+        assert page.locator('.lb-follow').is_hidden()
+        friend = page.locator('#lb-body .lb-row.is-ally:not(.is-self)').first
+        (friend.tap if touch else friend.click)()
+        assert page.locator('.lb-insight').count() == 1
+        assert page.evaluate('''() => {
+            const {hud, world} = window.__BATTLE_OF_KUNLUN__;
+            const row = hud.lbInsight.row;
+            hud._cache.lbHtml = '';
+            hud.syncLeaderboard(world);
+            const el = document.getElementById('lb-body');
+            return row.isConnected && row.getAttribute('aria-expanded') === 'true' &&
+                el.scrollWidth <= el.clientWidth + 1;
+        }''')
+        press(page, '.lb-follow', touch)
+        assert page.evaluate(APP + '.world._camAlly') is not None
+        assert not page.evaluate(APP + '.hud.leaderboardExpanded')
+    finally:
+        page.evaluate('''([id, x, y, _, banner]) => {
+            const {world: w} = window.__BATTLE_OF_KUNLUN__;
+            Object.assign(w.mechs.find(m => m.id === id), {x, y});
+            Object.assign(w.getLocalMech(), {dead: false, respawnTimer: 0});
+            w.updateCamera(.01);
+            w.banner = banner;
+        }''', ally)
+    assert page.evaluate(APP + '.world._camAlly') is None
+
+
 def check_quick_orders(page, touch, mirrored=False):
+    if not mirrored:
+        check_observer(page, touch)
     pilot = APP + '.world.getLocalMech()'
     signal = APP + '.world.teamSignals[' + pilot + '.team]'
     if touch:
@@ -1943,6 +2029,9 @@ def check_report_practice(page, touch):
     # Isolate the report transition. The engine tests cover which actions
     # can produce these notes. Do not save a completed match here.
     resize(page, *((844, 390) if touch else (1280, 720)))
+    if not touch:
+        page.evaluate("document.getElementById('btn-key-layout').click()")
+        assert page.evaluate(APP + '.mouseKeys')
     page.evaluate("""() => {
         const app = window.__BATTLE_OF_KUNLUN__;
         const world = app.world, pilot = world.getLocalMech();
@@ -1963,10 +2052,11 @@ def check_report_practice(page, touch):
         row.clientWidth >= row.scrollWidth && /级 · (狂袭|磐石|乘风)/.test(row.querySelector('.go-mvp-kit').textContent) &&
         ['伤害','治疗','助疗','攻城','经验'].every(label => row.innerText.includes(label)))''')
     press(page, '#go-stats summary', touch)
+    assert page.locator('#go-note-try').inner_text() == ('看 Q → F 擒回' if touch else '看 Q → R 擒回')
     press(page, '#go-note-try', touch)
     lesson = APP + '?.practice?.lesson'
     page.wait_for_function(lesson + '?.round?.lesson?.subject === "counter"')
-    assert page.locator('#combo-keys kbd').all_text_contents() == list('QF')
+    assert page.locator('#combo-keys kbd').all_text_contents() == list('QF' if touch else 'QR')
     press(page, '#practice-close', touch)
     press(page, '#go-note-more', touch)
     # Wait for the second disclosure itself. The first is still open
@@ -1985,6 +2075,8 @@ def check_report_practice(page, touch):
     assert page.locator(button).evaluate('b => b === document.activeElement')
     assert page.evaluate(APP + '.world.battleLogs') == before
     press(page, '#btn-log-close', touch)
+    if not touch:
+        page.evaluate("document.getElementById('btn-key-layout').click()")
 
 
 def download_media(page, touch):
@@ -2079,7 +2171,7 @@ def open_lobby(context, base, touch):
 def check_lobby(page, touch):
     for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
-        check_hits(page, ['#btn-start', '#try-skill', '#quick-guide', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE])
+        check_hits(page, ['#btn-start', '#try-skill', '#quick-guide', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', '#lobby-settings', TOGGLE])
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();
             return r.width >= 44 && r.height >= 44 && r.bottom <= document.querySelector('.moba-footer').getBoundingClientRect().top
@@ -2095,6 +2187,17 @@ def check_lobby(page, touch):
                 return document.activeElement !== button && !button.contains(top);
             })"""), size
         assert count_visible_screen_controls(page) == 1
+    press(page, '#lobby-settings', touch)
+    check_hits(page, ['#sfx-volume', '#music-volume', '#btn-left-hand', '#btn-contrast'], minimum=44)
+    assert not page.evaluate(APP + '.world || ' + APP + '.sound')
+    for key in ('#btn-left-hand', '#btn-contrast'):
+        press(page, key, touch)
+        assert page.locator(key).get_attribute('aria-pressed') == 'true'
+        press(page, key, touch)
+    page.locator('#music-volume').fill('57')
+    assert page.evaluate(APP + '.preferences.musicVolume') == .57
+    press(page, '#play-dialog [data-dismiss]', touch)
+    page.wait_for_function("document.querySelector('#arena-settings #music-volume')?.value === '57'")
     press(page, '#training-menu', touch)
     check_hits(page, ['#roam-valley', '#btn-start-ai', '#guide-btn', '[data-drill=weather]'])
     press(page, '#training-dialog [data-dismiss]', touch)
@@ -2178,7 +2281,8 @@ def check_preferences(page, base):
         v: 1, matches: 3, wins: 2, soloLevels: {expert: {matches: 2, wins: 1}}, heroExp: {'4': 50, '19': 105},
         heroMatches: {'4': 1, '19': 2}, heroWins: {'4': 1, '19': 1}, unlocked: ['first_win'],
         recentMatches: [{heroIdx: 19, win: true, mode: 'coop', difficulty: 'expert',
-            usedAI: false, isMvp: true, kills: 1, deaths: 2, assists: 9, durationSec: 386}]
+            usedAI: false, isMvp: true, kills: 1, deaths: 2, assists: 9, durationSec: 386,
+            coreMod: 2, teamKills: 19, damageDealt: 680, healingDone: 518}]
       }));
     """)
     page.locator('#btn-career').tap()
@@ -2241,7 +2345,7 @@ def check_preferences(page, base):
     press(page, '#career-recent summary', True)
     page.locator('#career-recent li').wait_for()
     result = page.locator('#career-recent li').inner_text()
-    for text in ['胜 · 乘黄', '1 / 2 / 9', '同队 · 强敌 · 6:26 · MVP']:
+    for text in ['胜 · 乘黄', '1 / 2 / 9', '同队 · 强敌 · 6:26 · MVP', '乘风 · 伤害 680 · 治疗 518 · 我方击败 19']:
         assert text in result, result
     assert count_visible_screen_controls(page) == 1
     check_hit(page, '#btn-career-close')
@@ -2327,7 +2431,7 @@ def check_cold_lobby(browser, base):
         media = [path for path in paths if '/art/' in path or path.endswith(('.mp3', '.wav'))]
         assert media == [base + GAME + 'art/portraits.webp'], media
         assert len([path for path in paths if path.endswith('.js')]) <= 3, paths
-        assert len(paths) <= 12, paths
+        assert len(paths) <= 8, paths
         assert not any('/activities-' in path or '/battle-runtime-' in path for path in paths), paths
         assert page.evaluate('!{0}.world && !{0}.renderer && !{0}.sound'.format(APP))
         startup_bytes = page.evaluate('''performance.getEntriesByType('resource')
@@ -2335,11 +2439,31 @@ def check_cold_lobby(browser, base):
             .reduce((sum, e) => sum + e.decodedBodySize, 0)''')
         assert 0 < startup_bytes <= 280_000, startup_bytes
         total = len(paths)
+        # Compare actual response bodies including the HTML on our static server.
+        cold_bytes, atlas_bytes = page.evaluate('''() => {
+            const entries = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')];
+            return [entries.reduce((sum, e) => sum + e.encodedBodySize, 0),
+                    entries.find(e => e.name.includes('/art/portraits.webp')).encodedBodySize];
+        }''')
+        assert 0 < atlas_bytes <= 300_000 and atlas_bytes < cold_bytes <= 790_000, (atlas_bytes, cold_bytes)
+        page.evaluate('''() => {
+            Object.defineProperty(navigator, 'connection', {configurable:true, value:{saveData:true}});
+            document.querySelector('#try-skill').dispatchEvent(new Event('touchstart'));
+            document.querySelector('#btn-start').dispatchEvent(new Event('pointerenter'));
+        }''')
         press(page, '#training-menu', True)
         assert not page.locator('#offline-media').is_visible()
         page.wait_for_load_state('networkidle')
         assert not any('/audio/' in path for path in paths), paths
         press(page, '#training-dialog [data-dismiss]', True)
+        assert not any('/battle-runtime-' in path for path in paths)
+        page.evaluate('delete navigator.connection')
+        page.locator('#btn-multiplayer').focus()
+        page.wait_for_function("performance.getEntriesByType('resource').some(e => e.name.includes('/battle-runtime-'))")
+        page.wait_for_load_state('networkidle')
+        assert page.evaluate('!{0}.world && !{0}.renderer && !{0}.sound'.format(APP))
+        assert not page.locator('#activity-status').is_visible()
+        assert [path for path in paths if '/art/' in path or '/audio/' in path] == media
         page.locator('#btn-start').tap()
         page.wait_for_function(APP + '.world?.awaitingPilot')
         assert sum('/battle-runtime-' in path for path in paths) == 1
@@ -2353,7 +2477,8 @@ def check_cold_lobby(browser, base):
         assert not errors, errors
     finally:
         page.close()
-    print('PASS cold lobby,', total, 'requests,', startup_bytes, 'JS bytes, portraits only, terrain fetched on play', flush=True)
+    print('PASS cold lobby,', total, 'requests,', cold_bytes, 'bytes,', startup_bytes,
+          'JS bytes,', atlas_bytes, 'portrait bytes, intent prewarm, terrain on play', flush=True)
 
 
 def check_updating_game(browser):

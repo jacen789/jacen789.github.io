@@ -112,6 +112,19 @@ export class BattleOfKunlunApp {
       this.startGame(false);
     });
     const room = document.getElementById('btn-multiplayer');
+    // Hover, keyboard and touch share a single warm-up. Leave terrain,
+    // character atlases and audio to the actual start, even on a fast link.
+    const intent = new AbortController();
+    const warmBattle = () => {
+      if (navigator.connection?.saveData) return;
+      intent.abort();
+      if (!this.world) loadBattle({ silent: true });
+    };
+    for (const button of [room, document.getElementById('btn-start'), document.getElementById('try-skill')]) {
+      for (const type of ['pointerenter', 'touchstart', 'focus']) {
+        this._listen(button, type, warmBattle, { once: true, passive: true, signal: intent.signal });
+      }
+    }
     const open = async () => {
       if (this.multiplayer) return; // On subsequent visits the room owns this button.
       const [features, ready] = await Promise.all([loadActivities(), this.ensureBattle()]);
@@ -161,6 +174,11 @@ export class BattleOfKunlunApp {
     if (this.audioContext) this.sound.unlock();
     this.audioContext = null;
     this.hud = new runtime.HudView(document);
+    this.hud.onFollowAlly = heroIdx => {
+      if (!runtime.followAlly(this.world, heroIdx)) return;
+      this.toggleLeaderboard(false);
+      this.canvas.focus?.({ preventScroll: true });
+    };
     this.input = new runtime.InputController({
       canvas: this.canvas,
       joyPad: document.getElementById('joy-pad'),
@@ -208,6 +226,7 @@ export class BattleOfKunlunApp {
       onRecover: () => this.requestRecover(),
       onAttackHold: (held, aimAngle) => this.setAttackHold(held, aimAngle),
       onAttackTap: (aimAngle) => this.requestBasicAttack(aimAngle),
+      onFollowAlly: choice => !this.hud.leaderboardExpanded && runtime.followAlly(this.world, choice),
       onCameraPeek: (peek) => this.world.setCameraPeek?.(peek),
       onTouchActivity: (act) => this._handleTouchActivity(act),
       onCycleCameraMode: () => this.cycleCameraMode(),

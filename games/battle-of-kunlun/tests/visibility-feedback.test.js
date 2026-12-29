@@ -1083,6 +1083,32 @@ test('respawn summaries hide zero shares and keep the actual percentages for a m
   }
 });
 
+test('the last six seconds merge repeated hitters, discard older damage, cap overkill and show the top three', () => {
+  const w = new SimulationWorld();
+  const me = w.startSolo({ heroIdx: 1, team: TEAM_BLUE });
+  const rivals = w.mechs.filter(m => m.team !== me.team);
+  me.spawnProtectTimer = 0;
+  const hit = (at, amount, from, opts = {}) => {
+    w.simTime = at;
+    damageMech(w, me, amount, from?.id, '对练', { ignoreBurstCap: true, ignoreCoreMod: true, ...opts });
+  };
+  hit(0, 25, rivals[3]);
+  hit(.5, 6, rivals[0]);
+  hit(3, 5, rivals[1]);
+  hit(4, 17, null, { dmgSource: 'env', fieldSource: 'defense', structureRole: 'outer' });
+  hit(5, 8, rivals[0]);
+  me.hp = 33;
+  hit(6.5, 1400, rivals[2]);
+  assert.equal(me.deathBreakdown.total, 69);
+  assert.deepEqual(me.deathBreakdown.sources, [
+    { id: rivals[2].heroIdx, amount: 33 }, { id: 'outer', amount: 17 }, { id: rivals[0].heroIdx, amount: 14 },
+  ]);
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const panel = layoutStatusPanel({ effects: [] }, w, me, { x: 8, y: 7, w: 76, h: 76 }, 205, 1);
+  drawStatusPanel(ctx, me, panel);
+  assert.ok(fillTextCalls.some(c => /33 · 外门 17 · .+ 14/.test(c.txt) && c.y < panel.h));
+});
+
 test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBreakdown rendered cleanly', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });

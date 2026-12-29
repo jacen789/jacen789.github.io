@@ -196,8 +196,17 @@ export function broadcastControllerSnapshot(ctrl, urgent = false, precomputedTie
       wins: ctrl.wins,
     };
     if (ctrl.match.phase === 'over' && ctrl.history.length > 0) msg.history = ctrl.history;
-    if (client) ctrl.transport.sendOnChannel(client, msg, urgent, encodeOpts);
-    else ctrl.transport.send(msg, urgent, encodeOpts);
+    if (!client) return ctrl.transport.send(msg, urgent, encodeOpts);
+    ctrl.transport.sendOnChannel(client, msg, urgent, encodeOpts);
+    // Private ordered message, once per life and again on a fresh
+    // connection. Do not copy any damage history to the other seats.
+    if (!msg.world.r?.dead) return;
+    const pilot = ctrl.world.getHumanMech(targetId);
+    const recap = pilot?.deathBreakdown;
+    if (recap && client.sentRecap !== recap) {
+      ctrl.transport.sendOnChannel(client, { type: 'recap', round: meta.round, deaths: msg.world.r.d, recap }, true);
+      client.sentRecap = recap;
+    }
   };
 
   if (!urgent && ctrl.match.phase === 'playing') {

@@ -222,7 +222,7 @@ export function syncHudSkillPads(hud, world) {
       drawEmblem(ui.icon, sk.id);
       if (ui.title) ui.title.textContent = sk.name || '技能';
       ui.btn.style?.setProperty?.('--hero-accent', sk.color || hero.main || '#38bdf8');
-      ui.btn.setAttribute('title', `${keyChar} ${sk.name} · ${SKILL_TIPS[sk.id]}`);
+      ui.btn.setAttribute('title', `${keyChar} ${sk.name} · ${keyLabel(SKILL_TIPS[sk.id])}`);
       ui.btn.setAttribute('aria-label', `${keyChar} ${sk.name}`);
     }
     if (c.skillStatuses[s] !== status) {

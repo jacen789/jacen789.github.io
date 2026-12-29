@@ -62,6 +62,7 @@ import {
   prepareBroadcastContext,
 } from '../js/net/sync.js';
 import { drawBanner } from '../js/render/overlay.js';
+import { CONTRAST_ENEMY } from '../js/core/roster.js';
 import { renderBattlePoster } from '../js/platform/poster.js';
 import { InputController } from '../js/ui/input.js';
 
@@ -550,7 +551,7 @@ test('InputController Q/E/F hold-to-aim, Esc cancel, and cursor-aimed left click
 });
 
 test('renderBattlePoster renders Kunlun battle record with core module and clean text', () => {
-  const texts = [];
+  const texts = [], inks = new Map();
   const createCanvas = (w, h) => ({
     width: w,
     height: h,
@@ -575,7 +576,7 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
       setLineDash: () => {},
       createLinearGradient: () => ({ addColorStop: () => {} }),
       createRadialGradient: () => ({ addColorStop: () => {} }),
-      fillText: (txt) => { texts.push(String(txt)); },
+      fillText(txt) { texts.push(String(txt)); inks.set(txt, this.fillStyle); },
     }),
   });
 
@@ -596,10 +597,11 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
       maxCombo: 4,
       durationSec: 185,
       multiplayer: true,
-      remainingJadeHp: 428,
+      remainingJadeHp: 428, highContrast: true,
       players: [
         { team: 1, heroIdx: 6, name: '另一方', kills: 3, deaths: 3, assists: 1, damageDealt: 1140, maxLen: 68 },
-        { team: 0, heroIdx: 4, name: '测试指挥官', kills: 7, deaths: 1, assists: 5, damageDealt: 1850, healingDone: 1234, maxLen: 97, length: 88, isSelf: true, mvpBadge: 'MVP' },
+        { team: 0, heroIdx: 4, name: '测试指挥官', kills: 7, deaths: 1, assists: 5, damageDealt: 1850, healingDone: 1234, allyHealing: 413, coreMod: 1,
+          siegeDamage: 157, mitigatedDamage: 309, bossClaims: 2, maxLen: 97, length: 88, isSelf: true, mvpBadge: 'MVP' },
       ],
     },
     { createCanvas }
@@ -608,6 +610,10 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
   assert.ok(canvas, 'renderBattlePoster should return a canvas');
   assert.ok(canvas.height < canvas.width);
   assert.ok(texts.includes('玩家战绩 · 2 人'));
+  assert.equal(inks.get('敌方'), CONTRAST_ENEMY.color);
+  assert.notEqual(inks.get('我'), CONTRAST_ENEMY.color);
+  assert.ok(texts.some(s => s.includes('磐石') && /助疗 413.*攻城 157.*抵挡 309.*首领 2/.test(s)));
+  assert.ok(texts.some(s => s.startsWith('K/D/A ') && s.includes('抵挡 309')));
   assert.ok(texts.includes('治疗') && texts.includes('1234'));
   assert.ok(texts.indexOf('我') >= 0 && texts.indexOf('我') < texts.indexOf('敌方'));
   assert.ok(texts.includes('我方  20') && texts.includes('12  敌方'));

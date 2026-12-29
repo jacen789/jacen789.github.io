@@ -195,11 +195,19 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   }
   me.kills = r.k || 0;
   me.deaths = r.d || 0;
-  if (me.dead && !r.dead) {
+  const revived = me.dead && !r.dead;
+  if (revived) {
+    world.setCameraPeek?.(null);
     me.deathReason = '';
+    me.deathBreakdown = null;
     me.respawnMaxTimer = 0;
   }
   me.dead = Boolean(r.dead);
+  // A reliable recap and the interpolated death frame can arrive in either order.
+  if (syncState.pendingRecap && me.deaths >= syncState.pendingRecap.deaths) {
+    if (me.dead && me.deaths === syncState.pendingRecap.deaths) me.deathBreakdown = syncState.pendingRecap.report;
+    syncState.pendingRecap = null;
+  }
   if (me.dead) me.returningToSpring = false;
   me.respawnTimer = me.dead ? (r.rt || 0) : 0;
   if (me.dead) me.respawnMaxTimer = Math.max(me.respawnMaxTimer || 0, me.respawnTimer || 0.5);
@@ -222,7 +230,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     me.moveThrottle = clamp(localMoveThrottle, 0, 1);
   }
   const jumped = num(prevX) && num(prevY) && Math.hypot(r.x - prevX, r.y - prevY) > 350;
-  if (jumped) {
+  if (jumped || revived) {
     me.targetAngle = r.a;
     world.snapCameraToLocal();
   } else if (localAimAngle != null && Number.isFinite(localAimAngle)) {

@@ -12,7 +12,7 @@ import {
   TEAM_RED,
 } from '../core/constants.js';
 import { parseRoomCode } from '../core/math.js';
-import { roomRules } from './room-rules.js';
+import { canReady, roomRules } from './room-rules.js';
 import { assignedTeam, skinFromPalette } from '../core/roster.js';
 import { rnd } from './codec.js';
 import {
@@ -60,6 +60,8 @@ import {
   isHeroRoleTakenOnTeam,
   leaveRoomOverlay,
   switchRoomTeam,
+  exchangeRoomSeats,
+  removeOfflineSeat,
   openRoomOverlay,
   syncControllerLocalProfile,
   syncRoomProfiles,
@@ -491,8 +493,10 @@ export class MultiplayerController {
   }
 
   cleanup(departing = false) {
-    const notify = departing && this.active && this.host && this.connected;
-    if (notify) this.transport.sendAll({ type: 'host_left', round: this.round }, true);
+    const notify = departing && this.active && this.connected &&
+      (this.host || !this.match || this.match.phase === 'over');
+    if (notify && this.host) this.transport.sendAll({ type: 'host_left', round: this.round }, true);
+    else if (notify) this.transport.send({ type: 'guest_left', round: this.round }, true);
     this.manualTeams = false;
     this.recovery.clear();
     clearInterval(this.watchdog);
@@ -542,6 +546,9 @@ export class MultiplayerController {
 
   showReady() {
     this.lobby.renderReady({
+      teamMode: this.roomRules.teamMode,
+      onSwap: (a, b) => exchangeRoomSeats(this, a, b),
+      onRemove: id => removeOfflineSeat(this, id),
       code: this.code,
       round: this.round,
       host: this.host,
@@ -558,7 +565,7 @@ export class MultiplayerController {
   ready() {
     if (!this.active || !this.connected || (this.match && this.match.phase !== 'over')) return;
     const me = this.players.find((p) => p.id === this.localId);
-    if (!me || this.players.length < 2) return;
+    if (!me || !canReady(this.players, this.roomRules.teamMode)) return;
     this.onSound('unlock');
     me.ready = !me.ready;
     if (this.host) {
@@ -572,7 +579,7 @@ export class MultiplayerController {
   readyChanged() {
     this._hostBroadcastLobby();
     this.showReady();
-    if (this.players.length >= 2 && this.players.every((p) => p.ready)) {
+    if (canReady(this.players, this.roomRules.teamMode) && this.players.every((p) => p.ready)) {
       this.begin(this.newMeta(this.round + 1));
       this.broadcast(true);
     }
@@ -623,7 +630,7 @@ export class MultiplayerController {
   setViewportBlocked(blocked) { setMultiplayerViewportBlocked(this, blocked); }
   syncViewportPause() { syncMultiplayerViewportPause(this); }
   togglePause() { toggleMultiplayerPause(this); }
-  setPaused(paused) { setMultiplayerPaused(this, paused); }
+  setPaused(paused, by) { setMultiplayerPaused(this, paused, by); }
   renderScoreboard() { renderMultiplayerScoreboard(this); }
   renderSettlement(m, skipSound = false) { renderMultiplayerSettlement(this, m, skipSound); }
   syncState() { syncMultiplayerState(this); }

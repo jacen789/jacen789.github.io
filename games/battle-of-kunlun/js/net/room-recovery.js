@@ -62,7 +62,7 @@ export class RoomRecovery {
       if (!hello) return { ok: true }; // Wait for proof on the data channel.
       const { id, round, key } = hello.resume || {};
       const seat = this.seats.get(id);
-      if (ctrl.match && round === ctrl.round && seat && key === seat.key &&
+      if (round === ctrl.round && seat && key === seat.key &&
           (!seat.until || performance.now() < seat.until) &&
           ctrl.players.some(p => p.id === id) && (seat.until || ctrl.clients.has(id))) {
         return { ok: true, slotId: id };
@@ -82,16 +82,19 @@ export class RoomRecovery {
 
   hold(id) {
     const ctrl = this.ctrl;
-    if (!ctrl.match || ctrl.match.phase === 'over') {
-      this.seats.delete(id);
-      return false;
-    }
+    const playing = ctrl.match && ctrl.match.phase !== 'over';
     const seat = this.seats.get(id);
     if (!seat) {
-      ctrl.world?.convertRemoteHumanToBot?.(id);
+      if (playing) ctrl.world?.convertRemoteHumanToBot?.(id);
       return false;
     }
     seat.until = performance.now() + REJOIN_MS;
+    const player = ctrl.players.find(p => p.id === id);
+    if (player) {
+      player.ready = false;
+      player.offline = true;
+    }
+    if (!playing) return true;
     clearPilot(ctrl.world?.getHumanMech(id), true);
     ctrl.world?.showBanner?.(ctrl.playerName(id) + ' 离线 · 电脑接替', '#c7e1f7', 2.2);
     if (ctrl.match.waitingForScreen) ctrl.syncViewportPause();
@@ -106,7 +109,7 @@ export class RoomRecovery {
       changed = true;
     }
     // Keep the original player ID for attribution until the result is frozen.
-    if (changed && this.ctrl.match?.phase === 'over') {
+    if (changed && (!this.ctrl.match || this.ctrl.match.phase === 'over')) {
       this.releaseAbsent();
       this.ctrl._hostBroadcastLobby();
       this.ctrl.showReady();
@@ -116,15 +119,26 @@ export class RoomRecovery {
   releaseAbsent() {
     const ctrl = this.ctrl;
     ctrl.players = ctrl.players.filter(p => !p.id || ctrl.clients.has(p.id) || this.seats.has(p.id));
-    if (!ctrl.clients.size) ctrl.overAcked = true;
+    if (!ctrl.clients.size) {
+      ctrl.overAcked = true;
+      if (!ctrl.match && ctrl.players.length === 1) ctrl.connected = false;
+    }
   }
 
   restore(client, cursor) {
     const ctrl = this.ctrl;
     this.seats.get(client.id).until = 0;
+    ctrl.connected = true;
+    const player = ctrl.players.find(p => p.id === client.id);
+    if (player) delete player.offline;
+    client.connected = true;
+    if (!ctrl.match) {
+      ctrl._hostBroadcastLobby();
+      ctrl.showReady();
+      return;
+    }
     const unit = ctrl.world.getHumanMech(client.id);
     clearPilot(unit, false);
-    client.connected = true;
     client.logCursor = Number.isSafeInteger(cursor) && cursor >= 0 &&
       cursor <= (ctrl.world.battleLogs?.[unit?.team]?.length ?? 0) ? cursor : 0;
     ctrl._slowCounter = 0;
@@ -134,6 +148,7 @@ export class RoomRecovery {
     if (ctrl.match.phase === 'over') {
       ctrl.sendOver();
       ctrl._hostBroadcastLobby();
+      ctrl.showReady();
     } else {
       ctrl.syncViewportPause();
       ctrl.world.showBanner?.(ctrl.playerName(client.id) + ' 已归队', '#a4f4dd', 1.6);
@@ -147,7 +162,11 @@ export class RoomRecovery {
   }
 
   refreshPrompt() {
-    const { lobby } = this.ctrl;
+    const { lobby, match } = this.ctrl;
+    if (this.pending && (!match || match.phase === 'over')) {
+      this.ctrl.status('连接中断，正在返回原席位…');
+      return;
+    }
     const resume = lobby.$('btn-resume');
     if (resume) {
       resume.hidden = this.pending;
@@ -176,7 +195,7 @@ export class RoomRecovery {
 
   lost(reason) {
     const ctrl = this.ctrl;
-    if (!ctrl.active || ctrl.host || !ctrl.match || ctrl.match.phase === 'over' ||
+    if (!ctrl.active || ctrl.host ||
         !TOKEN.test(this.key) || (!ctrl.connected && !this.pending)) {
       ctrl.fail(reason);
       return;
@@ -189,13 +208,15 @@ export class RoomRecovery {
     this.confirmed = false;
     ctrl.connected = false;
     ctrl.transport.cleanup();
-    ctrl.world.state = 'paused';
-    ctrl._stallPaused = true;
-    ctrl.onResetInputs();
-    ctrl.onSyncPauseUI();
-    const overlay = ctrl.lobby.$('overlay-pause');
-    overlay?.classList?.add('visible');
-    overlay?.setAttribute?.('aria-hidden', 'false');
+    if (ctrl.match && ctrl.match.phase !== 'over') {
+      ctrl.world.state = 'paused';
+      ctrl._stallPaused = true;
+      ctrl.onResetInputs();
+      ctrl.onSyncPauseUI();
+      const overlay = ctrl.lobby.$('overlay-pause');
+      overlay?.classList?.add('visible');
+      overlay?.setAttribute?.('aria-hidden', 'false');
+    }
     this.refreshPrompt();
     clearTimeout(this.retry);
     const generation = ctrl.transport.generation;
@@ -225,6 +246,12 @@ export class RoomRecovery {
     this.confirmed = true;
     ctrl.connected = true;
     clearTimeout(ctrl.transport.deadline);
+    ctrl.transport.lastHeard = performance.now();
+    if (!ctrl.match || ctrl.match.phase === 'over') {
+      this.finish();
+      ctrl.status('已返回原席位，请重新准备。');
+      return true;
+    }
     ctrl.sync.reset();
     ctrl.pingToken = ctrl.ping = null;
     ctrl.phaseSequence = ctrl.s1Seq = ctrl.s2Seq = ctrl.recSeq = ctrl.inputSeq = 0;
@@ -241,6 +268,6 @@ export class RoomRecovery {
     ctrl._lastSyncedPaused = null;
     ctrl.blockedRound = null;
     ctrl.transport.openFastChannel(ctrl.code, ctrl.localId);
-    if (ctrl.match.phase === 'playing') ctrl.world.showBanner?.('已归队', '#a4f4dd', 1.4);
+    if (ctrl.match?.phase === 'playing') ctrl.world.showBanner?.('已归队', '#a4f4dd', 1.4);
   }
 }

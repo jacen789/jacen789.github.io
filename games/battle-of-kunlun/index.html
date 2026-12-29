@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="302" />
+  <meta name="application-version" content="303" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,12 +13,12 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=302" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=303" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=302" />
+  <link rel="manifest" href="manifest.webmanifest?v=303" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=302" />
-  <link rel="modulepreload" href="./dist/js/chunk-vufn63l2.js" />
+  <link rel="stylesheet" href="./dist/app.css?v=303" />
+  <link rel="modulepreload" href="./dist/js/chunk-gnjedi3a.js" />
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
 </head>
 <body>
@@ -38,12 +38,26 @@
     </div>
   </dialog>
   <div class="app-shell" data-state="menu" data-screen-stage>
+    <dialog id="play-dialog" class="prep-dialog" closedby="any" aria-labelledby="play-heading">
+      <header><h2 id="play-heading">声音与操作</h2><button type="button" data-dismiss aria-label="返回备战">×</button></header>
+      <div id="play-options"></div>
+      <p>左手布局把招式移到左边。高对比用橙黄断线标出敌方与危险区。</p>
+    </dialog>
     <dialog id="sparring-dialog" class="prep-dialog" closedby="any" aria-labelledby="sparring-heading">
       <header><h2 id="sparring-heading">单挑对练</h2><button type="button" data-dismiss aria-label="返回单挑">×</button></header>
       <div class="sparring-choice">
         <label for="sparring-rival">对练神兽</label>
         <select id="sparring-rival"></select>
         <button type="button" id="sparring-toggle">换前排</button>
+      </div>
+      <div class="sparring-choice">
+        <label for="sparring-seal">对手灵印</label>
+        <select id="sparring-seal"></select>
+        <label for="sparring-difficulty">强度</label>
+        <select id="sparring-difficulty">
+          <option value="standard">标准</option>
+          <option value="expert">强敌</option>
+        </select>
       </div>
       <div class="sparring-choice" role="group" aria-label="双方等级">
         <span>双方等级</span>
@@ -210,6 +224,12 @@
                   </div>
                   <button class="lobby-audio-btn" id="btn-lobby-sound" type="button" aria-keyshortcuts="M" aria-pressed="true" aria-label="关闭音效" title="切换音效 (M)"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9H3v6h3l5 5z M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14"/></svg></button>
                   <button class="lobby-audio-btn" id="btn-lobby-bgm" type="button" aria-pressed="true" aria-label="关闭背景音乐与环境音" title="切换背景音乐与环境音 (B)"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17V6l11-2v11M9 10l11-2M9 17a3 2.6 0 1 1-6 0 3 2.6 0 0 1 6 0M20 15a3 2.6 0 1 1-6 0 3 2.6 0 0 1 6 0"/></svg></button>
+                  <button id="lobby-settings" class="lobby-audio-btn" type="button" aria-label="备战设置" title="声音与操作" aria-controls="play-dialog" aria-haspopup="dialog">
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/>
+                      <path d="M12 1.5v3m0 15v3M1.5 12h3m15 0h3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>
+                    </svg>
+                  </button>
                   <button id="btn-career">生涯<span>档案</span></button>
                 </header>
 
@@ -415,7 +435,7 @@
                           <h3>走位与出招</h3>
                           <p><b>触屏</b>　拖摇杆走位。齿轮可切换左手布局。点普攻自动选敌，拖住可边退边射。点招式自动瞄准，拖动预瞄，松手出招。位移短拖近跳，拉满远跳。拖小地图看远处。轻点小旗集合，朝场内斜上拖进攻、斜下拖撤退。</p>
                           <p><b>键鼠</b>　WASD 移动，鼠标瞄准。单人设置或齿轮可切换键位和右键走位。拖动转向，点敌追击，点小地图赶路。预瞄时右键取消，空格停步回中。左键或 J 普攻，按住 Q、E、F 预瞄，指向落点松开。H 恢复，Z 回城，G 传送。</p>
-                          <p>I 看战绩，P 或 Esc 暂停或返回。M 切音效，B 切音乐与环境音，R 重开。移动即可接管 AI。</p>
+                          <p>I 看战绩，P 或 Esc 暂停或返回。联机每人 15 秒内可暂停一次，发起者或房主可以继续。M 切音效，B 切音乐与环境音，R 重开。移动即可接管 AI。</p>
                         </div>
                         <div>
                           <h3>连招与反制</h3>
@@ -465,8 +485,8 @@
                           <button type="button" data-trial="sight" aria-controls="practice">试视野 ↗</button>
                         </div>
                         <p><b>白天看 560 步，夜深看 480 步。</b>天黑后，花下的神兽或刚出手、受击的神兽（1.5 秒）在 560 步内仍能看见。迷穀花光不破草隐。试试相隔 520 步，让对手在夜里出招。</p>
-                        <p>战绩中，等级下方是灵印。总治疗包含自疗，助疗只算给队友实际恢复的生命。</p>
-                        <p>兵线、开明门和泉水昼夜看得一样远。<b>山墙挡住视线</b>，让队友绕过去或等小兵经过。按住小地图看远处，松手回到自己。点设置里的镜头或按 C 切换近景、标准和广角。点比分查看战绩和<b>战术图</b>。点图选择信号位置。桌面按住 Alt，左键点地集合、点敌进攻，右键撤退。也可按 5 集合、6 进攻、7 撤退，只有同队听见。</p>
+                        <p>点战绩行看招式要点或跟随队友。等级下方是灵印。总治疗包含自疗，助疗只算给队友实际恢复的生命。</p>
+                        <p>兵线、开明门和泉水昼夜看得一样远。<b>山墙挡住视线</b>，让队友绕过去或等小兵经过。按住小地图看远处，松手回原镜头。阵亡或整局观战时，轻点图上队友跟随，Tab 切人，空格回中。复生时自动回中。点设置里的镜头或按 C 切换近景、标准和广角。点比分查看战绩和<b>战术图</b>。点图选择信号位置。桌面按住 Alt，左键点地集合、点敌进攻，右键撤退。也可按 5 集合、6 进攻、7 撤退，只有同队听见。</p>
                         <h3>升级与拉扯</h3>
                         <p><b>分路发育，集合打团。</b>单人补刀得 2 点经验。两人分 1.6 和 0.8，五人分 0.8 和四份 0.4。兵或开明兽补刀时，附近队友平分。隔山不分，补刀者除外。</p>
                         <p>普通营地清完得 5 点。群居时大兽 4 点，两只幼兽各半点。每只分开算，合打多两成。击败者拿两份，附近 6 秒内打过它的队友各一份。</p>
@@ -668,7 +688,7 @@
             <!-- Pause Floating Bar (non-blocking) -->
             <div id="overlay-pause" class="overlay overlay-pause-bar" aria-hidden="true" role="dialog" aria-labelledby="pause-heading">
               <div class="pause-pill">
-                <span class="pause-pill-text" id="pause-heading">已暂停</span>
+                <span class="pause-pill-text" id="pause-heading" aria-live="polite">已暂停</span>
                 <p id="pause-tip"></p>
                 <p id="rejoin-tip" hidden>房主在线时，电脑会暂时代你作战。</p>
                 <div class="pause-pill-actions">
@@ -955,6 +975,6 @@
   </div>
 
   <output id="activity-status" hidden></output>
-  <script type="module" src="./dist/js/app.js?v=302"></script>
+  <script type="module" src="./dist/js/app.js?v=303"></script>
 </body>
 </html>

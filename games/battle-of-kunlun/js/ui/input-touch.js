@@ -1,5 +1,5 @@
 import { screenAngle } from '../core/valley.js';
-import { CONTROL_TUNING } from '../core/constants.js';
+import { CONTROL_TUNING, WORLD_W } from '../core/constants.js';
 import { mapTouchPoint } from '../core/math.js';
 import { canvasPoint, createMouseCanvasHandlers, minimapGround } from './input-desktop.js';
 import { bindAimPad, bindInstantActionPad } from './touch-aim.js';
@@ -206,6 +206,7 @@ export function bindCanvasControls(ctrl) {
   let peekTouchId = null;
   let peekPointerId = null;
   let peekRect = null;
+  let tap = null;
 
   const mouse = createMouseCanvasHandlers(ctrl, ctrl._getMouseWorldAngle);
 
@@ -230,18 +231,31 @@ export function bindCanvasControls(ctrl) {
       peekTouchId = point.identifier;
     }
     peekRect = rect;
+    // Event timestamps measure the finger, even across a slow frame.
+    tap = { x: point.clientX, y: point.clientY, hit, at: event.timeStamp };
     ctrl._emitTouchActivity({ peeking: true });
     ctrl.onCameraPeek({ active: true, x: hit.x, y: hit.y });
     return true;
   };
 
-  const endPeek = () => {
+  const trackPeek = point => {
+    if (tap && Math.hypot(point.clientX - tap.x, point.clientY - tap.y) > 7) tap = null;
+  };
+
+  const endPeek = (point, at) => {
     if (peekTouchId === null && peekPointerId === null) return;
     peekTouchId = null;
     peekPointerId = null;
     peekRect = null;
     ctrl._emitTouchActivity({ peeking: false });
     ctrl.onCameraPeek(null);
+    if (point && tap) {
+      trackPeek(point);
+      if (tap && at - tap.at < 310) {
+        ctrl.onFollowAlly?.({ ...tap.hit, radius: WORLD_W * .105 });
+      }
+    }
+    tap = null;
   };
 
   ctrl.endPeek = endPeek;
@@ -253,6 +267,7 @@ export function bindCanvasControls(ctrl) {
     peekTouchId = null;
     peekPointerId = null;
     peekRect = null;
+    tap = null;
     ctrl._moveSources.swipe.active = false;
     ctrl._moveSources.swipe.throttle = 0;
     mouse.reset();
@@ -312,6 +327,7 @@ export function bindCanvasControls(ctrl) {
     if (peekTouchId !== null) {
       for (let i = 0; i < touches.length; i++) {
         if (touches[i].identifier === peekTouchId) {
+          trackPeek(touches[i]);
           const pt = mapMinimapPoint(touches[i].clientX, touches[i].clientY, peekRect || ctrl.canvas.getBoundingClientRect(), false);
           if (pt) ctrl.onCameraPeek({ active: true, x: pt.x, y: pt.y });
           handled = true;
@@ -336,7 +352,7 @@ export function bindCanvasControls(ctrl) {
     if (peekTouchId !== null) {
       for (let i = 0; i < touches.length; i++) {
         if (touches[i].identifier === peekTouchId) {
-          endPeek();
+          endPeek(e.type === 'touchend' ? touches[i] : null, e.timeStamp);
           break;
         }
       }
@@ -388,6 +404,7 @@ export function bindCanvasControls(ctrl) {
   ctrl._listen(ctrl.canvas, 'pointermove', (e) => {
     if (ctrl.getState() === 'playing' && peekPointerId !== null && peekTouchId === null && peekPointerId === (e.pointerId ?? 0)) {
       e.preventDefault();
+      trackPeek(e);
       const pt = mapMinimapPoint(e.clientX, e.clientY, peekRect || ctrl.canvas.getBoundingClientRect(), false);
       if (pt) ctrl.onCameraPeek({ active: true, x: pt.x, y: pt.y });
       return;
@@ -409,7 +426,7 @@ export function bindCanvasControls(ctrl) {
 
   const endCanvasPointer = (e) => {
     if (peekPointerId !== null && (e.pointerId === undefined || e.pointerId === peekPointerId)) {
-      endPeek();
+      endPeek(e.type === 'pointerup' ? e : null, e.timeStamp);
       return;
     }
     if (e.pointerType === 'mouse') {

@@ -6,8 +6,13 @@ let hasError = false;
 
 function deferred(load) {
   let pending;
-  return () => {
-    if (pending) return pending;
+  return ({ silent = false } = {}) => {
+    // All callers share the import. Only a deliberate opening owns UI.
+    if (!pending) pending = load().catch(() => {
+      pending = null;
+      return null;
+    });
+    if (silent) return pending;
     const status = document.getElementById('activity-status');
     if (++loading === 1) {
       clearTimeout(timer);
@@ -17,10 +22,9 @@ function deferred(load) {
         status.hidden = false;
       }, 450);
     }
-    pending = load().catch(() => {
-      pending = null;
-      hasError = true;
-      return null;
+    return pending.then(module => {
+      if (!module) hasError = true;
+      return module;
     }).finally(() => {
       if (--loading) return;
       clearTimeout(timer);
@@ -30,7 +34,6 @@ function deferred(load) {
         timer = setTimeout(() => { status.hidden = true; }, 4000);
       }
     });
-    return pending;
   };
 }
 

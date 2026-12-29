@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { getMechTier } from '../js/core/roster.js';
 import { HERO_ROSTER, getHeroMaxHp } from '../js/core/constants.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
+import { botDifficulty } from '../js/engine/ai.js';
 import { damageMech } from '../js/engine/damage.js';
 
 const make = (team = 0, frontline = false, heroIdx = 17, coreMod = 0) =>
@@ -101,4 +102,26 @@ test('custom duels allow all mirrors at three real growth thresholds without cha
     assert.notEqual(w.practice.exchange.rival.heroIdx, 1);
     assert.equal(w.practice.exchange.level, 1);
   }
+});
+
+test('expert sparring starts on the first wound, respects the seal and cannot leak into a lesson', () => {
+  const options = { scene: 'combo', heroIdx: 17, team: 1, coreMod: 0, rivalIdx: 6, duelLevel: 11,
+    rivalDifficulty: 'expert', rivalCoreMod: 1 };
+  const w = createPracticeWorld(options);
+  const { rival } = w.practice.exchange;
+  assert.equal(rival.coreMod, 1);
+  assert.equal(rival.hp, getHeroMaxHp(6, rival.powerLen, 1));
+  assert.equal(botDifficulty(w, rival), 'expert');
+  assert.equal(botDifficulty(w, w.getLocalMech()), 'standard');
+  const start = [rival.x, rival.y];
+  for (let i = 0; i < 10; i++) w.advanceFrame(.025);
+  assert.deepEqual([rival.x, rival.y], start);
+  assert.ok(rival.skillCooldowns.every(cd => !cd));
+  damageMech(w, rival, 10, w.localMechId, '试招', { dmgSource: 'skill' });
+  for (let i = 0; i < 30; i++) w.advanceFrame(.025);
+  assert.ok(rival.skillCooldowns.some(cd => cd > 0));
+  const lesson = createPracticeWorld({ ...options, teaching: true });
+  const fixed = lesson.practice.exchange.rival;
+  assert.equal(fixed.coreMod, 0);
+  assert.equal(botDifficulty(lesson, fixed), 'standard');
 });

@@ -5,6 +5,9 @@ import { CORE_MODULES, HERO_ROSTER, TEAM_BLUE } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed, SOLO_LEVELS } from '../core/battle-guide.js';
 import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
+import { canFollowAlly } from '../engine/world-camera.js';
+import { beastPassage } from './field-notes.js';
+import { keyLabel } from './key-layout.js';
 import { getMechLength } from '../engine/unit.js';
 
 function domNode(doc, tag, className, ...children) {
@@ -168,7 +171,7 @@ function _buildLbRow(doc, e) {
   if (help) help.title = '为队友恢复 ' + aid + ' 点生命';
   return domNode(
     doc,
-    'div',
+    'button',
     `lb-row${e.isSelf ? ' is-self' : ''}${e.isAlly ? ' is-ally' : ' is-enemy'}${e.alive ? '' : ' is-dead'}`,
     domNode(
       doc,
@@ -184,6 +187,34 @@ function _buildLbRow(doc, e) {
       healing ? domNode(doc, 'small', 'lb-heal', healing) : null),
     domNode(doc, 'span', 'lb-l', Math.max(0, (e.length ?? 5) - 5)),
   );
+}
+
+const slot = e => e.team + '-' + e.heroIdx;
+
+function bindRow(view, world, e) {
+  const doc = view.doc;
+  const row = _buildLbRow(doc, e);
+  row.type = 'button';
+  row.setAttribute('aria-expanded', 'false');
+  view.lbRows.set(slot(e), row);
+  row.addEventListener('click', () => {
+    const old = view.lbInsight;
+    old?.row.setAttribute('aria-expanded', 'false');
+    old?.tip.remove();
+    view.lbInsight = null;
+    if (old?.row === row) return;
+    const { tactic } = beastPassage(HERO_ROSTER[e.heroIdx].skill);
+    const follow = domNode(doc, 'button', 'lb-follow', '跟随');
+    follow.type = 'button';
+    follow.hidden = !e.isAlly || e.isSelf || row.classList.contains('is-dead') || !canFollowAlly(world);
+    follow.addEventListener('click', () => view.onFollowAlly?.(e.heroIdx));
+    const tip = domNode(doc, 'div', 'lb-insight', domNode(doc, 'span', '', keyLabel(tactic)), follow);
+    row.setAttribute('aria-expanded', 'true');
+    row.after(tip);
+    tip.scrollIntoView({ block: 'nearest' });
+    view.lbInsight = { row, tip, follow };
+  });
+  return row;
 }
 
 export function renderLeaderboard(view, world, force = false, fallbackColHeadHtml = '') {
@@ -211,12 +242,30 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
 
   const allies = entries.filter((e) => e.isAlly);
   const enemies = entries.filter((e) => !e.isAlly);
-  const sig = `${myTeam}|${entries.map((e) => `${formatCombatantLabel(e.name, e.heroName)}:${e.level}:${e.coreMod}:${e.healingDone}:${e.allyHealing}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 'up' : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
+  const watching = canFollowAlly(world);
+  const sig = `${myTeam}|${watching}|${entries.map((e) => `${formatCombatantLabel(e.name, e.heroName)}:${e.level}:${e.coreMod}:${e.healingDone}:${e.allyHealing}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 'up' : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
   if (!force && sig === c.lbHtml) return;
   c.lbHtml = sig;
 
   const doc = view.doc;
   if (doc?.createElement && typeof view.elLbBody.replaceChildren === 'function') {
+    // A kill can reorder both columns during a press. Keep the buttons,
+    // keyboard focus and the open hint in place until the next opening.
+    const rows = view.lbRows;
+    if (!force && rows?.size === entries.length && entries.every(e => rows.has(slot(e)))) {
+      for (const e of entries) {
+        const row = rows.get(slot(e));
+        const fresh = _buildLbRow(doc, e);
+        row.className = fresh.className;
+        row.replaceChildren(...fresh.children);
+        if (view.lbInsight?.row === row) {
+          view.lbInsight.follow.hidden = !watching || !e.isAlly || e.isSelf || !e.alive;
+        }
+      }
+      return;
+    }
+    view.lbInsight = null;
+    view.lbRows = new Map();
     const makeCol = (cls, label, list) =>
       domNode(
         doc,
@@ -224,12 +273,12 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
         'lb-col',
         domNode(doc, 'div', `lb-team-divider ${cls}`, `${label} (${list.length})`),
         domNode(doc, 'div', 'lb-head-row',
-          domNode(doc, 'span', '', '神兽'),
+          domNode(doc, 'span', '', '点看招式'),
           domNode(doc, 'span', '', '等级', domNode(doc, 'small', '', '灵印')),
           domNode(doc, 'span', '', 'K/D/A', domNode(doc, 'small', 'lb-aid', '助疗')),
           domNode(doc, 'span', '', '伤害', domNode(doc, 'small', 'lb-heal', '总治疗')),
           domNode(doc, 'span', '', '经验')),
-        ...list.map((e) => _buildLbRow(doc, e)),
+        ...list.map(e => bindRow(view, world, e)),
       );
     view.elLbBody.replaceChildren(
       domNode(doc, 'div', 'lb-columns', makeCol('ally', '我方', allies), makeCol('enemy', '敌方', enemies)),

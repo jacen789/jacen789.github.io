@@ -1,3 +1,4 @@
+import { newDamageRecord } from '../core/death-recap.js';
 import { windStride } from '../core/river-weather.js';
 import {
   CONTROL_TUNING,
@@ -187,7 +188,7 @@ export function createMech({
     lastHeroDmgY: 0,
     deathKillerName: '',
     deathReason: '',
-    dmgRec: { basic: 0, skill: 0, env: 0, lastAt: 0 },
+    dmgRec: newDamageRecord(),
     deathBreakdown: null,
     dead: false,
     respawnTimer: 0,

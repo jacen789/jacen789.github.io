@@ -1,3 +1,4 @@
+import { damageSourceName } from '../core/death-recap.js';
 import { activeEffect, OWN_EFFECTS, timeLeft } from '../core/combat-status.js';
 import {
   CANVAS_H,
@@ -23,7 +24,8 @@ export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
   if (local.dead) {
     panel.w = 204 * scale;
     if (map.right) panel.x = map.x + map.w - panel.w;
-    panel.h = (local.deathBreakdown?.total > 0 ? 76 : 30) * scale;
+    const breakdown = local.deathBreakdown;
+    panel.h = (breakdown?.sources?.length ? 92 : breakdown?.total > 0 ? 76 : 30) * scale;
     if (map.top != null && panel.y + panel.h > lowerEdge) {
       panel.x = map.right ? map.x - panel.w - 4 * scale : map.x + map.w + 4 * scale;
       panel.y = map.top;
@@ -141,7 +143,7 @@ export function drawMultiplayerCanvasOverlay(ctx, world, mpView, canvasW = CANVA
   }
 }
 
-// A visitor receives the cause, without the host's damage breakdown.
+// A cause may arrive before the first full damage report.
 // Keep the advice on that same line when there is no second row.
 const FIELD_TIPS = [
   ['举父', '石出手再横移'],
@@ -158,7 +160,7 @@ function respawnTip(reason, db) {
   if (/开明兽|木禾/.test(reason)) return '让蛫先入圈，再跟进';
   if (reason.includes('泉水')) return '留在敌方泉水的金圈外';
   if (reason.includes('反震')) return '等龟甲消退再贴近';
-  return db.skillPct >= 50 ? '留意脚下的红圈' : '和队友一同出发';
+  return db.skillPct >= 50 ? '留意脚下的预警' : '和队友一同出发';
 }
 
 function drawRespawnOverlay(ctx, local, width, height) {
@@ -185,7 +187,7 @@ function drawRespawnOverlay(ctx, local, width, height) {
 
   const tip = advice || respawnTip(reason, db);
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText('承伤 ' + db.total, width - 8, 34);
+  ctx.fillText((db.sources?.length ? '6秒承伤 ' : '承伤 ') + db.total, width - 8, 34, 68);
   ctx.fillStyle = '#9edbd2';
   ctx.textAlign = 'left';
   ctx.fillText(tip, 8, 34, width - 78);
@@ -205,6 +207,11 @@ function drawRespawnOverlay(ctx, local, width, height) {
   if (db.skillPct) parts.push('技能' + db.skillPct + '%');
   if (db.envPct) parts.push((parts.length === 2 ? '兵/门/野' : '小兵/门/野怪') + db.envPct + '%');
   ctx.fillText(parts.join(' · '), 8, 63, barW);
+  if (db.sources?.length) {
+    ctx.fillStyle = '#ffe3a2';
+    const rows = db.sources.map(s => damageSourceName(s.id) + ' ' + s.amount);
+    ctx.fillText(rows.join(' · '), 8, 80, barW);
+  }
 }
 
 export function drawScreenVignette(ctx, world, localMech, sprites = null, canvasW = CANVAS_W, canvasH = CANVAS_H) {

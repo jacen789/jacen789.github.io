@@ -163,6 +163,9 @@ export function prepareScene(ground, manual) {
     ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
   if (exchange && !ground.lessonMode) {
     ground.title.textContent = exchange.rival.name + ' · ' + exchange.level + '级';
+    if (exchange.difficulty === 'expert' && exchange.cover === 'open') {
+      ground.help.textContent = ground.hint = '强敌受伤后走位出招';
+    }
     document.getElementById('practice-rule').textContent = '';
   }
   document.getElementById('practice-scene').textContent = settings.defending ? '换夔' : scene.action;

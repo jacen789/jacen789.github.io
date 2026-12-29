@@ -252,7 +252,11 @@ export function simulateWorldStep(world, dt, orders = null) {
     const cdRate = mech.frenzyTimer > 0 ? Math.min(maxCdRate, pace * SKILL_CONFIG.frenzyCdRate) : ultRate;
 
     let botPlan = null;
-    const computer = mech.kind === 'bot' || mech.linkPilot;
+    // The pilot always chooses the opener. Once hit, the expert uses
+    // normal combat decisions and cooldowns. Lessons keep their script.
+    const duel = world.practice?.exchange;
+    const computer = mech.kind === 'bot' || mech.linkPilot ||
+      (duel?.rival === mech && duel.difficulty === 'expert' && duel.hits > 0);
     if (computer) {
       mech.skillCooldowns[0] = Math.max(0, (mech.skillCooldowns[0] || 0) - dt * cdRate);
       mech.skillCooldowns[1] = Math.max(0, (mech.skillCooldowns[1] || 0) - dt * cdRate);

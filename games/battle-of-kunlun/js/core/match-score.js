@@ -30,6 +30,16 @@ export function objectiveStats(source) {
   };
 }
 
+// The room and the exported poster describe the same frozen round.
+export function contributionTags(entry) {
+  const { siegeDamage, bossClaims, fangClaims, mitigatedDamage } = objectiveStats(entry);
+  const aid = Math.min(count(entry.healingDone), count(entry.allyHealing));
+  const tags = ['助疗 ' + Math.round(aid), '攻城 ' + Math.round(siegeDamage),
+    '抵挡 ' + Math.round(mitigatedDamage), '首领 ' + bossClaims];
+  if (fangClaims) tags.push('夺牙 ' + fangClaims);
+  return tags;
+}
+
 export function computeMatchScore(entry) {
   if (!entry || typeof entry !== 'object') return 0;
   const { siegeDamage, wildDamage, bossClaims, fangClaims, mitigatedDamage } = objectiveStats(entry);

@@ -1,3 +1,4 @@
+import { newDamageRecord, deathRecap } from '../core/death-recap.js';
 import { recordDefeat } from '../core/battle-log.js';
 import {
   COMBAT_DEPTH_CONFIG,
@@ -209,6 +210,7 @@ export function respawnHumanMech(world, mech) {
   const pt = getFountainSpawnPoint(mech.team, 0, [...world.mechs, ...world.pendingSpawns]);
   restoreAt(world, mech, pt);
   if (mech.id === world.localMechId) {
+    world.setCameraPeek?.(null);
     world.snapCameraToLocal?.();
     const msg = mech.autoFollow ? '已复生 · 继续跟队' : '已复生 · 从泉水出发';
     world.showBanner?.(msg, '#38bdf8', 1.8);
@@ -289,7 +291,9 @@ export function restoreAt(world, mech, pt) {
   mech.focusDamage = 0;
   mech.preyUntil = null;
   mech.fieldDamageTimer = mech.fieldHits = 0;
-  mech.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: world?.simTime || 0 };
+  mech.dmgRec = newDamageRecord();
+  mech.deathKillerName = '';
+  mech.deathReason = '';
   mech.deathBreakdown = null;
   mech.moveThrottle = mech.kind === 'bot' ? 1 : 0;
   mech.lastSpeed = 0;
@@ -362,19 +366,7 @@ export function handleMechDeath(world, victim, killerId, reason = '被击杀', m
   const victimStreak = victim.streak || 0;
   victim.deathKillerName = killer?.name || '';
   victim.deathReason = reason || '';
-  const rec = victim.dmgRec || {};
-  const bDmg = Math.max(0, rec.basic || 0);
-  const sDmg = Math.max(0, rec.skill || 0);
-  const eDmg = Math.max(0, rec.env || 0);
-  const totDmg = bDmg + sDmg + eDmg;
-  if (totDmg > 0) {
-    const basicPct = Math.round((bDmg / totDmg) * 100);
-    const skillPct = Math.min(100 - basicPct, Math.round((sDmg / totDmg) * 100));
-    const envPct = Math.max(0, 100 - basicPct - skillPct);
-    victim.deathBreakdown = { basicPct, skillPct, envPct, total: Math.round(totDmg) };
-  } else {
-    victim.deathBreakdown = null;
-  }
+  victim.deathBreakdown = deathRecap(victim.dmgRec, world.simTime || 0);
 
   victim.deaths = (victim.deaths || 0) + 1;
   if (opts.fieldSource === 'wild') world.fieldScore[victim.team].wildDeaths++;

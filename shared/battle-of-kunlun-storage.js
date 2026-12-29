@@ -11,9 +11,14 @@ const isCount = value => Number.isSafeInteger(value) && value >= 0;
 const flags = ['win', 'usedAI', 'isMvp'];
 const counts = ['heroIdx', 'kills', 'deaths', 'assists', 'durationSec'];
 
+const contributions = ['damageDealt', 'healingDone', 'coreMod', 'teamKills'];
+
 function matchSummary(row) {
+  // A v1 backup can mix old rows with new ones after a few more games.
+  const detailed = row && Object.hasOwn(row, 'coreMod');
   return row && typeof row === 'object' && !Array.isArray(row) &&
-    Object.keys(row).length === flags.length + counts.length + 2 &&
+    Object.keys(row).length === flags.length + counts.length + 2 + (detailed ? contributions.length : 0) &&
+    (!detailed || (contributions.every(key => isCount(row[key])) && row.coreMod <= 2)) &&
     flags.every(key => typeof row[key] === 'boolean') &&
     counts.every(key => isCount(row[key])) && row.heroIdx < 20 &&
     ['solo', 'versus', 'coop'].includes(row.mode) &&

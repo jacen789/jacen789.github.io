@@ -11,7 +11,7 @@ const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=227', import.meta.
 const SHOAL_ROW = 10 * 5;
 const SHOAL_POSES = 10;
 const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url), { shared: true, deferred: true });
-const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=196', import.meta.url), { shared: true });
+const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=303', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
 // cells, at source resolution. The pixel budget includes colour and alpha,

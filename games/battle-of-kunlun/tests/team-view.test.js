@@ -8,6 +8,7 @@ import {
   GROUND_SCALE, teamAngle, teamPoint, screenAngle, projectGround, pickGround,
 } from '../js/core/valley.js';
 import { laneProjection } from '../js/core/lanes.js';
+import { followAlly } from '../js/engine/world-camera.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { teamPalette } from '../js/core/roster.js';
 import { HudView } from '../js/ui/hud.js';
@@ -294,6 +295,48 @@ test('equivalent camera pans, peeks and recentring give identical screen positio
       }
     }
   }
+});
+
+test('following is camera-only, living allies only, and both mirrored views reset on revival', () => {
+  for (const w of [match(0), match(1)]) {
+    const me = w.getLocalMech();
+    const [a, b] = w.mechs.filter(m => m !== me && m.team === me.team);
+    Object.assign(a, { x: 1700, y: 1700 });
+    Object.assign(b, { x: 2400, y: 2200 });
+    assert.equal(followAlly(w, a.heroIdx), false);
+    w.aiEnabled = true; // Multiplayer autopilot is not spectator mode.
+    assert.equal(followAlly(w, 'next'), false);
+    me.dead = true;
+    w.setCameraPeek({ x: 700, y: 700, active: true });
+    assert.equal(followAlly(w, { x: 1700, y: 1690, radius: 25 }), true);
+    assert.equal(w._camPeek, null);
+    assert.equal(w.getLocalMech(), me);
+    near(w.camX, a.x);
+    a.x += 400;
+    w.updateCamera(.2);
+    assert.ok(w.camX > 1700);
+    assert.equal(followAlly(w, b.heroIdx), true);
+    near(w.camX, b.x);
+    b.dead = true;
+    w.updateCamera(.02);
+    assert.equal(w._camAlly, null);
+    assert.equal(followAlly(w, b.heroIdx), false);
+    assert.equal(followAlly(w, 'next'), true);
+    const first = w._camAlly;
+    assert.equal(followAlly(w, 'next'), true);
+    assert.notEqual(w._camAlly, first);
+    me.dead = false;
+    w.updateCamera(.01);
+    assert.equal(w._camAlly, null);
+    near(w._camBaseX, me.x);
+  }
+  const w = new SimulationWorld();
+  w.startSolo({ aiEnabled: true });
+  assert.equal(followAlly(w, 'next'), true);
+  assert.notEqual(w.getLocalMech().heroIdx, w._camAlly);
+  w.aiEnabled = false;
+  w.updateCamera(.01);
+  assert.equal(w._camAlly, null);
 });
 
 test('quick scouting returns in the same frame to uninterrupted follow, even while aiming or jumping', () => {

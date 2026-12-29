@@ -1,7 +1,8 @@
 import { SOLO_LEVELS } from '../core/battle-guide.js';
+import { CORE_MODULES } from '../core/config.js';
 import { HERO_ROSTER, portraitPosition } from '../core/heroes.js';
 import { getLengthTier, getMechLength, matchRows } from '../core/roster.js';
-import { computeMatchScore, fieldScoreRows, remainingJadeHp } from '../core/match-score.js';
+import { computeMatchScore, objectiveStats, fieldScoreRows, remainingJadeHp } from '../core/match-score.js';
 import { loadActivities } from '../platform/load-activities.js';
 
 async function savePoster(report) {
@@ -11,7 +12,7 @@ async function savePoster(report) {
 
 let _careerPreviousFocus = null;
 
-export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
+export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam, highContrast = false) {
   const local = world.getLocalMech?.();
   const myTeam = local?.team ?? soloTeam;
   const win = Boolean(world.gameoverVictory);
@@ -27,7 +28,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
       assists: e.assists || 0,
       damageDealt: e.damageDealt || 0,
       healingDone: e.healingDone || 0,
-      coreMod: e.coreMod, allyHealing: e.allyHealing, siegeDamage: e.siegeDamage,
+      coreMod: e.coreMod, allyHealing: e.allyHealing, ...objectiveStats(e),
       length: Math.max(5, e.length || 5),
       isSelf: Boolean(e.isSelf),
       mvpBadge: e.mvpBadge || '',
@@ -49,7 +50,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
         assists: s.assists || 0,
         damageDealt: s.damageDealt || 0,
         healingDone: s.healingDone || 0,
-        coreMod: s.coreMod, allyHealing: s.allyHealing, siegeDamage: s.siegeDamage,
+        coreMod: s.coreMod, allyHealing: s.allyHealing, ...objectiveStats(s),
         length: Math.max(5, s.maxLen || getMechLength(s)),
         isSelf: Boolean(s === local),
         mvpBadge: s === mvp ? 'MVP' : s === svp ? 'SVP' : '',
@@ -57,7 +58,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   }
   const myRow = players.find((p) => p.isSelf);
   return savePoster({
-    victory: win,
+    victory: win, highContrast,
     difficulty: world.difficulty,
     blessing: Boolean(world.soloBlessing),
     remainingJadeHp: remainingJadeHp(world, win ? myTeam : 1 - myTeam),
@@ -73,6 +74,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     assists: local?.assists || 0,
     damageDealt: local?.damageDealt || 0,
     healingDone: local?.healingDone || 0,
+    mitigatedDamage: myRow?.mitigatedDamage ?? local?.mitigatedDamage ?? 0,
     maxLen: Math.max(5, local?.maxLen || 5, local ? getMechLength(local) : 5),
     maxCombo: world.maxCombo || 0,
     durationSec: world.simTime || world.elapsed || 0,
@@ -82,7 +84,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   });
 }
 
-export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, soloTeam, matchArg = null) {
+export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, soloTeam, matchArg = null, highContrast = false) {
   const m = matchArg || multiplayer?.match;
   if (!m) return;
   const local = world.getLocalMech?.();
@@ -103,7 +105,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   const myRow = players.find((p) => p.isSelf);
   const rawDurationMs = m.summary?.duration || m.simTime || 0;
   return savePoster({
-    victory: win,
+    victory: win, highContrast,
     multiplayer: true,
     difficulty: world.difficulty,
     coop: Number.isInteger(world.coopTeam),
@@ -121,6 +123,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
     assists: me?.assists ?? local?.assists ?? 0,
     damageDealt: me?.damageDealt ?? local?.damageDealt ?? 0,
     healingDone: me?.healingDone ?? local?.healingDone ?? 0,
+    mitigatedDamage: me?.mitigatedDamage ?? local?.mitigatedDamage ?? 0,
     maxLen: Math.max(5, me?.maxLen ?? me?.length ?? local?.maxLen ?? (local ? getMechLength(local) : 5)),
     maxCombo: Math.max(me?.maxCombo || 0, world.maxCombo || 0),
     durationSec: Math.round(rawDurationMs / 1000),
@@ -178,6 +181,12 @@ function renderRecent(matches = []) {
     meta.textContent = [modes[match.mode], SOLO_LEVELS[match.difficulty]?.name, time,
       match.usedAI && '曾托管', match.isMvp && 'MVP'].filter(Boolean).join(' · ');
     row.append(name, stats, meta);
+    if (match.coreMod != null) {
+      const details = document.createElement('small');
+      details.textContent = [CORE_MODULES[match.coreMod].shortName, '伤害 ' + match.damageDealt,
+        '治疗 ' + match.healingDone, '我方击败 ' + match.teamKills].join(' · ');
+      row.append(details);
+    }
     return row;
   }));
 }

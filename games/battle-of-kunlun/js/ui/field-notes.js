@@ -2,6 +2,7 @@ import { favorsWater, HERO_ROSTER, getHeroKit } from '../core/constants.js';
 import { portraitPosition } from '../core/heroes.js';
 import { combatantName, isLaneNote, laneStrike } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
+import { keyLabel } from './key-layout.js';
 import { BEAST_TALES } from './guide.js';
 
 // Public-domain text of the Shanhai Jing, Guo Pu's annotated edition.
@@ -148,7 +149,7 @@ export function selectFieldNotes(log, local) {
     chosen.set(actor, {
       rank, actor, team, target, name: hero.name, time: formatElapsed(row.at),
       side: mine ? '我' : team === local.team ? '我方' : '敌方',
-      event, idea, quote, gloss, chapter,
+      event: keyLabel(event), idea: keyLabel(idea), quote, gloss, chapter,
     });
   }
   return [...chosen.values()].sort((a, b) => b.rank - a.rank);
@@ -207,7 +208,7 @@ export function renderFieldNotes(list, count, log, local, review) {
 // Keep replay practice isolated from both the saved match and the lobby choice.
 export function practiceForNote(note, local) {
   const heroIdx = note.actor ?? local.heroIdx;
-  const drill = (scene, label, options) => ({ scene, heroIdx, label, ...options });
+  const drill = (scene, label, options) => ({ scene, heroIdx, label: keyLabel(label), ...options });
   if (note.species === 'jufu') return drill('skip', '躲水漂');
   if (note.species === 'gui') return drill('siege', '练攻门');
   if (note.species) return drill('jungle', '练打' + note.name, { campKind: note.species });
@@ -239,7 +240,7 @@ export function notePractices(note, local) {
   }[note.target];
   if (!label || note.species) return [main];
   return [main, {
-    scene: 'combo', label, heroIdx: note.actor, lessonMode: 'watch',
+    scene: 'combo', label: keyLabel(label), heroIdx: note.actor, lessonMode: 'watch',
     subject: note.target === 'feather' ? 'Q' : 'trait',
   }];
 }

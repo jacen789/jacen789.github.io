@@ -1,5 +1,5 @@
 import { el } from '../../shared/app-kit.js';
-import { STORAGE_KEYS, validRecentMatches } from '../../shared/battle-of-kunlun-storage.js?v=2';
+import { STORAGE_KEYS, validRecentMatches } from '../../shared/battle-of-kunlun-storage.js?v=3';
 import { readJson } from '../../shared/game-storage.js';
 
 const { career, bestKills } = STORAGE_KEYS;

@@ -1,5 +1,5 @@
 import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
-import { HERO_ROSTER, LENGTH_TIERS, ROLE_ORDER, SKILL_ROLES, getHeroMaxHp } from '../core/constants.js';
+import { CORE_MODULES, HERO_ROSTER, LENGTH_TIERS, ROLE_ORDER, SKILL_ROLES, getHeroMaxHp } from '../core/constants.js';
 
 const frontLine = hero => hero.role === 'warrior' || hero.skill === 'warden';
 
@@ -10,6 +10,8 @@ export function chooseSparring(ground) {
   const dialog = document.getElementById('sparring-dialog');
   const select = document.getElementById('sparring-rival');
   const toggle = document.getElementById('sparring-toggle');
+  const seal = document.getElementById('sparring-seal');
+  const difficulty = document.getElementById('sparring-difficulty');
   const levels = [...dialog.querySelectorAll('[data-level]')];
   const { rival, level } = ground.world.practice.exchange;
   const { heroIdx, coreMod } = ground.settings;
@@ -26,6 +28,11 @@ export function chooseSparring(ground) {
       select.append(group);
     }
   }
+  if (!seal.options.length) {
+    CORE_MODULES.forEach((mod, idx) => seal.append(new Option(mod.shortName, String(idx))));
+  }
+  seal.value = String(rival.coreMod);
+  difficulty.value = ground.world.practice.exchange.difficulty;
   select.value = String(rival.heroIdx);
   let duelLevel = level;
   const abort = new AbortController();
@@ -34,7 +41,7 @@ export function chooseSparring(ground) {
     const enemy = HERO_ROSTER[Number(select.value)];
     const len = LENGTH_TIERS[duelLevel - 1].minLen;
     const hp = getHeroMaxHp(heroIdx, len, coreMod);
-    document.getElementById('sparring-hp').textContent = '我方 ' + hp + ' 血 · 对手 ' + getHeroMaxHp(enemy.idx, len, 0) + ' 血';
+    document.getElementById('sparring-hp').textContent = '我方 ' + hp + ' 血 · 对手 ' + getHeroMaxHp(enemy.idx, len, Number(seal.value)) + ' 血';
     toggle.textContent = frontLine(enemy) ? '换后排' : '换前排';
     for (const btn of levels) btn.setAttribute('aria-pressed', String(Number(btn.dataset.level) === duelLevel));
   };
@@ -46,6 +53,7 @@ export function chooseSparring(ground) {
   ground.sparring = { close: dispose };
   bindDialogFallback(dialog, null, abort.signal);
   select.addEventListener('change', update, opts);
+  seal.addEventListener('change', update, opts);
   for (const btn of levels) btn.addEventListener('click', () => {
     duelLevel = Number(btn.dataset.level);
     update();
@@ -58,7 +66,10 @@ export function chooseSparring(ground) {
   }, opts);
   const start = rivalIdx => {
     dispose();
-    Object.assign(ground.settings, { rivalIdx, duelLevel, frontline: frontLine(HERO_ROSTER[rivalIdx]) });
+    Object.assign(ground.settings, {
+      rivalIdx, duelLevel, frontline: frontLine(HERO_ROSTER[rivalIdx]),
+      rivalCoreMod: Number(seal.value), rivalDifficulty: difficulty.value,
+    });
     ground.reset();
   };
   toggle.addEventListener('click', () => {

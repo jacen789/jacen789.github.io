@@ -1,5 +1,27 @@
+import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
+
+// Move the actual controls. Both menus use the same accessible labels,
+// focus targets and volume listeners, even before the runtime is present.
+function bindLobbySettings(app, bindButton) {
+  const panel = document.getElementById('play-dialog');
+  const controls = document.getElementById('play-options');
+  const dock = document.getElementById('btn-key-layout');
+  const abort = new AbortController();
+  app._cleanups.push(() => abort.abort());
+  bindDialogFallback(panel, null, abort.signal);
+  bindButton('lobby-settings', () => {
+    controls.append(...document.querySelectorAll('.toolbar-popover :is(.volume-control, .view-option)'));
+    openDialog(panel);
+  });
+  app._listen(panel.querySelector('[data-dismiss]'), 'click', () => closeDialog(panel));
+  app._listen(panel, 'close', () => {
+    if (!panel.open) dock.before(...controls.children);
+  });
+}
+
 // These preferences only affect this screen and its audio graph.
 export function bindPlaySettings(app, bindButton) {
+  bindLobbySettings(app, bindButton);
   const prefs = app.preferences;
   for (const [id, key] of [['sfx-volume', 'sfxVolume'], ['music-volume', 'musicVolume']]) {
     const slider = document.getElementById(id);

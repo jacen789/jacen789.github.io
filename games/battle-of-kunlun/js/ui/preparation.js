@@ -11,6 +11,10 @@ export function syncLobbyAudio(sound, music) {
     button.setAttribute('aria-pressed', String(on));
     button.title = (on ? '关闭' : '开启') + label;
     button.setAttribute('aria-label', button.title);
+    const option = byId(id.replace('lobby-', ''));
+    option?.setAttribute('aria-label', button.title);
+    option?.setAttribute('title', button.title);
+    option?.setAttribute('aria-pressed', String(on));
   }
 }
 

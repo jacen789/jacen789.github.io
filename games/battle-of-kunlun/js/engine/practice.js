@@ -35,7 +35,8 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Use a different default opponent unless the player chose a mirror.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, subject, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, rivalIdx, duelLevel, cover = 'open', defending = false, wetStart = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', teaching = false, subject, skyIndex, campKind = 'blue_buff', bank = false, frontline = false, rivalIdx, duelLevel,
+  rivalCoreMod, rivalDifficulty, cover = 'open', defending = false, wetStart = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene, liveCooldowns: ['combo', 'weather', 'roam', 'sight'].includes(scene) };
   world.state = 'playing';
@@ -45,13 +46,15 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
   spawnPortals(world);
   const flip = team !== TEAM_BLUE;
   const sparring = scene === 'combo' && !teaching;
+  const seal = sparring && (rivalCoreMod === 1 || rivalCoreMod === 2) ? rivalCoreMod : 0;
+  const difficulty = sparring && rivalDifficulty === 'expert' ? 'expert' : 'standard';
   const tier = LENGTH_TIERS[sparring && [11, 21].includes(duelLevel) ? duelLevel - 1 : 0];
   function addUnit(index, enemy, x, y, bearing = -.36) {
     const playerId = world.mechs.length;
     const angle = (enemy !== flip ? Math.PI : 0) + bearing;
     const unit = createMech({
       id: 'player_' + playerId, kind: playerId ? 'remote' : 'local', playerId,
-      name: HERO_ROSTER[index].name, heroIdx: index, coreMod: playerId ? 0 : coreMod,
+      name: HERO_ROSTER[index].name, heroIdx: index, coreMod: playerId ? seal : coreMod,
       x: flip ? WORLD_W - x : x, y: flip ? WORLD_H - y : y,
       angle, team: enemy ? 1 - team : team, length: tier.minLen,
     });
@@ -227,7 +230,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
       if (cover === 'bank') world.zones.push(wildFootprint('earth_boar', 'practice', guard));
     }
     world.practice.exchange = {
-      rival, rear, comparison, lesson, level: tier.level, cover: escorted ? cover : 'open',
+      rival, rear, comparison, lesson, difficulty, level: tier.level, cover: escorted ? cover : 'open',
       hits: 0, basic: 0, skill: 0, firstAt: null, lastAt: null, done: false,
     };
     return world;

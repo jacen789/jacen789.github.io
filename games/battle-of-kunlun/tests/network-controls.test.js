@@ -24,13 +24,18 @@ import {
   validSummary,
   validWorld,
 } from '../js/net/codec.js';
+import { damageMech } from '../js/engine/damage.js';
+import { broadcastControllerSnapshot } from '../js/net/input-queue.js';
 import { buildMatchSummary } from '../js/net/match-summary.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
 import { MultiplayerController } from '../js/net/multiplayer.js';
 import { RoomViewController } from '../js/net/room-view.js';
 import { handleNetMessage } from '../js/net/messages.js';
 import { botDifficulty } from '../js/engine/ai.js';
-import { changeRoomRule, switchRoomTeam, handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
+import {
+  changeRoomRule, switchRoomTeam, exchangeRoomSeats, removeOfflineSeat,
+  handleIncomingClientSlot, handleClientDroppedSlot,
+} from '../js/net/room-session.js';
 import { assignedTeam, getHeroRole, matchRows, teamPalette } from '../js/core/roster.js';
 import { healMech } from '../js/engine/progression.js';
 import { grantKillRewards } from '../js/engine/death-respawn.js';
@@ -275,6 +280,8 @@ test('a delayed input channel cannot follow a reused seat onto another device', 
   early.hello();
   join('friend').hello();
   early.close();
+  assert.ok(host.players[1].offline);
+  assert.ok(removeOfflineSeat(host, 1));
   join('replacement').hello();
   const seat = host.clients.get(1);
   assert.equal(seat.peerId, 'replacement');
@@ -640,31 +647,82 @@ test('one guest tap between ticks survives release, cursor updates track the hol
   assert.equal(remote.input.attackAimAngle, null);
 });
 
-test('versus swaps are seat-bound, preserve free roles and invalidate all stale ready packets', () => {
-  const { host, guest } = linkedPlayers();
-  host.active = guest.active = true;
-  host.match = guest.match = null;
-  host.showReady = host.status = host.transport.sendAll = host.transport.sendOnChannel = () => {};
-  host.players = host.players.map(({ id, team }) => ({ id, team, color: 3, ready: true }));
+test('versus never empties a side, even via forged swaps, and the host can trade two occupied seats', t => {
+  const { host, join } = waitingRoom(t);
+  const a = join('a');
+  a.hello({ name: '山南', color: 3, coreMod: 2 });
   const [first, second] = host.players;
-  assert.equal(switchRoomTeam(guest), true);
-  assert.equal(first.team, second.team);
-  assert.notEqual(getHeroRole(first.color), getHeroRole(second.color));
-  assert.equal(host.profiles[1].color, second.color);
+  const team = first.team;
+  assert.equal(switchRoomTeam(host), false);
+  a.emit('data', { type: 'swap_team', round: host.round, id: 0, revision: 0 });
+  assert.match(a.sent.at(-1).message, /同队打电脑/);
+  assert.notEqual(first.team, second.team);
+  assert.equal(exchangeRoomSeats(host, 0, 0), false);
+  assert.equal(exchangeRoomSeats(host, 0, 1), true);
+  assert.equal(first.team, 1 - team);
+  assert.equal(second.team, team);
+  assert.equal(second.name, '山南');
+  assert.equal(host.profiles[1].coreMod, 2);
+  assert.equal(host.localProfile.color, first.color);
+  assert.equal(host.clients.get(1).conn, a);
+  const b = join('b');
+  b.hello({ color: second.color });
+  const third = host.players[2];
+  assert.equal(first.team, third.team);
+  assert.notEqual(getHeroRole(first.color), getHeroRole(third.color));
+  assert.equal(exchangeRoomSeats(host, 0, 2), false);
+  for (const p of host.players) p.ready = true;
+  b.emit('data', { type: 'swap_team', round: host.round, revision: 1 });
+  assert.equal(second.team, third.team);
+  assert.notEqual(getHeroRole(second.color), getHeroRole(third.color));
   assert.ok(host.players.every(p => !p.ready));
   for (const type of ['ready', 'swap_team']) {
-    host.receive({ type, _fromId: 1, ready: true, round: host.round, revision: 0 });
+    b.emit('data', { type, ready: true, round: host.round, revision: 1 });
   }
-  host.receive({ type: 'swap_team', id: 0, round: host.round, revision: 1 });
-  assert.equal(second.ready, false);
-  assert.equal(first.team, second.team);
-  assert.equal(switchRoomTeam(host), true);
-  assert.notEqual(first.team, second.team);
+  assert.equal(third.ready, false);
+  assert.equal(second.team, third.team);
   host.match = { phase: 'playing' };
-  assert.equal(switchRoomTeam(host), false);
+  assert.equal(exchangeRoomSeats(host, 0, 1), false);
   host.match = null;
   changeRoomRule(host, 'teamMode', 'coop');
   assert.equal(switchRoomTeam(host), false);
+  assert.equal(exchangeRoomSeats(host, 0, 1), false);
+});
+
+test('waiting room reserves a dropped seat until a valid return, manual removal, or expiry', t => {
+  const { host, join } = waitingRoom(t);
+  const first = join('a');
+  first.hello({ name: '南山' });
+  assert.equal(removeOfflineSeat(host, 1), false);
+  const { key } = first.sent[0];
+  const resume = { id: 1, key, round: host.round };
+  first.close();
+  assert.ok(host.players[1].offline);
+  assert.equal(host.profiles[1].name, '南山');
+  host.ready();
+  assert.equal(host.players[0].ready, false);
+  const back = join('back', true);
+  back.emit('data', { type: 'hello', protocol: host.transport.protocol, resume });
+  assert.equal(host.clients.get(1).conn, back);
+  assert.ok(!host.players[1].offline);
+  assert.equal(back.sent.at(-1).type, 'lobby');
+  back.close();
+  host.match = { phase: 'playing' };
+  assert.equal(removeOfflineSeat(host, 1), false);
+  host.match = null;
+  assert.equal(removeOfflineSeat(host, 1), true);
+  assert.equal(host.players.length, 1);
+  assert.equal(host.recovery.admit({ metadata: { resume: true } }, { resume }).ok, false);
+  const other = join('other');
+  other.hello();
+  other.close();
+  host.recovery.expire(host.recovery.seats.get(1).until);
+  assert.equal(host.players.length, 1);
+  const last = join('last');
+  last.hello();
+  last.emit('data', { type: 'guest_left', round: host.round });
+  assert.equal(host.players.length, 1);
+  assert.equal(host.recovery.seats.size, 0);
 });
 
 test('only intentional host departure emits host_left, a guest cannot terminate the match', () => {
@@ -731,6 +789,53 @@ test('selected room strength applies to bot opponents and both sides in versus, 
       }
     }
   }
+});
+
+test('a manual pause belongs to the authenticated seat with a 15s independent wall-clock cooldown', () => {
+  const { host, guest, remote } = linkedPlayers();
+  const shown = {}, button = {};
+  guest.lobby = { $: id => id === 'btn-resume' ? button : null, qs: () => shown };
+  host.players.push({ id: 2, team: 0 });
+  host.clients.set(2, { connected: true });
+  const notices = [];
+  host.transport.sendOnChannel = (client, note) => notices.push([client, note.message]);
+  const send = (id, paused, epoch = host.match.inputEpoch) =>
+    host.receive({ type: 'pause', round: host.round, epoch, paused, _fromId: id, by: 0 });
+  const snap = () => decodeStateBin(encodeStateBin({
+    wins: [0, 0], meta: host.match, world: encodeWorldSnapshot(host.world, { slowSeq: 99 }, remote.playerId),
+  })).meta;
+  send(0, true);
+  send(3, true);
+  assert.equal(host.match.paused, false);
+  send(2, true);
+  assert.equal(snap().pausedBy, 2);
+  guest.match = snap();
+  guest.syncState();
+  assert.ok(button.disabled);
+  assert.match(shown.textContent, /好友.*暂停.*房主/);
+  send(1, false);
+  assert.ok(host.match.paused);
+  send(2, false);
+  send(2, true);
+  assert.equal(host.match.paused, false);
+  assert.equal(notices[0][0], host.clients.get(2));
+  assert.match(notices[0][1], /15 秒/);
+  send(1, true, 0);
+  assert.equal(host.match.paused, false);
+  send(1, true);
+  assert.equal(host.match.pausedBy, 1);
+  host.togglePause();
+  assert.equal(host.match.paused, false);
+  host.togglePause();
+  assert.equal(snap().pausedBy, 0);
+  send(1, false);
+  assert.ok(host.match.paused);
+  host.togglePause();
+  host.togglePause();
+  assert.equal(host.match.paused, false);
+  host.pauseTimes.set(2, performance.now() - 15000);
+  send(2, true);
+  assert.equal(host.match.pausedBy, 2);
 });
 
 test('three connected seats cover the rotated pilot without disturbing teammates or releasing a manual pause', () => {
@@ -1371,6 +1476,55 @@ test('both teams see the actual seals and only effective, friendly healing in sl
   }
   assert.equal(validWorld({ ...state, st: [0, 0, 0, 13, 14] }), false);
   assert.equal(validWorld({ ...state, st: [0, 0, 0, 13] }), false);
+});
+
+test('only the defeated guest receives a reliable recap, including after a reconnect, and revival clears it', () => {
+  const { host, guest, remote } = linkedPlayers();
+  const client = host.clients.get(1);
+  client.id = 1;
+  const reports = [];
+  host.transport.sendOnChannel = (seat, packet, urgent) => {
+    if (packet.type !== 'recap') return;
+    assert.ok(urgent);
+    assert.equal(seat.id, 1);
+    reports.push(packet);
+  };
+  remote.spawnProtectTimer = 0;
+  remote.hp = 42;
+  damageMech(host.world, remote, 100, null, '开明兽', {
+    fieldSource: 'defense', structureRole: 'outer', dmgSource: 'env', ignoreBurstCap: true,
+  });
+  assert.equal(remote.dead, true);
+  broadcastControllerSnapshot(host, true);
+  broadcastControllerSnapshot(host, true);
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0].recap.sources, [{ id: 'outer', amount: 42 }]);
+  const wire = reports[0];
+  const snapshot = () => guest.sync.applyWorldToSimulation(guest.world,
+    encodeWorldSnapshot(host.world, { includeSlow: true }, 1), { localId: 1, dt: .05 });
+  handleNetMessage(guest, { ...wire, recap: { ...wire.recap, sources: [{ id: 'other', amount: 42 }] } });
+  assert.ok(!guest.sync.pendingRecap);
+  handleNetMessage(guest, wire);
+  assert.ok(guest.sync.pendingRecap);
+  snapshot();
+  const me = guest.world.getLocalMech();
+  assert.deepEqual(me.deathBreakdown, wire.recap);
+  host.clients.set(1, { id: 1, connected: true });
+  broadcastControllerSnapshot(host, true);
+  assert.equal(reports.length, 2);
+  me.deathBreakdown = null;
+  guest.sync.reset();
+  handleNetMessage(guest, reports[1]);
+  snapshot();
+  const back = guest.world.getLocalMech();
+  assert.deepEqual(back.deathBreakdown, wire.recap);
+  guest.world.setCameraPeek({ x: 1000, y: 1200, active: true });
+  remote.dead = false;
+  remote.hp = remote.maxHp;
+  snapshot();
+  handleNetMessage(guest, wire);
+  assert.ok(!back.deathBreakdown && !guest.sync.pendingRecap);
+  assert.equal(guest.world._camPeek, null);
 });
 
 test('the room seal follows the live profile even without storage, and is locked during a match', () => {
