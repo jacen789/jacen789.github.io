@@ -4,7 +4,7 @@
 
 ## 运行路径
 
-[首页](../index.html) 和[游戏入口](battle-of-kunlun/index.html) 共享地图几何与存储键。普通访问进入备战，`?demo=1` 观看示范，`#room=房间号` 填入邀请。加入好友房仍需手动确认。旧邀请的文件地址只做同款跳转。备战与示范都可直接进入，离线更新规则见[架构与联机](battle-of-kunlun/docs/architecture-spec.md)。
+[首页](../index.html) 和[游戏入口](battle-of-kunlun/index.html) 共享地图几何与存储键。普通访问进入备战，`?demo=1` 观战剧场，`#room=房间号` 填入邀请。加入好友房仍需手动确认。旧邀请的文件地址只做同款跳转。备战与示范都可直接进入，离线更新规则见[架构与联机](battle-of-kunlun/docs/architecture-spec.md)。
 
 [战场地图](../shared/kunlun-map.js) 是兵道、建筑、草丛、野怪与云门位置的共同来源。[路线计算](battle-of-kunlun/js/core/lanes.js) 负责沿路行进与就近选路。[攻守判定](battle-of-kunlun/js/core/battle-guide.js) 供实战、[试招](battle-of-kunlun/js/engine/practice.js)和画面提示共用。
 

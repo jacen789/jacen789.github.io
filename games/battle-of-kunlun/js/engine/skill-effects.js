@@ -67,6 +67,7 @@ export function emitFrostNova(world, caster) {
     if (!target || target === caster || isSameTeam(caster, target) || isMechIntangible(target)) continue;
     if (Math.hypot(target.x - caster.x, target.y - caster.y) <= fR) {
       target.voltStunTimer = Math.max(target.voltStunTimer || 0, 0.8);
+      world.cinema?.hit(caster.id, target, true);
       delayCasterCd(target, 1.0);
     }
   }
@@ -104,6 +105,7 @@ export function emitPulseWave(world, caster) {
     if (Math.hypot(other.x - caster.x, other.y - caster.y) <= radius) {
       hitBeast = true;
       const res = damageMech(world, other, pulseDmg, caster.id, '被震荡裂波击杀', { color: '#fb7185', mode: 'cut' });
+      world.cinema?.hit(caster.id, other, res.dmg);
       recordThunderHit(world, beat, other, res);
       if (world.state !== 'playing') return;
       if (!res.killed && !res.blocked && world.mechs.includes(other)) {
@@ -206,6 +208,7 @@ export function stepGhostSiphon(world, mech, dt) {
   const siphonDmg = Math.round(13 + evo * 2);
   world.addVfxArc?.(phasedTarget.x, phasedTarget.y, mech.x, mech.y, '#10b981', 'siphon', 0.30);
   const res = damageMech(world, phasedTarget, siphonDmg, mech.id, '被五尾掠影击倒', { color: '#10b981', mode: 'cut', feat: 'ghost' });
+  world.cinema?.hit(mech.id, phasedTarget, res.dmg);
   if (!res.dmg || world.state !== 'playing') return;
   if (!res.killed && world.mechs.includes(phasedTarget)) {
     phasedTarget.woundTimer = Math.max(phasedTarget.woundTimer || 0, 2.5);
@@ -289,6 +292,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}) {
           feat: opts.charged ? 'pulse' : null,
           shieldLabel: '🛡️ 护盾抵挡技能冲击!',
         });
+        if (opts.ultimate) world.cinema?.hit(ownerId, other, res.dmg);
         if (beat) recordThunderHit(world, beat, other, res);
         if (world.state !== 'playing') return;
         if (!res.killed && !res.blocked && world.mechs.includes(other)) {

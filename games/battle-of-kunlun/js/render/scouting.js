@@ -1,3 +1,4 @@
+import { audience } from '../core/director.js';
 import { quietGround } from '../core/river-weather.js';
 import { hiddenFrom, seesOffering } from '../core/team-sight.js';
 import { pointToSegmentDistSq } from '../core/math.js';
@@ -30,6 +31,9 @@ function threatens(world, team, effect) {
 }
 
 export function observedField(world, team) {
+  if (audience(world)) {
+    return { ...world, isMechStealthedFrom: () => false, getOwnerTeam: id => world.getOwnerTeam(id) };
+  }
   if (!world.hasSight || world.practice?.scene === 'river') return world;
   const seen = p => world.hasSight(team, p);
   const known = p => p.team === team || p.ownerTeam === team || seen(p);

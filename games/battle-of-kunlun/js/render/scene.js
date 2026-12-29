@@ -30,6 +30,7 @@ function stageCreature(ctx, view, bodies, body, shadow, draw) {
 }
 
 function addTarget(view, actor, height, radius) {
+  if (view.world.cinema) return;
   const { x, y } = actor;
   const point = projectGround(x, y, height, view.camera, view.width, view.height);
   view.targets.push({ actor: actor.worldActor ?? actor, ...point, radius: radius * view.camera.camZoom });
@@ -58,7 +59,7 @@ export function drawBattlefield(ctx, w, view) {
     if (!inView(s.x, s.y, 480)) continue;
     drawBuildingShadow(ctx, s.team === team ? 0 : 1, s);
     drawStructureLight(ctx, s, view);
-    drawTowerReach(ctx, s, view);
+    if (!view.clean) drawTowerReach(ctx, s, view);
     bodies.push({ depth: s.y, draw: drawStructure, body: s });
     if (!s.destroyed && !s.obscured && s.team !== team) addTarget(view, s, 74, s.r);
   }
@@ -74,7 +75,7 @@ export function drawBattlefield(ctx, w, view) {
       stageWildStrike(ctx, c, view, bodies);
     }
     if (!inView(c.x, c.y, 325)) continue;
-    drawWildRange(ctx, c, view);
+    if (!view.clean) drawWildRange(ctx, c, view);
     if (c.alive) {
       stageCreature(ctx, view, bodies, c, drawWildShadow, drawWild);
       addTarget(view, c, c.parentId ? 21 : 33, c.r);

@@ -195,17 +195,17 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   });
   bindBtn('btn-resume', () => app.togglePause());
-  bindBtn('btn-play-again', () => app.startGame(app.world.aiEnabled));
+  bindBtn('btn-play-again', () => app.startGame(app.theater.replay));
   bindBtn('btn-back-menu', () => app.returnToMenu(false));
   bindBtn('btn-pause', () => app.togglePause());
   bindBtn('btn-restart', () => {
     if (app.multiplayer?.active) return;
     const btn = document.getElementById('btn-restart');
     if (app._needsLeaveConfirm() && btn) {
-      app._armConfirm('btn-restart', btn, '确认重开？', () => app.startGame(app.world.aiEnabled));
+      app._armConfirm('btn-restart', btn, '确认重开？', () => app.startGame(app.theater.replay));
       return;
     }
-    app.startGame(app.world.aiEnabled);
+    app.startGame(app.theater.replay);
   });
   bindBtn('btn-sound', () => app.toggleSound());
   bindBtn('btn-bgm', () => app.toggleBGM());
@@ -532,7 +532,7 @@ export function requestAppRestartFromHotkey(app) {
     if (!app._confirmState) app._confirmState = new Map();
     if (app._confirmState.has('hotkey-restart')) {
       clearAppConfirm(app, 'hotkey-restart');
-      app.startGame(app.world.aiEnabled);
+      app.startGame(app.theater.replay);
       return;
     }
     const timer = setTimeout(() => clearAppConfirm(app, 'hotkey-restart'), 3200);
@@ -540,7 +540,7 @@ export function requestAppRestartFromHotkey(app) {
     app.world.showBanner?.('再按一次 R 确认重开本局', '#fb7185', 2.4);
     return;
   }
-  app.startGame(app.world.aiEnabled);
+  app.startGame(app.theater.replay);
 }
 
 export function handleAppAutoPause(app) {
@@ -571,7 +571,7 @@ export function handleSoloGameOverSession(app) {
   app.input.resetInputs();
   app._handleSkillAim(null);
   app.world.setCameraPeek?.(null);
-  app.sound.stopBGM(0.15);
+  app.toggleLeaderboard(false);
   app.syncPauseUI();
   const local = app.world.getLocalMech();
   const kills = local?.kills || 0;
@@ -608,11 +608,14 @@ export function handleSoloGameOverSession(app) {
   });
 
   if (recordRes) app.lobby?.refreshMastery?.();
-  app.hud.showGameOver(app.world, app.bestKills, isNewBest);
-  app.hud.renderAwards('go-awards', recordRes?.newlyUnlocked);
-  app.hud.syncHUD(app.world, { multiplayerActive: false, bestKills: app.bestKills });
-  app.hud.syncSkillPads(app.world);
-  app.hud.syncLeaderboard(app.world, true);
+  app.theater.finish(() => {
+    app.sound.stopBGM(0.15);
+    app.hud.showGameOver(app.world, app.bestKills, isNewBest);
+    app.hud.renderAwards('go-awards', recordRes?.newlyUnlocked);
+    app.hud.syncHUD(app.world, { multiplayerActive: false, bestKills: app.bestKills });
+    app.hud.syncSkillPads(app.world);
+    app.hud.syncLeaderboard(app.world, true);
+  });
 }
 
 export function recordMultiplayerCareerSession(app, m) {

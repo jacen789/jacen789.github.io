@@ -228,6 +228,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     struct.targetHeatStacks = 0;
     const opened = unseal && !frontTower(world.structures, struct.team, struct.lane);
     announceStructure(world, struct, opened ? 'unseal' : 'breach');
+    if (struct.role === 'high') world.cinema?.mark(struct, opened ? '高门已破 · 木禾失守在即' : '开明门破 · 直抵木禾', 46);
 
     const winTeam = struct.team === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
     if (struct.kind === 'turret') {

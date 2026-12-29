@@ -86,6 +86,7 @@ export function destroyDecoy(world, idx, color = '#38bdf8', excludeMechId = null
         mode: 'cut',
         ownerTeam: dcTeam,
       });
+      world.cinema?.hit(dc.owner, target, res.dmg);
       if (world.state !== 'playing') return dc;
       if (!res.killed && !res.blocked && world.mechs.includes(target)) {
         target.voltStunTimer = Math.max(target.voltStunTimer || 0, evo >= 2 ? 0.65 : 0.45);
@@ -202,6 +203,7 @@ export function detonateBlazeMine(world, z) {
       ownerTeam: zTeam,
       shieldLabel: '🛡️ 护盾抵挡毕方燎原!',
     });
+    world.cinema?.hit(z.owner, target, res.dmg);
     if (world.state !== 'playing') return;
     if (!res.killed && !res.blocked && world.mechs.includes(target)) {
       target.woundTimer = Math.max(target.woundTimer || 0, SKILL_CONFIG.woundDuration || 2.2);

@@ -91,6 +91,7 @@ function catchPrey(world, attack, target, body) {
       ? 'sniper' : null,
   });
   if (hit.blocked || !hit.dmg || world.state !== 'playing') return;
+  world.cinema?.hit(owner, target, hit.dmg);
   world.addShockwave?.(target.x, target.y, 78, color, 'talon', { team: ownerTeam });
   if (!hit.killed && world.mechs.includes(target)) {
     const stripped = stripTail(world, target, attack.bodyStrip || SKILL_CONFIG.sniperBodyStrip, owner, color, '扑食 ');

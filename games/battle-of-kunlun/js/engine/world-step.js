@@ -144,6 +144,7 @@ export function triggerWorldBaseVictory(world, winTeam) {
   world.gameoverReason = resolvedWin === localTeam ? '我方斩断敌方木禾' : '我方木禾失守';
   world.gameoverVictory = resolvedWin === localTeam;
   world.state = 'gameover';
+  world.pendingReport = !world.duelMode && !world.practice;
   world.barrageArrows = [];
   world.swoops = [];
   world.pushSound(world.gameoverVictory ? 'victory' : 'gameover');

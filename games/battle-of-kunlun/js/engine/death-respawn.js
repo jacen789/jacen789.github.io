@@ -134,6 +134,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
 
   const badge = shutdownBounty > 0 ? 'shutdown' : isFirstBlood ? 'first'
     : ['', '', 'double', 'triple', 'quad', 'penta'][Math.min(5, activeCombo)] || '';
+  world.cinema?.defeat(killer, victim, badge);
   recordDefeat(world, victim, killer, {}, badge);
   world.pushKillFeed?.({
     killerName: killer.name || '神兽',

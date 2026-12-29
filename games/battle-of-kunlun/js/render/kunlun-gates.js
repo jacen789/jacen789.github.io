@@ -146,7 +146,37 @@ function clearRoof() {
   return roof;
 }
 
+// Reuse the intact wood above its ruin, in the gate's own depth plane.
+// The two halves pivot out from the same jagged cut before falling.
+function splitTree(ctx, s, red, time) {
+  const t = Math.min(1, Math.max(0, time - .42) / .97);
+  if (t === 1) return;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(side * (12 * t + 26 * t * t), 52 * t * t);
+    ctx.rotate(side * (.08 * t + .54 * t * t));
+    ctx.globalAlpha *= 1 - t ** 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -205);
+    ctx.lineTo(-11, -124);
+    ctx.lineTo(12, -96);
+    ctx.lineTo(-7, -66);
+    ctx.lineTo(3, -36);
+    ctx.lineTo(0, 25);
+    ctx.lineTo(side * 151, 25);
+    ctx.lineTo(side * 151, -205);
+    ctx.clip();
+    drawSanctuary(ctx, red ? 1 : 0, s, false);
+    ctx.restore();
+  }
+}
+
 export function drawGate(ctx, s, view, red, exposed, shielded, color) {
+  if (view.world.finale && s.kind === 'base' && view.world.finale.base.team === s.team) {
+    paintGate(ctx, s, view, red, exposed, shielded, color);
+    splitTree(ctx, s, red, view.world.finale.time);
+    return;
+  }
   let layer;
   if (!s.destroyed && s.hp > 0) for (const actor of view.behindGate || []) {
     const { target: unit, size: scale } = actor;

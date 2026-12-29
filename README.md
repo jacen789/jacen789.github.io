@@ -1,6 +1,6 @@
 # 昆仑对战 · Jacen
 
-[首页](https://jacen789.github.io/)　[进入备战](https://jacen789.github.io/games/battle-of-kunlun/)　[观看示范](https://jacen789.github.io/games/battle-of-kunlun/?demo=1)
+[首页](https://jacen789.github.io/)　[进入备战](https://jacen789.github.io/games/battle-of-kunlun/)　[观战剧场](https://jacen789.github.io/games/battle-of-kunlun/?demo=1)
 
 在昆仑双阙之间打一场 5v5。从二十只《山海经》神兽中选一只，带兵过河，攻破同一路的外门、内门和高地门，再斩断木禾。旋龟能堵住山口，夔可以从它头顶跳过去。应龙引水、夫诸借水顶人，精卫却能衔石填出一条不受水势影响的退路。
 

@@ -174,6 +174,7 @@ export class BattleOfKunlunApp {
     if (this.audioContext) this.sound.unlock();
     this.audioContext = null;
     this.hud = new runtime.HudView(document);
+    this.theater = new runtime.Theater(this);
     this.hud.onFollowAlly = heroIdx => {
       if (!runtime.followAlly(this.world, heroIdx)) return;
       this.toggleLeaderboard(false);
@@ -208,7 +209,7 @@ export class BattleOfKunlunApp {
         camZoom: this.world.camZoom,
         team: this.world.getLocalMech()?.team,
       }),
-      getMinimapRect: () => this.world.practice?.exchange ? null : this.renderer.minimapRect,
+      getMinimapRect: () => this.world.practice?.exchange || this.world.cinema?.pure ? null : this.renderer.minimapRect,
       getLogicalSize: () => ({
         w: this.renderer.logicalW || 1600,
         h: this.renderer.logicalH || 900,
@@ -244,7 +245,7 @@ export class BattleOfKunlunApp {
         if (this.multiplayer?.active) return;
         if (typeof document !== 'undefined' && document.getElementById('overlay-career')?.classList?.contains('visible')) return;
         if (this.world.state === 'menu') this.startGame(false);
-        else if (this.world.state === 'gameover') this.startGame(this.world.aiEnabled);
+        else if (this.world.state === 'gameover') this.startGame(this.theater.replay);
       },
       onAutoPause: () => this._handleAutoPause(),
       onUnlockAudio: () => this.sound.unlock(),
@@ -558,6 +559,7 @@ export class BattleOfKunlunApp {
     const startedLocal = this.world.getLocalMech();
     if (startedLocal) startedLocal.aiAuto = Boolean(this.world.aiEnabled);
     this.renderer.reset(0);
+    this.theater.start(aiEnabled);
     this.syncPauseUI();
     this.hud.syncHUD(this.world, { multiplayerActive: false, bestKills: this.bestKills });
     this.updateTopBarClearance();
@@ -584,6 +586,7 @@ export class BattleOfKunlunApp {
     this.sound.stopBGM(0.15);
     this.world.duelMode = false;
     this.world.state = 'menu';
+    this.theater.clear();
     this.world.aiEnabled = false;
     this.hud.showStartOverlay();
     this.syncPauseUI();
@@ -637,6 +640,7 @@ export class BattleOfKunlunApp {
         this.input?.syncMoveState?.(false);
       }
     }
+    if (!next && this.world.cinema) this.theater.takeControl();
     if (!silent) {
       this.syncToolbarUI();
       this._syncScreenAwake();
@@ -666,6 +670,7 @@ export class BattleOfKunlunApp {
   }
 
   cycleSpeed() {
+    if (this.world.cinema) return this.theater.cycleRate();
     if (this.multiplayer?.active) return;
     this.world.speedIdx = (this.world.speedIdx + 1) % SPEED_LEVELS.length;
     this.syncToolbarUI();
@@ -775,7 +780,8 @@ export class BattleOfKunlunApp {
     this._syncScreenAwake();
     this.syncToolbarUI();
     if (!this.multiplayer?.active) {
-      this.hud.syncPauseOverlay(this.world.state === 'paused', false);
+      if (this.world.cinema) this.theater.syncPause();
+      this.hud.syncPauseOverlay(!this.world.cinema && this.world.state === 'paused', false);
     }
   }
 
@@ -837,13 +843,13 @@ export class BattleOfKunlunApp {
           frames = 0;
         }
       }
-      this._tick(Math.min(.05, elapsed / 1000));
+      this._tick(Math.min(.05, elapsed / 1000), Math.min(.25, elapsed / 1000));
       this._rafId = requestAnimationFrame(step);
     };
     this._rafId = requestAnimationFrame(step);
   }
 
-  _tick(dt) {
+  _tick(dt, displayDt = dt) {
     if (this._screenBlocked) {
       this.sound.listenToValley?.(null);
       const net = this.multiplayer;
@@ -874,22 +880,25 @@ export class BattleOfKunlunApp {
         this.multiplayer.flushWorldNetEvents(ev.netEvents);
       }
     } else {
-      const prevState = this.world.state;
-      const preHitStop = this.world._hitStopTimer || 0;
+      const film = this.world.cinema;
+      const preHitStop = film ? 0 : this.world._hitStopTimer || 0;
       const hitStopActive = this.world.state === 'playing' && preHitStop > 0;
-      const simDt = hitStopActive ? dt * 0.25 : dt * pilotTimeScale(this.world);
+      const simDt = film ? dt * film.rate * (film.slow && !this.renderer._reducedMotion ? .35 : 1)
+        : hitStopActive ? dt * 0.25 : dt * pilotTimeScale(this.world);
       if (this.world.state === 'playing') {
         this.world.advanceFrame(simDt);
         if (preHitStop > 0 && this.world._hitStopTimer > 0 && this.world._hitStopTimer <= preHitStop) {
           this.world._hitStopTimer = Math.max(0, this.world._hitStopTimer - (dt - simDt));
         }
       } else {
-        this.world.stepVFX(dt);
+        if (!film) this.world.stepVFX(this.world.finale ? dt * .22 : dt);
       }
       this._drainWorldAudioAndHaptics();
-      if (this.world.state === 'gameover' && prevState !== 'gameover') {
+      // A direct hit can decide the game between two animation frames.
+      if (this.world.pendingReport && this.world.state === 'gameover') {
+        this.world.pendingReport = false;
         this._handleSoloGameOver();
-      }
+      } else if (film || this.world.finale) this.theater.tick(displayDt);
     }
 
     const quiet = this.world.state !== 'playing' || this.multiplayer?.match?.paused;

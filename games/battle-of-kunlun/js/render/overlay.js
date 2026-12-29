@@ -1,3 +1,6 @@
+import { projectGround, teamPoint } from '../core/valley.js';
+import { halo } from './space.js';
+import { CURTAIN, ease } from '../core/director.js';
 import { damageSourceName } from '../core/death-recap.js';
 import { activeEffect, OWN_EFFECTS, timeLeft } from '../core/combat-status.js';
 import {
@@ -255,5 +258,47 @@ export function drawScreenVignette(ctx, world, localMech, sprites = null, canvas
   grad.addColorStop(1, color);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvasW, canvasH);
+  ctx.restore();
+}
+
+// Deterministic flecks of grain, in view coordinates. No simulation
+// particles, collision steps or RNG advance after the winning blow.
+export function drawCurtain(ctx, end, view) {
+  const { base, time } = end;
+  const { team, camera, width, height } = view;
+  const tree = teamPoint(base.x, base.y, team);
+  const point = projectGround(tree.x, tree.y, 92, camera, width, height);
+  const t = time - .46;
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.scale(camera.camZoom, camera.camZoom);
+  if (t > 0) {
+    const flash = Math.min(1, t * 5) * Math.max(0, 1 - t * .84);
+    halo(ctx, 0, 0, 240, 198, '#ffc459', flash);
+    halo(ctx, 0, 6, 28 + 45 * t, 238, '#fff1ae', flash);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 96; i++) {
+      const age = t - i % 13 * .035;
+      if (age <= 0) continue;
+      const angle = i * 2.39996;
+      const speed = 78 + i * 157 % 256;
+      const vx = Math.sin(angle) * speed;
+      const vy = Math.cos(angle) * speed * .66 - 141;
+      const x = vx * age;
+      const y = vy * age + age * age * 206;
+      ctx.globalAlpha = Math.min(1, age * 12) * Math.max(0, 1 - age * .59);
+      ctx.strokeStyle = i % 4 ? '#ffe3a0' : '#fff9e7';
+      ctx.lineWidth = 1 + i % 3;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - vx * .024, y - (vy + 412 * age) * .024);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = '#030914';
+  ctx.globalAlpha = ease(Math.max(0, (time - 1.12) / (CURTAIN - 1.12))) * .86;
+  ctx.fillRect(0, 0, width, height);
   ctx.restore();
 }

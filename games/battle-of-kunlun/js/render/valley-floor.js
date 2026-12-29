@@ -223,7 +223,7 @@ export function drawArenaDeck(ctx, w, view) {
   if (w.weather) drawRiverWeather(ctx, w, view);
   if (w.weather && sheet) drawValleyLife(ctx, w, view);
   drawLairReliefs(ctx, w.neutrals, view);
-  drawCampSigns(ctx, w, view);
+  if (!view.clean) drawCampSigns(ctx, w, view);
   ctx.restore();
 }
 

@@ -373,6 +373,7 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null, aimDista
     mech.blazeDropCd = 0;
     applyTacticalBuff(world, mech, { shieldDur: 1.25, clearStun: true }, mech);
     blastOpposingRadius(world, mech.x, mech.y, mech.id, mech.team ?? TEAM_RED, {
+      ultimate: true,
       radius: Math.round(180 * tier.scale),
       push: 90,
       slowDur: 0.48,

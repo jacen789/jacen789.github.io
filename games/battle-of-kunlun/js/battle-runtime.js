@@ -5,6 +5,7 @@ export { SimulationWorld } from './engine/world.js';
 export { GameRenderer } from './render/renderer.js';
 export { SoundEngine } from './audio/sound-engine.js';
 export { InputController } from './ui/input.js';
+export { Theater } from './ui/theater.js';
 export { HudView } from './ui/hud.js';
 export { bindSignals } from './ui/signals.js';
 export { bindBattleLog } from './ui/battle-log.js';

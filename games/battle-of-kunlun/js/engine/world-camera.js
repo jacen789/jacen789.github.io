@@ -7,6 +7,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { audience, CURTAIN, ease } from '../core/director.js';
 import { feedingChannel } from '../core/wild-habits.js';
 import { clamp } from '../core/math.js';
 import { fordPoint } from '../core/stone-ford.js';
@@ -228,7 +229,9 @@ export function canFollowAlly(world) {
 export function followAlly(world, choice) {
   const pilot = world.getLocalMech();
   if (!pilot) return false;
+  const film = audience(world);
   if (choice === null) {
+    if (film) film.automatic = false;
     setCameraPeek(world, null);
     snapCameraToLocal(world);
     return true;
@@ -252,6 +255,7 @@ export function followAlly(world, choice) {
   }
   if (!target) return false;
   setCameraPeek(world, null);
+  if (film) film.automatic = false;
   world._camAlly = target.heroIdx;
   snapCamera(world, target);
   world.showBanner?.('跟随 · ' + HERO_ROSTER[target.heroIdx].name, '#a5f3fc', 1.1);
@@ -259,6 +263,8 @@ export function followAlly(world, choice) {
 }
 
 export function snapCameraToLocal(world) {
+  // A recall, portal or respawn by the AI pilot is not a request to cut.
+  if (world.cinema && audience(world)?.automatic) return;
   if (world._camAlly != null) setCameraPeek(world, null);
   world._camAlly = null;
   snapCamera(world, world.getLocalMech());
@@ -284,7 +290,28 @@ function snapCamera(world, local) {
     local.y + world._camAimPanY - viewSign(local.team) * HEADROOM, viewW, viewH);
 }
 
+// Use the display clock, never the number of simulation substeps.
+export function projectShot(world, dt) {
+  const end = world.finale;
+  const film = audience(world);
+  let x, y, zoom;
+  if (end && !world.duelMode) {
+    const t = ease(Math.min(1, end.time / (CURTAIN * .44)));
+    x = end.x + (end.base.x - end.x) * t;
+    y = end.y + (end.base.y - 65 * viewSign(world.getLocalMech().team) - end.y) * t;
+    zoom = end.zoom + (1.43 - end.zoom) * t + end.time * .09;
+  } else if (film?.automatic) {
+    film.frame(world, dt);
+    x = film.x;
+    y = film.y;
+    zoom = film.zoom;
+  } else return;
+  world.camZoom = zoom;
+  frameCamera(world, x, y, (world._viewLogicalW || CANVAS_W) / zoom, (world._viewLogicalH || CANVAS_H) / (zoom * GROUND_SCALE));
+}
+
 export function updateWorldCamera(world, dt) {
+  if (world.cinema && audience(world)?.automatic) return;
   const pilot = world.getLocalMech();
   if (!pilot) return;
   let local = pilot;

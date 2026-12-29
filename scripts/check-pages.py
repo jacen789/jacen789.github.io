@@ -2766,6 +2766,101 @@ def check_missing_bookmarks(browser, base):
     print('Broken bookmarks, deep links and private URL parameters passed', flush=True)
 
 
+def check_cinema(browser, base):
+    page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True,
+                            service_workers='block')
+    page.set_default_timeout(9000)
+    errors = track_failures(page)
+    try:
+        page.goto(base + GAME + '?demo=1')
+        page.wait_for_function(APP + '?.world?.cinema && !document.querySelector("#film-skip").hidden')
+        assert page.locator('.app-shell').get_attribute('data-film') == 'pure'
+        assert not page.locator('#hud-strip').is_visible()
+        assert not page.locator('#mobile-right').is_visible()
+        press(page, '#film-skip', True)
+        page.locator('#playback').wait_for()
+        buttons = ['#film-' + name for name in ('play', 'speed', 'director', 'mode', 'take', 'leave')]
+        check_hits(page, buttons, minimum=44)
+        press(page, '#film-play', True)
+        page.wait_for_function(APP + '.world.state === "paused"')
+        pause_at = page.evaluate(APP + '.world.simTime')
+        press(page, '#film-speed', True)
+        assert page.evaluate(APP + '.world.cinema.rate') == 2
+        assert page.evaluate(APP + '.world.simTime') == pause_at
+        press(page, '#film-play', True)
+        page.wait_for_function(APP + '.world.simTime > ' + str(pause_at))
+        press(page, '#film-mode', True)
+        assert page.locator('#hud-strip').is_visible()
+        press(page, '#film-director', True)
+        page.keyboard.press('Tab')
+        page.wait_for_function(APP + '.world._camAlly != null')
+        assert not page.evaluate(APP + '.world.cinema.automatic')
+        press(page, '#film-mode', True)
+        press(page, '#film-director', True)
+        # Advance only presentation time to check inactivity, not an entire match.
+        page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
+            app.theater.tick(3.1);
+            w.cinema.mark(w.getLocalMech(), '夔鼓裂山 · 两岸开道', 42, true);
+        }""")
+        page.locator('#chapter[data-line]').wait_for()
+        assert page.locator('#theater[data-idle]').count()
+        page.touchscreen.tap(454, 155)
+        page.wait_for_function('!document.querySelector("#theater").hasAttribute("data-idle")')
+        assert page.evaluate(APP + '.world.aiEnabled')
+        press(page, '#film-take', True)
+        assert page.evaluate("""() => {
+            const {world: w, renderer: r} = window.__BATTLE_OF_KUNLUN__;
+            return !w.cinema && !w.aiEnabled && !w._camPeek && w._camAlly == null &&
+              r.camera.camZoom === w.camZoom && w.mechs.length === 10 &&
+              !r.targets.some(t => t.actor.heroIdx != null && t.actor.team !== w.getLocalMech().team);
+        }""")
+        assert page.locator('#hud-strip').is_visible() and page.locator('#mobile-right').is_visible()
+        assert not page.locator('#playback').is_visible()
+        page.evaluate(APP + '.setAI(true)')
+        assert not page.evaluate(APP + '.world.cinema')
+
+        def end_match():
+            page.evaluate("""() => {
+                const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
+                w.awaitingPilot = false;
+                const tree = w.structures.find(s => s.kind === 'base' && s.team !== w.getLocalMech().team);
+                tree.hp = 0;
+                tree.destroyed = true;
+                w.checkTeamVictory();
+                app._tick(.04);
+            }""")
+
+        page.evaluate(APP + '.setAI(false)')
+        end_match()
+        assert page.evaluate('!!' + APP + '.world.finale')
+        assert not page.locator('#overlay-gameover').is_visible()
+        assert not page.locator('#theater[data-wide]').count()
+        page.keyboard.press('Enter')
+        page.locator('#overlay-gameover.visible').wait_for()
+        assert '再来一局' in page.locator('#btn-play-again').text_content()
+
+        page.emulate_media(reduced_motion='reduce')
+        page.wait_for_function(APP + '.renderer._reducedMotion')
+        page.evaluate(APP + '.startGame(true)')
+        assert page.evaluate(APP + '.world.cinema.intro') == 0
+        assert not page.locator('#film-skip').is_visible()
+        resize(page, 568, 320)
+        check_hits(page, buttons, minimum=44)
+        end_match()
+        assert not page.evaluate(APP + '.world.finale')
+        page.locator('#overlay-gameover.visible').wait_for()
+        assert '连播下一场' in page.locator('#btn-play-again').text_content()
+        press(page, '#btn-play-again', True)
+        page.wait_for_function(APP + '.world.cinema?.automatic')
+        page.keyboard.press('w')
+        assert not page.evaluate(APP + '.world.cinema')
+        assert not page.evaluate(APP + '.world.aiEnabled')
+    finally:
+        page.close()
+        assert not errors, errors
+
+
 def check_preferences_page(browser, base):
     page = browser.new_page(viewport=dict(width=844, height=390), is_mobile=True, has_touch=True)
     errors = track_failures(page)
@@ -2776,7 +2871,7 @@ def check_preferences_page(browser, base):
 
 # One group keeps dependent checks on the same page (notably the practice
 # and match control positions). Other groups can start from a clean profile.
-SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_preferences_page, check_restricted_browser)
+SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_cinema, check_preferences_page, check_restricted_browser)
 SCENES = {
     'play': (check_lobby, check_choices, check_room, check_split_aim, check_practice, check_match, check_report_practice),
     'guide': (check_overview, check_guide, check_observation, check_trials),

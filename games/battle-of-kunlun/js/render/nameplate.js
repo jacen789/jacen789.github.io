@@ -89,6 +89,7 @@ export function labelFits(view, x, depth, halfWidth, above, below) {
 // A fixed ground label belongs on its marker. It can go quiet when
 // clipped rather than drifting away from the spring, gate or nest.
 export function drawGroundLabel(ctx, view, marker, offset, text, color, nominal) {
+  if (view.clean) return;
   const size = fieldTextSize(view, nominal);
   const half = (captionWidth(ctx, text, size) / 2 + size * .15) / view.textScale;
   const height = size * .7 / view.textScale;

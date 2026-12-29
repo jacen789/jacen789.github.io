@@ -1,0 +1,261 @@
+import { audience, CURTAIN, Director } from '../core/director.js';
+import { projectShot } from '../engine/world-camera.js';
+import { HERO_ROSTER } from '../core/constants.js';
+import { terrainSheet } from '../render/sprites.js';
+import { keyAction } from './key-layout.js';
+
+// The director owns play time. These controls only live in the local
+// battle runtime, and never save a spectator speed or zoom preference.
+export class Theater {
+  constructor(app) {
+    this.app = app;
+    this.shell = app.hud.shell;
+    this.stage = document.getElementById('theater');
+    this.chapter = document.getElementById('chapter');
+    this.strip = document.getElementById('playback');
+    this.skip = document.getElementById('film-skip');
+    this.director = document.getElementById('film-director');
+    this.play = document.getElementById('film-play');
+    this.speed = document.getElementById('film-speed');
+    this.mode = document.getElementById('film-mode');
+    this.again = document.getElementById('btn-play-again');
+    app._listen(this.skip, 'click', () => this.skipScene());
+    app._listen(this.strip, 'click', e => {
+      const button = e.target.closest('button');
+      const film = audience(app.world);
+      if (!button || !film) return;
+      this.wake();
+      app.sound.unlock();
+      switch (button.id) {
+        case 'film-play': app.togglePause(); break;
+        case 'film-speed': this.cycleRate(); break;
+        case 'film-mode': this.swap(); break;
+        case 'film-take':
+          if (app.world.state === 'paused') app.togglePause();
+          app._handleManualTakeover();
+          break;
+        case 'film-leave': app.returnToMenu(); return;
+        case 'film-director':
+          film.automatic = !film.automatic;
+          app.world.setCameraPeek(null);
+          if (!film.automatic) app.world.snapCameraToLocal();
+          else {
+            app.world._camAlly = null;
+            film.current.x = app.world.camX;
+            film.current.y = app.world.camY;
+            film.current.zoom = app.world.camZoom;
+            film.held = 4;
+            film.fly = film.scan = 0;
+          }
+          this.showCamera(film);
+          break;
+      }
+      if (e.detail || !app.world.cinema) app.canvas.focus({ preventScroll: true });
+    });
+    app._listen(window, 'keydown', e => this.key(e), true);
+    app._listen(this.shell, 'pointermove', () => {
+      if (app.world.cinema) this.wake();
+    }, { passive: true });
+    app._listen(this.shell, 'pointerdown', e => {
+      if (!audience(app.world) || app.world.state !== 'playing') return;
+      this.wake();
+      // Re-project before a right-click order reads a world point.
+      // A plain touch wakes the strip. Swiping still takes control.
+      if (e.target === app.canvas && e.pointerType === 'mouse' &&
+          (e.altKey || e.button === 2 && app.clickMove)) app._handleManualTakeover();
+    }, true);
+    app._listen(this.strip, 'focusin', () => this.wake());
+  }
+
+  key(e) {
+    const { world } = this.app;
+    if (this.app._screenBlocked || (!world.cinema && !world.finale) || e.defaultPrevented ||
+        e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('dialog, input, select, textarea')) return;
+    if (world.finale) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) this.skipScene();
+      return;
+    }
+    const film = audience(world);
+    if (!film || world.state === 'gameover') return;
+    this.wake();
+    const { code, key } = keyAction(e);
+    if (world.state === 'paused' && code === 'KeyT') this.app.togglePause();
+    if (world.state === 'playing' && (/^(Arrow|Key[WASDQEFJHGZ]|Digit[1-7]|Shift)/.test(code) ||
+        /^[wasdqefjhgz1-7]$/.test(key))) {
+      this.app._handleManualTakeover();
+      return;
+    }
+    if (film.intro && world.state === 'playing') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) this.skipScene();
+    } else if (film.pure && code === 'KeyI' && world.state === 'playing') this.swap();
+  }
+
+  wake() {
+    const film = this.app.world.cinema;
+    if (!film) return;
+    this.hideAt = film.clock + 3;
+    if (this.stage.hasAttribute('data-idle')) this.stage.removeAttribute('data-idle');
+  }
+
+  start(watching) {
+    const { world, renderer } = this.app;
+    this.clear(watching);
+    this.again.firstChild.nodeValue = watching ? '连播下一场' : '再来一局';
+    if (!watching || !world.aiEnabled || world.duelMode || world.practice) return;
+    const film = world.cinema = new Director(world.getLocalMech(), renderer._reducedMotion);
+    this.shell.dataset.film = 'pure';
+    this.mode.textContent = '战术界面';
+    this.speed.textContent = '1×';
+    this.waitForValley = film.intro && !terrainSheet() ? 1 : 0;
+    this.stage.toggleAttribute('data-loading', this.waitForValley > 0);
+    this.showCamera(film);
+    this.wake();
+    this.skip.setAttribute('aria-label', '昆仑对战 · 跳过片头');
+    this.opening(film);
+    projectShot(world, 0);
+  }
+
+  clear(replay = false) {
+    this.replay = replay;
+    this.report = null;
+    this.app.world.cinema = this.app.world.finale = null;
+    delete this.shell.dataset.film;
+    this.skip.hidden = this.strip.hidden = true;
+    for (const key of ['idle', 'moment', 'wide', 'fade', 'paused', 'loading']) delete this.stage.dataset[key];
+    this.chapter.removeAttribute('data-line');
+    this.chapter.textContent = '';
+  }
+
+  takeControl() {
+    const { world, renderer, input } = this.app;
+    this.clear();
+    this.again.firstChild.nodeValue = '再来一局';
+    input.endPeek?.();
+    world.setCameraPeek(null);
+    world.snapCameraToLocal();
+    world._camPunchX = world._camPunchY = world._camZoomPunch = world._hitStopTimer = 0;
+    renderer.reset(world.getLocalMech().angle);
+    this.app.toggleLeaderboard(false);
+    this.app.updateTopBarClearance();
+    this.app.hud.syncSkillPads(world);
+    this.app.hud.syncHUD(world, { multiplayerActive: false, bestKills: this.app.bestKills });
+    this.app.renderWorld();
+  }
+
+  cycleRate() {
+    const film = audience(this.app.world);
+    if (!film) return;
+    film.rate = film.rate === 2 ? .5 : film.rate * 2;
+    this.speed.textContent = film.rate + '×';
+  }
+
+  swap() {
+    const film = audience(this.app.world);
+    this.app.toggleLeaderboard(false);
+    this.app.world.setCameraPeek(null);
+    film.pure = !film.pure;
+    this.shell.dataset.film = film.pure ? 'pure' : 'tactical';
+    this.mode.textContent = film.pure ? '战术界面' : '剧场纯享';
+    this.app.updateTopBarClearance();
+    this.app.renderWorld();
+  }
+
+  showCamera(film) {
+    const id = this.app.world._camAlly;
+    this.follow = id;
+    this.automatic = film.automatic;
+    this.director.textContent = film.automatic ? '导播' : '跟' + HERO_ROSTER[id ?? this.app.soloHeroIdx].name;
+    this.director.title = film.automatic ? '跟随所选神兽 · Tab 换兽' : '切回自动导播';
+    this.director.setAttribute('aria-label', this.director.textContent + ' · ' + this.director.title);
+    this.director.setAttribute('aria-pressed', String(film.automatic));
+  }
+
+  syncPause() {
+    const paused = this.app.world.state === 'paused';
+    this.stage.toggleAttribute('data-paused', paused);
+    this.play.setAttribute('aria-label', paused ? '播放' : '暂停');
+    this.play.title = (paused ? '播放' : '暂停') + ' (P)';
+    this.wake();
+    this.opening(this.app.world.cinema);
+  }
+
+  opening(film) {
+    const intro = film.intro > 0 && this.app.world.state === 'playing';
+    this.skip.hidden = !intro;
+    this.strip.hidden = intro;
+    this.stage.toggleAttribute('data-fade', film.intro < .5);
+  }
+
+  skipScene() {
+    const { world } = this.app;
+    this.app.sound.unlock();
+    if (world.finale) return this.present();
+    const film = audience(world);
+    if (!film?.intro) return;
+    film.intro = 0;
+    this.stage.removeAttribute('data-loading');
+    this.opening(film);
+    this.wake();
+    projectShot(world, 1);
+    this.app.canvas.focus({ preventScroll: true });
+  }
+
+  tick(dt) {
+    const { world, renderer } = this.app;
+    if (world.finale) {
+      world.finale.time += dt;
+      if (renderer._reducedMotion || world.finale.time >= CURTAIN) return this.present();
+      projectShot(world, dt);
+      return;
+    }
+    const film = audience(world);
+    if (!film || world.state !== 'playing') return;
+    const opening = film.intro > 0;
+    if (opening && this.waitForValley > 0) {
+      this.waitForValley = renderer._reducedMotion || terrainSheet() ? 0 : this.waitForValley - dt;
+      if (this.waitForValley > 0) return;
+      this.stage.removeAttribute('data-loading');
+    }
+    film.tick(world, dt, renderer._reducedMotion);
+    if (opening) {
+      this.opening(film);
+      this.wake();
+    }
+    projectShot(world, dt);
+    if (this.follow !== world._camAlly || this.automatic !== film.automatic) this.showCamera(film);
+    const line = film.pure && !film.intro ? film.caption : '';
+    if (line && line !== this.chapter.textContent) this.chapter.textContent = line;
+    this.chapter.toggleAttribute('data-line', Boolean(line));
+    this.stage.toggleAttribute('data-moment', film.slow > 0);
+    this.stage.toggleAttribute('data-idle', film.clock >= this.hideAt && !this.strip.contains(document.activeElement));
+  }
+
+  // The result is already recorded. Only its presentation may be deferred.
+  finish(report) {
+    const { world, renderer } = this.app;
+    const base = world.structures.find(s => s.kind === 'base' && s.team !== world.winnerTeam);
+    const wide = audience(world)?.pure;
+    this.replay = Boolean(audience(world));
+    this.app.world.cinema = null;
+    this.report = report;
+    if (!base || world.duelMode || world.practice || renderer._reducedMotion) return this.present();
+    world.finale = { base, x: world.camX, y: world.camY, zoom: world.camZoom, time: 0 };
+    this.strip.hidden = true;
+    this.chapter.removeAttribute('data-line');
+    this.stage.removeAttribute('data-moment');
+    this.skip.hidden = false;
+    this.shell.dataset.film = 'end';
+    this.stage.toggleAttribute('data-wide', !!wide);
+    this.skip.setAttribute('aria-label', '跳过落幕，查看战报');
+  }
+
+  present() {
+    const report = this.report;
+    this.clear(this.replay);
+    report?.();
+  }
+}

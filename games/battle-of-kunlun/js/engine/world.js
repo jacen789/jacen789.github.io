@@ -357,6 +357,8 @@ export class SimulationWorld {
   }
 
   _resetMatchState(withArena = true) {
+    this.cinema = this.finale = null;
+    this.pendingReport = false;
     this.ai.reset();
     this.simTime = 0;
     this.weather = withArena ? updateMatchWeather({}, 0) : null;

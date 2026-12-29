@@ -140,6 +140,7 @@ export function showBossEvent(world, camp, { phase, team, enraged }) {
   if (phase === 'soon') {
     world.showBanner?.(`${camp.name}将在 ${BOSS_WARNING_SECONDS} 秒后现身`, camp.accent, 2);
   } else if (phase === 'spawn') {
+    world.cinema?.mark(camp, camp.kind === 'tyrant' ? '烛龙睁目 · 昆仑生明' : '穷奇出山 · 百兽避野', 25);
     world.pushSound?.('bossSpawn');
     world.addMinimapPing?.(camp.x, camp.y, camp.color, 34, 1.8);
     world.showBanner?.(`${enraged ? '狂怒' : ''}${camp.name}已现身`, camp.accent, 2.2);
@@ -204,6 +205,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     const killerTeam = attacker ? attacker.team : (Number.isInteger(opts.ownerTeam) ? opts.ownerTeam : camp.lastHitByTeam);
     recordHunt(world, camp, killerTeam, attacker);
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    if (isBoss) world.cinema?.mark(camp, camp.kind === 'tyrant' ? '烛龙伏首 · 乘风而行' : '穷奇倒地 · 谁人夺牙', 50, true);
     if (isBoss) creditBoss(world, camp, killerTeam, attacker);
     world.spawnBurst?.(camp.x, camp.y, camp.color || '#38bdf8', isBoss ? 28 : camp.parentId ? 5 : 16);
     if (!camp.parentId && typeof world.addShockwave === 'function') {

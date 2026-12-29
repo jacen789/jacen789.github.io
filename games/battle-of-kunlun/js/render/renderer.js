@@ -1,4 +1,5 @@
 import { visibleCastTime } from '../core/beast-motion.js';
+import { audience } from '../core/director.js';
 import { observedField } from './scouting.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
@@ -28,7 +29,7 @@ import {
   drawEdgeRadar,
   drawMinimap,
   drawMultiplayerCanvasOverlay,
-  drawScreenVignette,
+  drawCurtain, drawScreenVignette,
   drawThumbZoneAlerts,
 } from './overlay.js';
 
@@ -168,6 +169,8 @@ export class GameRenderer {
   }
 
   reset(angleOrDir) {
+    this.targets.length = 0;
+    this.camera = null;
     this._passMotion = { times: [] };
     this._plateCover = new WeakMap();
     this._popupTracks = new WeakMap();
@@ -241,7 +244,9 @@ export class GameRenderer {
     if (local) this.headAngle = local.angle;
 
     const guided = isAssisted(world, local);
-    const shake = this._reducedMotion ? 0 : guided ? 0.3 : 1;
+    const film = audience(world);
+    const clean = film?.pure || world.finale;
+    const shake = this._reducedMotion || film || world.finale ? 0 : guided ? 0.3 : 1;
     const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
     const surveyed = observedField(world, myTeam);
     const field = sceneForTeam(surveyed, myTeam);
@@ -296,7 +301,7 @@ export class GameRenderer {
     const { bounds = [], map, notice, status, pads, cancel } = viewState.hudLayout || {};
     const stick = stickBounds(viewState.hudLayout, viewState.joyOrigin);
     const uiScale = Math.max(1, scale);
-    const panel = layoutStatusPanel(this._statusPanel,
+    const panel = clean ? null : layoutStatusPanel(this._statusPanel,
       world, local, status || map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
     // Drills have a single live prompt in the score slot.
     const banner = !world.practice && world.banner !== viewState.inlineSiege && world.banner;
@@ -307,7 +312,7 @@ export class GameRenderer {
     if (viewState.showThumbAlerts && stick) hudBounds.push(stick);
     if (viewState.touchAiming && cancel) hudBounds.push(cancel);
     // Keep alert slots in the label exclusion list, just like controls.
-    const thumbAlerts = viewState.showThumbAlerts && !local?.dead
+    const thumbAlerts = !clean && viewState.showThumbAlerts && !local?.dead
       ? planThumbAlerts(field, myTeam, camX, camY, zoom, lw, lh, { bounds: hudBounds, stick, pads, unit: uiScale })
       : [];
     if (thumbAlerts.length) hudBounds.push(...thumbAlerts);
@@ -316,7 +321,7 @@ export class GameRenderer {
     const plan = planAim(world, local, aim);
     this._minimapState.highContrast = this.highContrast;
     const view = {
-      highContrast: this.highContrast,
+      clean, highContrast: this.highContrast,
       // Practice can freeze its simulation while the player aims.
       surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveVisible: viewState.objectiveVisible,
@@ -349,7 +354,7 @@ export class GameRenderer {
       ctx.stroke();
       ctx.restore();
     }
-    if (!aim && (!world.practice || world.practice.scene === 'fang')) {
+    if (!clean && !aim && (!world.practice || world.practice.scene === 'fang')) {
       drawObjectiveCue(ctx, world, local, elapsed);
     }
     if (field.castFlares?.length) drawShotContacts(ctx, field.castFlares, view);
@@ -367,12 +372,18 @@ export class GameRenderer {
       drawAimGuides(ctx, world, local, aim, plan, view);
       ctx.restore();
     }
+    if (clean) {
+      ctx.restore();
+      if (world.finale) drawCurtain(ctx, world.finale, view);
+      ctx.restore();
+      return;
+    }
     drawTags(ctx, view);
     if (field.popups?.length) drawPopups(ctx, field.popups, view);
 
     ctx.restore();
 
-    drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
+    if (!film) drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
     drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh, hudBounds, uiScale, view);
     if (thumbAlerts.length) drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, true, lw, lh, thumbAlerts, uiScale, this.highContrast);
     if (!world.practice?.exchange) drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map, viewState.tacticalMap);

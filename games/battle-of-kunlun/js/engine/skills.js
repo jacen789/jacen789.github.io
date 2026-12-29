@@ -93,6 +93,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
       if (observer?.team === enemy) world.pushSound?.('enemyUlt', { skill: skillId, x, y });
       if (world.duelMode) world.pushNetFx('ultCue', -1, x, y, { team, heroIdx });
     }
+    world.cinema?.cast(mech, world.simTime);
     applySkillToMech(world, mech, skillId, aimAngle, aimDistance);
     recordCast(world, mech, s);
     mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
@@ -295,7 +296,8 @@ export function stepMechSkillTimers(world, mech, dt) {
       sendArc(world, mech, bestOpp, '#f43f5e', 'feather', .32);
       world.spawnBurst(bestOpp.x, bestOpp.y, '#f43f5e', 6, 1, { shape: 'spark', secondary: '#fef08a' });
       emitShockwave(world, bestOpp.x, bestOpp.y, 70, '#f43f5e', 'emp', { radius: 10, alpha: 0.7, decay: 2.8 });
-      damageMech(world, bestOpp, 12 + evo * 2, mech.id, '被鸾羽击倒', { color: '#f43f5e', mode: 'cut', ownerTeam: casterTeam });
+      const zap = damageMech(world, bestOpp, 12 + evo * 2, mech.id, '被鸾羽击倒', { color: '#f43f5e', mode: 'cut', ownerTeam: casterTeam });
+      world.cinema?.hit(mech.id, bestOpp, zap.dmg);
       if (world.state !== 'playing' || !world.mechs.includes(mech)) return;
       healMech(world, mech, 3, '#fb7185', mech);
     } else {
@@ -368,6 +370,7 @@ export function stepMechSkillTimers(world, mech, dt) {
     });
     if (evo >= 3) {
       blastOpposingRadius(world, mech.x, mech.y, mech.id, casterTeam, {
+        ultimate: true,
         radius: SKILL_CONFIG.greedBlastRadius,
         push: SKILL_CONFIG.greedBlastPush,
         slowDur: 0.45,

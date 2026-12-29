@@ -344,6 +344,7 @@ export function stepBarrageArrows(world, dt) {
       if (res.blocked) {
         deflect(ar, target, arDmgBase);
       } else {
+        if (ar.sustained) world.cinema?.hit(ar.owner, target, res.dmg);
         const caster = world.getMechById(ar.owner);
         if (overRidge && res.dmg > 0) recordNote(world, caster, 'feather', target);
         if (ar.hitCdRefund > 0 && caster && res.dmg > 0) {
