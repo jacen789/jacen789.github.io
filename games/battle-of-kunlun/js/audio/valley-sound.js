@@ -71,10 +71,12 @@ function hearsHoof(world, me, wave) {
 // The audio context belongs to the game. Buffer sources belong to this
 // single listener and are discarded on pause, backgrounding or mute.
 export class ValleySound {
-  constructor(ctx, bus, recordings) {
+  constructor(ctx, bus, recordings, ambience = bus) {
     this.recordings = recordings;
     this.ctx = ctx;
     this.bus = bus;
+    this.ambience = ambience;
+    this.effectsEnabled = true;
     this.buffers = new Map();
     this.voices = new Map();
     this.calls = new WeakMap();
@@ -111,6 +113,8 @@ export class ValleySound {
   }
 
   play(kind, volume, loop, side = 0, speed = 1) {
+    if (!loop && !this.effectsEnabled) return;
+    const destination = loop ? this.ambience : this.bus;
     const cut = weatherLoops[kind];
     const buffer = cut || kind === 'snow' ? this.recordings?.buffers.get('weather') : this.buffers.get(kind);
     if (!buffer || this.voices.has(kind)) return;
@@ -125,8 +129,8 @@ export class ValleySound {
     if (pan) {
       pan.pan.value = side;
       gain.connect(pan);
-      pan.connect(this.bus);
-    } else gain.connect(this.bus);
+      pan.connect(destination);
+    } else gain.connect(destination);
     const voice = { source, gain, pan };
     source.onended = () => this.release(kind, voice);
     this.voices.set(kind, voice);
@@ -175,7 +179,8 @@ export class ValleySound {
     }
   }
 
-  listen(world, heard) {
+  listen(world, heard, effects = true, ambience = true) {
+    this.effectsEnabled = effects;
     const me = world?.getLocalMech();
     if (!me || me.dead || world.state !== 'playing') return this.stop();
     this.prepare(world.weather);
@@ -197,8 +202,8 @@ export class ValleySound {
     if (now - this.last < .044) return;
     const dt = now - this.last;
     this.last = now;
-    const mix = fieldMix(world, me);
-    for (const kind of layers) this.fade(kind, mix[kind]);
+    const mix = ambience && fieldMix(world, me);
+    for (const kind of layers) this.fade(kind, ambience ? mix[kind] : 0);
 
     const walked = Math.hypot(me.x - this.x, me.y - this.y);
     this.x = me.x;
@@ -237,12 +242,14 @@ export class ValleySound {
     }
   }
 
-  stop() {
+  stop(channel) {
     if (!this.listener && !this.voices.size) return;
     for (const [kind, voice] of this.voices) {
+      if (channel && (channel === 'ambience') !== voice.source.loop) continue;
       voice.source.stop();
       this.release(kind, voice);
     }
+    if (channel) return;
     this.listener = null;
     this.last = -Infinity;
     this.travel = this.step = 0;

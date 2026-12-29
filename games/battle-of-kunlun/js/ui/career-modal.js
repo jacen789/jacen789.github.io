@@ -157,10 +157,36 @@ function renderMastery(store, selectHero) {
   }));
 }
 
+function renderRecent(matches = []) {
+  const panel = document.getElementById('career-recent');
+  if (!panel) return;
+  panel.hidden = !matches.length;
+  panel.open = false;
+  const modes = { solo: '单人', versus: '对抗', coop: '同队' };
+  panel.querySelector('summary').textContent = '最近战绩 · ' + matches.length + ' 场';
+  panel.querySelector('ol').replaceChildren(...matches.map(match => {
+    const { heroIdx, durationSec, win, kills, deaths, assists } = match;
+    const row = document.createElement('li');
+    const name = document.createElement('strong');
+    const time = Math.floor(durationSec / 60) + ':' + String(durationSec % 60).padStart(2, '0');
+    name.textContent = (win ? '胜' : '负') + ' · ' + HERO_ROSTER[heroIdx].name;
+    if (win) name.className = 'won';
+    const stats = document.createElement('span');
+    stats.textContent = kills + ' / ' + deaths + ' / ' + assists;
+    stats.setAttribute('aria-label', kills + ' 击败，' + deaths + ' 阵亡，' + assists + ' 助攻');
+    const meta = document.createElement('small');
+    meta.textContent = [modes[match.mode], SOLO_LEVELS[match.difficulty]?.name, time,
+      match.usedAI && '曾托管', match.isMvp && 'MVP'].filter(Boolean).join(' · ');
+    row.append(name, stats, meta);
+    return row;
+  }));
+}
+
 function renderCareerModal(careerStore, selectHero) {
   if (typeof document === 'undefined' || !careerStore) return;
   const s = careerStore.getSummary();
   renderMastery(careerStore, selectHero);
+  renderRecent(s.recentMatches);
   const statsEl = document.getElementById('career-stats');
   if (statsEl) {
     const cards = [

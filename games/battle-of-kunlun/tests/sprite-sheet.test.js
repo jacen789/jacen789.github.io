@@ -211,6 +211,9 @@ test('small cameras share one resized ground, zoom uses the original and late bi
   assert.equal(terrainSheet(.45), small);
   assert.equal(terrainSheet(.75), source);
   assert.equal(terrainSheet(.5), small);
+  releaseFigures({ changingDrill: true });
+  assert.equal(terrainSheet(.4), small);
+  assert.equal(jobs.length, 1);
   releaseFigures();
   assert.deepEqual(closed, ['ready']);
   assert.equal(terrainSheet(.4), source);

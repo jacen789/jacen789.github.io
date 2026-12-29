@@ -16,6 +16,11 @@ from playwright.sync_api import sync_playwright
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
+    # Match static Pages delivery. Reuse each loopback connection when
+    # loading the shell and media instead of creating a thread per file.
+    protocol_version = 'HTTP/1.1'
+    disable_nagle_algorithm = True
+
     def log_message(self, *args):
         pass
 
@@ -155,7 +160,8 @@ def check_hits(page, selectors, minimum=0):
             if (r.width < minimum || r.height < minimum ||
                 r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 ||
                 !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
-                return [selector, r.toJSON()];
+                return [selector, r.toJSON(), document.elementFromPoint(
+                    r.x + r.width / 2, r.y + r.height / 2)?.outerHTML.slice(0, 120)];
         }
     }""", [selectors, minimum])
     assert not error, (error, page.viewport_size)
@@ -915,6 +921,8 @@ def check_choices(page, touch):
             card.click();
             if (document.querySelector('#hero-spot-name').innerText !== card.querySelector('strong').innerText ||
                 !document.querySelector('#beast-tale').textContent.startsWith('《')) return false;
+            const difficulty = document.querySelector('#hero-difficulty');
+            if (!difficulty.offsetWidth || !difficulty.title || !/^上手(易|适中|难)$/.test(difficulty.textContent)) return false;
             const cue = document.querySelector('#try-cue').textContent;
             if (!cue || !document.querySelector('#try-skill').getAttribute('aria-label').includes(cue)) return false;
             cues.add(cue);
@@ -1280,15 +1288,15 @@ def check_landscape_hud(page, *, auto):
 
 
 def check_ai_controls(page):
-    page.locator('#btn-ai').tap()
+    press(page, '#btn-ai', True)
     page.wait_for_function(APP + '.world.aiEnabled')
     check_landscape_hud(page, auto=True)
     stance = page.evaluate(APP + '.world.aiStance')
-    page.locator('#btn-ai-stance').tap()
+    press(page, '#btn-ai-stance', True)
     assert stance != page.evaluate(APP + '.world.aiStance')
-    page.locator('#btn-ai-takeover').tap()
+    press(page, '#btn-ai-takeover', True)
     page.wait_for_function('!' + APP + '.world.aiEnabled')
-    page.locator('#hud-strip').tap()
+    press(page, '#hud-strip', True)
     visible_box(page, '#hud-score')
     check_tactical_map(page)
 
@@ -1302,9 +1310,9 @@ def check_tactical_map(page):
         }''')
         box = visible_box(page, '#tactical-map')
         assert box['width'] >= 200 and abs(box['width'] - box['height']) < 1, box
-        for side in ['ally', 'enemy']:
-            for stat in ['towers', 'jade']:
-                assert page.locator(f'#lb-{side}-{stat}').inner_text().isdigit()
+        figures = page.evaluate('''() => ['ally','enemy'].flatMap(side =>
+            ['towers','jade'].map(stat => document.getElementById('lb-' + side + '-' + stat).innerText))''')
+        assert all(n.isdigit() for n in figures), figures
 
     def check_names():
         # Exercise a crowded online roster without joining a public room,
@@ -1340,20 +1348,20 @@ def check_tactical_map(page):
     def check_log():
         check_hit(page, '#btn-lb-log')
         toggle = page.locator('#btn-lb-log')
-        toggle.tap()
+        press(page, '#btn-lb-log', True)
         assert page.locator('#lb-body').is_hidden()
         assert toggle.get_attribute('aria-expanded') == 'true'
         assert visible_box(page, '#log-list')['height'] >= 52
         for kind in ['status', 'boss', 'wild', 'hero', 'all']:
             tab = page.locator(f'.log-filters [data-kind={kind}]')
-            tab.tap()
+            press(page, f'.log-filters [data-kind={kind}]', True)
             assert tab.get_attribute('aria-pressed') == 'true'
             if kind == 'status':
                 assert page.locator('#log-list').get_attribute('aria-label') == '当前可见状态'
                 river = page.locator('#log-list .status-line').first
                 assert '弱水' in river.inner_text()
                 assert river.evaluate('line => [...line.children].every(s => s.scrollWidth <= s.clientWidth + 1)')
-        toggle.tap()
+        press(page, '#btn-lb-log', True)
         assert page.locator('#lb-body').is_visible()
         assert page.locator('#battle-log').is_hidden()
 
@@ -1373,28 +1381,27 @@ def check_tactical_map(page):
         assert page.locator('#tactical-map').is_hidden()
         assert page.locator('#lb-body').is_visible()
         check_names()
-        toggle.tap()
+        press(page, '#btn-lb-map', True)
         assert toggle.get_attribute('aria-expanded') == 'true'
         assert page.locator('#lb-body').is_hidden()
         loaded()
         assert before == visible_box(page, '#btn-lb-map')
-        page.locator('#map-target').tap()
-        for kind in ('rally', 'attack', 'retreat'):
-            check_hit(page, f'[data-signal={kind}]')
+        press(page, '#map-target', True)
+        check_hits(page, [f'[data-signal={kind}]' for kind in ('rally', 'attack', 'retreat')])
         if width == 568:
-            toggle.tap()
+            press(page, '#btn-lb-map', True)
             assert toggle.get_attribute('aria-expanded') == 'false'
-    page.locator('#btn-lb-toggle').tap()
+    press(page, '#btn-lb-toggle', True)
     page.locator('#arena-leaderboard').wait_for(state='hidden')
     # Closing from the map should reopen at the roster.
-    page.locator('#hud-strip').tap()
+    press(page, '#hud-strip', True)
     assert page.locator('#lb-body').is_visible() and page.locator('#tactical-map').is_hidden()
-    page.locator('#btn-lb-toggle').tap()
+    press(page, '#btn-lb-toggle', True)
     page.locator('#arena-leaderboard').wait_for(state='hidden')
     resize(page, 844, 390)
 
 
-def check_drag_cancel(page):
+def check_drag_cancel(page, mirrored=False):
     resize(page, 568, 320)
     session = page.context.new_cdp_session(page)
 
@@ -1409,9 +1416,16 @@ def check_drag_cancel(page):
     hp = visible_box(page, '#hud-hero-bar')
     drag('touchStart', start)
     page.wait_for_function(APP + '.renderer._skillAim?.slot === 1')
-    drag('touchMove', {'x': start['x'] - 31, 'y': start['y'] - 31})
+    drag('touchMove', {'x': start['x'] + (31 if mirrored else -31), 'y': start['y'] - 31})
     page.wait_for_function(APP + '.renderer._skillAim?.manual')
     assert not page.evaluate(APP + '.renderer._skillAim.cancelled')
+    # Aim is already in world coordinates. Project it back through the
+    # assigned team's half-turn before comparing it with the thumb.
+    assert page.evaluate('''right => {
+        const a = window.__BATTLE_OF_KUNLUN__, angle = a.renderer._skillAim.angle;
+        const sign = a.world.getLocalMech().team === 1 ? -1 : 1;
+        return sign * Math.sin(angle) < 0 && (sign * Math.cos(angle) > 0) === right;
+    }''', mirrored)
     assert visible_box(page, '#hud-hero-bar') == hp
     drag('touchMove', center('#skill-cancel-zone'))
     page.wait_for_function(APP + '.renderer._skillAim?.cancelled')
@@ -1458,7 +1472,7 @@ def check_map_drag(page):
         session.detach()
 
 
-def check_moving_stick(page):
+def check_moving_stick(page, mirrored=False):
     session = page.context.new_cdp_session(page)
     area = visible_box(page, '#joy-idle-guide')
     radar = visible_box(page, '#minimap-space')
@@ -1467,7 +1481,7 @@ def check_moving_stick(page):
         session.send('Input.dispatchTouchEvent', {'type': event, 'touchPoints': list(points)})
 
     start = {'id': 3, 'x': area['x'] + area['width'] / 2, 'y': area['y'] + area['height'] / 2}
-    moved = {'id': 3, 'x': start['x'] + 77, 'y': start['y'] - 46}
+    moved = {'id': 3, 'x': start['x'] + (-77 if mirrored else 77), 'y': start['y'] - 46}
     peek = {'id': 9, 'x': radar['x'] + radar['width'] * .87, 'y': radar['y'] + radar['height'] * .15}
     try:
         drag('touchStart', start)
@@ -1479,6 +1493,8 @@ def check_moving_stick(page):
                 Math.abs(box.x * innerWidth / a.renderer.logicalW - dom.x) < 1 &&
                 Math.abs(box.y * innerHeight / a.renderer.logicalH - dom.y) < 1;
         }""")
+        if mirrored:
+            assert page.evaluate('Math.cos(' + APP + '.input._moveSources.joy.angle) < 0')
         drag('touchStart', moved, peek)
         page.wait_for_function(APP + '.world._camPeek?.active')
         assert page.evaluate(APP + '.input._moveSources.joy.active')
@@ -1513,7 +1529,7 @@ def check_hud_insets(page):
     session.detach()
 
 
-def check_quick_orders(page, touch):
+def check_quick_orders(page, touch, mirrored=False):
     pilot = APP + '.world.getLocalMech()'
     signal = APP + '.world.teamSignals[' + pilot + '.team]'
     if touch:
@@ -1532,7 +1548,7 @@ def check_quick_orders(page, touch):
                 def touch_event(kind, points):
                     session.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=points))
                 touch_event('touchStart', [dict(x=x, y=y)])
-                touch_event('touchMove', [dict(x=x - 40, y=y + 34)])
+                touch_event('touchMove', [dict(x=x + (40 if mirrored else -40), y=y + 34)])
                 page.wait_for_selector('#quick-signal[data-pick="retreat"]')
                 touch_event('touchCancel' if cancel else 'touchEnd', [])
                 page.wait_for_selector('#quick-signal[data-pick]', state='detached')
@@ -1773,9 +1789,15 @@ def check_impact_edges(page):
     assert not rings, rings
 
 
-def check_mountain_weather(page, url, touch):
-    response = page.goto(url + '?roam=夫诸&site=crag&weather=storm')
+def open_offline_scene(page, link):
+    # Navigation, SW delivery and scene construction are all real. Each
+    # caller waits for the actual playable state, independent of onload.
+    response = page.goto(link, wait_until='commit')
     assert response.ok and response.from_service_worker
+
+
+def check_mountain_weather(page, url, touch):
+    open_offline_scene(page, url + '?roam=夫诸&site=crag&weather=storm')
     page.wait_for_function(APP + '?.world?.practice?.roam?.hold && ' + APP + '.world.weather.condition === "storm"')
     assert page.locator('#practice-title').inner_text() == '章莪·雷雨'
     # Thunderstorms wet the seam, so a lone F suffices. The reverse
@@ -1815,30 +1837,26 @@ def check_study_links(page, url, touch):
     # Offline links use the existing shell. A lesson is a temporary hero choice.
     page.goto(url)
     press(page, 'button.hero-card[data-hero-idx="7"]', touch)
-    response = page.goto(url + '?lesson=夔')
-    assert response.ok and response.from_service_worker
+    open_offline_scene(page, url + '?lesson=夔')
     page.wait_for_function(APP + '?.practice?.lesson?.mode === "watch"')
     assert page.locator('#combo-keys kbd').all_text_contents() == ['E', 'Q']
     press(page, '#practice-close', touch)
     assert page.evaluate(APP + '.soloHeroIdx === 6')
     for subject, keys in [('J', 'J'), ('trait', 'EQF'), ('counter', 'FEQ'), ('special', 'QE')]:
-        response = page.goto(url + '?lesson=夔&show=' + subject)
-        assert response.ok and response.from_service_worker
+        open_offline_scene(page, url + '?lesson=夔&show=' + subject)
         page.wait_for_function(APP + '?.practice?.lesson?.mode === "watch"')
         assert page.locator('#combo-keys kbd').all_text_contents() == list(keys)
         press(page, '#practice-close', touch)
-    page.goto(url + '?observe=1')
+    open_offline_scene(page, url + '?observe=1')
     page.wait_for_function(APP + '?.practice?.camp?.kind === "blue_buff"')
     assert page.evaluate(APP + '.soloHeroIdx === 7')
     press(page, '#practice-close', touch)
-    response = page.goto(url + '?observe=何罗鱼')
-    assert response.ok and response.from_service_worker
+    open_offline_scene(page, url + '?observe=何罗鱼')
     page.wait_for_function(APP + '?.practice?.camp?.kind === "heluo"')
     assert page.evaluate(APP + '.soloHeroIdx === 7')
     assert page.locator('#practice-tide').inner_text() == '雨歇'
     press(page, '#practice-close', touch)
-    response = page.goto(url + '?roam=文鳐鱼')
-    assert response.ok and response.from_service_worker
+    open_offline_scene(page, url + '?roam=文鳐鱼')
     page.wait_for_function(APP + '?.world?.practice?.roam?.site === "mulberry"')
     press(page, '#practice-scene', touch)
     page.locator('#valley-atlas[open]').wait_for()
@@ -2081,6 +2099,42 @@ def check_lobby(page, touch):
     press(page, '#solo-dialog [data-dismiss]', touch)
 
 
+def check_play_settings(page):
+    # One persisted preference set, two fresh game controllers. The
+    # phone keeps its screen axes even when the controls change sides.
+    press(page, '#arena-settings summary', True)
+    page.locator('#arena-settings[open] #btn-left-hand').wait_for()
+    check_hits(page, ['#btn-sound', '#btn-bgm', '#sfx-volume', '#music-volume',
+                      '#btn-left-hand', '#btn-contrast'], minimum=44)
+    page.locator('#sfx-volume').fill('32')
+    page.locator('#music-volume').fill('64')
+    assert page.locator('.volume-control output').all_text_contents() == ['32%', '64%']
+    for button, enabled in (('#btn-sound', 'enabled'), ('#btn-bgm', 'bgmEnabled')):
+        press(page, button, True)
+        assert not page.evaluate(APP + '.sound.' + enabled)
+        press(page, button, True)
+        assert page.evaluate(APP + '.sound.' + enabled)
+    press(page, '#btn-contrast', True)
+    press(page, '#btn-left-hand', True)
+    assert page.locator('#btn-left-hand').get_attribute('aria-pressed') == 'true'
+    press(page, '#arena-settings summary', True)
+    page.locator('#btn-left-hand').wait_for(state='hidden')
+    selectors = ['#btn-attack', '#btn-skill-1', '#btn-skill-2', '#btn-phase',
+                 '#btn-recover', '#quick-signal', '#hud-strip', '#arena-settings summary']
+    check_hits(page, selectors, minimum=44)
+    assert page.evaluate("""() => {
+        const a = window.__BATTLE_OF_KUNLUN__;
+        const edge = id => document.querySelector(id).getBoundingClientRect();
+        return a.renderer.highContrast && a.sound.sfxVolume === .32 && a.sound.musicVolume === .64 &&
+            edge('#joy-pad').left > innerWidth / 2 && edge('#minimap-space').left > innerWidth / 2 &&
+            edge('#btn-attack').right < innerWidth / 2 && edge('#btn-recall').right < innerWidth / 2;
+    }""")
+    check_quick_orders(page, True, mirrored=True)
+    check_drag_cancel(page, mirrored=True)
+    check_hits(page, selectors, minimum=44)
+    check_moving_stick(page, mirrored=True)
+
+
 def check_preferences(page, base):
     # Capture API calls without relying on a physical display or battery policy.
     page.add_init_script("""
@@ -2104,7 +2158,9 @@ def check_preferences(page, base):
       localStorage.setItem('battle_of_kunlun_best_kills', '7');
       localStorage.setItem('battle_of_kunlun_career_v1', JSON.stringify({
         v: 1, matches: 3, wins: 2, soloLevels: {expert: {matches: 2, wins: 1}}, heroExp: {'4': 50, '19': 105},
-        heroMatches: {'4': 1, '19': 2}, heroWins: {'4': 1, '19': 1}, unlocked: ['first_win']
+        heroMatches: {'4': 1, '19': 2}, heroWins: {'4': 1, '19': 1}, unlocked: ['first_win'],
+        recentMatches: [{heroIdx: 19, win: true, mode: 'coop', difficulty: 'expert',
+            usedAI: false, isMvp: true, kills: 1, deaths: 2, assists: 9, durationSec: 386}]
       }));
     """)
     page.locator('#btn-career').tap()
@@ -2159,6 +2215,16 @@ def check_preferences(page, base):
     assert page.locator('.career-pilot strong').all_text_contents() == ['乘黄', '应龙']
     assert '2 场 1 胜' in page.locator('.career-pilot').first.inner_text()
     assert '熟练度 105' in page.locator('.career-pilot').first.inner_text()
+    assert page.locator('.hero-card .mastery-mark').count() == 2
+    rank = page.locator('.hero-card[data-hero-idx="19"]')
+    assert rank.locator('.mastery-mark').get_attribute('data-level') == '3'
+    assert '熟练度 3 级' in rank.get_attribute('aria-label')
+    assert not page.locator('#career-recent').evaluate('el => el.open')
+    press(page, '#career-recent summary', True)
+    page.locator('#career-recent li').wait_for()
+    result = page.locator('#career-recent li').inner_text()
+    for text in ['胜 · 乘黄', '1 / 2 / 9', '同队 · 强敌 · 6:26 · MVP']:
+        assert text in result, result
     assert count_visible_screen_controls(page) == 1
     check_hit(page, '#btn-career-close')
     page.locator('.career-pilot').first.tap()
@@ -2170,11 +2236,18 @@ def check_preferences(page, base):
     page.wait_for_function(APP + ".world?.state === 'playing'")
     page.wait_for_timeout(200)
     assert page.evaluate('locks') == 0
+    check_play_settings(page)
+    resize(page, 844, 390)
     page.goto(base + '#game-backup')
     page.locator('#wake-play').check()
     page.goto(base + GAME)
     page.locator('#btn-start').tap()
     page.wait_for_function('locks === 1')
+    assert page.evaluate('''() => {
+        const a = window.__BATTLE_OF_KUNLUN__;
+        return !!document.querySelector('.app-shell.left-hand.high-contrast') &&
+            a.renderer.highContrast && a.sound.sfxVolume === .32 && a.sound.musicVolume === .64;
+    }''')
     page.locator('#btn-pause').tap()
     page.wait_for_function('locks === 0')
     page.locator('#btn-resume').tap()
@@ -2292,6 +2365,9 @@ def check_updating_game(browser):
     previous = previous.encode()
 
     class Upgrading(QuietHandler):
+        # The simulated failures and old shell end at connection close.
+        protocol_version = "HTTP/1.0"
+
         def do_GET(self):
             if self.path == '/' + GAME + 'sw.js' and not published.is_set():
                 self.send_response(200)
@@ -2458,14 +2534,18 @@ def check_portal(browser, base):
         page.locator('#map-overlay polygon').wait_for()
         page.locator('#arena-info').evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")
         fixed = page.locator('[data-view=river]').bounding_box()
-        for mode, label in [('lane', '外门'), ('boss', '穷奇'), ('brush', '草丛'), ('river', '弱水')]:
-            control = '[data-view=' + mode + ']'
-            check_hit(page, control)
-            press(page, control, True)
-            # Snapshot the same frame in a single browser round trip.
-            layer = page.evaluate("""selector => {
+        # Real taps exercise every layer in both orientations. At the
+        # additional widths, batch the same DOM actions and hit tests
+        # in one turn, retaining every layer's geometry and content.
+        modes = [('lane', '外门'), ('boss', '穷奇'), ('brush', '草丛'), ('river', '弱水')]
+        snapshot = """([selectors, activate]) => selectors.map(selector => {
                 const $ = s => document.querySelector(s);
                 const panel = $('#arena-info'), svg = $('#map-overlay'), button = $(selector);
+                const r = button.getBoundingClientRect();
+                if (!button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2)) ||
+                    button.disabled || r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+                    throw Error('Unreachable map control ' + selector);
+                if (activate) button.click();
                 const count = sel => svg.querySelectorAll(sel).length;
                 return {
                     stable: panel.scrollHeight === panel.clientHeight &&
@@ -2478,7 +2558,17 @@ def check_portal(browser, base):
                     bushes: count('[data-bush]'), gates: count('[data-gate]'),
                     radii: Array.from(svg.querySelectorAll('[data-range]'), n => Number(n.getAttribute('r')))
                 };
-            }""", control)
+            })"""
+        selectors = ['[data-view=' + mode + ']' for mode, _ in modes]
+        if (width, height) in [(320, 568), (640, 360)]:
+            layers = []
+            for control in selectors:
+                check_hit(page, control)
+                press(page, control, True)
+                layers.extend(page.evaluate(snapshot, [[control], False]))
+        else:
+            layers = page.evaluate(snapshot, [selectors, True])
+        for (mode, label), layer in zip(modes, layers, strict=True):
             assert layer['stable'] and layer['active'], (mode, page.viewport_size)
             assert all(abs(fixed[k] - layer['after'][k]) < 1 for k in fixed)
             labels, note = layer['labels'], layer['note']
@@ -2552,6 +2642,7 @@ SCENES = {
 }
 # A nested assertion needs the same scene, inputs and transitions as its parent.
 NESTED = {
+    check_preferences_page: (check_preferences, check_play_settings),
     check_lobby: (check_gate,),
     check_room: (check_rematch_layout, check_room_insets),
     check_practice: (check_drag_cancel, check_positioning, check_body_block),
@@ -2561,12 +2652,38 @@ NESTED = {
 }
 
 
+def pace_background_paints(page):
+    # The tests assert frames, not frame rate. While the driver queries
+    # the DOM, keep running the real simulation, audio and HUD on every
+    # tick but batch redundant intermediate canvas paints. Never defer
+    # a scene change, resize, targeting, camera peek or physical joystick.
+    page.evaluate("""() => {
+        const app = window.__BATTLE_OF_KUNLUN__;
+        const proto = Object.getPrototypeOf(app), paint = proto.renderWorld;
+        let last, layout, scene, board;
+        proto.renderWorld = function () {
+            const now = performance.now();
+            const expanded = this.hud.leaderboardExpanded;
+            if (this.world.state === 'playing' && scene === this.world && this.renderer.camera &&
+                this._hudLayout === layout && expanded === board && !this.renderer._skillAim &&
+                !this.world._camPeek && !this.input.joyOrigin && now - last < 120) return;
+            scene = this.world;
+            layout = this._hudLayout;
+            board = expanded;
+            last = now;
+            return paint.call(this);
+        };
+    }""")
+
+
 def check_device(browser, base, device, steps):
     touch = device == 'mobile'
+    # Exercise both full and reduced backing-store paths at the same CSS viewports.
+    reduced = steps[0] in (*SCENES['guide'], *SCENES['lessons'], check_offline)
     context = browser.new_context(viewport=dict(width=360, height=640) if touch else dict(width=1366, height=768),
                                   is_mobile=touch, has_touch=touch, reduced_motion='reduce',
                                   service_workers='allow' if check_offline in steps else 'block',
-                                  device_scale_factor=.5 if steps[0] in (check_trials, check_overview, check_lesson) else 1)
+                                  device_scale_factor=.5 if reduced else 1)
     try:
         if any(s in steps for s in (check_lobby, check_match, check_report_practice, check_fullscreen, check_quick_orders)):
             page, errors = open_lobby(context, base, touch)
@@ -2579,6 +2696,8 @@ def check_device(browser, base, device, steps):
             page.goto(base + GAME)
             page.wait_for_function(APP + '?.lobby')
         page.evaluate('document.fonts.ready')
+        if check_offline not in steps:
+            pace_background_paints(page)
         training = None
         for step in steps:
             start = monotonic()
@@ -2683,6 +2802,13 @@ def main():
                 direct = (check_clock, check_quick_orders, check_fullscreen)
                 steps.append(children[0] if len(children) == 1 and children[0] in direct else case)
         if steps:
+            if name == 'lessons':
+                # Within the same input profile the last drill goes back
+                # to the roster. Reuse its decoded valley and app modules.
+                for owner, course in groups:
+                    if device == owner and course[0] in SCENES['guide']:
+                        course.extend(steps)
+                        return
             groups.append((device, steps))
 
     devices = [args.device] if args.device else ['mobile', 'desktop']
@@ -2706,7 +2832,23 @@ def main():
     if jobs == 1:
         run_groups(groups)
     else:
-        lanes = [groups[i::jobs] for i in range(jobs)]
+        # Front-load the two long battles and the interactive courses.
+        # Distribute the independent checks by measured relative work,
+        # so one worker doesn't inherit the phone fight and both installs.
+        def cost(group):
+            device, steps = group
+            if check_match in steps:
+                return 15 if device == 'mobile' else 9
+            if check_trials in steps:
+                return 12 if check_lesson in steps else 7
+            if check_offline in steps:
+                return 6
+            return len(steps) + 1
+        lanes, loads = [[] for _ in range(jobs)], [0] * jobs
+        for group in sorted(groups, key=cost, reverse=True):
+            lane = loads.index(min(loads))
+            lanes[lane].append(group)
+            loads[lane] += cost(group)
         with ProcessPoolExecutor(max_workers=jobs) as pool:
             for future in as_completed([pool.submit(run_groups, lane) for lane in lanes]):
                 future.result()

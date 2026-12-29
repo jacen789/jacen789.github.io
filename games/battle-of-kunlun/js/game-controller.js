@@ -54,7 +54,10 @@ export class BattleOfKunlunApp {
     this.version = APP_VERSION;
 
     this.world = null;
-    this.preferences = { soundEnabled: true, bgmEnabled: true };
+    this.preferences = {
+      soundEnabled: true, bgmEnabled: true, sfxVolume: 1, musicVolume: 1,
+      leftHand: false, highContrast: false,
+    };
     this.runLoop = opts.startLoop !== false;
     this.career = new CareerStore();
 
@@ -86,6 +89,7 @@ export class BattleOfKunlunApp {
     );
 
     this.lobby = new LobbyView(document, {
+      career: this.career,
       onSelectHero: (idx, persist = true) => this.selectHero(idx, persist),
       onSelectCoreMod: (idx, persist = true) => this.selectCoreMod(idx, persist),
     });
@@ -149,7 +153,9 @@ export class BattleOfKunlunApp {
     if (preferences.speedIdx != null) this.world.speedIdx = preferences.speedIdx;
     if (preferences.aiStance) this.world.aiStance = preferences.aiStance;
     this.renderer = new runtime.GameRenderer(this.canvas);
+    this.renderer.highContrast = preferences.highContrast;
     this.sound = new runtime.SoundEngine(this.audioContext);
+    this.sound.setVolumes(preferences.sfxVolume, preferences.musicVolume);
     this.sound.setEnabled(preferences.soundEnabled);
     this.sound.setBGMEnabled(preferences.bgmEnabled);
     if (this.audioContext) this.sound.unlock();

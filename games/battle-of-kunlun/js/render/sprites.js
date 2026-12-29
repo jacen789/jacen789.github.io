@@ -119,11 +119,21 @@ function dropFigure(id) {
   figures.delete(id);
 }
 
-export function releaseFigures() {
-  for (const id of figures.keys()) dropFigure(id);
-  releaseTiles();
+let idleRelease;
+
+function releaseReducedSheets() {
   for (const slot of reducedSheets.values()) slot.image?.close?.();
   reducedSheets.clear();
+}
+
+export function releaseFigures({ changingDrill = false } = {}) {
+  for (const id of figures.keys()) dropFigure(id);
+  releaseTiles();
+  clearTimeout(idleRelease);
+  // Returning through the guide between two drills shouldn't resize
+  // the full valley twice. Retain only the shared, team-neutral pixels.
+  if (changingDrill && reducedSheets.size) idleRelease = setTimeout(releaseReducedSheets, 8000);
+  else releaseReducedSheets();
 }
 
 function loadFigure(id) {
@@ -145,6 +155,7 @@ function loadFigure(id) {
 }
 
 export function prepareFigures(mechs, local) {
+  clearTimeout(idleRelease);
   const roster = new Set(mechs.map(actor => actor.heroIdx));
   for (const id of figures.keys()) if (!roster.has(id)) dropFigure(id);
   const own = loadFigure(local.heroIdx);

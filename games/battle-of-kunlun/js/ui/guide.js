@@ -83,7 +83,7 @@ export function setupGuide(dialog, selectedHero, onPick) {
   const caption = map.querySelector('figcaption');
   function describeWildMap() {
     caption.textContent = visits.getAttribute('aria-pressed') === 'true' ?
-      '左侧变天，右上换营地\n靠得太近会惊动它们' : maps.wild[1];
+      '点天气变天，点兽名换营地\n靠得太近会惊动它们' : maps.wild[1];
   }
   function chooseWildTrial(observe) {
     hunts.setAttribute('aria-pressed', String(!observe));

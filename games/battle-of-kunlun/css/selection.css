@@ -137,6 +137,21 @@
     font: 800 13px/1.3 system-ui;
     background: #ffda92;
   }
+  .mastery-mark {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    color: #cdf1ed;
+    background: #071f29ed;
+    border: 1px solid #8ac7b5ab;
+    border-radius: 4px 1px;
+    font: 750 11px/1.2 system-ui;
+    width: 15px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .mastery-mark::before { content: attr(data-level) }
+  .mastery-mark:is([data-level="4"], [data-level="5"]) { color: #ffe7a8; border-color: #ffcf80 }
   :is(.hero-card,.duel-hero-chip).selected strong { color: #ffe5ad }
   :is(.hero-card,.duel-hero-chip):hover::before { filter: brightness(1.13) }
 
@@ -183,6 +198,7 @@
   .pilot-type, .hero-spot-badges { display: flex; align-items: center; gap: 12px }
   .pilot-type { color: var(--gleam); font: 700 14px/1.5 system-ui; letter-spacing: .16em }
   .pilot-type span + span, #hero-spot-wall { border-left: 1px solid #a7c7e559; padding-left: 12px }
+  #hero-difficulty { color: #b6e5de; letter-spacing: 0; font-size: .95em; white-space: nowrap }
   #hero-spot-name {
     margin: .11em 0 .22em;
     color: #ffedc7;
@@ -481,7 +497,7 @@
     .setup { padding-inline: 0 }
     .setup h3 { display: none }
     .setup #core-mod-bar { grid-column: 1 / -1 }
-    .pilot-type span + span { display: none }
+    #hero-spot-range { display: none }
     .hero-kit-list { padding-right: 47px }
     #hero-spot-title { font-size: 11px }
   }

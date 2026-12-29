@@ -1,3 +1,4 @@
+import { CONTRAST_ENEMY } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 
 export const TAU = 2 * Math.PI;
@@ -5,6 +6,24 @@ export const ALLY = '#6de8ff';
 export const ENEMY = '#ff725d';
 export const SELF = '#ffe07c';
 export const INK = '#0b2026';
+
+// Two short broken strokes distinguish a visible opponent even in
+// grayscale. A dark keyline keeps both legible on snow and pale sand.
+export function markOpponent(ctx, radius, weight) {
+  ctx.save();
+  for (const r of [radius, radius + 2.4 * weight]) {
+    ctx.beginPath();
+    ctx.setLineDash?.([TAU * r / 15, TAU * r / 30]);
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.lineWidth = weight * 2.2;
+    ctx.strokeStyle = '#271700';
+    ctx.stroke();
+    ctx.lineWidth = weight;
+    ctx.strokeStyle = CONTRAST_ENEMY.color;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 // Ground geometry lives in the tilted plane. Upright art and text are
 // anchored by their footprint, with altitude independent of map depth.

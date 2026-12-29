@@ -1,6 +1,6 @@
 import { roundedRectPath as roundRectPath } from '../../../../shared/canvas-path.js';
 import { caption, captionWidth, fieldTextSize, stand } from './space.js';
-import { TEAM_META } from '../core/constants.js';
+import { teamPalette } from '../core/roster.js';
 import { GROUND_SCALE } from '../core/valley.js';
 
 export { roundRectPath };
@@ -172,7 +172,7 @@ export function drawNameplate(ctx, x, y, opts) {
     attackCombo = 0,
     unit = null,
   } = opts || {};
-  const team = TEAM_META[relation === 'enemy' ? 1 : 0];
+  const team = teamPalette(relation === 'enemy' ? 1 : 0, 0, opts?.highContrast);
   const hasHp = Number.isFinite(hp) && Number.isFinite(maxHp) && maxHp > 0;
   const half = relation === 'self' ? 29 : 25;
   const lvR = 7.2 * boost;

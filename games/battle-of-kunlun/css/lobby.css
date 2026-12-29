@@ -209,6 +209,26 @@
     padding: 1px 5px 3px 1px;
     outline-offset: -2px;
   }
+  #career-recent {
+    border-block: 1px solid #95c8ce30;
+    margin-bottom: 12px;
+    font: 500 13px/1.5 var(--fx-font-sans);
+    font-variant-numeric: tabular-nums;
+    & summary { color: #ebdec2; font-weight: 700; cursor: pointer; min-height: 44px; padding: 12px 2px }
+    & ol { list-style: none; margin: 0; padding: 0 }
+    & li {
+      display: grid;
+      align-items: baseline;
+      gap: 2px 6px;
+      grid-template-columns: 1fr auto;
+      padding: 7px 2px;
+      border-top: 1px solid #95c8ce24;
+      color: #fff5df;
+    }
+    & strong { color: #ffbf9c }
+    & strong.won { color: #99e9d1 }
+    & small { grid-column: 1 / -1; color: #b5cfd7; font-size: 12px }
+  }
   .career-stats-grid {
     display: grid;
     gap: 10px;

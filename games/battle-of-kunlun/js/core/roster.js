@@ -14,7 +14,12 @@ import {
 
 // World team IDs never depend on a camera. Only presentation uses these
 // colours, including the lobby, combat HUD and post-match exports.
-export function teamPalette(team, viewer = TEAM_BLUE) {
+export const CONTRAST_ENEMY = Object.freeze({
+  ...TEAM_META[TEAM_RED], color: '#ffbd32', light: '#fff0af', dark: '#723509',
+});
+
+export function teamPalette(team, viewer = TEAM_BLUE, highContrast = false) {
+  if (highContrast && team !== viewer) return CONTRAST_ENEMY;
   return TEAM_META[team === viewer ? TEAM_BLUE : TEAM_RED];
 }
 

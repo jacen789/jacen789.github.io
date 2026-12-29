@@ -4,7 +4,7 @@ import { SOLO_LEVELS } from '../core/battle-guide.js';
 function byId(id) { return document.getElementById(id); }
 
 export function syncLobbyAudio(sound, music) {
-  for (const [id, on, label] of [['btn-lobby-sound', sound, '音效 (M)'], ['btn-lobby-bgm', music, '背景音乐 (B)']]) {
+  for (const [id, on, label] of [['btn-lobby-sound', sound, '音效 (M)'], ['btn-lobby-bgm', music, '背景音乐与环境音 (B)']]) {
     const button = byId(id);
     if (!button) continue;
     button.classList.toggle('muted', !on);

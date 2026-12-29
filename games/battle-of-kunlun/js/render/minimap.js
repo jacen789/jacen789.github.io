@@ -113,7 +113,7 @@ function drawCover(ctx, world, sx, sy, detail) {
   ctx.restore();
 }
 
-function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
+function paintMinimap(ctx, world, myTeam, mmW, detail, highContrast) {
   const mmH = mmW;
   const sx = mmW / WORLD_W;
   const sy = mmH / WORLD_H;
@@ -175,7 +175,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   }
 
   for (const f of world.fountains || ARENA_FOUNTAINS) {
-    const col = teamPalette(f.team, myTeam).color;
+    const col = teamPalette(f.team, myTeam, highContrast).color;
     ctx.fillStyle = col + '40';
     ctx.beginPath();
     ctx.arc(f.x * sx, f.y * sy, Math.max(5.5, (f.r || 140) * sx), 0, Math.PI * 2);
@@ -186,7 +186,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   const structs = world.structures?.length || world.practice?.roam || world.practice?.lookout ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
   for (const st of structs) {
     if (!st) continue;
-    const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : teamPalette(st.team, myTeam).color;
+    const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : teamPalette(st.team, myTeam, highContrast).color;
     const stX = st.x * sx;
     const stY = st.y * sy;
     const stR = (st.kind === 'base' ? 7 : st.role === 'high' ? 6 : st.role === 'inner' ? 4.7 : 4.2) * (detail ? 1.8 : 1);
@@ -357,7 +357,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
 
   for (const unit of world.minions || []) {
     if (!unit.alive) continue;
-    ctx.fillStyle = teamPalette(unit.team, myTeam).color;
+    ctx.fillStyle = teamPalette(unit.team, myTeam, highContrast).color;
     const r = detail ? 2 : 1.55;
     ctx.fillRect(unit.x * sx - r, unit.y * sy - r, 2 * r, 2 * r);
   }
@@ -374,11 +374,11 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   ctx.restore();
 }
 
-function drawContacts(ctx, world, myTeam, size, frame, peek, detail) {
+function drawContacts(ctx, world, myTeam, size, frame, peek, detail, highContrast) {
   ctx.save();
   const sx = size / WORLD_W, sy = size / WORLD_H;
   drawViewport(ctx, frame, size, peek);
-  drawMapHeroes(ctx, world, myTeam, size, detail);
+  drawMapHeroes(ctx, world, myTeam, size, detail, highContrast);
   // Draw after the portraits so the wave hitting the building cannot
   // cover its warning. No animation is required to read this cue.
   for (const s of world.structures || []) {
@@ -462,7 +462,8 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   // Bypass the board throttle when a scout loses or gains contact.
   // Compare actor ids, not counts. Two opponents can trade cover at once.
-  const visibility = mapVisibility(world, myTeam);
+  const highContrast = rendererState.highContrast;
+  const visibility = (highContrast ? 'contrast:' : '') + mapVisibility(world, myTeam);
   const contacts = tactical && visibility + ':' + (world.mechs || []).filter(m => !m.dead).map(m => m.id).join(',');
   if (tactical && (tactical !== rendererState.board ||
       contacts !== rendererState.contacts || now - rendererState.boardMs >= 100)) {
@@ -476,8 +477,8 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
       const k = tactical.width / TACTICAL;
       board.setTransform(k, 0, 0, k, 0, 0);
       board.clearRect(0, 0, TACTICAL, TACTICAL);
-      paintMinimap(board, world, myTeam, TACTICAL, true);
-      drawContacts(board, world, myTeam, TACTICAL, frame, peek, true);
+      paintMinimap(board, world, myTeam, TACTICAL, true, highContrast);
+      drawContacts(board, world, myTeam, TACTICAL, frame, peek, true, highContrast);
     } else rendererState.board = null;
   } else if (!tactical) rendererState.board = null;
 
@@ -502,13 +503,13 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
       rendererState.lastPeek = peek;
       mctx.setTransform(2, 0, 0, 2, 0, 0);
       mctx.clearRect(0, 0, RADAR, RADAR);
-      paintMinimap(mctx, world, myTeam, RADAR);
+      paintMinimap(mctx, world, myTeam, RADAR, false, highContrast);
     }
     ctx.drawImage(rendererState.minimapCanvas, 0, 0, RADAR, RADAR);
   } else {
-    paintMinimap(ctx, world, myTeam, RADAR);
+    paintMinimap(ctx, world, myTeam, RADAR, false, highContrast);
   }
   // The camera moves every frame even while the cached map is still.
-  drawContacts(ctx, world, myTeam, RADAR, frame, peek, false);
+  drawContacts(ctx, world, myTeam, RADAR, frame, peek, false, highContrast);
   ctx.restore();
 }

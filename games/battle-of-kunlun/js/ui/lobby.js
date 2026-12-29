@@ -1,6 +1,6 @@
 import { keyLabel } from './key-layout.js';
 import { FEATURES, LESSON_KEYS, comboKeys } from '../engine/lesson-steps.js';
-import { createHeroGrid } from './hero-grid.js';
+import { createHeroGrid, handlingHint, showMastery } from './hero-grid.js';
 import { BEAST_TALES, setupGuide } from './guide.js';
 import { drawEmblem } from './emblems.js';
 import { portraitPosition } from '../core/heroes.js';
@@ -24,6 +24,7 @@ export { portraitPosition, BEAST_TALES };
 export class LobbyView {
   constructor(doc = typeof document !== 'undefined' ? document : null, opts = {}) {
     this.doc = doc;
+    this.career = opts.career;
     this.onSelectHero = opts.onSelectHero || (() => {});
     this.onSelectCoreMod = opts.onSelectCoreMod || (() => {});
     this.selectedHeroIdx = DEFAULT_HERO_IDX;
@@ -226,6 +227,12 @@ export class LobbyView {
 
     const { headers, buttons } = createHeroGrid(tag => this.doc.createElement(tag), idx => this.onSelectHero(idx, true));
     grid.replaceChildren(...headers, ...buttons);
+    this.cards = buttons;
+    this.refreshMastery();
+  }
+
+  refreshMastery() {
+    showMastery(this.cards, this.career);
   }
 
   updateHeroSelection(heroIdx) {
@@ -279,6 +286,13 @@ export class LobbyView {
     setTxt('hero-spot-role', hero.roleLabel);
     const reach = aa.melee ? '近战' : aa.range < 270 ? '短射程' : '远程';
     setTxt('hero-spot-range', reach);
+    const difficulty = this._el('hero-difficulty');
+    if (difficulty) {
+      const { label, tip } = handlingHint(hero.skill);
+      difficulty.textContent = label;
+      difficulty.title = tip;
+      difficulty.setAttribute('aria-label', label + ' · ' + tip);
+    }
     setTxt('hero-spot-title', hero.title);
     setTxt('hero-spot-wall', this._getHeroWallInfo(hero));
     const ultimate = kit[2];

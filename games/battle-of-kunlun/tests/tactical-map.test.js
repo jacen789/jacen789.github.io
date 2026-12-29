@@ -45,6 +45,46 @@ test('the radar and enlarged map show the same scouted players in both orientati
   }
 });
 
+test('orange double strokes follow team sight on both maps without shifting any token', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ heroIdx: 6, team });
+    const enemy = w.mechs.find(m => m.team !== team);
+    Object.assign(w, { mechs: [pilot, enemy], minions: [], structures: [], bushes: [], neutrals: [], obstacles: [] });
+    Object.assign(pilot, { x: 1100, y: 1100 });
+    Object.assign(enemy, { x: 1300, y: 1100 });
+    const draw = (detail, contrast) => {
+      const points = [], strokes = [];
+      const ctx = new Proxy({
+        translate(x, y) { if (y) points.push([x, y]); },
+        setLineDash(pattern) { if (pattern.length) strokes.push(pattern); },
+      }, { get: (obj, prop) => obj[prop] ?? (() => {}) });
+      drawMapHeroes(ctx, sceneForTeam(observedField(w, team), team), team, 384, detail, contrast);
+      return { points, strokes };
+    };
+    for (const detail of [false, true]) {
+      enemy.dead = false;
+      enemy.x = 1300;
+      const normal = draw(detail, false);
+      const marked = draw(detail, true);
+      assert.deepEqual(marked.points, normal.points);
+      assert.equal(normal.strokes.length, 0);
+      assert.equal(marked.strokes.length, 2);
+      w.bushes = [{ x: enemy.x, y: enemy.y, r: 45 }];
+      assert.equal(draw(detail, true).strokes.length, 0);
+      // Nearby opponents inside the normal 180-unit reveal still show up.
+      enemy.x = 1270;
+      assert.equal(draw(detail, true).strokes.length, 2);
+      w.bushes = [];
+      enemy.x += 900;
+      assert.equal(draw(detail, true).strokes.length, 0);
+      enemy.x = 1300;
+      enemy.dead = true;
+      assert.equal(draw(detail, true).strokes.length, 0);
+    }
+  }
+});
+
 test('both shores keep their carving through a camera turn, a shove and loss of sight', () => {
   const w = new SimulationWorld();
   w.startSolo({ heroIdx: 4, team: 0 });

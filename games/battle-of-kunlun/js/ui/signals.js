@@ -13,7 +13,8 @@ export function bindSignalFlag(app, flag, send) {
     delete flag.dataset.pick;
   };
   function pick(e) {
-    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    const dx = (e.clientX - press.x) * (app.preferences?.leftHand ? -1 : 1);
+    const dy = e.clientY - press.y;
     const r = Math.hypot(dx, dy);
     if (r <= 13) return press.dragged ? '' : 'rally';
     press.dragged = true;

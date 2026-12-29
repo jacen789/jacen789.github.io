@@ -236,7 +236,7 @@ export class ComboCoach {
       return;
     }
     if (live) {
-      this.hint.textContent = '看右侧按键节奏';
+      this.hint.textContent = '看按键亮起的节奏';
       const last = steps[index - 1];
       help.textContent = keyLabel(last ? 'AI 按 ' + last.key + ' · ' + buttonName(pilot.heroIdx, last.slot) : '准备出招');
       return;
@@ -263,6 +263,6 @@ export class ComboCoach {
       tip = '展羽治疗伤员';
     }
     if (!watching && next.back) tip = '跟练代瞄 · 自由练向后拖';
-    help.textContent = keyLabel(wrong ? '点右侧亮起的键' : tip);
+    help.textContent = keyLabel(wrong ? '点亮起的招式' : tip);
   }
 }

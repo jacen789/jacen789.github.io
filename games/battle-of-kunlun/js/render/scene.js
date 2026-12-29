@@ -156,7 +156,7 @@ export function drawBattlefield(ctx, w, view) {
   for (const s of w.structures) {
     if (s.destroyed || !inView(s.x, s.y, 480)) continue;
     if (s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);
-    if (s.laserBeamTimer > 0) drawStructureBeam(ctx, s, team);
+    if (s.laserBeamTimer > 0) drawStructureBeam(ctx, s, team, view.highContrast);
   }
   // A shell shedding heat and the spray at a skip rise above ground.
   if (w.shockwaves?.length) drawShockwaves(ctx, w.shockwaves, view, true);

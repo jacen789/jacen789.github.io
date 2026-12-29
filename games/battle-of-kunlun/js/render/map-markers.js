@@ -1,6 +1,7 @@
 import { HERO_ROSTER, WORLD_W, WORLD_H } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { teamPalette } from '../core/roster.js';
+import { markOpponent } from './space.js';
 import { drawBeast } from './sprites.js';
 
 const INK = '#051421';
@@ -99,19 +100,21 @@ function paintToken(ctx, m, self, allied, palette, detail) {
   }
 }
 
-export function drawMapHeroes(ctx, world, myTeam, size, detail) {
+export function drawMapHeroes(ctx, world, myTeam, size, detail, highContrast = false) {
   // The caller passes only the scouted, camera-oriented field.
   for (let layer = 0; layer < 3; layer++) for (const m of world.mechs || []) {
     if (!m || m.dead) continue;
     const allied = m.team === myTeam;
     const self = m.id === world.localMechId;
     if ((self ? 2 : allied ? 0 : 1) !== layer) continue;
+    const marked = highContrast && !allied;
     const inset = detail ? 15 : 7;
     const x = clamp(m.x / WORLD_W * size, inset, size - inset);
     const y = clamp(m.y / WORLD_H * size, inset, size - inset);
     ctx.save();
     ctx.translate(x, y);
-    paintToken(ctx, m, self, allied, teamPalette(m.team, myTeam), detail);
+    paintToken(ctx, m, self, allied, teamPalette(m.team, myTeam, highContrast), detail);
+    if (marked) markOpponent(ctx, detail ? 18 : 9, detail ? 1.9 : 1.45);
     ctx.restore();
   }
 }

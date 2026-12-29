@@ -306,16 +306,16 @@ export class HudView {
       const soundLabel = soundOn ? '关闭音效 (M)' : '开启音效 (M)';
       this.elBtnSound.setAttribute?.('aria-label', soundLabel);
       this.elBtnSound.setAttribute?.('title', soundLabel);
-      this._setBtnIconLabel(this.elBtnSound, soundOn ? '🔊' : '🔇', soundOn ? '音效' : '静音');
+      this._setBtnIconLabel(this.elBtnSound, soundOn ? '🔊' : '🔇', '音效');
     }
     if (this.elBtnBgm) {
       const on = bgmEnabled !== false;
       this.elBtnBgm.classList?.toggle?.('muted', !on);
       this.elBtnBgm.setAttribute?.('aria-pressed', String(on));
-      const bgmLabel = on ? '关闭背景音乐 (B)' : '开启背景音乐 (B)';
+      const bgmLabel = on ? '关闭背景音乐与环境音 (B)' : '开启背景音乐与环境音 (B)';
       this.elBtnBgm.setAttribute?.('aria-label', bgmLabel);
       this.elBtnBgm.setAttribute?.('title', bgmLabel);
-      this._setBtnIconLabel(this.elBtnBgm, on ? '🎵' : '🔕', on ? '音乐' : '静音');
+      this._setBtnIconLabel(this.elBtnBgm, on ? '🎵' : '🔕', '音乐·环境');
     }
   }
 

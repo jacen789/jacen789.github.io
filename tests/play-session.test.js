@@ -99,6 +99,47 @@ test('backups include mastery and best kills, omit private data and only restore
   assert.equal(fresh.getItem(bestKills), '8');
 });
 
+test('optional recent summaries round-trip without names, room codes or settings and only retain the latest ten', () => {
+  const source = memory();
+  const store = new CareerStore(source);
+  for (let i = 0; i < 13; i++) {
+    store.recordMatch({
+      heroIdx: i, kills: i + 1, assists: i, durationSec: i + .6, win: i % 2 === 0, usedAI: i === 11,
+      difficulty: 'expert', isMultiplayer: i > 9, cooperative: i === 12, nickname: 'private', roomCode: 'ABCD',
+    });
+  }
+  const saved = exportRecords(source);
+  const target = memory();
+  assert.doesNotMatch(saved, /private|ABCD|roomCode|nickname/);
+  restoreRecords(saved, target);
+  const recent = new CareerStore(target).getSummary().recentMatches;
+  assert.deepEqual(recent.map(m => m.heroIdx), [12,11,10,9,8,7,6,5,4,3]);
+  assert.equal(recent[0].mode, 'coop');
+  assert.equal(recent[0].durationSec, 13);
+  assert.equal(recent[1].mode, 'versus');
+  assert.equal(recent[1].usedAI, true);
+  assert.equal(recent[3].mode, 'solo');
+  assert.deepEqual(recent, store.data.recentMatches);
+  const row = recent[0];
+  for (const invalid of [
+    [row, ...recent], [{ ...row, heroIdx: 20 }], [{ ...row, room: 'private' }],
+    [{ ...row, deaths: -1 }], [{ ...row, mode: 'unknown' }], [{ ...row, win: 1 }],
+    [{ ...row, durationSec: .4 }], Array(8).fill(row), {}, null,
+  ]) {
+    const backup = JSON.parse(saved);
+    const career = backup.records[CAREER_STORAGE_KEY];
+    delete career.soloLevels;
+    career.recentMatches = invalid;
+    const other = memory();
+    assert.throws(() => restoreRecords(JSON.stringify(backup), other), /最近战绩/);
+    assert.equal(other.getItem(CAREER_STORAGE_KEY), null);
+    other.setItem(CAREER_STORAGE_KEY, JSON.stringify(career));
+    const repaired = new CareerStore(other).getSummary();
+    assert.equal(repaired.matches, 13);
+    assert.deepEqual(repaired.recentMatches, []);
+  }
+});
+
 test('reject unknown keys, bad versions and invalid records before writing anything', () => {
   const valid = { v: 1, matches: 3, wins: 2 };
   for (const [version, records] of [

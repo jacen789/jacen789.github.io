@@ -214,7 +214,7 @@ export class GameRenderer {
     if (world.state === 'menu') {
       if (this._lastPilot) {
         this._lastPilot = null;
-        releaseFigures();
+        releaseFigures({ changingDrill: true });
         this._march.clear();
         this.ctx.clearRect(0, 0, this.logicalW, this.logicalH);
       }
@@ -314,7 +314,9 @@ export class GameRenderer {
     const basic = viewState.basicAim && !visibleCastTime(local);
     const aim = this._skillAim || (basic ? { slot: -1, basic: viewState.basicAim } : null);
     const plan = planAim(world, local, aim);
+    this._minimapState.highContrast = this.highContrast;
     const view = {
+      highContrast: this.highContrast,
       // Practice can freeze its simulation while the player aims.
       surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveVisible: viewState.objectiveVisible,
@@ -372,7 +374,7 @@ export class GameRenderer {
 
     drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
     drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh, hudBounds, uiScale, view);
-    if (thumbAlerts.length) drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, true, lw, lh, thumbAlerts, uiScale);
+    if (thumbAlerts.length) drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, true, lw, lh, thumbAlerts, uiScale, this.highContrast);
     if (!world.practice?.exchange) drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map, viewState.tacticalMap);
     drawStatusPanel(ctx, local, panel);
     // A brief notice sits beside the map at a stable type size. The map and

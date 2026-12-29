@@ -22,9 +22,10 @@ export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
   panel.more = 0;
   if (local.dead) {
     panel.w = 204 * scale;
+    if (map.right) panel.x = map.x + map.w - panel.w;
     panel.h = (local.deathBreakdown?.total > 0 ? 76 : 30) * scale;
     if (map.top != null && panel.y + panel.h > lowerEdge) {
-      panel.x = map.x + map.w + 4 * scale;
+      panel.x = map.right ? map.x - panel.w - 4 * scale : map.x + map.w + 4 * scale;
       panel.y = map.top;
     }
     return panel;
@@ -36,15 +37,16 @@ export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
   // Stepping into the river can start several clocks at once. Never
   // grow a row across the combat area. Show urgent effects first.
   const room = (lowerEdge - panel.y) / scale;
+  panel.columnWidth = clamp(map.w / scale, 84, 116);
+  panel.w = panel.columnWidth * scale;
+  if (map.right) panel.x = map.x + map.w - panel.w;
   if (map.top != null && room < 16) {
-    panel.x = map.x + map.w + 4 * scale;
+    panel.x = map.right ? map.x - panel.w - 4 * scale : map.x + map.w + 4 * scale;
     panel.y = map.top + 25 * scale;
   }
   panel.rows = Math.min(effects.length, Math.max(1, Math.floor(room / 16)));
   panel.more = effects.length - panel.rows;
   panel.step = clamp(room / panel.rows, 16, 21);
-  panel.columnWidth = clamp(map.w / scale, 84, 116);
-  panel.w = panel.columnWidth * scale;
   panel.h = panel.rows * panel.step * scale;
   return panel;
 }

@@ -13,7 +13,7 @@ export function drawShellImpact(ctx, unit, view) {
   const { x, y, hitX, hitY } = unit;
   if (!Number.isFinite(hitX) || !Number.isFinite(hitY)) return;
   const t = 1 - unit.flash / MINION_STRIKE_SECONDS;
-  const color = ledByFang(unit, view.visible) ? '#ffe484' : teamPalette(unit.team, view.team).color;
+  const color = ledByFang(unit, view.visible) ? '#ffe484' : teamPalette(unit.team, view.team, view.highContrast).color;
   const dx = hitX - x, dy = hitY - y;
   const d = Math.min(39, Math.hypot(dx, dy) * .62);
   const angle = Math.atan2(dy, dx);
@@ -49,7 +49,7 @@ export function drawShellImpact(ctx, unit, view) {
 
 export function drawMinionShadow(ctx, unit, view) {
   const { x, y, ranged } = unit;
-  const { color, dark, id } = teamPalette(unit.team, view.team);
+  const { color, dark, id } = teamPalette(unit.team, view.team, view.highContrast);
   const led = ledByFang(unit, view.visible);
   const { angle, pose, recoil } = minionMotion(unit, view);
   const frame = smallFrame(2 + id * 2 + Number(ranged), angle, pose);

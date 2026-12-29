@@ -1021,6 +1021,14 @@
 @media (max-height: 359px) {
   #quick-signal { right: calc(100% + 56px) }
 }
+.left-hand #quick-signal {
+  right: auto;
+  left: calc(100% + 4px);
+  @media (max-height: 359px) { left: calc(100% + 56px) }
+  & .signal-fan { left: 100%; right: auto }
+  & .signal-fan span { left: 0; right: auto }
+  & .signal-fan span:nth-child(2) { left: 18px }
+}
 .signal-fan {
   display: none;
   position: absolute;
@@ -1055,4 +1063,16 @@
   background: var(--ink);
   color: #081e26;
   text-shadow: none;
+}
+
+/* The alternate palette is local to the display. Team IDs never change. */
+.high-contrast {
+  & .battle-log { --enemy: #ffce63 }
+  & .hud-base-bar.red .hud-base-fill { background: #ffbd32 }
+  & .hud-base-bar.red .hud-base-val { color: #fff; text-shadow: 0 1px 2px #000, 0 -1px 2px #000 }
+  & :is(.kf-name.red, .lb-team-divider.enemy, .tracking-towers .red .hud-base-val, .lb-row.is-enemy .lb-team-badge) { color: #ffce63 }
+  & .tracking-towers .hud-base-bar.red { background: #ffbd3221 }
+  & .lb-team-divider.enemy { border-color: #ffbd32; border-left-style: dashed; background: #ffbd3221 }
+  & .lb-row.is-enemy { background: #ffbd3210 }
+  & .lb-row.is-enemy .lb-team-badge { background: #ffbd3224 }
 }

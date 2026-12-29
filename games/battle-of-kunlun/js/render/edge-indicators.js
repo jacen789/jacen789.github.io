@@ -1,3 +1,4 @@
+import { CONTRAST_ENEMY } from '../core/roster.js';
 import { getMechTier } from '../core/roster.js';
 import { laneWaypoint } from '../core/lanes.js';
 import { GROUND_SCALE, submergedEmber, teamAngle, teamPoint } from '../core/valley.js';
@@ -62,11 +63,11 @@ function pin(target, base, cx, cy, zoom, w, h, hud, unit, view, fixedCount) {
   };
 }
 
-function drawPin(ctx, p, unit) {
+function drawPin(ctx, p, unit, highContrast) {
   ctx.save();
   ctx.translate(p.x, p.y);
   if (unit !== 1) ctx.scale(unit, unit);
-  const rim = p.base ? '#ffdb76' : '#ff7183';
+  const rim = p.base ? '#ffdb76' : highContrast ? CONTRAST_ENEMY.color : '#ff7183';
   ctx.save();
   ctx.rotate(p.angle);
   ctx.fillStyle = rim;
@@ -176,7 +177,7 @@ export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, canvasW = CA
     if (group) group.count++;
     else if (groups.length < 2) groups.push(p);
   }
-  for (const p of groups) drawPin(ctx, p, unit);
+  for (const p of groups) drawPin(ctx, p, unit, view?.highContrast);
   if (home) drawPin(ctx, home, unit);
 }
 
@@ -233,15 +234,13 @@ export function planThumbAlerts(world, team, camX, camY, zoom, w, h, layout) {
     const x = w / 2 + (target.x - camX) * zoom;
     const y = h / 2 + (target.y - camY) * zoom * GROUND_SCALE;
     if (x < 10 || x > w - 10 || y < 10 || y > h - 10) return;
-    let side = x < w / 2 ? 0 : 1;
+    const side = x < w / 2 ? 0 : 1;
     let box;
     if (layout) {
       const pad = 9 * u;
       if (nearControl(x, y, layout.stick, pad)) {
-        side = 0;
         box = layout.stick;
       } else {
-        side = 1;
         box = layout.pads?.find(b => nearControl(x, y, b, pad));
         if (!box) return;
       }
@@ -272,11 +271,11 @@ export function planThumbAlerts(world, team, camX, camY, zoom, w, h, layout) {
   return out;
 }
 
-export function drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, enabled = true, canvasW = CANVAS_W, canvasH = CANVAS_H, slots = null, u = 1) {
+export function drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, enabled = true, canvasW = CANVAS_W, canvasH = CANVAS_H, slots = null, u = 1, highContrast = false) {
   if (!enabled) return;
   const alarms = slots ?? planThumbAlerts(world, myTeam, camX, camY, zoom, canvasW, canvasH);
   for (const { x, y, w, h, tip, single, label, mine } of alarms) {
-    const ink = mine ? '#ffcd6c' : '#ff9097';
+    const ink = mine ? '#ffcd6c' : highContrast ? CONTRAST_ENEMY.light : '#ff9097';
     ctx.save();
     ctx.fillStyle = mine ? '#35220bef' : '#3b101bee';
     ctx.strokeStyle = ink;

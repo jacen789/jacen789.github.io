@@ -1,3 +1,4 @@
+import { RECENT_LIMIT, validRecentMatches } from '../../../../shared/battle-of-kunlun-storage.js';
 import { SOLO_LEVELS } from '../core/battle-guide.js';
 import { HERO_ROSTER, STORAGE_KEYS } from '../core/constants.js';
 import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
@@ -42,6 +43,7 @@ function levelRecords(levels) {
 function emptyCareerState() {
   return {
     v: 1,
+    recentMatches: [],
     matches: 0,
     wins: 0,
     mpMatches: 0,
@@ -78,6 +80,7 @@ export class CareerStore {
       if (parsed?.v !== 1) return base;
       return {
         ...base,
+        recentMatches: validRecentMatches(parsed) ? parsed.recentMatches ?? [] : [],
         matches: Math.max(0, Number(parsed.matches) || 0),
         wins: Math.max(0, Number(parsed.wins) || 0),
         soloLevels: levelRecords(parsed.soloLevels),
@@ -138,12 +141,22 @@ export class CareerStore {
     maxCombo = 0,
     maxLen = 5,
     isMultiplayer = false,
+    cooperative = false,
+    durationSec = 0,
     difficulty,
     usedAI = false,
     isMvp = false,
   } = {}) {
     const d = this.data;
     const hKey = String(((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length);
+    const count = n => Number.isSafeInteger(Math.round(n)) && n > 0 ? Math.round(n) : 0;
+    d.recentMatches.unshift({
+      heroIdx: count(hKey), win: !!win, usedAI: !!usedAI, isMvp: !!isMvp,
+      kills: count(kills), deaths: count(deaths), assists: count(assists), durationSec: count(durationSec),
+      mode: isMultiplayer ? (cooperative ? 'coop' : 'versus') : 'solo',
+      difficulty: Object.hasOwn(SOLO_LEVELS, difficulty) ? difficulty : null,
+    });
+    if (d.recentMatches.length > RECENT_LIMIT) d.recentMatches.pop();
     d.matches += 1;
     if (win) d.wins += 1;
     if (isMultiplayer) d.mpMatches += 1;
@@ -187,6 +200,7 @@ export class CareerStore {
     const unlockedSet = new Set(d.unlocked);
     return {
       ...d,
+      recentMatches: d.recentMatches.map(match => ({ ...match })),
       soloLevels: levelRecords(d.soloLevels),
       winRate,
       unlockedCount: unlockedSet.size,

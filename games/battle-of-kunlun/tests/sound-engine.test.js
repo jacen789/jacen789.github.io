@@ -15,7 +15,7 @@ function createStrictAudioContext() {
     value: initial,
     setValueAtTime: () => {},
     linearRampToValueAtTime: () => {},
-    setTargetAtTime: () => {},
+    setTargetAtTime(value) { this.value = value; },
     cancelScheduledValues: () => {},
     exponentialRampToValueAtTime: (val, time) => {
       if (!Number.isFinite(val) || val <= 0) {
@@ -32,6 +32,7 @@ function createStrictAudioContext() {
       disconnected: 0,
       connect() {
         this.connected += 1;
+        this.destination = arguments[0];
         return arguments[0];
       },
       disconnect() {
@@ -287,7 +288,6 @@ function shore() {
   ctx.createStereoPanner = () => ({ pan: {}, connect() {}, disconnect() {} });
   const engine = new SoundEngine();
   engine.ctx = ctx;
-  engine.setBGMEnabled(false);
   const me = { team: 0, x: 1800, y: 1800, hp: 150, maxHp: 150, ownSkill: 'pulse' };
   const fish = { x: 1900, y: 1800, kind: 'heluo', alive: true };
   const w = {
@@ -355,10 +355,13 @@ test('wind follows the slopes, storms subside under attacks and snow quiets the 
   step();
   assert.ok(thunder > 0 && voices.get('rumble').level < thunder * .5);
   engine.setEnabled(false);
+  assert.equal(voices.get('rumble').source, source, 'muting impacts must not restart thunder');
+  engine.setBGMEnabled(false);
   assert.equal(voices.size, 0);
   Object.assign(w.weather, { condition: 'snow', rain: 0 });
   Object.assign(me, { x: 1800, y: 1800, combatDelay: 0 });
   engine.setEnabled(true);
+  engine.setBGMEnabled(true);
   step();
   assert.deepEqual([...voices.keys()], ['river']);
   w.weather.strength = .5;
@@ -616,7 +619,10 @@ test('mute, pause, listener death, backgrounding and disposal leave no environme
   const buffers = engine.field.buffers;
   for (const stop of ['mute', 'pause', 'death', 'hide', 'menu', 'dispose']) {
     assert.ok(voices.size > 0);
-    if (stop === 'mute') engine.setEnabled(false);
+    if (stop === 'mute') {
+      engine.setEnabled(false);
+      engine.setBGMEnabled(false);
+    }
     if (stop === 'pause') { w.state = 'paused'; step(); }
     if (stop === 'death') { me.dead = true; step(); }
     if (stop === 'hide') engine.pauseForHidden();
@@ -628,6 +634,7 @@ test('mute, pause, listener death, backgrounding and disposal leave no environme
     w.state = 'playing';
     me.dead = false;
     engine.setEnabled(true);
+    engine.setBGMEnabled(true);
     engine.resumeFromHidden();
     step();
     assert.equal(engine.field.buffers, buffers);
@@ -698,4 +705,58 @@ test('without a panner or samples, the mono fallback still softens an offscreen 
   const peaks = expCalls.map(c => c.val).filter(x => x > .001 && x < 1);
   assert.equal(peaks.length, 2);
   assert.ok(peaks[0] > peaks[1] && peaks[1] > 0);
+});
+
+test('volume preferences apply before unlock and survive independent mute, fade and re-enable cycles', () => {
+  const engine = new SoundEngine();
+  engine.setVolumes(.4, .6);
+  assert.ok(!engine.ctx);
+  const { ctx } = createStrictAudioContext();
+  engine.ctx = ctx;
+  engine._ensureGraph();
+  const effects = engine._sfxBus;
+  const music = engine._musicBus;
+  assert.equal(effects.gain.value, .85 * .4);
+  assert.equal(music.gain.value, .6);
+  assert.equal(engine._bgmGain.destination, music);
+  assert.equal(music.destination, ctx.destination);
+  engine.setBGMEnabled(false);
+  assert.equal(music.gain.value, 0);
+  assert.equal(effects.gain.value, .85 * .4);
+  engine.setVolumes(.25, .75);
+  engine.setEnabled(false);
+  assert.equal(effects.gain.value, 0);
+  assert.equal(music.gain.value, 0);
+  engine.setBGMEnabled(true);
+  engine.setEnabled(true);
+  engine._fadeBgm(.12, .3);
+  assert.equal(music.gain.value, .75);
+  assert.equal(effects.gain.value, .85 * .25);
+  engine.setVolumes(Number.NaN, 2);
+  assert.equal(effects.gain.value, .85 * .25);
+  assert.equal(music.gain.value, 1);
+  engine.setVolumes(-5, 0);
+  assert.equal(effects.gain.value, 0);
+  assert.equal(music.gain.value, 0);
+  engine.dispose();
+  assert.equal(music.disconnected, 1);
+  assert.equal(effects.disconnected, 1);
+});
+
+test('wind and river share the score output, attack cues and footsteps use the effects output', () => {
+  const { engine, voices, step } = shore();
+  const river = voices.get('river').gain;
+  assert.equal(river.destination.gain.value, .85);
+  assert.equal(river.destination.destination, engine._musicBus);
+  engine.field.play('hoof', .2, false);
+  assert.equal(voices.get('hoof').gain.destination, engine._sfxBus);
+  engine.setVolumes(0, .8);
+  step();
+  assert.equal(voices.get('river').gain.destination.destination.gain.value, .8);
+  assert.equal(voices.get('hoof').gain.destination.gain.value, 0);
+  engine.setVolumes(.7, 0);
+  step();
+  assert.equal(voices.get('hoof').gain.destination.gain.value, .85 * .7);
+  assert.equal(engine._musicBus.gain.value, 0);
+  engine.dispose();
 });

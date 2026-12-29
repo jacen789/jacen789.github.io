@@ -110,8 +110,14 @@ export function bindJoystick(ctrl) {
   };
 
   const endAll = () => {
+    const pointer = activePointerId;
     activeTouchId = null;
     activePointerId = null;
+    // Resetting the layout while a thumb is held must release the old
+    // surface before its rectangle moves to the other side.
+    if (pointer !== null && ctrl.joyPad.hasPointerCapture?.(pointer)) {
+      ctrl.joyPad.releasePointerCapture(pointer);
+    }
     rect = null;
     ctrl.joyOrigin = null;
     setJoyDirLit(null);

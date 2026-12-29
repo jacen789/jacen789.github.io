@@ -1,5 +1,5 @@
 import { el } from '../../shared/app-kit.js';
-import { STORAGE_KEYS } from '../../shared/battle-of-kunlun-storage.js';
+import { STORAGE_KEYS, validRecentMatches } from '../../shared/battle-of-kunlun-storage.js?v=2';
 import { readJson } from '../../shared/game-storage.js';
 
 const { career, bestKills } = STORAGE_KEYS;
@@ -31,6 +31,7 @@ function checkRecord(key, record) {
   if (!validCount(record.matches) || !validCount(record.wins) || record.wins > record.matches) {
     throw new Error('战绩中的对局数或胜场有误。');
   }
+  if (!validRecentMatches(record)) throw new Error('最近战绩格式或胜负场数有误。');
   // Only a subset of matches qualifies for a difficulty. Older careers
   // have no breakdown, so compare both bounds without requiring equality.
   if (!Object.hasOwn(record, 'soloLevels')) return;

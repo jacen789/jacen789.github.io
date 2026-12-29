@@ -85,6 +85,10 @@ export class SoundEngine extends Synth {
     if (context) super.ensure(context);
     this.enabled = true;
     this.bgmEnabled = true;
+    this.sfxVolume = 1;
+    this.musicVolume = 1;
+    this._musicBus = null;
+    this._ambientBus = null;
 
     this.field = null;
     this._heardBeats = new WeakSet();
@@ -115,7 +119,7 @@ export class SoundEngine extends Synth {
     if (!this.ctx) return;
     if (!this._sfxBus) {
       const sfxGain = this.ctx.createGain();
-      sfxGain.gain.value = this.enabled ? .85 : 0;
+      sfxGain.gain.value = this.enabled ? .85 * this.sfxVolume : 0;
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const comp = this.ctx.createDynamicsCompressor();
         Object.assign(comp.threshold, { value: -12 });
@@ -131,6 +135,17 @@ export class SoundEngine extends Synth {
       }
       this._sfxBus = sfxGain;
     }
+    // The score fades with the fight. Its fades must never overwrite
+    // the user's level or silence the river underneath it.
+    if (!this._musicBus) {
+      this._musicBus = this.ctx.createGain();
+      this._musicBus.gain.value = this.bgmEnabled ? this.musicVolume : 0;
+      this._musicBus.connect(this.ctx.destination);
+      // Preserve the old field mix's 0.85 trim at full slider level.
+      this._ambientBus = this.ctx.createGain();
+      this._ambientBus.gain.value = .85;
+      this._ambientBus.connect(this._musicBus);
+    }
     if (!this._bgmFilter || !this._bgmGain) {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
@@ -139,7 +154,7 @@ export class SoundEngine extends Synth {
       const gain = this.ctx.createGain();
       gain.gain.value = 0.0001;
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this._musicBus);
       this._bgmFilter = filter;
       this._bgmGain = gain;
     }
@@ -185,13 +200,22 @@ export class SoundEngine extends Synth {
     } catch (_) {}
   }
 
+  setVolumes(sfx, music) {
+    if (Number.isFinite(sfx)) this.sfxVolume = Math.max(0, Math.min(1, sfx));
+    if (Number.isFinite(music)) this.musicVolume = Math.max(0, Math.min(1, music));
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._sfxBus?.gain.setTargetAtTime?.(this.enabled ? .85 * this.sfxVolume : 0, now, .009);
+    this._musicBus?.gain.setTargetAtTime?.(this.bgmEnabled ? this.musicVolume : 0, now, .009);
+  }
+
   setEnabled(val) {
     this.enabled = Boolean(val);
     if (!this.enabled) {
-      this.field?.stop();
+      this.field?.stop('effects');
       this.recordings?.stopEffects();
     }
-    this._sfxBus?.gain.setTargetAtTime?.(this.enabled ? .85 : 0, this.ctx.currentTime, .009);
+    this.setVolumes();
     return this.enabled;
   }
 
@@ -201,7 +225,9 @@ export class SoundEngine extends Synth {
 
   setBGMEnabled(val) {
     this.bgmEnabled = Boolean(val);
+    this.setVolumes();
     if (!this.bgmEnabled) {
+      this.field?.stop('ambience');
       const wasWanted = this._bgmWanted;
       this.stopBGM(0.12);
       this._bgmWanted = wasWanted;
@@ -278,17 +304,19 @@ export class SoundEngine extends Synth {
       this._bgmWanted = true;
       if (this.bgmEnabled) this._runMusic();
     }
-    if (this._hiddenPaused || !this._canPlaySfx() || this.fieldFailed || pilot?.dead) {
+    const effects = this.enabled && this.sfxVolume > 0;
+    const ambience = this.bgmEnabled && this.musicVolume > 0;
+    if ((!effects && !ambience) || !this._audioRunning() || this.fieldFailed || pilot?.dead) {
       for (const wave of world?.shockwaves || []) if (wave.style === 'hunt_q') this._heardBeats.add(wave);
       this.field?.stop();
       this.recordings?.stopLayer('canopy', .08);
       return;
     }
     try {
-      if (world) this.recordings?.acquire('cuts');
-      this.recordings?.forest(world, pilot);
-      this.field ??= new ValleySound(this.ctx, this._getSfxDestination(), this.recordings);
-      if (world) this.field.listen(world, this._heardBeats);
+      if (world && effects) this.recordings?.acquire('cuts');
+      this.recordings?.forest(world, pilot, ambience ? this._ambientBus : null);
+      this.field ??= new ValleySound(this.ctx, this._getSfxDestination(), this.recordings, this._ambientBus);
+      if (world) this.field.listen(world, this._heardBeats, effects, ambience);
       else {
         this.field.stop();
         // Get the three short cues ready while the player chooses a beast.
@@ -330,7 +358,9 @@ export class SoundEngine extends Synth {
     this.stopBGM(0.05);
     this.recordings?.dispose();
     this.recordings = null;
-    disconnectNodes([this._sfxBus, this._sfxCompressor, this._bgmFilter, this._bgmGain]);
+    disconnectNodes([this._sfxBus, this._sfxCompressor, this._bgmFilter, this._bgmGain, this._ambientBus, this._musicBus]);
+    this._musicBus = null;
+    this._ambientBus = null;
     this.field = null;
     this._sfxBus = null;
     this._sfxCompressor = null;
@@ -341,8 +371,12 @@ export class SoundEngine extends Synth {
     super.dispose();
   }
 
+  _audioRunning() {
+    return Boolean(!this._hiddenPaused && this.ctx && (!this.ctx.state || this.ctx.state === 'running'));
+  }
+
   _canPlaySfx() {
-    return Boolean(!this._hiddenPaused && this.enabled && this.ctx && (!this.ctx.state || this.ctx.state === 'running'));
+    return this.enabled && this.sfxVolume > 0 && this._audioRunning();
   }
 
   _tickBGM() {

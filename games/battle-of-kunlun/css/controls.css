@@ -1,4 +1,4 @@
-/* Thumb controls: virtual joystick on the left, skill arc & portal trigger on the right. */
+/* Move controls between edges without mirroring text, gesture vectors or aim feedback. */
 @layer components {
   .mobile-side {
     position: absolute;
@@ -29,6 +29,19 @@
     height: calc(244px + var(--edge-bottom));
     display: block;
     pointer-events: none;
+  }
+  .mobile-right > * { right: var(--pad-offset) }
+  .left-hand {
+    & .mobile-right { left: var(--edge-left); right: auto }
+    & .mobile-right > * { left: var(--pad-offset); right: auto }
+    & .mobile-left { left: auto; right: 0 }
+    & .joy-pad { justify-content: flex-end }
+    & .joy-idle-guide { margin-left: 0; margin-right: var(--edge-right) }
+    & #observed-casts {
+      left: auto;
+      right: var(--edge-right);
+      width: min(100% - var(--edge-right), var(--ledger-width), 128px);
+    }
   }
   .joy-pad {
     position: relative;
@@ -194,7 +207,7 @@
   #btn-recall {
     position: absolute;
     bottom: 14px;
-    right: 272px;
+    --pad-offset: 272px;
     width: 46px;
     height: 46px;
     display: grid;
@@ -222,22 +235,22 @@
   .app-shell[data-practice] #btn-recall { display: none }
   .app-shell.touch-aiming #btn-recall { visibility: hidden }
   @media (max-height: 620px), (max-width: 960px) {
-    #btn-recall { bottom: 6px; right: 214px }
+    #btn-recall { bottom: 6px; --pad-offset: 214px }
   }
   @media (max-width: 680px) {
-    #btn-recall { right: 158px }
+    #btn-recall { --pad-offset: 158px }
   }
   @media (max-width: 559px), (max-height: 314px) {
-    #btn-recall { right: 134px }
+    #btn-recall { --pad-offset: 134px }
   }
   @media (max-width: 449px), (max-height: 265px) {
-    #btn-recall { right: 170px }
+    #btn-recall { --pad-offset: 170px }
   }
   /* The river crossing belongs just above recovery. It consumes no
      space outside a gate, and never replaces an attack or an aim pad. */
   #btn-portal {
     position: absolute;
-    right: var(--recover-inset);
+    --pad-offset: var(--recover-inset);
     bottom: 86px;
     pointer-events: auto;
     touch-action: manipulation;
@@ -258,11 +271,11 @@
     &:disabled { cursor: auto; opacity: .73; filter: saturate(.24) }
     &:active:enabled { background: #24556e }
   }
-  .mobile-right .skill-slot-aa { position: absolute; right: 10px; bottom: 10px; }
-  .mobile-right .skill-slot-f { position: absolute; right: 10px; bottom: 144px; }
-  .mobile-right .skill-slot-e { position: absolute; right: 98px; bottom: 92px; }
-  .mobile-right .skill-slot-q { position: absolute; right: 134px; bottom: 10px; }
-  .mobile-right .skill-slot-recover { position: absolute; right: var(--recover-inset); bottom: 14px; }
+  .mobile-right .skill-slot-aa { position: absolute; --pad-offset: 10px; bottom: 10px; }
+  .mobile-right .skill-slot-f { position: absolute; --pad-offset: 10px; bottom: 144px; }
+  .mobile-right .skill-slot-e { position: absolute; --pad-offset: 98px; bottom: 92px; }
+  .mobile-right .skill-slot-q { position: absolute; --pad-offset: 134px; bottom: 10px; }
+  .mobile-right .skill-slot-recover { position: absolute; --pad-offset: var(--recover-inset); bottom: 14px; }
   .phase-btn.attack-btn {
     width: 78px;
     height: 78px;
@@ -454,7 +467,7 @@
   /* Drag-to-Aim Cancel Zone & Thumb Reticle */
   .skill-cancel-zone {
     position: absolute;
-    right: 76px;
+    --pad-offset: 76px;
     bottom: 262px;
     width: 56px;
     height: 56px;
@@ -584,7 +597,7 @@
     .phase-btn.tactical-btn { width: 58px; height: 58px; }
     .skill-cancel-zone {
       /* Clear the menu above and leave the first part of every drag free. */
-      right: 114px;
+      --pad-offset: 114px;
       bottom: min(224px, 100cqh - var(--edge-bottom) - var(--edge-top) - 146px);
       width: 48px;
       height: 48px;
@@ -648,47 +661,47 @@
   }
   @media (max-height: 620px), (max-width: 960px) {
     #btn-portal { width: 54px; height: 47px; bottom: 63px; font-size: 12px }
-    .mobile-right .skill-slot-aa { right: 4px; bottom: 4px }
-    .mobile-right .skill-slot-f { right: 8px; bottom: 119px }
-    .mobile-right .skill-slot-e { right: 79px; bottom: 72px }
-    .mobile-right .skill-slot-q { right: 94px; bottom: 5px }
+    .mobile-right .skill-slot-aa { --pad-offset: 4px; bottom: 4px }
+    .mobile-right .skill-slot-f { --pad-offset: 8px; bottom: 119px }
+    .mobile-right .skill-slot-e { --pad-offset: 79px; bottom: 72px }
+    .mobile-right .skill-slot-q { --pad-offset: 94px; bottom: 5px }
     .mobile-right .skill-slot-recover { bottom: 6px }
   }
   @media (max-width: 680px) and (min-width: 450px) {
-    .mobile-right .skill-slot-recover { bottom: 137px; right: 88px }
-    #btn-portal { bottom: 67px; right: 145px }
+    .mobile-right .skill-slot-recover { bottom: 137px; --pad-offset: 88px }
+    #btn-portal { bottom: 67px; --pad-offset: 145px }
   }
   @media (max-width: 559px), (max-height: 314px) {
-    .mobile-right .skill-slot-recover { bottom: 123px; right: 77px }
-    #btn-portal { right: 130px; width: 48px }
-    .mobile-right .skill-slot-q { right: 76px }
-    .mobile-right .skill-slot-e { right: 72px; bottom: 64px }
+    .mobile-right .skill-slot-recover { bottom: 123px; --pad-offset: 77px }
+    #btn-portal { --pad-offset: 130px; width: 48px }
+    .mobile-right .skill-slot-q { --pad-offset: 76px }
+    .mobile-right .skill-slot-e { --pad-offset: 72px; bottom: 64px }
     .phase-btn.attack-btn { width: 64px; height: 64px }
     .mobile-right .skill-slot-f { bottom: 97px }
     .skill-slot-f .phase-btn { width: 58px; height: 58px }
     .phase-btn.tactical-btn { width: 52px; height: 52px }
   }
   @media (max-height: 359px) {
-    .skill-cancel-zone { right: 162px; bottom: calc(100cqh - var(--edge-bottom) - var(--edge-top) - 99px) }
+    .skill-cancel-zone { --pad-offset: 162px; bottom: calc(100cqh - var(--edge-bottom) - var(--edge-top) - 99px) }
   }
   /* Leave the centre clear under short browser chrome. */
   @media (max-height: 314px) {
     .mobile-right .skill-slot-q { bottom: 3px }
-    .mobile-right .skill-slot-e { bottom: 55px; right: 76px }
-    .mobile-right .skill-slot-recover { right: 77px; bottom: 107px }
+    .mobile-right .skill-slot-e { bottom: 55px; --pad-offset: 76px }
+    .mobile-right .skill-slot-recover { --pad-offset: 77px; bottom: 107px }
     .phase-btn.tactical-btn { width: 48px; height: 48px }
     .mobile-right .skill-slot-f { bottom: 82px }
-    #btn-portal { right: 131px; bottom: 60px }
+    #btn-portal { --pad-offset: 131px; bottom: 60px }
   }
   @media (max-width: 449px), (max-height: 265px) {
-    .mobile-right .skill-slot-q, .mobile-right .skill-slot-e { right: 61px }
+    .mobile-right .skill-slot-q, .mobile-right .skill-slot-e { --pad-offset: 61px }
     .mobile-right .skill-slot-f, .mobile-right .skill-slot-e { bottom: 65px }
-    .mobile-right .skill-slot-f, .mobile-right .skill-slot-aa { right: 0 }
+    .mobile-right .skill-slot-f, .mobile-right .skill-slot-aa { --pad-offset: 0 }
     .phase-btn.attack-btn, .skill-slot-f .phase-btn { width: 54px; height: 54px }
-    #btn-portal, .mobile-right .skill-slot-recover { right: 118px }
+    #btn-portal, .mobile-right .skill-slot-recover { --pad-offset: 118px }
     #btn-portal { bottom: 66px }
     .mobile-right .skill-slot-recover { bottom: 7px }
-    .skill-cancel-zone { right: 151px; bottom: calc(100cqh - var(--edge-top) - var(--edge-bottom) - 57px) }
+    .skill-cancel-zone { --pad-offset: 151px; bottom: calc(100cqh - var(--edge-top) - var(--edge-bottom) - 57px) }
   }
   @media (max-width: 379px) {
     .joy-guide-center { display: none }
@@ -749,8 +762,8 @@
   @media (min-width: 450px) and (max-width: 680px) and (min-height: 266px) {
     .app-shell[data-combo]:not([data-lesson]) .skill-slot-recover {
       bottom: 7px;
-      right: 166px;
-      @media (max-width: 559px), (max-height: 314px) { right: 136px }
+      --pad-offset: 166px;
+      @media (max-width: 559px), (max-height: 314px) { --pad-offset: 136px }
     }
   }
   .app-shell[data-practice] .skill-keycap:not(.keycap-recover) {

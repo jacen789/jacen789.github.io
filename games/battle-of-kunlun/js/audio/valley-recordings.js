@@ -227,13 +227,13 @@ export class ValleyRecordings {
     fadeOut(this.ctx, voice, seconds);
   }
 
-  forest(world, me) {
+  forest(world, me, ambience = this.effects) {
     this.crag = Boolean(world && me?.ownSkill === 'ghost' && !me.dead &&
       onScree(me.x, me.y) && !isOnWater(world, me));
-    if (!world || !me || me.dead) return this.stopLayer('canopy', .1);
+    if (!ambience || !world || !me || me.dead) return this.stopLayer('canopy', .1);
     if (this.ctx.currentTime < this.checkAt) return;
     this.checkAt = this.ctx.currentTime + .14;
-    this.layer('canopy', birdsByDay(world, me), me.combatDelay > 0 ? .12 : .65, this.effects);
+    this.layer('canopy', birdsByDay(world, me), me.combatDelay > 0 ? .12 : .65, ambience);
   }
 
   score(night, pressure, quiet) {
@@ -252,12 +252,12 @@ export class ValleyRecordings {
   }
 
   stopMusic(seconds) {
+    this.stopLayer('canopy', seconds);
     this.stopLayer('ridge', seconds);
     this.stopLayer('night', seconds);
   }
 
   stopEffects(seconds = .035) {
-    this.stopLayer('canopy', seconds);
     for (const v of this.active) fadeOut(this.ctx, v, seconds);
     this.active.clear();
   }

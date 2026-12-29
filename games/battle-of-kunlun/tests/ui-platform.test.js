@@ -9,6 +9,7 @@ import { readStorageItem, removeStorageItem, writeStorageItem } from '../js/plat
 import { loadPlayerProfile, savePlayerProfile } from '../js/platform/profile-store.js';
 import { InputController } from '../js/ui/input.js';
 import { CORE_MODULES, HERO_ROSTER, ROLE_BASIC_ATTACK, getHeroKit, getHeroMaxHp } from '../js/core/constants.js';
+import { handlingHint } from '../js/ui/hero-grid.js';
 import { LobbyView } from '../js/ui/lobby.js';
 import { BattleOfKunlunApp } from '../js/game-controller.js';
 
@@ -153,12 +154,19 @@ test('storage helpers read and write the current key', () => {
   assert.equal(readStorageItem('battle_of_kunlun_test', mem), '42');
 });
 
+test('each selectable beast has a first-exchange difficulty independent of its mastery', () => {
+  const hints = HERO_ROSTER.map(hero => handlingHint(hero.skill));
+  assert.equal(new Set(hints.map(h => h.tip)).size, HERO_ROSTER.length);
+  assert.deepEqual([...new Set(hints.map(h => h.label))].sort(), ['上手易', '上手适中', '上手难'].sort());
+});
+
 test('CareerStore persists match progress', () => {
   const mem = createMemoryStorage({
     [CAREER_STORAGE_KEY]: JSON.stringify({ v: 1, matches: 2, wins: 1, totalKills: 12 }),
   });
   const store = new CareerStore(mem);
   assert.equal(store.data.matches, 2);
+  assert.deepEqual(store.data.recentMatches, []);
 
   const rec = store.recordMatch({ heroIdx: 4, win: true, kills: 7, deaths: 1, assists: 3, maxCombo: 3, isMvp: true });
   assert.equal(store.data.matches, 3);

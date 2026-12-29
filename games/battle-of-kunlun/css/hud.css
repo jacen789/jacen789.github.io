@@ -16,6 +16,14 @@
     --hud-line: #f5df9e59;
     overflow: clip;
   }
+  /* Keep the map, vitals and cast history on the stick side. Their
+     measured boxes also place the canvas labels and map hit region. */
+  .left-hand {
+    & .top-bar { align-items: flex-end }
+    & :is(.top-actions, .pilot-actions, .toolbar-popover) { right: auto; left: 0 }
+    & .top-actions .lobby-audio-btn { right: auto; left: calc(100% + 4px) }
+    & #exchange-result { right: auto; left: var(--edge-left) }
+  }
   .top-bar {
     position: absolute;
     top: 0;
@@ -408,6 +416,7 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
+  .top-actions .icon-btn:active { transform: none; filter: brightness(1.25) }
   .top-actions .lobby-audio-btn {
     position: absolute;
     top: 0;
@@ -462,6 +471,27 @@
     z-index: var(--z-popover);
     & .panel-eyebrow { grid-column: 1 / -1; color: var(--gold-hok); padding: 1px 4px }
     & .icon-btn { background: #ffffff0d; padding-inline: 3px; font-size: 13px }
+    overscroll-behavior: contain;
+    & .volume-control {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: 32% minmax(0, 1fr) 40px;
+      gap: 9px;
+      align-items: center;
+    }
+    & input[type=range] {
+      width: 100%;
+      margin: 0;
+      height: 44px;
+      touch-action: pan-y;
+      accent-color: #91e2d6;
+    }
+    & output { color: #c6ebe6; font: 600 13px/1 var(--fx-font-sans); font-variant-numeric: tabular-nums; text-align: right }
+    & .view-option[aria-pressed=true] { color: #affced; background: #194842; border-color: #81cabc }
+    & .view-option[aria-pressed=true]::before { content: "✓ "; }
+    @container (height < 355px) {
+      & .panel-eyebrow { display: none }
+    }
     & .restart-action { color: #ffcca0; border-color: #ffb46b40 }
   }
   .personal-stats {
@@ -657,6 +687,8 @@
   }
   @media (max-height: 359px) {
     .top-actions .lobby-audio-btn { right: calc(100% + 56px); width: 44px }
+    .left-hand .top-actions .lobby-audio-btn { right: auto; left: calc(100% + 56px) }
+    .left-hand .pilot-actions { right: auto; left: calc(var(--action-width) + 4px) }
     .pilot-actions {
       top: calc(var(--edge-top) + 2px);
       right: calc(var(--action-width) + 4px);

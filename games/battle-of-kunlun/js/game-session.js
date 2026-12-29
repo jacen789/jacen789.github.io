@@ -1,3 +1,4 @@
+import { bindPlaySettings } from './ui/play-settings.js';
 import { bindKeyLayout } from './ui/key-layout.js';
 import { LESSON_KEYS } from './engine/lesson-steps.js';
 import { SOLO_LEVELS } from './core/battle-guide.js';
@@ -45,11 +46,11 @@ export function loadAppPreferencesAndProfile(app) {
       if (typeof prefs.speedIdx === 'number' && prefs.speedIdx >= 0 && prefs.speedIdx < SPEED_LEVELS.length) {
         app.preferences.speedIdx = prefs.speedIdx;
       }
-      if (typeof prefs.soundEnabled === 'boolean') {
-        app.preferences.soundEnabled = prefs.soundEnabled;
+      for (const key of ['soundEnabled', 'bgmEnabled', 'leftHand', 'highContrast']) {
+        if (typeof prefs[key] === 'boolean') app.preferences[key] = prefs[key];
       }
-      if (typeof prefs.bgmEnabled === 'boolean') {
-        app.preferences.bgmEnabled = prefs.bgmEnabled;
+      for (const key of ['sfxVolume', 'musicVolume']) {
+        if (Number.isFinite(prefs[key]) && prefs[key] >= 0 && prefs[key] <= 1) app.preferences[key] = prefs[key];
       }
       if (typeof prefs.aiStance === 'string' && AI_STANCES.includes(prefs.aiStance)) {
         app.preferences.aiStance = prefs.aiStance;
@@ -218,6 +219,7 @@ export function bindToolbarAndOverlayButtons(app) {
   bindBtn('btn-speed', () => app.cycleSpeed());
   bindBtn('btn-cam-mode', () => app.cycleCameraMode());
   bindKeyLayout(app, bindBtn);
+  bindPlaySettings(app, bindBtn);
   bindBtn('btn-lb-open', () => app.toggleLeaderboard());
   bindBtn('btn-go-poster', () => app._exportSoloPoster());
   bindBtn('btn-career', () => app.openCareerModal());
@@ -404,11 +406,13 @@ export function measureTopBarClearance(app) {
   const score = box(bar.querySelector(app.practice ? '#practice' : '#hud-strip'));
   if (app.hud) app.hud.objectiveVisible = Boolean(box(app.hud.elGoal?.parentElement));
   const dock = box(bar.querySelector('.battle-dock'));
-  const status = dock && map && { ...dock, top: map.y };
+  const status = dock && map && { ...dock, top: map.y, right: app.preferences?.leftHand };
   const feed = box(app.hud?.elKillFeed);
+  const noticeWidth = Math.min(198, Math.max(118, rect.width * .21)) * sx;
   const notice = map && score && {
-    x: Math.max(map.x + map.w, score.x + score.w) + 4 * sx,
-    y: map.y, h: 22 * sy, w: Math.min(198, Math.max(118, rect.width * .21)) * sx,
+    x: app.preferences?.leftHand ? Math.min(map.x, score.x) - 4 * sx - noticeWidth
+      : Math.max(map.x + map.w, score.x + score.w) + 4 * sx,
+    y: map.y, h: 22 * sy, w: noticeWidth,
   };
   const pads = Array.from(shell.querySelectorAll('.skill-pad'), box).filter(Boolean);
   const toolbar = box(bar.querySelector('.top-actions'));
@@ -422,14 +426,20 @@ export function measureTopBarClearance(app) {
   // layout change so the camera never reads DOM rectangles in a frame.
   if (app.world && map && score) {
     const width = app.world._viewLogicalW;
-    const left = Math.max(map.x + map.w, score.x + score.w, stick ? stick.x + stick.w : 0);
-    let right = toolbar?.x ?? width;
-    for (const pad of pads) right = Math.min(right, pad.x);
-    if (buttons) right = Math.min(right, buttons.x);
+    let left = 0, right = width;
+    for (const control of [map, score, stick, toolbar, buttons, ...pads]) {
+      if (!control) continue;
+      if (control.x + control.w / 2 < width / 2) left = Math.max(left, control.x + control.w);
+      else right = Math.min(right, control.x);
+    }
     const inset = Math.min(22 * sx, width * .036);
+    // A coached rival can land right next to the lesson card. Reserve
+    // its nameplate here so the card never pushes the label off the beast.
+    const hand = app.preferences?.leftHand;
+    const coachInset = app.practice?.lesson ? Math.min(38 * sx, width * .067) : inset;
     app.world._aimWindow = {
-      left: Math.min(.35, (left + inset) / width),
-      right: Math.max(.57, (right - inset) / width),
+      left: Math.min(hand ? .43 : .35, (left + (hand ? inset : coachInset)) / width),
+      right: Math.max(hand ? .65 : .57, (right - (hand ? coachInset : inset)) / width),
     };
   }
   app._hudLayout = {
@@ -589,11 +599,13 @@ export function handleSoloGameOverSession(app) {
     maxCombo: app.world.maxCombo || 0,
     maxLen: localPeakLen,
     isMultiplayer: false,
+    durationSec: app.world.simTime,
     difficulty: app.world.difficulty,
     usedAI: Boolean(app.world.usedAIThisRun || app.world.aiEnabled),
     isMvp,
   });
 
+  if (recordRes) app.lobby?.refreshMastery?.();
   app.hud.showGameOver(app.world, app.bestKills, isNewBest);
   app.hud.renderAwards('go-awards', recordRes?.newlyUnlocked);
   app.hud.syncHUD(app.world, { multiplayerActive: false, bestKills: app.bestKills });
@@ -624,9 +636,13 @@ export function recordMultiplayerCareerSession(app, m) {
     maxCombo: Math.max(meSummary?.maxCombo || 0, app.world.maxCombo || 0),
     maxLen: Math.max(5, meSummary?.maxLen ?? meSummary?.length ?? local?.maxLen ?? (local ? getMechLength(local) : 5)),
     isMultiplayer: true,
+    cooperative: app.multiplayer.roomRules?.teamMode === 'coop',
+    difficulty: app.multiplayer.roomRules?.difficulty ?? app.world.difficulty,
+    durationSec: (m.summary?.duration ?? m.simTime ?? 0) / 1000,
     usedAI: Boolean(app.world.usedAIThisRun || app.world.aiEnabled),
     isMvp,
   });
+  app.lobby?.refreshMastery?.();
   app.hud.renderAwards('duel-awards', recordRes?.newlyUnlocked);
 }
 

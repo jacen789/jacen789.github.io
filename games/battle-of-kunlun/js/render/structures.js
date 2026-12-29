@@ -9,6 +9,7 @@ import { beaconHeight, beaconX, drawGate, objectiveOpacity } from './kunlun-gate
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, extendPlate, plateAt, plateContrast, roundRectPath } from './nameplate.js';
+import { CONTRAST_ENEMY } from '../core/roster.js';
 import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand } from './space.js';
 
 // Leave room for the awns of the grain and the fan of faces.
@@ -101,13 +102,13 @@ export function drawTowerLock(ctx, s, { local, time, cssScale = 1 }) {
 }
 
 // The shot leaves the guardian's brow or the protected seed.
-export function drawStructureBeam(ctx, s, team) {
+export function drawStructureBeam(ctx, s, team, highContrast = false) {
   const enemy = s.team !== team;
   const sx = s.x + beaconX(s, enemy);
   const sy = s.y - beaconHeight(s) / GROUND_SCALE;
   const tx = s.laserTargetX;
   const ty = s.laserTargetY - 17 / GROUND_SCALE;
-  const color = enemy ? ENEMY : ALLY;
+  const color = enemy ? (highContrast ? CONTRAST_ENEMY.color : ENEMY) : ALLY;
   const gold = enemy ? '#ffb969' : '#ffe38a';
   const heat = Math.min(3, s.targetHeatStacks || 0);
   const timer = Math.max(0, s.laserBeamTimer || 0);
@@ -195,7 +196,7 @@ export function drawStructure(ctx, s, view) {
   const { team, tags } = view;
   const base = s.kind === 'base';
   const red = s.team !== team;
-  const color = red ? '#ff6960' : '#48dfff';
+  const color = red ? (view.highContrast ? CONTRAST_ENEMY.color : '#ff6960') : '#48dfff';
   const ruined = s.destroyed || s.hp <= 0;
   ctx.save();
   const exposed = !base && !ruined && hasSiegeWave(view.world, s);
