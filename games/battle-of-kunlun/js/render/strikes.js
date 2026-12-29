@@ -1,7 +1,7 @@
 // Hit tests for straight strikes share these endpoints with the guest.
 // The flying stone and blessings travel in an arc, the barbs and hooks don't.
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
-import { gem, halo, polygon, stand } from './space.js';
+import { enemyColor, gem, halo, polygon, stand, strokeDanger } from './space.js';
 import { pebble } from './spell-fields.js';
 import { ridgeCover } from './terrain-cover.js';
 
@@ -37,6 +37,11 @@ function drawPebble(ctx, a, view, { t, x, y, z }) {
   stand(ctx, x, y, z);
   if (!view.reduced) ctx.rotate(t * 3);
   pebble(ctx, 0, 0, .66);
+  if (view.highContrast && a.team != null && a.team !== view.team) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, -.8, 2.4);
+    strokeDanger(ctx, view);
+  }
   ctx.restore();
 }
 
@@ -115,13 +120,25 @@ function twin(ctx, d, t, quiet) {
 }
 
 export function paintStrike(ctx, arc, t, view) {
-  const { style, x1, y1, x2, y2, color } = arc;
+  const { style, x1, y1, x2, y2 } = arc;
+  const marked = view.highContrast && arc.team != null && arc.team !== view.team;
+  const color = marked ? enemyColor(view) : arc.color;
   const quiet = view.crowded || view.reduced;
   ctx.save();
   const d = Math.hypot(x2 - x1, y2 - y1);
   ctx.translate(x1, y1 - 20 / GROUND_SCALE);
   ctx.rotate(Math.atan2(y2 - y1, x2 - x1));
   ctx.globalAlpha = Math.min(1, 1.65 * (1 - t)) * (quiet ? .7 : 1);
+  if (marked) {
+    // Stamp the heading on the moving tip, not a beam across the lane.
+    const tip = style === 'spine' ? d * Math.min(1, .54 + 1.7 * t) :
+      style === 'fork' ? d : d * (1 - .6 * Math.max(0, t * 1.5 - .5));
+    ctx.beginPath();
+    ctx.moveTo(tip - 14, -13);
+    ctx.lineTo(tip - 2, 0);
+    ctx.lineTo(tip - 14, 13);
+    strokeDanger(ctx, view);
+  }
   if (style === 'spine') quill(ctx, d, t, color, quiet);
   else if (style === 'fork') twin(ctx, d, t, quiet);
   else hook(ctx, d, t, style === 'clawhook', color, quiet);

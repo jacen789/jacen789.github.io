@@ -4,13 +4,13 @@ import { publicMark } from '../core/combat-status.js';
 import { RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
 import { beastMotion, foxMotion, isAirborne, spriteBearing, visibleCastTime } from '../core/beast-motion.js';
 import { blastWarning } from '../core/skill-targeting.js';
-import { CONTRAST_ENEMY, getMechTier, teamPalette } from '../core/roster.js';
+import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
 import { drawNameplate, extendPlate, plateAt, plateContrast, reserveEffect, reserveLevel } from './nameplate.js';
 import { drawFigure, drawSunShadow } from './sprites.js';
 import { ridgeCover } from './terrain-cover.js';
-import { markOpponent, ENEMY, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
+import { enemyColor, markOpponent, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const sizes = [
   1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04,
@@ -115,7 +115,7 @@ function drawRain(ctx, unit, hostile, view) {
   ctx.strokeStyle = crowded ? '#c5f7ff9d' : '#e3ffffe0';
   ctx.stroke();
   ctx.restore();
-  if (hostile) showNearEdge(ctx, unit, view.local, radius, view.highContrast ? CONTRAST_ENEMY.color : ENEMY);
+  if (hostile) showNearEdge(ctx, unit, view.local, radius, enemyColor(view));
 }
 
 function drawSong(ctx, m, view, companion) {
@@ -158,7 +158,7 @@ const PLUMES = ['#ffc93d', '#f65862', '#69f4b2', '#59d1ff', '#cb97fc'];
 function danceFeathers(ctx, m, view, companion) {
   const hostile = m.team !== view.team;
   const radius = SKILL_CONFIG.frenzyZapRadius;
-  if (hostile) showNearEdge(ctx, m, view.local, radius, view.highContrast ? CONTRAST_ENEMY.color : ENEMY);
+  if (hostile) showNearEdge(ctx, m, view.local, radius, enemyColor(view));
   ctx.save();
   ctx.translate(m.x, m.y);
   ctx.rotate(m.lastSpeed > 8 ? m.strideAngle ?? m.angle : m.angle);
@@ -188,11 +188,11 @@ export function drawWarnings(ctx, m, view) {
   const enemy = m.team !== view.team;
   if (m.landing && m.dashTimer > 0) {
     const { x, y, radius } = m.landing;
-    telegraph(ctx, x, y, radius, enemy, 1 - m.dashTimer / m.dashMaxTimer, m === view.local, m.landing.charged);
+    telegraph(ctx, x, y, radius, enemy, 1 - m.dashTimer / m.dashMaxTimer, m === view.local, m.landing.charged, view);
   }
   if (!enemy) return;
   const warning = blastWarning(m);
-  if (warning) telegraph(ctx, m.x, m.y, warning.radius, true, 1 - warning.time / ENEMY_ABILITY_TIMING.windup);
+  if (warning) telegraph(ctx, m.x, m.y, warning.radius, true, 1 - warning.time / ENEMY_ABILITY_TIMING.windup, false, false, view);
 }
 
 export function drawFootprint(ctx, actor, view) {
@@ -422,7 +422,7 @@ function paintFigure(ctx, actor, view, opacity) {
 }
 
 export function drawFoxShadow(ctx, dc, view) {
-  halo(ctx, dc.x, dc.y, 37, 28, dc.team === view.team ? '#42ffcf' : view.highContrast ? CONTRAST_ENEMY.color : '#f3757c', .75);
+  halo(ctx, dc.x, dc.y, 37, 28, dc.team === view.team ? '#42ffcf' : enemyColor(view, '#f3757c'), .75);
 }
 
 export function drawFoxSpirit(ctx, dc, view) {

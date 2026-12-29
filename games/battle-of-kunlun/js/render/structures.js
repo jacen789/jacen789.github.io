@@ -10,7 +10,7 @@ import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, extendPlate, plateAt, plateContrast, roundRectPath } from './nameplate.js';
 import { CONTRAST_ENEMY } from '../core/roster.js';
-import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand } from './space.js';
+import { ALLY, ENEMY, enemyColor, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand } from './space.js';
 
 // Leave room for the awns of the grain and the fan of faces.
 function roofTagY(s) {
@@ -49,8 +49,8 @@ export function drawTowerReach(ctx, s, view) {
   const width = Math.min(7, Math.max(3, 1.95 / (view.cssScale || 1)));
   ctx.save();
   if (!targeted) ctx.setLineDash([12, 9]);
-  disk(ctx, s.x, s.y, r, targeted ? '#ef342627' : open ? '#ffd4510b' : '#6228140b',
-    targeted ? '#ff624a' : '#ff9a79d6', width * (targeted ? 1.05 : .68));
+  disk(ctx, s.x, s.y, r, targeted ? enemyColor(view, '#ef3426') + '27' : open ? '#ffd4510b' : '#6228140b',
+    targeted ? enemyColor(view, '#ff624a') : enemyColor(view, '#ff9a79') + 'd6', width * (targeted ? 1.05 : .68));
   if (guide) {
     // The full ring can hit you. Only a road crossing is a way in
     // for a normal shot. A broken line leaves the armour in place.
@@ -75,7 +75,8 @@ export function drawTowerReach(ctx, s, view) {
 
 // Draw above the eaves. From below, an entire short lock line would
 // otherwise disappear under the roof just when the player needs to retreat.
-export function drawTowerLock(ctx, s, { local, time, cssScale = 1 }) {
+export function drawTowerLock(ctx, s, view) {
+  const { local, time, cssScale = 1 } = view;
   if (!local || local.dead || s.lockedTargetId !== local.id) return;
   ctx.save();
   // Keep the dashes legible across the roof, the road and both banks.
@@ -89,14 +90,14 @@ export function drawTowerLock(ctx, s, { local, time, cssScale = 1 }) {
   ctx.strokeStyle = '#381223eb';
   ctx.lineWidth = width * 1.86;
   ctx.stroke();
-  ctx.strokeStyle = '#ff7456';
+  ctx.strokeStyle = enemyColor(view, '#ff7456');
   ctx.lineWidth = width;
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.translate(local.x, local.y);
   for (let i = 0; i < 3; i++) {
     ctx.rotate(TAU / 3);
-    polygon(ctx, [58, -10, 58, 10, 43, 0], '#ff6046', '#ffdfac');
+    polygon(ctx, [58, -10, 58, 10, 43, 0], enemyColor(view, '#ff6046'), '#ffdfac');
   }
   ctx.restore();
 }
@@ -196,7 +197,7 @@ export function drawStructure(ctx, s, view) {
   const { team, tags } = view;
   const base = s.kind === 'base';
   const red = s.team !== team;
-  const color = red ? (view.highContrast ? CONTRAST_ENEMY.color : '#ff6960') : '#48dfff';
+  const color = red ? (enemyColor(view, '#ff6960')) : '#48dfff';
   const ruined = s.destroyed || s.hp <= 0;
   ctx.save();
   const exposed = !base && !ruined && hasSiegeWave(view.world, s);

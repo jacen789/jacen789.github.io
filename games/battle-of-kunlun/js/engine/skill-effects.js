@@ -60,7 +60,7 @@ export function getFrostEffect(world, target) {
 export function emitFrostNova(world, caster) {
   if (!world || !caster) return;
   const fR = getFrostRadius(caster);
-  emitShockwave(world, caster.x, caster.y, fR, '#38bdf8', 'frost', { radius: 18, alpha: 0.94, decay: 1.8 });
+  emitShockwave(world, caster.x, caster.y, fR, '#38bdf8', 'frost', { team: caster.team, radius: 18, alpha: 0.94, decay: 1.8 });
   world.addGroundDecal?.(caster.x, caster.y, fR * 0.72, 'frost', '#38bdf8', 5.5);
   world.spawnBurst(caster.x, caster.y, '#7dd3fc', 16, 1, { shape: 'shard', secondary: '#e0f2fe' });
   for (const target of world.mechs) {

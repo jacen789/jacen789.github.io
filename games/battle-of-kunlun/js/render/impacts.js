@@ -5,7 +5,7 @@ import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { clipContact } from './terrain-cover.js';
 import { spellBursts } from './spell-bursts.js';
-import { TAU, disk, halo, polygon, stand } from './space.js';
+import { TAU, disk, enemyColor, halo, polygon, stand } from './space.js';
 import { flame } from './projectiles.js';
 
 const rise = RISE_SCALE / GROUND_SCALE;
@@ -292,10 +292,11 @@ function song(ctx, { radius, style }, t, quiet) {
   }
 }
 
-function fire(ctx, { radius: r }, t, quiet) {
+function fire(ctx, { radius: r, team }, t, quiet, view) {
+  const hostile = team != null && team !== view.team;
   const h = (quiet ? 68 : 104) * Math.sin(Math.PI * (.21 + t * .79));
   const d = Math.min(r, 102);
-  halo(ctx, 0, 0, d * 1.33, d, '#fb5d21', .88);
+  halo(ctx, 0, 0, d * 1.33, d, hostile ? enemyColor(view, '#fb5d21') : '#fb5d21', .88);
   for (let i = -2; i <= 2; i++) {
     if (quiet && Math.abs(i) === 1) continue;
     ctx.save();
@@ -303,8 +304,8 @@ function fire(ctx, { radius: r }, t, quiet) {
     stand(ctx, i * d * .41, (k - .5) * d * .42);
     ctx.rotate(i * .24);
     const size = h * (1 - k * .55);
-    halo(ctx, 0, -size * .32, size * .44, size * .84, '#ff6933', .9);
-    flame(ctx, 0, 0, size, i + t * .54, '#ff531d');
+    halo(ctx, 0, -size * .32, size * .44, size * .84, hostile ? enemyColor(view, '#ff6933') : '#ff6933', .9);
+    flame(ctx, 0, 0, size, i + t * .54, hostile ? enemyColor(view, '#ff531d') : '#ff531d');
     flame(ctx, 0, 0, size * .68, i - t * .54, '#ffbb2d');
     ctx.restore();
   }
@@ -466,7 +467,7 @@ export function drawShockwaves(ctx, waves, view, raised) {
     if (!mark && view.crowded) continue;
     // Ultimate and first pulse can share the same point. Spend a single
     // silhouette there while preserving separate impacts at other sites.
-    const index = drawn.findIndex(p => marks.get(p.style) === mark &&
+    const index = drawn.findIndex(p => (!view.highContrast || p.team === sw.team) && marks.get(p.style) === mark &&
       Math.abs(sw.x - p.x) < 52 && Math.abs(sw.y - p.y) < 52);
     if (index < 0) drawn.push(sw);
     else {
@@ -489,7 +490,9 @@ export function drawShockwaves(ctx, waves, view, raised) {
     ctx.globalAlpha = Math.min(1, 1.5 * u) * (quiet ? .62 : .97);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    (mark || spark)(ctx, sw, 1 - u, quiet, view);
+    const hostile = view.highContrast && sw.team != null && sw.team !== view.team;
+    if (hostile && !mark) spark(ctx, { radius: sw.radius, color: enemyColor(view) });
+    else (mark || spark)(ctx, sw, 1 - u, quiet, view);
     ctx.restore();
   }
 }

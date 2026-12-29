@@ -82,7 +82,7 @@ export function stepGroundSkills(world, dt) {
       stream.y2 += step * stream.dy;
       strike(world, stream, x2, y2, stream.x2, stream.y2);
       if (world.state !== 'playing') return;
-      if (stream.remaining === 0) emitShockwave(world, stream.x2, stream.y2, stream.radius, skill.color, 'tide');
+      if (stream.remaining === 0) emitShockwave(world, stream.x2, stream.y2, stream.radius, skill.color, 'tide', { team: stream.team });
     }
   }
   for (let i = world.groundMarks.length - 1; i >= 0; i--) {

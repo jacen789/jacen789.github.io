@@ -234,6 +234,12 @@ def check_positioning(page, touch, contest=False):
         return page.evaluate(APP + '.practice.world.mechs[1].x')
 
     assert drag(True) == original
+    assert page.evaluate('''([x,y]) => {
+        const d = window.__BATTLE_OF_KUNLUN__.practice, r = d.renderer;
+        const t = r.targets.find(t => t.actor === d.world.mechs[1]);
+        const b = d.canvas.getBoundingClientRect();
+        return t && Math.hypot(b.x + t.x*b.width/r.logicalW - x, b.y + t.y*b.height/r.logicalH - y) < 3;
+    }''', [x, y]), 'Cancel must restore the projected hit target before another grab'
     at = drag(False)
     if cdp:
         cdp.detach()
@@ -522,6 +528,18 @@ def check_trials(page, touch):
             assert page.locator('#sparring-rival option').count() == 20
             page.locator('#sparring-rival').select_option('3')
             press(page, '#sparring-dialog [data-level="21"]', touch)
+            check_hits(page, ['#sparring-rival', '#sparring-toggle', '#sparring-apply',
+                              '#sparring-dialog [data-dismiss]', '#sparring-dialog [data-level="21"]'], minimum=44)
+            assert page.evaluate('''() => {
+                const d = document.getElementById('sparring-dialog');
+                const hp = document.getElementById('sparring-hp'), apply = document.getElementById('sparring-apply');
+                const footer = d.querySelector('footer');
+                const inside = el => el.scrollWidth <= el.clientWidth + 1;
+                return d.open && [d, footer, apply, hp].every(inside) &&
+                    hp.clientHeight <= parseFloat(getComputedStyle(hp).lineHeight) * 2 + 1 &&
+                    hp.getBoundingClientRect().right <= apply.getBoundingClientRect().left &&
+                    apply.getBoundingClientRect().right <= footer.getBoundingClientRect().right + 1;
+            }'''), 'Sparring health and action must fit the dialog'
             press(page, '#sparring-apply', touch)
             assert page.evaluate(target + '.heroIdx === 3 && ' + target + '.growthTier === 20')
             assert page.evaluate(pilot + '.growthTier === 20')
@@ -2660,13 +2678,19 @@ def pace_background_paints(page):
     page.evaluate("""() => {
         const app = window.__BATTLE_OF_KUNLUN__;
         const proto = Object.getPrototypeOf(app), paint = proto.renderWorld;
-        let last, layout, scene, board;
+        let last, layout, scene, board, dragging;
         proto.renderWorld = function () {
             const now = performance.now();
             const expanded = this.hud.leaderboardExpanded;
+            // endPlacement clears drag *before* painting the restored target.
+            // That paint must reach the hit list even on a very fast retry.
+            const released = dragging && !this.practice?.drag;
+            dragging = !!this.practice?.drag;
+            if (released) last = -Infinity;
             if (this.world.state === 'playing' && scene === this.world && this.renderer.camera &&
                 this._hudLayout === layout && expanded === board && !this.renderer._skillAim &&
-                !this.world._camPeek && !this.input.joyOrigin && now - last < 120) return;
+                !this.world._camPeek && !this.input.joyOrigin && !dragging &&
+                !this.practice?.dirty && now - last < 120) return;
             scene = this.world;
             layout = this._hudLayout;
             board = expanded;

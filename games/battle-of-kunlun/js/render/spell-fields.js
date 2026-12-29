@@ -6,7 +6,7 @@ import { paintCrossing, paintRiverbed } from './riverbed.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { artLine } from '../core/art-targets.js';
-import { ALLY, ENEMY, INK, SELF, TAU, disk, exposedArcs, gem, halo, markEdge, polygon, stand, warnGround } from './space.js';
+import { ALLY, INK, SELF, TAU, dangerEdge, disk, enemyColor, exposedArcs, gem, halo, polygon, stand, warnGround } from './space.js';
 
 const surfaces = ['flood', 'marsh', 'rubble', 'bank', 'dry'];
 const colors = {
@@ -167,7 +167,7 @@ function shore(ctx, z, a, b, hostile, light, view) {
       ctx.scale(.85 + .39 * v, .85 + .39 * v);
       ctx.rotate(.3 * v);
       polygon(ctx, [-11, 3, -3, -8, 1, 0, 10, -15, 8, -1, -2, 6],
-        hostile ? '#ff8768' : '#9ad566', '#2f4b39', 2);
+        hostile ? enemyColor(view, '#ff8768') : '#9ad566', '#2f4b39', 2);
     } else if (z.kind === 'bank') {
       if (i % 3 === 0) {
         pebble(ctx, 0, 0, .44 + v * .18);
@@ -187,6 +187,7 @@ function shore(ctx, z, a, b, hostile, light, view) {
     }
     ctx.restore();
   }
+  if (hostile && view.highContrast) return dangerEdge(ctx, view, 0, 0, r, a, b);
   if (view.local && !view.local.dead) {
     const dx = view.local.x - z.x, dy = view.local.y - z.y;
     if (Math.abs(Math.hypot(dx, dy) - r) < 54) {
@@ -194,7 +195,7 @@ function shore(ctx, z, a, b, hostile, light, view) {
       const span = Math.min(.48, 52 / r);
       for (let theta = at - TAU; theta <= at + TAU; theta += TAU) {
         const from = Math.max(a, theta - span), to = Math.min(b, theta + span);
-        if (to > from) rim(ctx, r, from, to, hostile ? ENEMY : light, hostile ? 4.5 : 2.8);
+        if (to > from) rim(ctx, r, from, to, hostile ? enemyColor(view) : light, hostile ? 4.5 : 2.8);
       }
     }
   }
@@ -257,7 +258,7 @@ function pin(ctx, z, view, faint) {
   const hostile = z.team !== view.team;
   const owner = view.visible.find(m => m.team === z.team && m.ownSkill === 'quill');
   const returning = z.kind === 'recall' || owner && view.world.zones.some(p => p.kind === 'recall' && p.team === owner.team);
-  const color = hostile ? ENEMY : returning ? SELF : '#fcc7e7';
+  const color = hostile ? enemyColor(view) : returning ? SELF : '#fcc7e7';
   if (returning && owner && !faint) {
     const l = artLine(view.world, z, owner, HERO_KITS.quill[2].radius);
     ctx.save();
@@ -351,7 +352,7 @@ function orbit(ctx, z, color, hostile, view, faint) {
   if (dance) {
     // The four wings fold in at each footfall. Three small feathers
     // disappear one by one, including on a late-joining spectator.
-    const ink = hostile ? '#ff9774' : '#ffd459';
+    const ink = hostile ? enemyColor(view, '#ff9774') : '#ffd459';
     const lead = r - 23 - (r - 62) * t;
     for (let i = 0; i < 4; i++) {
       ctx.rotate(TAU / 4);
@@ -481,7 +482,7 @@ function windingTail(ctx, r, t) {
   }
 }
 
-function warning(ctx, z, color, hostile, compact, group, heading) {
+function warning(ctx, z, color, hostile, compact, group, heading, view) {
   const r = z.radius;
   const sk = FIELD_ARTS[z.artId];
   const recurring = z.artId === 'drought' && z.delay <= 0;
@@ -491,8 +492,8 @@ function warning(ctx, z, color, hostile, compact, group, heading) {
   const t = recurring ? elapsed % sk.step / sk.step : Math.max(0, 1 - z.delay / sk.windup);
   const arcs = group?.length > 1 ? exposedArcs(group, group.indexOf(z)) : [[0, TAU]];
   if (hostile) {
-    warnGround(ctx, 0, 0, r, true, t);
-    for (const [a, b] of arcs) markEdge(ctx, 0, 0, r, a, b, t > .83 ? '#ffac70' : color, true);
+    warnGround(ctx, 0, 0, r, true, t, color, view);
+    for (const [a, b] of arcs) dangerEdge(ctx, view, 0, 0, r, a, b, t > .83 ? '#ffac70' : color);
   }
   switch (z.kind) {
     case 'dry': dryCracks(ctx, r, t, compact); break;
@@ -543,7 +544,7 @@ export function drawFieldWarnings(ctx, zones, view) {
       continue;
     }
     const group = z.delay > 0 ? pending.get(z.artId + z.team) : null;
-    const color = hostile ? ENEMY : own ? SELF : ALLY;
+    const color = hostile ? enemyColor(view) : own ? SELF : ALLY;
     ctx.save();
     ctx.translate(z.x, z.y);
     ctx.globalAlpha = faint ? .52 : 1;
@@ -551,7 +552,7 @@ export function drawFieldWarnings(ctx, zones, view) {
       case 'jaw': fangs(ctx, z, hostile, view, group); break;
       case 'gate': case 'ward': threshold(ctx, z, color, view); break;
       case 'dance': case 'intercept': orbit(ctx, z, color, hostile, view, faint); break;
-      default: warning(ctx, z, color, hostile, view.crowded || group?.length > 1, group, fronts.get(z.team)?.heading);
+      default: warning(ctx, z, color, hostile, view.crowded || group?.length > 1, group, fronts.get(z.team)?.heading, view);
     }
     ctx.restore();
   }

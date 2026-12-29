@@ -18,7 +18,7 @@ import { applyTacticalBuff } from './tactical-buffs.js';
 import { emitShockwave, sendArc } from './world-vfx.js';
 
 function wave(world, at, sk, radius = sk.radius || sk.teamRadius, style = sk.id) {
-  emitShockwave(world, at.x, at.y, radius, sk.color, style, { radius: 11, alpha: .9 });
+  emitShockwave(world, at.x, at.y, radius, sk.color, style, { team: at.team, radius: 11, alpha: .9 });
 }
 
 function place(world, caster, sk, point, seen = null) {
@@ -170,7 +170,7 @@ export function stepBeastSkills(world, dt) {
         strikeArea(world, caster, sk, z);
         if (caster.id === world.localMechId) world.pushSound?.('danceStep');
         emitShockwave(world, z.x, z.y, sk.radius, sk.color, sk.id, {
-          radius: 11, alpha: .9, beatOwner: caster.kind === 'remote' ? caster.playerId : undefined,
+          team: caster.team, radius: 11, alpha: .9, beatOwner: caster.kind === 'remote' ? caster.playerId : undefined,
         });
       }
     } else if (kind === 'gate') {
@@ -228,7 +228,7 @@ export function landBeastSkill(world, caster, sk, angle) {
   const hits = strikeArea(world, caster, sk, caster, { angle });
   if (sk.id === 'hunt_q' || sk.id === 'hunt') {
     const hoof = { team: caster.team, angle: normalizeAngle(angle ?? caster.angle), wet: isOnWater(world, caster) };
-    emitShockwave(world, caster.x, caster.y, sk.radius, sk.color, sk.id, { radius: 11, alpha: .9, hoof });
+    emitShockwave(world, caster.x, caster.y, sk.radius, sk.color, sk.id, { team: caster.team, radius: 11, alpha: .9, hoof });
   } else wave(world, caster, sk);
   return hits;
 }

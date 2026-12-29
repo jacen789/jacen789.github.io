@@ -781,7 +781,10 @@ export function validEvent(e) {
     }
     // Zero is the radius-free event sent by previous versions.
     if (e.fx === 'block') return data === 0 && inArena(e.x, e.y);
-    if (e.fx === 'mine' || e.fx === 'shield') return num(data) && data >= 0 && data <= 1024;
+    if (e.fx === 'mine') return (data?.team === 0 || data?.team === 1) &&
+      num(data.radius) && data.radius > 0 && data.radius <= 1024;
+    if ((e.fx === 'wave' || e.fx === 'link') && data?.team !== undefined && data.team !== 0 && data.team !== 1) return false;
+    if (e.fx === 'shield') return num(data) && data >= 0 && data <= 1024;
     if (e.fx === 'wake') return num(data?.angle) && Math.abs(data.angle) <= Math.PI + 0.001 &&
       num(data.distance) && data.distance >= 0 && data.distance <= 1024;
     if (e.fx === 'aaSlash') return inArena(e.x, e.y) && decodeSwing(data) != null;

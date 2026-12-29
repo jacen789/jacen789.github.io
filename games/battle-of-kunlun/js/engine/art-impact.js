@@ -127,7 +127,7 @@ export function strikeArea(world, caster, sk, point, options = {}) {
 
 export function strikeLines(world, caster, sk, lines, style, origin) {
   for (const line of lines) {
-    sendArc(world, line, { x: line.x2, y: line.y2 }, sk.color, style, .24);
+    sendArc(world, line, { x: line.x2, y: line.y2 }, sk.color, style, .24, caster.team);
   }
   return strikeArea(world, caster, sk, caster, { lines, origin });
 }

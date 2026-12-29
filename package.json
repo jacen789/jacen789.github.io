@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:fast": "node --test --test-isolation=none --test-skip-pattern=\"^\\\\[slow\\\\]\" \"**/tests/*.test.js\"",
+    "test:fast": "node scripts/test-fast.mjs",
     "test:pages": "python3 scripts/check-pages.py",
     "test:rooms": "python3 scripts/check-rooms.py",
     "test": "node --test \"**/tests/*.test.js\"",

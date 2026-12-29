@@ -16,7 +16,7 @@ import {
   launchEchoes, planCast, shotEnd, steerEcho, volleyPath,
 } from '../core/skill-targeting.js';
 import { dashEnd, hasLandingImpact, isOnWater, predictKnockback, pulseStrength } from '../core/valley.js';
-import { ALLY, ENEMY, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, stand } from './space.js';
+import { ALLY, enemyColor, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, stand } from './space.js';
 
 // A protected tower can lie between the archer and a valid target.
 // Mark the building, leaving the real trajectory intact.
@@ -37,7 +37,7 @@ function markTowerGuard(ctx, world, pilot, start, end, skill, radius) {
   }
 }
 
-function volley(ctx, world, pilot, spec, sk, angle) {
+function volley(ctx, world, pilot, spec, sk, angle, view) {
   const tier = getMechTier(pilot);
   const hunting = sk.id === 'sniper';
   const fish = spec.id === 'barrage_q' || spec.id === 'barrage';
@@ -64,8 +64,8 @@ function volley(ctx, world, pilot, spec, sk, angle) {
     if ((sk.basic || fish || hunting) && end.obstacle?.team != null) {
       if (centre && canTargetStructure(world, end.obstacle, pilot, sk.id)) gem(ctx, end.x, end.y, 7, 11, SELF, INK);
     } else if (end.hit) {
-      disk(ctx, end.x, end.y, 10, INK, ENEMY, 3);
-      beam(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, ENEMY, 4, 1);
+      disk(ctx, end.x, end.y, 10, INK, enemyColor(view), 3);
+      beam(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, enemyColor(view), 4, 1);
     } else if (!sk.focus) gem(ctx, end.x, end.y, 5, 9, SELF);
   }
   if (focusVisible) {
@@ -76,7 +76,7 @@ function volley(ctx, world, pilot, spec, sk, angle) {
   }
 }
 
-function waterGuide(ctx, world, pilot, angle, range, radius) {
+function waterGuide(ctx, world, pilot, angle, range, radius, view) {
   const end = currentEnd(world, pilot, angle, range);
   ctx.save();
   ctx.translate(pilot.x, pilot.y);
@@ -92,7 +92,7 @@ function waterGuide(ctx, world, pilot, angle, range, radius) {
   ctx.stroke();
   ctx.restore();
   arrow(ctx, pilot, end, SELF, 7);
-  if (end.hit) disk(ctx, end.x, end.y, 11, INK, ENEMY, 3);
+  if (end.hit) disk(ctx, end.x, end.y, 11, INK, enemyColor(view), 3);
 }
 
 function echoGuides(ctx, world, pilot, angle) {
@@ -171,11 +171,11 @@ export function impactPreview(world, pilot, sk, spec, end) {
   return { points, pushes, radius, strength, danger };
 }
 
-function basicGuide(ctx, world, pilot, plan) {
+function basicGuide(ctx, world, pilot, plan, view) {
   const { cfg, angle, range, radius, maxRange, wallPierce, empowered } = plan;
   const color = empowered ? '#ffae53' : SELF;
   if (!cfg.melee) {
-    volley(ctx, world, pilot, { range: maxRange, color, wallPierce }, { radius, basic: true }, angle);
+    volley(ctx, world, pilot, { range: maxRange, color, wallPierce }, { radius, basic: true }, angle, view);
     return;
   }
   const arc = cfg.arcRad || 1.92;
@@ -206,11 +206,11 @@ export function planAim(world, pilot, aim) {
     : planCast(world, pilot, sk, manual, aim.distance);
 }
 
-export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilot, aim)) {
+export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilot, aim), view) {
   if (!pilot || pilot.dead || !Number.isInteger(aim?.slot)) return;
   if (aim.basic) {
     ctx.save();
-    basicGuide(ctx, world, pilot, aim.basic);
+    basicGuide(ctx, world, pilot, aim.basic, view);
     ctx.restore();
     return;
   }
@@ -218,12 +218,12 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
   if (!sk) return;
   ctx.save();
   if (aim.cancelled) {
-    disk(ctx, pilot.x, pilot.y, 45, '#d23e4933', ENEMY, 4);
+    disk(ctx, pilot.x, pilot.y, 45, enemyColor(view, '#d23e49') + '33', enemyColor(view), 4);
     ctx.restore();
     return;
   }
   if (sk.aim) {
-    drawArtGuide(ctx, world, pilot, plan);
+    drawArtGuide(ctx, world, pilot, plan, view);
     ctx.restore();
     return;
   }
@@ -231,7 +231,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
   const { angle, prey, relay } = plan;
   markCompanions(ctx, world, pilot, spec, plan.guard);
   if (sk.kind === 'current') {
-    waterGuide(ctx, world, pilot, angle, spec.range, sk.radius);
+    waterGuide(ctx, world, pilot, angle, spec.range, sk.radius, view);
   } else if (sk.kind === 'hunting_cry') {
     outline(ctx, pilot, spec.range, ALLY, true);
     if (prey) {
@@ -241,7 +241,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
   } else if (sk.id === 'decoy') {
     echoGuides(ctx, world, pilot, angle);
   } else if (spec.shape === 'line' || spec.shape === 'cone') {
-    volley(ctx, world, pilot, spec, sk, angle);
+    volley(ctx, world, pilot, spec, sk, angle, view);
   } else {
     const dash = spec.shape === 'dash';
     const end = dash ? dashEnd(world, pilot, angle, plan.reach ?? spec.range, sk, true) : pilot;
@@ -280,7 +280,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
     if (dash) {
       const extended = sk.waterDashDist && Math.hypot(end.x - pilot.x, end.y - pilot.y) > sk.dashDist + 2;
       arrow(ctx, pilot, end, extended ? ALLY : SELF, 11, extended ? sk.dashDist : null);
-      landingMarker(ctx, end, pilot.team, danger);
+      landingMarker(ctx, end, pilot.team, danger, view);
     }
     // The split stone shows where a charged landing could cut a waterway.
     if (sk.id === 'pulse_e' || (sk.id === 'pulse_q' && pilot.landing?.skill.id === 'pulse_e')) {

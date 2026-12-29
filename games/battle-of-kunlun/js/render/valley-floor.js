@@ -13,7 +13,7 @@ import { drawPasses } from './mountain-passes.js';
 import { drawGardenBase, drawGardenRow, drawProp, drawRootStage, terrainSheet, passSheet } from './sprites.js';
 import { drawLairReliefs } from './lair-marks.js';
 import { drawGroundLabel } from './nameplate.js';
-import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, markEdge, polygon } from './space.js';
+import { dangerEdge, SELF, INK, TAU, stand, disk, gem, halo, polygon } from './space.js';
 
 function drawFord(ctx, t) {
   // Two fish remain below cast outlines and footprints.
@@ -446,7 +446,7 @@ function drawSpring(ctx, f, view) {
   const healing = safe && inside && local.hp < local.maxHp;
   halo(ctx, f.x, f.y, f.r, f.r, safe ? '#14efc4' : '#f64a29', safe ? (healing ? .71 : .35) : .66);
   if (safe) bankEdge(ctx, f, local, distance, false);
-  else markEdge(ctx, f.x, f.y, f.r, 0, TAU, ENEMY, true);
+  else dangerEdge(ctx, view, f.x, f.y, f.r, 0, TAU);
 
   // Small, staggered reflections leave the stonework visible underfoot.
   // Only the local pilot's recovery brightens the spring.

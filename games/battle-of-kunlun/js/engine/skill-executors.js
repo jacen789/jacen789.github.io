@@ -144,7 +144,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
   } else if (kind === 'team_haste' || kind === 'team_shield') {
     const tR = Math.round((sk.teamRadius || 340) * tier.scale);
     const waveStyle = kind === 'team_shield' ? 'shield' : 'haste';
-    emitShockwave(world, caster.x, caster.y, tR, col, waveStyle, { radius: 14, alpha: 0.88 });
+    emitShockwave(world, caster.x, caster.y, tR, col, waveStyle, { team: caster.team, radius: 14, alpha: 0.88 });
     forEachAllyInRadius(world, caster.x, caster.y, team, tR, (ally) => {
       applyTacticalBuff(world, ally, sk, caster);
       if (ally !== caster) {
@@ -199,7 +199,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
   } else if (kind === 'stealth_dash' || kind === 'hunting_cry') {
     applyTacticalBuff(world, caster, sk, caster);
     const trace = kind === 'stealth_dash' ? 'claw' : 'pinion';
-    emitShockwave(world, caster.x, caster.y, 88, col, trace, { radius: 12, alpha: .85, decay: 2.4 });
+    emitShockwave(world, caster.x, caster.y, 88, col, trace, { team: caster.team, radius: 12, alpha: .85, decay: 2.4 });
     if (kind === 'hunting_cry') markPrey(world, caster, sk, prey);
   } else if (kind === 'mine_cluster') {
     applyTacticalBuff(world, caster, {
@@ -406,7 +406,7 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null, aimDista
   };
   const ultStyle = ultStyleMap[skillId] || 'ring';
   const ultShape = (skillId === 'frost' || skillId === 'decoy' || skillId === 'ghost') ? 'shard' : 'spark';
-  emitShockwave(world, mech.x, mech.y, isHuman ? 128 : 96, meta.color, ultStyle, { radius: 14, alpha: isHuman ? 0.94 : 0.72 });
+  emitShockwave(world, mech.x, mech.y, isHuman ? 128 : 96, meta.color, ultStyle, { team: mech.team, radius: 14, alpha: isHuman ? 0.94 : 0.72 });
   world.spawnBurst(mech.x, mech.y, meta.color, isHuman ? 16 : 8, 1, { shape: ultShape });
 
   if (isHuman) {

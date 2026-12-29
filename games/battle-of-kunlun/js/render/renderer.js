@@ -364,7 +364,7 @@ export class GameRenderer {
         ctx.translate(WORLD_W, WORLD_H);
         ctx.scale(-1, -1);
       }
-      drawAimGuides(ctx, world, local, aim, plan);
+      drawAimGuides(ctx, world, local, aim, plan, view);
       ctx.restore();
     }
     drawTags(ctx, view);

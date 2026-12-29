@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BEAST_SPACING, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
 import { consumeShieldDeflect } from '../js/engine/damage.js';
+import { emitShockwave, sendArc } from '../js/engine/world-vfx.js';
 import { detonateBlazeMine } from '../js/engine/hazards.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
 import { projectileHeight, holdsGround } from '../js/core/valley.js';
@@ -106,6 +107,8 @@ test('mine, deflection and fox echo impacts keep their footprint on the guest', 
   host.mechs = [turtle];
   consumeShieldDeflect(host, turtle);
   detonateBlazeMine(host, { x: 100, y: 200, r: 161, ownerTeam: TEAM_BLUE, owner: pilot.id });
+  emitShockwave(host, 100, 200, 125, '#ff7733', 'blaze', { team: TEAM_RED });
+  sendArc(host, pilot, { x: 120, y: 160 }, '#ff7733', 'hook', .3);
   const ctrl = { world, localId: 1, seenEventId: 0, onSound() {}, onVibrate() {} };
   const sent = [];
   flushWorldNetEvents({ host: true, pushFx(fx, who, x, y, c) {
@@ -116,7 +119,13 @@ test('mine, deflection and fox echo impacts keep their footprint on the guest', 
   processNetEvents(ctrl, sent);
   processNetEvents(ctrl, sent);
   const bursts = w => w.shockwaves.map(({ x, y, maxRadius, style }) => ({ x, y, maxRadius, style }));
-  assert.deepEqual(world.shockwaves.map(s => s.style), ['shadow', 'shield', 'blaze']);
+  assert.deepEqual(world.shockwaves.map(s => s.style), ['shadow', 'shield', 'blaze', 'blaze']);
+  assert.deepEqual(world.shockwaves.slice(-2).map(s => s.team), [TEAM_BLUE, TEAM_RED]);
+  assert.equal(world.vfxArcs.at(-1).team, TEAM_BLUE);
+  for (const fx of ['mine', 'link', 'wave']) {
+    const e = sent.find(e => e.fx === fx);
+    assert.equal(validEvent({ ...e, c: { ...e.c, team: 2 } }), false);
+  }
   assert.deepEqual(bursts(world), bursts(host));
 });
 

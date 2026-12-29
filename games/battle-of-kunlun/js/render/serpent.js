@@ -1,5 +1,5 @@
 import { HERO_KITS } from '../core/skill-data.js';
-import { ENEMY, disk, exposedArcs, markEdge, polygon, stand } from './space.js';
+import { dangerEdge, disk, enemyColor, exposedArcs, polygon, stand } from './space.js';
 
 // Root and fang move independently. The neck uncoils between them
 // even when the next head takes a shorter path behind a ridge.
@@ -51,13 +51,13 @@ export function fangs(ctx, z, hostile, view, jaws) {
     // A single soft tint per footprint. Drawing nine bright rims
     // would put apparent edges straight across safe retreat paths.
     const heat = ctx.createRadialGradient(0, 0, 0, 0, 0, z.radius);
-    heat.addColorStop(0, t > .68 ? '#ff621e58' : '#ff56322c');
-    heat.addColorStop(.77, '#ec371922');
-    heat.addColorStop(1, '#ec371900');
+    heat.addColorStop(0, t > .68 ? enemyColor(view, '#ff621e') + '58' : enemyColor(view, '#ff5632') + '2c');
+    heat.addColorStop(.77, enemyColor(view, '#ec3719') + '22');
+    heat.addColorStop(1, enemyColor(view, '#ec3719') + '00');
     ctx.fillStyle = heat;
     ctx.fillRect(-z.radius, -z.radius, z.radius * 2, z.radius * 2);
     for (const [a, b] of exposedArcs(jaws, jaws.indexOf(z))) {
-      markEdge(ctx, 0, 0, z.radius, a, b, ENEMY, true);
+      dangerEdge(ctx, view, 0, 0, z.radius, a, b);
     }
   }
   const side = Math.sin(Math.round(z.x) * .017 + Math.round(z.y) * .023) < 0 ? 1 : -1;
@@ -70,7 +70,7 @@ export function fangs(ctx, z, hostile, view, jaws) {
   polygon(ctx, [-61, 9, -22, -5, 36, 4, -17, 10], '#1028208c');
   polygon(ctx, [-56, 3, -25, -10, -4, -4, -32, -2], '#338454', '#b7e876', 2);
   if (open) polygon(ctx, [-9, 9, 1, 1, 14, 9, 1, 6],
-    hostile ? '#ffe0a7' : '#edff9d', hostile ? '#aa392f' : '#385131', 2.2);
+    hostile ? '#ffe0a7' : '#edff9d', hostile ? enemyColor(view, '#aa392f') : '#385131', 2.2);
   ctx.restore();
   if (!rise) return;
   const size = (.45 + .55 * rise) * (view.crowded ? .56 : .77);

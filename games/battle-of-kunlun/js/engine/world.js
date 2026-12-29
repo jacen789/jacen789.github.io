@@ -263,8 +263,8 @@ export class SimulationWorld {
     return addShockwaveImpl(this, x, y, maxRadius, color, style, opts);
   }
 
-  addVfxArc(x1, y1, x2, y2, color = '#f43f5e', style = 'lightning', life = 0.22) {
-    return addVfxArcImpl(this, x1, y1, x2, y2, color, style, life);
+  addVfxArc(x1, y1, x2, y2, color = '#f43f5e', style = 'lightning', life = 0.22, team) {
+    return addVfxArcImpl(this, x1, y1, x2, y2, color, style, life, team);
   }
 
   spawnBurst(cx, cy, color, count, qualityScale = 1, opts = null) {

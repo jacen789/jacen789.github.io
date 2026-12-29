@@ -1,5 +1,5 @@
 import { GROUND_SCALE, viewSign } from '../core/valley.js';
-import { ENEMY, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, warnGround } from './space.js';
+import { enemyColor, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, warnGround } from './space.js';
 
 export function arrow(ctx, start, end, color, width = 7, dryReach = null) {
   const dx = end.x - start.x, dy = end.y - start.y;
@@ -37,7 +37,7 @@ export function outlineEchoes(ctx, points, radius, color = '#eed7ff') {
   for (const point of points) gem(ctx, point.x, point.y, 7, 11, color, INK);
 }
 
-export function landingMarker(ctx, end, team, danger) {
+export function landingMarker(ctx, end, team, danger, view) {
   if (!danger) {
     markEdge(ctx, end.x, end.y, 24, 0, TAU, SELF);
     gem(ctx, end.x, end.y, 8, 14, SELF, INK);
@@ -47,11 +47,11 @@ export function landingMarker(ctx, end, team, danger) {
   ctx.translate(end.x, end.y);
   const sign = viewSign(team);
   ctx.scale(sign, sign / GROUND_SCALE);
-  polygon(ctx, [0, -23, 22, 15, -22, 15], '#671e24', '#fff2be', 2.6);
-  polygon(ctx, [0, -18, 18, 13, -18, 13], '#ce3426', ENEMY, 2);
-  ctx.fillStyle = '#fffde8';
+  polygon(ctx, [0, -23, 22, 15, -22, 15], view?.highContrast ? INK : '#671e24', '#fff2be', 2.6);
+  polygon(ctx, [0, -18, 18, 13, -18, 13], enemyColor(view, '#ce3426'), enemyColor(view), 2);
+  ctx.fillStyle = view?.highContrast ? INK : '#fffde8';
   ctx.fillRect(-2.5, -8, 5, 11);
-  disk(ctx, 0, 8, 2.7, '#fffde8');
+  disk(ctx, 0, 8, 2.7, ctx.fillStyle);
   ctx.restore();
 }
 

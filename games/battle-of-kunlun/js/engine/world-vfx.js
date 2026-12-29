@@ -103,6 +103,7 @@ export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opt
     // A burst may belong to an echo or a bot. Relay its real footprint
     // instead of guessing the effect from a player ID on the guest.
     const event = { radius: Math.round(maxRadius), style, color };
+    if (opts.team === 0 || opts.team === 1) event.team = opts.team;
     if (opts.charged) event.charged = true;
     if (opts.hoof) event.hoof = opts.hoof;
     world.pushNetFx('wave', opts.beatOwner ?? -1, x, y, event);
@@ -113,6 +114,7 @@ export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opt
     world.shockwaves.push({
       x,
       y,
+      team: opts.team,
       radius: opts.radius ?? 14,
       maxRadius,
       color,
@@ -150,20 +152,21 @@ export function addShockwave(world, x, y, maxRadius, color = '#38bdf8', style = 
 
 // Relay only the visible endpoints of a strike or heal. The receiving
 // client draws it once and never repeats the heal or target selection.
-export function sendArc(world, from, to, color, style, life) {
-  world.addVfxArc?.(from.x, from.y, to.x, to.y, color, style, life);
+export function sendArc(world, from, to, color, style, life, team = from.team) {
+  world.addVfxArc?.(from.x, from.y, to.x, to.y, color, style, life, team);
   if (world.duelMode) world.pushNetFx('link', -1, from.x, from.y, {
-    x: Math.round(to.x), y: Math.round(to.y), color, style, life,
+    x: Math.round(to.x), y: Math.round(to.y), color, style, life, team,
   });
 }
 
-export function addVfxArc(world, x1, y1, x2, y2, color = '#f43f5e', style = 'lightning', life = 0.22) {
+export function addVfxArc(world, x1, y1, x2, y2, color = '#f43f5e', style = 'lightning', life = 0.22, team) {
   if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return null;
   const arc = {
     x1,
     y1,
     x2,
     y2,
+    team,
     color,
     style: style || 'lightning',
     life,

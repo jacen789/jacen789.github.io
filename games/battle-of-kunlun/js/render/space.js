@@ -7,6 +7,33 @@ export const ENEMY = '#ff725d';
 export const SELF = '#ffe07c';
 export const INK = '#0b2026';
 
+// Keep each material's normal palette. Only danger cues change, locally.
+export function enemyColor(view, normal = ENEMY) {
+  return view?.highContrast ? CONTRAST_ENEMY.color : normal;
+}
+
+// Dark keyline and short gold dashes follow the existing path. Never join
+// the hidden seams of overlapping fields or extend a strike past its stop.
+export function strokeDanger(ctx, view, width = 3.5) {
+  ctx.save();
+  ctx.setLineDash?.([12, 8]);
+  ctx.strokeStyle = '#281806';
+  ctx.lineWidth = width + 3;
+  ctx.stroke();
+  ctx.strokeStyle = enemyColor(view);
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function dangerEdge(ctx, view, x, y, radius, start, end, normal) {
+  if (!view?.highContrast) return markEdge(ctx, x, y, radius, start, end, normal ?? ENEMY, true);
+  if (radius <= 1 || end <= start) return;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, start, end);
+  strokeDanger(ctx, view);
+}
+
 // Two short broken strokes distinguish a visible opponent even in
 // grayscale. A dark keyline keeps both legible on snow and pale sand.
 export function markOpponent(ctx, radius, weight) {
@@ -194,9 +221,9 @@ export function markEdge(ctx, x, y, r, a, b, color, hostile = false, fine = fals
 
 // A transparent centre keeps the fight legible. The feathered band
 // tapers to zero at the actual limit without covering it in a hard line.
-export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b') {
+export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b', view) {
   const g = ctx.createRadialGradient(x, y, r * .12, x, y, r);
-  const ink = hostile ? '#fb492c' : color;
+  const ink = hostile ? enemyColor(view, '#fb492c') : color;
   g.addColorStop(0, ink + '02');
   g.addColorStop(.68, ink + (hostile ? '22' : '0e'));
   g.addColorStop(.9, ink + (hostile ? (progress > .77 ? '52' : '38') : '1e'));
@@ -206,14 +233,14 @@ export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b') {
 }
 
 // The advancing tips reach the boundary at the moment of impact.
-export function telegraph(ctx, x, y, r, hostile, progress, primary = false, charged = false) {
-  const color = hostile ? ENEMY : primary ? SELF : ALLY;
+export function telegraph(ctx, x, y, r, hostile, progress, primary = false, charged = false, view) {
+  const color = hostile ? enemyColor(view) : primary ? SELF : ALLY;
   ctx.save();
   ctx.translate(x, y);
   const t = Math.max(0, Math.min(1, progress));
   if (hostile) {
-    warnGround(ctx, 0, 0, r, true, t);
-    markEdge(ctx, 0, 0, r, 0, TAU, t >= .85 ? '#ffc577' : color, true);
+    warnGround(ctx, 0, 0, r, true, t, color, view);
+    dangerEdge(ctx, view, 0, 0, r, 0, TAU, t >= .85 ? '#ffc577' : color);
   }
   const lead = r * (.28 + .72 * t);
   if (!charged) {

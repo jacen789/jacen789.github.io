@@ -148,13 +148,14 @@ export function dropBlazeMine(
 
 export function detonateBlazeMine(world, z) {
   if (!world || !z) return;
+  const zTeam = Number.isInteger(z.ownerTeam) ? z.ownerTeam : world.getOwnerTeam(z.owner);
   const root = world.zones && dryReeds(world, z);
   if (root) world.zones.push({
     artId: STUBBLE.id, kind: STUBBLE.field, x: root.x, y: root.y, radius: root.r,
     life: STUBBLE.duration, maxLife: STUBBLE.duration, team: -1, delay: 0,
   });
   if (typeof world.addShockwave === 'function') {
-    world.addShockwave(z.x, z.y, z.r, '#f97316', 'blaze', { radius: 16, alpha: 0.96, decay: 1.9, speed: 12 });
+    world.addShockwave(z.x, z.y, z.r, '#f97316', 'blaze', { team: zTeam, radius: 16, alpha: 0.96, decay: 1.9, speed: 12 });
   } else {
     world.shockwaves.push({
       x: z.x,
@@ -163,6 +164,7 @@ export function detonateBlazeMine(world, z) {
       maxRadius: z.r,
       color: '#f97316',
       style: 'blaze',
+      team: zTeam,
       alpha: 0.96,
     });
   }
@@ -176,12 +178,11 @@ export function detonateBlazeMine(world, z) {
     : Math.max(0, 1 - d / 920);
   if (intensity >= 0.08) world.pushSound('explosion', intensity);
   if (intensity > 0.25) world.pushShake(Math.min(3.5, 3.5 * intensity), 0.14);
-  world.pushNetFx('mine', -1, z.x, z.y, z.r || SKILL_CONFIG.blazeRadius);
+  world.pushNetFx('mine', -1, z.x, z.y, { team: zTeam, radius: z.r || SKILL_CONFIG.blazeRadius });
 
   const mineEvo = z.evoStage || 0;
   let mineHitEnemy = false;
 
-  const zTeam = Number.isInteger(z.ownerTeam) ? z.ownerTeam : world.getOwnerTeam(z.owner);
   const baseDmg = (z.dmg || SKILL_CONFIG.blazeDmg || 30) + (mineEvo >= 3 ? 4 : 0);
 
   for (const target of [...world.mechs]) {

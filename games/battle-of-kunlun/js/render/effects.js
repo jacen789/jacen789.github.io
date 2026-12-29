@@ -28,7 +28,7 @@ export function drawCastFlares(ctx, flares, view) {
     const u = f.life / f.maxLife;
     if (f.kind === 'landing') {
       if (view.world.mechs.some(m => m.motionSynced && m.team === f.team && m.heroIdx === f.heroIdx)) continue;
-      telegraph(ctx, f.x, f.y, f.radius, f.team !== view.team, 1 - u, false, f.charged);
+      telegraph(ctx, f.x, f.y, f.radius, f.team !== view.team, 1 - u, false, f.charged, view);
       continue;
     }
     if (f.kind !== 'wake' && f.kind !== 'dash') continue;

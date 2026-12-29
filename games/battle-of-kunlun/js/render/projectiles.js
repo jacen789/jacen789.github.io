@@ -4,7 +4,7 @@ import { STONE_SOURCE, SKILL_CONFIG } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE, projectileHeight } from '../core/valley.js';
 import { swoopProgress } from '../core/skill-targeting.js';
 import { ridgeCover } from './terrain-cover.js';
-import { INK, disk, halo, polygon, stand } from './space.js';
+import { INK, disk, enemyColor, halo, polygon, stand, strokeDanger } from './space.js';
 
 export function flame(ctx, x, y, height, phase, color) {
   ctx.save();
@@ -69,10 +69,10 @@ function drawStone(ctx, outline, height, quiet) {
 
 // Give a scale a bright leading edge and a single team-coloured notch.
 // Its tip stays centred on the projectile even in a dense fan.
-function flyingScale(ctx, hostile, outline, compact) {
+function flyingScale(ctx, hostile, outline, compact, view) {
   const r = compact ? .8 : 1;
   ctx.scale(r, r);
-  polygon(ctx, [-25, -7, 2, -2, 2, 2, -25, 7, -15, 0], outline, hostile ? '#982f24' : '#186477', 1.2);
+  polygon(ctx, [-25, -7, 2, -2, 2, 2, -25, 7, -15, 0], outline, hostile ? enemyColor(view, '#982f24') : '#186477', 1.2);
   ctx.beginPath();
   ctx.moveTo(-13, 0);
   ctx.quadraticCurveTo(-5, -12, 11, -5);
@@ -142,18 +142,19 @@ export function drawShotContacts(ctx, flares, view) {
     stand(ctx, f.x, f.y, 29);
     ctx.rotate(Math.atan2(dy, dx));
     ctx.globalAlpha = Math.min(1, t * 1.4);
-    polygon(ctx, [-span * t, 0, -2, -4, 6, 0, -2, 4], f.ownerTeam === view.team ? '#76edff' : '#ff4c38');
+    polygon(ctx, [-span * t, 0, -2, -4, 6, 0, -2, 4], f.ownerTeam === view.team ? '#76edff' : enemyColor(view, '#ff4c38'));
     ctx.scale(.55 + .45 * t, .55 + .45 * t);
-    drawBasic(ctx, f.aaHero, f.color, f.empowered);
+    drawBasic(ctx, f.aaHero, f.ownerTeam === view.team ? f.color : enemyColor(view, f.color), f.empowered);
     ctx.restore();
   }
 }
 
 export function drawShot(ctx, a, view, height = projectileHeight(a)) {
   const hostile = a.ownerTeam !== view.team;
-  const outline = hostile ? '#ff4c38' : '#76edff';
+  const outline = hostile ? enemyColor(view, '#ff4c38') : '#76edff';
+  const marked = hostile && view.highContrast;
   const style = a.style;
-  const main = a.color || outline;
+  const main = marked ? outline : a.color || outline;
   const heavy = a.empowered || style === 'aa_heavy';
   const fire = style === 'fireball';
   const scute = style === 'scute', claw = style === 'claw';
@@ -163,21 +164,31 @@ export function drawShot(ctx, a, view, height = projectileHeight(a)) {
   ctx.rotate(Math.atan2(Math.sin(tilt) * GROUND_SCALE, Math.cos(tilt)));
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  if (marked) {
+    // Two short fletchings read at a glance even behind a white crest.
+    ctx.beginPath();
+    for (const x of [-36, -26]) {
+      ctx.moveTo(x, -10);
+      ctx.lineTo(x + 7, 0);
+      ctx.lineTo(x, 10);
+    }
+    strokeDanger(ctx, view);
+  }
   if (a.ownerIdx === STONE_SOURCE || style === 'arrow') {
-    if (a.ownerIdx === STONE_SOURCE) drawStone(ctx, a.empowered ? '#ffe484' : outline, height, view.crowded || view.reduced);
-    else flyingScale(ctx, hostile, outline, view.crowded || view.reduced);
+    if (a.ownerIdx === STONE_SOURCE) drawStone(ctx, a.empowered && !marked ? '#ffe484' : outline, height, view.crowded || view.reduced);
+    else flyingScale(ctx, hostile, outline, view.crowded || view.reduced, view);
     ctx.restore();
     return;
   }
   if (view.crowded && !heavy && !fire && !scute) ctx.scale(.88, .88);
   const trail = fire ? 68 : claw ? 60 : scute ? 48 : heavy ? 41 : 29;
   polygon(ctx, [-trail, 0, -4, -5, 6, 0, -4, 5], outline);
-  if (hostile) polygon(ctx, [-12, -5, -23, -10, -16, 0, -23, 10, -12, 5], '#ff8b61', '#83242a', 1);
+  if (hostile) polygon(ctx, [-12, -5, -23, -10, -16, 0, -23, 10, -12, 5], enemyColor(view, '#ff8b61'), marked ? INK : '#83242a', 1);
   if (fire || scute || heavy) halo(ctx, -3, 0, 32, 19, outline, .9);
   if (fire) {
     ctx.rotate(-Math.PI / 2);
     for (let i = -1; i <= 1; i++) {
-      flame(ctx, i * 6, -3, 51 - 18 * Math.abs(i), view.time + i, i ? '#ff6829' : '#ffab21');
+      flame(ctx, i * 6, -3, 51 - 18 * Math.abs(i), view.time + i, i ? (marked ? outline : '#ff6829') : '#ffab21');
     }
     disk(ctx, 0, 0, 10, '#fff292', '#ff9037', 2);
   } else if (scute) {
@@ -191,7 +202,7 @@ export function drawShot(ctx, a, view, height = projectileHeight(a)) {
     ctx.quadraticCurveTo(-2, -15, 20, 2);
     ctx.quadraticCurveTo(4, 2, -18, 8);
     ctx.quadraticCurveTo(-9, 0, -40, -7);
-    ctx.fillStyle = '#eb5036';
+    ctx.fillStyle = marked ? outline : '#eb5036';
     ctx.fill();
     ctx.strokeStyle = '#ffedc2';
     ctx.lineWidth = 1.8;
@@ -278,7 +289,7 @@ export function drawSwoops(ctx, attacks, view) {
     if (length < 2) continue;
     const hostile = attack.ownerTeam !== view.team;
     const progress = swoopProgress(attack);
-    const color = hostile ? '#ff7556' : '#7eecff';
+    const color = hostile ? enemyColor(view, '#ff7556') : '#7eecff';
     const locked = attack.fired || attack.windup <= SKILL_CONFIG.sniperLockTail;
     swoopTracks(ctx, { x: x1, y: y1 }, { x: x2, y: y2 }, width, color, locked, progress * length + (attack.fired ? 26 : 0));
     if (!attack.fired) continue;

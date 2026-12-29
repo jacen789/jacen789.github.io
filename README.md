@@ -20,7 +20,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ### 修改游戏
 
-使用 Node.js 24，首次执行 `npm ci` 安装锁定的开发依赖 esbuild（MIT）。修改游戏、共享模块或媒体后，运行 `npm run build:game`，提交 [dist](games/battle-of-kunlun/dist/) 下的浏览器包、构建记录和[离线清单](games/battle-of-kunlun/sw.js)。`npm run check:build` 在内存重建并核对产物。发布前提高 [APP_VERSION](games/battle-of-kunlun/js/core/config.js) 后重新构建，脚本同步两个入口。静态访问和离线游玩无需 Node.js。
+使用 Node.js 22 LTS 或更新版，首次执行 `npm ci` 安装锁定的开发依赖 esbuild（MIT）。修改游戏、共享模块或媒体后，运行 `npm run build:game`，提交 [dist](games/battle-of-kunlun/dist/) 下的浏览器包、构建记录和[离线清单](games/battle-of-kunlun/sw.js)。`npm run check:build` 在内存重建并核对产物。发布前提高 [APP_VERSION](games/battle-of-kunlun/js/core/config.js) 后重新构建，脚本同步两个入口。静态访问和离线游玩无需 Node.js。
 
 ## 战绩备份与恢复
 
@@ -38,11 +38,11 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## 验证
 
-开发时用 `node --test games/battle-of-kunlun/tests/difficulty.test.js` 检查单个模块。`npm run test:fast` 在同一 Node 进程中运行快速测试，跳过标有 `[slow]` 的重模拟用例。标签以回归中超过 1.5 秒的实测耗时为依据，新增慢用例时可用同一标记。正式发布仍用完整测试。
+开发时用 `node --test games/battle-of-kunlun/tests/difficulty.test.js` 检查单个模块。`npm run test:fast` 自动选择当前 Node 支持的进程隔离参数，在同一进程中检查选定的核心规则、按键、联机、战绩和离线模块。跳过长场景、需要独立画布环境的模块和标有 `[slow]` 的重模拟用例。标签以回归中超过 1.5 秒的实测耗时为依据，新增慢用例时可用同一标记。正式发布仍用完整测试。
 
 页面回归默认三到四个进程。用 `npm run test:pages -- --only cold` 只查冷启动，`--only mobile` 或 `--only desktop` 选择输入方式，`--only quick_orders --device mobile` 可在触屏上查快捷信号。关键字匹配函数名，可重复传入 `--only`。依赖同一场面的步骤会一起执行。`--jobs 1` 可串行排障，`--list` 列出入口。
 
-Node.js 24 运行 `npm test`，覆盖战斗、网络协议、存储与静态资源约束。运行 `npm run test:pages` 另需 Python 3、Playwright 和 Chromium。可设置环境变量 `CHROMIUM` 指定浏览器路径。浏览器检查只监听本机，模拟触屏和窄窗口，不要求外部信令服务。
+Node.js 22 LTS 或更新版运行 `npm test`，覆盖战斗、网络协议、存储与静态资源约束。运行 `npm run test:pages` 另需 Python 3、Playwright 和 Chromium。可设置环境变量 `CHROMIUM` 指定浏览器路径。浏览器检查只监听本机，模拟触屏和窄窗口，不要求外部信令服务。
 
 运行 `npm run test:rooms` 检查两人和三人联机、灵印同步与断线接管。另需为 Python Playwright 安装 Firefox（`python3 -m playwright install firefox`）。信令由本机转发，多个独立页面通过 WebRTC 回环连接，不接入公网房间。
 

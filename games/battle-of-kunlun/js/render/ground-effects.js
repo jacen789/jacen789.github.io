@@ -1,7 +1,7 @@
 import { SKILL_CONFIG } from '../core/constants.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { GROUND_SCALE, RISE_SCALE, submergedEmber } from '../core/valley.js';
-import { ALLY, ENEMY, INK, disk, exposedArcs, markEdge, warnGround, halo, polygon, stand, telegraph } from './space.js';
+import { ALLY, INK, dangerEdge, disk, enemyColor, exposedArcs, warnGround, halo, polygon, stand, telegraph } from './space.js';
 import { flame } from './projectiles.js';
 
 function breaker(ctx, stream, dx, dy, view) {
@@ -43,7 +43,7 @@ function breaker(ctx, stream, dx, dy, view) {
       }
     }
   }
-  if (hostile) markEdge(ctx, 0, 0, r, a - Math.PI / 2, a + Math.PI / 2, ENEMY, true);
+  if (hostile) dangerEdge(ctx, view, 0, 0, r, a - Math.PI / 2, a + Math.PI / 2);
   ctx.restore();
 }
 
@@ -124,7 +124,7 @@ function drawWaterEcho(ctx, mark, view) {
   const { x, y, source, team, radius } = mark;
   const t = Math.max(0, Math.min(1, 1 - mark.life / SKILL_CONFIG.waterEcho.windup));
   const hostile = team !== view.team;
-  const edge = hostile ? '#fe573b' : '#49cdff';
+  const edge = hostile ? enemyColor(view, '#fe573b') : '#49cdff';
   const length = Math.hypot(x - source.x, y - source.y);
   ctx.save();
   ctx.translate(source.x, source.y);
@@ -191,7 +191,7 @@ export function drawGroundMarks(ctx, groundMarks, view) {
     }
     const progress = 1 - life / HERO_KITS.sniper[1].windup;
     const hostile = team !== view.team;
-    telegraph(ctx, x, y, radius, hostile, progress);
+    telegraph(ctx, x, y, radius, hostile, progress, false, false, view);
     ctx.save();
     stand(ctx, x, y, (view.reduced ? 50 : 174) * (1 - progress * progress));
     ctx.globalAlpha = .68 + .32 * progress;
@@ -199,7 +199,7 @@ export function drawGroundMarks(ctx, groundMarks, view) {
     for (let i = -1; i <= 1; i++) {
       const u = i * 21, v = -Math.abs(i) * 12;
       polygon(ctx, [u - 5, v - 40, u + 7, v - 34, u + 5, v - 12, u - 3, v, u, v - 18],
-        hostile ? '#f85735' : '#e89a36', '#fff4c5', 2);
+        hostile ? enemyColor(view, '#f85735') : '#e89a36', '#fff4c5', 2);
     }
     ctx.restore();
   }
@@ -221,20 +221,20 @@ function fireSparks(ctx, spots, time) {
   });
 }
 
-function fireLine(ctx, spots) {
+function fireLine(ctx, spots, view) {
   spots.forEach(({ x, y, r }, i) => {
-    warnGround(ctx, x, y, r, true, 1);
-    for (const [a, b] of exposedArcs(spots, i)) markEdge(ctx, x, y, r, a, b, ENEMY, true);
+    warnGround(ctx, x, y, r, true, 1, undefined, view);
+    for (const [a, b] of exposedArcs(spots, i)) dangerEdge(ctx, view, x, y, r, a, b);
   });
 }
 
 // A smouldering seed is still a target for its owner. No hot perimeter
 // until the water recedes or a feather strikes. The charred ends show
 // the remaining time, and wisps stay below a passing beast's head.
-export function drawEmber(ctx, x, y, life, hostile, time) {
+export function drawEmber(ctx, x, y, life, hostile, time, view) {
   ctx.save();
   ctx.translate(x, y);
-  const rim = hostile ? ENEMY : ALLY;
+  const rim = hostile ? enemyColor(view) : ALLY;
   polygon(ctx, [-22, 1, -11, -9, 4, -6, 16, -9, 22, 1, 2, 12], '#253745', rim, 2.5);
   const width = 16 * Math.max(.06, life);
   polygon(ctx, [-width, 0, 1, -4, width, 0, 0, 4], '#ffc27c');
@@ -271,24 +271,24 @@ export function drawBlazeZones(ctx, zones, view) {
     if (!view.inView(z.x, z.y, z.r + 56)) continue;
     const team = z.ownerTeam ?? view.world.getOwnerTeam(z.owner);
     if (submergedEmber(view.world, z)) {
-      drawEmber(ctx, z.x, z.y, z.fuse / z.maxFuse, team !== view.team, view.reduced ? 0 : view.time);
+      drawEmber(ctx, z.x, z.y, z.fuse / z.maxFuse, team !== view.team, view.reduced ? 0 : view.time, view);
     } else (team === view.team ? friends : foes).push(z);
   }
   ctx.save();
   // Only a dangerous flame needs a full, toothed outline.
   const clock = view.reduced ? 0 : view.time;
   if (friends.length) fireSparks(ctx, friends, clock);
-  if (foes.length) fireLine(ctx, foes);
+  if (foes.length) fireLine(ctx, foes, view);
   for (const spots of [friends, foes]) {
     const hostile = spots === foes;
-    const color = hostile ? '#ff5033' : '#ff9c40';
+    const color = hostile ? enemyColor(view, '#ff5033') : '#ff9c40';
     for (const z of spots) {
       const t = 1 - z.fuse / z.maxFuse;
       ctx.save();
       ctx.translate(z.x, z.y);
       // Bi Fang's single three-toed print carries the team colour.
       // The lit quill shortens towards the heel as the delay runs out.
-      const edge = hostile ? ENEMY : ALLY;
+      const edge = hostile ? enemyColor(view) : ALLY;
       halo(ctx, 0, 0, 36, 28, INK, .8);
       polygon(ctx, [-4, 6, -23, -7, -20, -11, -6, -6, 0, -23, 5, -6,
         20, -11, 23, -7, 4, 6, 0, 11], edge, INK, 2.5);

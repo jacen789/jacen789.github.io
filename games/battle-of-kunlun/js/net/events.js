@@ -162,8 +162,8 @@ export function processNetEvents(ctrl, events) {
       } else if (ev.fx === 'boss') {
         showBossEvent(w, w.neutrals[ev.c.index], ev.c);
       } else if (ev.fx === 'mine') {
-        const radius = ev.c || SKILL_CONFIG.blazeRadius;
-        w.addShockwave(ev.x, ev.y, radius, '#f97316', 'blaze', { radius: 16, alpha: .96, decay: 1.9, speed: 12 });
+        const { radius, team } = ev.c;
+        w.addShockwave(ev.x, ev.y, radius, '#f97316', 'blaze', { team, radius: 16, alpha: .96, decay: 1.9, speed: 12 });
         w.addGroundDecal(ev.x, ev.y, radius * .65);
         w.spawnBurst(ev.x, ev.y, '#f97316', 18);
         const intensity = Math.max(0, 1 - Math.hypot(ev.x - lx, ev.y - ly) / 1000);
@@ -174,14 +174,14 @@ export function processNetEvents(ctrl, events) {
         if (style === 'dance' && ev.who === ctrl.localId && local?.ownSkill === 'dance') {
           ctrl.onSound('danceStep');
         }
-        const opts = { charged: !!ev.c.charged };
+        const opts = { team: ev.c.team, charged: !!ev.c.charged };
         if (ev.c.hoof) Object.assign(opts, { hoof: ev.c.hoof, radius: 11, alpha: .9 });
         w.addShockwave(ev.x, ev.y, radius, color, style, opts);
       } else if (ev.fx === 'contact') {
         showShotContact(w, ev.x, ev.y, ev.c);
       } else if (ev.fx === 'link') {
         const { x, y, color, style, life } = ev.c;
-        w.addVfxArc(ev.x, ev.y, x, y, color, style, life);
+        w.addVfxArc(ev.x, ev.y, x, y, color, style, life, ev.c.team);
       } else if (ev.fx === 'wake') {
         const cue = w.addCastFlare(ev.x, ev.y, '#90ffef', ev.c.angle, 'wake', .36);
         if (cue) cue.distance = ev.c.distance;

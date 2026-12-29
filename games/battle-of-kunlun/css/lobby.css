@@ -485,7 +485,23 @@
   & h3 { margin: 14px 0 6px; font-size: 14px; color: #bad8dc }
   & p { margin: 0; color: #c0d9df; text-wrap: pretty }
   & strong { color: #ffdd9d }
-  & button { min-width: 44px; min-height: 44px; padding: 8px; font-size: 14px }
+  & button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  & button:where(:not(.primary-btn)) {
+    background: #112c38;
+    color: #e3f1f5;
+    border: 1px solid #93d6cf42;
+    border-radius: 9px;
+    font-family: inherit;
+    font-weight: 600;
+  }
+  & button:hover { border-color: #ffe5a3 }
   & button[aria-pressed=true] { background: #164540; color: #b3f8e8; border-color: #81cebe }
   & button:focus-visible { outline: 2px solid #f8d797; outline-offset: 2px }
   & small { display: block; color: #a7c7cb; margin-top: 3px; font-size: 12px; font-weight: 500 }
@@ -613,7 +629,8 @@
     color: #e5f7f3; background: #0a2431; border: 1px solid #8cc8d553; border-radius: 9px; font: inherit;
   }
   & footer { border-top: 1px solid #8cc8d533; padding-top: 10px; justify-content: space-between }
-  & #sparring-apply { padding-inline: 14px; flex-shrink: 0 }
+  & #sparring-hp { min-width: 0; font-variant-numeric: tabular-nums; text-wrap: balance }
+  & #sparring-apply { width: auto; white-space: nowrap; padding-inline: 14px; flex-shrink: 0 }
 }
 
 #lesson-library {
@@ -623,17 +640,10 @@
   & h2, & h3 { margin: 0 }
   & h3 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px }
   & button {
-    background: #112c38;
-    color: #e3f1f5;
-    border: 1px solid #93d6cf42;
-    border-radius: 9px;
     padding: 7px 10px;
     font: 600 clamp(12px, 2.1vw, 15px)/1.3 var(--fx-font-sans);
-    cursor: pointer;
-    touch-action: manipulation;
     text-align: left;
   }
-  & button:hover { border-color: #ffe5a3 }
   & button[aria-current] { border-color: #80e5d4; background: #174841 }
   & #lesson-dismiss { width: auto; font-size: 14px }
   & kbd { color: #94ead6; font: 700 .96em system-ui, sans-serif }

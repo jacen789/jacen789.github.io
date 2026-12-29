@@ -2,7 +2,7 @@ import { waveConnected, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-s
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { clipReach } from './swing-cover.js';
 import { ridgeCover } from './terrain-cover.js';
-import { disk, ENEMY, halo, INK, polygon, stand, TAU, telegraph } from './space.js';
+import { disk, enemyColor, halo, INK, polygon, stand, TAU, telegraph } from './space.js';
 
 // The shared ray test decides which side of a wall can be hit.
 // The locked footprint itself determines the outer edge of danger.
@@ -22,7 +22,7 @@ export function drawWildWarning(ctx, camp, view) {
     clipReach(ctx, camp, view, camp.aoeRadius + 56);
     ctx.translate(camp.x, camp.y);
     ctx.scale(ink, ink);
-    telegraph(ctx, 0, 0, camp.aoeRadius / ink, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || .85));
+    telegraph(ctx, 0, 0, camp.aoeRadius / ink, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || .85), false, false, view);
     ctx.restore();
     return;
   }
@@ -42,7 +42,7 @@ export function drawWildWarning(ctx, camp, view) {
     return;
   }
   if (WILD_STRIKES[camp.kind].field) {
-    drawUplift(ctx, radius, camp.kind === 'flood_ape', progress, ink);
+    drawUplift(ctx, radius, camp.kind === 'flood_ape', progress, ink, view);
     ctx.restore();
     return;
   }
@@ -61,7 +61,7 @@ export function drawWildWarning(ctx, camp, view) {
   const rim = (camp.parentId ? 2.1 : 3.5) * ink;
   ctx.lineWidth = rim + 2.5 * ink;
   ctx.stroke();
-  ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : ENEMY;
+  ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : enemyColor(view);
   ctx.lineWidth = rim;
   ctx.stroke();
   // Keep one edge. Let the approaching stroke hit the locked point.
@@ -128,7 +128,7 @@ function drawCrest(ctx, length, radius, t, ink, flowing) {
   }
 }
 
-function drawUplift(ctx, radius, water, t, ink) {
+function drawUplift(ctx, radius, water, t, ink, view) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -142,7 +142,7 @@ function drawUplift(ctx, radius, water, t, ink) {
   ctx.strokeStyle = '#572922';
   ctx.lineWidth = 6.4 * ink;
   ctx.stroke();
-  ctx.strokeStyle = t > .8 ? '#fff1ac' : ENEMY;
+  ctx.strokeStyle = t > .8 ? '#fff1ac' : enemyColor(view);
   ctx.lineWidth = 3.5 * ink;
   ctx.stroke();
   ctx.translate(-radius * (1 - t) * .83, 0);

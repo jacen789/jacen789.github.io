@@ -64,7 +64,7 @@ function markRelief(ctx, world, pilot, sk, center, target) {
   }
 }
 
-export function drawArtGuide(ctx, world, pilot, plan) {
+export function drawArtGuide(ctx, world, pilot, plan, view) {
   const { sk, target, end, lines, points } = plan;
   const center = sk.impact ? end : points[0] || pilot;
   if (lines.length) markLineHits(ctx, world, pilot, plan);
@@ -97,7 +97,7 @@ export function drawArtGuide(ctx, world, pilot, plan) {
   }
   if (end) {
     arrow(ctx, pilot, end, sk.aim === 'rescue' ? ALLY : SELF, 9);
-    landingMarker(ctx, end, pilot.team, landingDanger(world, pilot, end));
+    landingMarker(ctx, end, pilot.team, landingDanger(world, pilot, end), view);
     if (target && sk.aim === 'prey') markEdge(ctx, target.x, target.y, 36, 0, TAU, SELF);
   }
   if (sk.teamRadius && (!sk.dmg || sk.teamRadius !== sk.radius)) {

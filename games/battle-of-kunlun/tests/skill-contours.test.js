@@ -8,10 +8,13 @@ import { visitWeather } from '../js/engine/roaming.js';
 import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { drawValleyLife } from '../js/render/phenology.js';
 import { drawShockwaves } from '../js/render/impacts.js';
-import { drawStreams } from '../js/render/ground-effects.js';
+import { CONTRAST_ENEMY } from '../js/core/roster.js';
+import { drawShot } from '../js/render/projectiles.js';
+import { paintStrike } from '../js/render/strikes.js';
+import { drawStreams, drawBlazeZones } from '../js/render/ground-effects.js';
 import { outlineEchoes } from '../js/render/aim-marks.js';
 import { drawChangedGround, drawFieldWarnings } from '../js/render/spell-fields.js';
-import { exposedArcs, telegraph, TAU, ENEMY } from '../js/render/space.js';
+import { enemyColor, exposedArcs, telegraph, TAU, ENEMY } from '../js/render/space.js';
 
 // The small halo texture also needs a canvas, in an isolated Node worker.
 test.before(() => { globalThis.document = { createElement: () => ({ getContext: recorder }) }; });
@@ -24,7 +27,8 @@ function recorder() {
   const noop = () => {};
   let x = 0, y = 0;
   const ctx = new Proxy({
-    globalAlpha: 1, arcs, points, turns, fills: [],
+    globalAlpha: 1, arcs, points, turns, fills: [], strokes: [], dashes: [],
+    setLineDash(dash) { this.dashes.push(dash); },
     fill() { this.fills.push(this.fillStyle); },
     quadraticCurveTo(a, b, u, v) { points.push([x + u, y + v]); },
     bezierCurveTo(a, b, c, d, u, v) { points.push([x + u, y + v]); },
@@ -37,7 +41,7 @@ function recorder() {
     createLinearGradient: () => ({ addColorStop: noop }),
     beginPath() { path.length = 0; },
     arc(u, v, r, a, b) { path.push({ x: x + u, y: y + v, r, a, b }); },
-    stroke() { arcs.push(...path); },
+    stroke() { this.strokes.push(this.strokeStyle); arcs.push(...path); },
     verify() {
       assert.equal(stack.length, 0);
       assert.ok(points.flat().every(Number.isFinite));
@@ -49,6 +53,38 @@ function recorder() {
   }, { get: (obj, key) => obj[key] ?? noop });
   return ctx;
 }
+
+test('only opposing hazards get the contrast keyline, on either side of the valley', () => {
+  const color = CONTRAST_ENEMY.color;
+  assert.equal(enemyColor(), ENEMY);
+  for (const team of [0, 1]) for (const highContrast of [false, true]) {
+    const view = { team, highContrast, time: .4, inView: () => true, visible: [] };
+    for (const ownerTeam of [0, 1]) {
+      const hostile = team !== ownerTeam;
+      const marked = hostile && highContrast;
+      const line = { team: ownerTeam, x1: 40, y1: 90, x2: 138, y2: 102, radius: 61, life: .9 };
+      const spot = { team: ownerTeam, ownerTeam, x: 120, y: 170, radius: 80 };
+      for (const paint of [
+        c => telegraph(c, 120, 170, 80, hostile, .91, false, false, view),
+        c => drawStreams(c, [{ ...line, moving: true }], view),
+        c => drawBlazeZones(c, [{ ...spot, r: 80, submerged: false, fuse: 1, maxFuse: 2 }], view),
+        c => drawShot(c, { ...spot, style: 'fireball', angle: 0 }, view, 6),
+        c => paintStrike(c, { ...line, style: 'hook', color: '#ffc658' }, .3, view),
+      ]) {
+        const c = recorder();
+        paint(c);
+        assert.equal(c.strokes.includes(color), marked, String(paint));
+        if (marked) {
+          assert.ok(c.dashes.some(d => d.length === 2 && d[1] > 0));
+          assert.ok(c.strokes.includes('#281806'));
+        }
+      }
+      const c = recorder();
+      drawShockwaves(c, [{ ...spot, maxRadius: 120, alpha: .9, style: 'blaze' }], view);
+      assert.equal(c.fills.includes(color), marked);
+    }
+  }
+});
 
 test('[slow] all releases keep hard circles off allied surfaces and hostile warnings at both detail levels', () => {
   const arts = new Set();
