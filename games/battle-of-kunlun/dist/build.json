@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "296",
+  "release": "297",
   "inputs": {
     "../../scripts/build-game.mjs": "8f8e8c9822badc11b8f6453e4ee395342429c9c2866b50e34f524850e9bbe678",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -37,13 +37,13 @@
     "js/core/beast-motion.js": "850870ed14204371465c28ba86591bab820b2307ffe241c1358eb60bbf2b834a",
     "js/core/beast-poses.js": "307eb44521b7a18735766d3a51c7ef9063db644e7324c83a1f70c046e789d791",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "982b751ead48335174c010349947a169e4731dc2c7e8f0969ef0183ed93d9843",
+    "js/core/config.js": "3a64d333fff10217ac8506112fbbae1d2a6f7df25d75b4d1508b69456678ea17",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
     "js/core/heroes.js": "4f2c066c975ed47623784c1d7904e6dc407ff01d26e1658bca1a9c0f29c3022b",
     "js/core/landmarks.js": "525ee9d0f5b7cf56c62295500012bc63e8347278f640d61bf65bf7b84f8d9941",
-    "js/core/lanes.js": "bc7812c85ffd2f95fd03b5c8bd3ce2d07718ba6d274ee2480ac157d5e1e7cde4",
+    "js/core/lanes.js": "2b6b903397b845ccc5aea1610f0540d5db591b8212e2b0d987e0ef294b49b808",
     "js/core/match-score.js": "73e11a4ad7b9567a4281e82d41930221192126eb067db65ac0842f7e6c346621",
     "js/core/math.js": "91bf75b7adee2d2e0f4cfb7bc108337e35bb7f196f5e1f038c78827635baec8e",
     "js/core/mountain-passes.js": "1247e992d72b5499cfb4deebb6ff37e320c4b9811437193c6c429ee7e8300242",
@@ -52,7 +52,7 @@
     "js/core/river-weather.js": "d732d20236e5d315512aa50e557b7ec1cf3a2e854e465eb139cb550d855d52f0",
     "js/core/riverbed.js": "33a0c01c1d77723162349bf83e7e30b19921424661c3622214e6f4e3e7ff8c0b",
     "js/core/roster.js": "64ef69ec72827cce6a91e080b8915266e061d3fa8f7ba6a0e13f44453f044af5",
-    "js/core/siege.js": "2feebdd8c18bfe59daf1e1516fa8ab257ec4c20fbecd64c7cfa4bbf126b29bf2",
+    "js/core/siege.js": "9044b8d547d8fe57659abf7c7e468e4e7cc45d52a09626b2f72f36d3e2496d8c",
     "js/core/skill-data.js": "7ad353e26d9bfe8dd244d9c7da640137df1efce588a07a014e1d7ca7b458d4ee",
     "js/core/skill-targeting.js": "a37269397c05a96756696b2b48cb957245a84cb54c07347100d8cb654770d6f5",
     "js/core/stone-ford.js": "eab11586a65c9a0e1af4d7fa471c9656d4eb0989ded8bf871e184b4a293e0890",
@@ -64,7 +64,7 @@
     "js/engine/ai-perception.js": "eb9df05596b513938f92086bf15716b815f0a41755db9fe81ffb4f1f18e3c4a7",
     "js/engine/ai-skills.js": "48bc1a17248be8e53cba331a4d2c6c3a200438edacf4771cb67e55103821c1b5",
     "js/engine/ai-steering.js": "fb6ec2736c49a747e98cf7fec9c249ab0b71e0aa24294c4b854cf05e68d90f67",
-    "js/engine/ai-targeting.js": "b545b65e4e2fd7636beca48adb460fed7390c38066ed8109e1d13e0c37281df0",
+    "js/engine/ai-targeting.js": "2a840f3ec89035d9437ed6d8f2121cdf1e583e5200e655b083cb737f04257aeb",
     "js/engine/ai.js": "105467a2fdd8ec006f8ce4e202c60933e4152e132ba36af8c41bb64a0f8e2ba5",
     "js/engine/archer-tactics.js": "c1e9eceb7fabeb80c0d9241955ccad444c1a86c302393c8f477e8b7b6357f4cf",
     "js/engine/art-impact.js": "a12ac15bc977ccb432e9f67f79552e32fe2d9bce8210946b2d20a95a6228e08b",
@@ -88,7 +88,7 @@
     "js/engine/lane-stones.js": "099c8a3d1912d5917ae1764ea5acb1479027132f82e1ab93827142961a2553a6",
     "js/engine/lesson-scenes.js": "bb20381d119031f22241c845618a9ad9357700395a79a75b8dc952c2bacb50ed",
     "js/engine/melee.js": "52587429f2157b329d5c80e5c5d0f93ed81247d391a4a3c2795086d60523ebf5",
-    "js/engine/minions.js": "f5639b6c22185a8652ec9d5c0aba66d809bf0cf97ea2bac34831a277f3dea8eb",
+    "js/engine/minions.js": "7c20f27dc850f33aadfe48fad798a951ad22e6e8baf1dbc4e2b87c885cb8feb9",
     "js/engine/mountain-work.js": "6e6ba23b6a340f43eeaf156fc160b629d223ab6c70498f08315da131c9c7da40",
     "js/engine/neutrals.js": "12765d1daaec6419f511020d6e50f9e1654d5f46d298d0a043695fce9b3175c8",
     "js/engine/objectives.js": "c83f7e466f2f0976d4e6534ed45b4f4df8570f4ceacf502d40d24f348bc8080e",
@@ -191,7 +191,7 @@
     "js/render/weather-effects.js": "ccbdad4cbe97cb6cbc5e9b34f7ee2216d093ba1d29bf807bc2c6a4476f65c587",
     "js/render/wild-strike.js": "ce9edda4edb2b451ea690df99c68b8d904787b318d4e51a2650843e1ee77f022",
     "js/ui/atlas.js": "3499daba355272e2493ede1193fa53e95796badcff9339adcfbc29476966a97f",
-    "js/ui/battle-log.js": "46f3484c7f18e540044299dc162ee6339fdeeb06ec7903ca24017221c60a9095",
+    "js/ui/battle-log.js": "a3eafb447a5f278036a048621a3ada70c829413466ac42f213b7c56fba3d6252",
     "js/ui/battle-tips.js": "814f151c20752cc3752bd8d6ccdabd9b36e32f1438206068e49437f9fab56e32",
     "js/ui/career-modal.js": "0fd48bcec1d943b2b80060bf74bb81b8138fbed5ad3749f75ab1ef72ab290b5d",
     "js/ui/cast-list.js": "4733531f8c38063b0e9b835ed63064a6f0d883740c6d296c0767ea12fdb55bf0",
@@ -222,11 +222,11 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "c52ab759c7fba8dc31b6dcad72ba7b49b80d7a9d668767958c84fc9f8fa8ef1d",
-    "dist/js/activities-a7kdlxsi.js": "803443839ca5284994cc19b6502492a87e73a98731110c36c36fd3f4d0248216",
-    "dist/js/chunk-2qyluyg5.js": "5cfe1d5d673d742966f81661ddfb1e71530d32570674fc88f2baa8ee91e30a56",
+    "dist/js/app.js": "bb575fbd7eb9b3bc36974e5d1ebe12e440a45a2a29a923422077da3914ed2a23",
+    "dist/js/activities-vsac2h2g.js": "11c5ec9d35d7181663e77e51c1dab720e3e2684d323be8bef19496d87842c992",
+    "dist/js/chunk-hjghevxm.js": "2ef7fe6c88385045bdd5b8d4d916eb3b03123179554c5a1eb34bbb475e35ed42",
     "dist/app.css": "e33811cb0e8eac475b8a9b179a2b1df6c9b7d8feebe5533ef4e211357b30379d",
-    "index.html": "7a129c74079d099f6cfdb2906cc27eb1ac396ed4ca440729c918a64085eff159",
-    "sw.js": "23ee916c24e49e2524e1de52a8eb4b938a58773b0a67d34fc4ea5c64a97cfad0"
+    "index.html": "7aca7e61fedd5bb86d48682e130e310f3d20abfe550ea97c38b51d3a84695f80",
+    "sw.js": "9cdf1405d9d8704dbbdbeec83e5a838f1b9dae6939ca160cfcd0db0b3b8a8b1b"
   }
 }

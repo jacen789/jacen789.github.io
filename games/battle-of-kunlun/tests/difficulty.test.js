@@ -169,6 +169,39 @@ test('only a healthy expert with an ally at the lair diverts from the lane for a
   }
 });
 
+test('an expert intercepts the visible escort under friendly fire while keeping wounded raiders within reach', () => {
+  for (const kind of ['base', 'turret']) {
+    const { w, foe, choose } = encounter('frost');
+    const gate = { kind, team: 1, x: 1590, y: 1510, hp: 800, maxHp: 900, attackRange: 340,
+      lane: 'mid', role: 'high', underAttackCd: .5, r: 45 };
+    const wave = { alive: true, team: 0, hp: 90, x: gate.x, y: gate.y + 120, lane: 'mid', serial: 1 };
+    w.structures = [gate];
+    w.minions = [wave];
+    foe.abilityWindup = 0;
+    function headsFor(unit) {
+      const goal = choose().target;
+      assert.equal(goal.kind, kind === 'base' ? 'defend_base' : 'defend_tower');
+      assert.deepEqual([goal.x, goal.y], [unit.x, unit.y]);
+    }
+    headsFor(wave);
+    w.difficulty = 'standard';
+    headsFor(foe);
+    w.difficulty = 'expert';
+    w.hasSight = (team, target) => target !== wave;
+    headsFor(foe);
+    w.hasSight = () => true;
+    w.obstacles = [{ x1: 1540, x2: 1640, y1: 1570, y2: 1570, r: 6 }];
+    headsFor(foe);
+    w.obstacles = [];
+    wave.y = gate.y + gate.attackRange + 1;
+    headsFor(foe);
+    wave.y = gate.y + 120;
+    headsFor(wave);
+    foe.hp = foe.maxHp * .25;
+    headsFor(foe);
+  }
+});
+
 test('expert may open a contested pass for a fang, never through an exposed enemy tower', () => {
   const { w, bot } = encounter('flood');
   const pass = MOUNTAIN_PASSES[0];

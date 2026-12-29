@@ -1,6 +1,15 @@
 import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_PATHS, TEAM_RED, laneHalfWidth } from './constants.js';
 import { clamp } from './math.js';
 
+export const MARCH_SPEED = 148;
+
+// Only travel time changes. Use the same simulation clock on the road
+// and in the battle log, including after a pause or a reconnection.
+export function openRoadSpeed(time = 0) {
+  const progress = clamp((time - 7 * 60) / 60, 0, 1);
+  return 212 + 44 * progress;
+}
+
 // Only an unopposed march benefits. The old high gate on a different
 // road, a missing HP report or a weak tree cannot open this route.
 export function canMarchFast(world, team, lane) {

@@ -1,7 +1,7 @@
 import { onMark, respondToSignal, signalFor } from './team-signals.js';
 import { stubbleAt } from '../core/reeds.js';
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
-import { clearStructureShot, hasSiegeWave, isTankingTower, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
+import { clearStructureShot, hasSiegeWave, inTowerFire, isTankingTower, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
 import {
   ARENA_BASES,
   ARENA_FOUNTAINS,
@@ -55,7 +55,14 @@ function assignGuards(world, self, building, assigned, count = 1) {
   return false;
 }
 
-function defendJade(world, base, self, enemies, assigned, consider) {
+// Close on the soldier enabling the siege, without forcing a shot at
+// its armour or giving up a wounded raider. Both targets are in sight.
+function interception(world, building, raider, wave, expert) {
+  if (expert && wave && raider?.hpPct > .32 && inTowerFire(building, wave, world.obstacles)) return wave;
+  return raider || wave || building;
+}
+
+function defendJade(world, base, self, { enemies, expert }, assigned, consider) {
   const hit = base.combatDelay > 0 || base.underAttackCd > 0;
   const exposed = !world.practice && breachedLane(world.structures, self.team);
   if (!world.practice && !exposed && !hit) return;
@@ -78,7 +85,7 @@ function defendJade(world, base, self, enemies, assigned, consider) {
   const needed = nearest ? attackers + (wave || hit ? 1 : 0) : 1;
   if (!world.practice && !assignGuards(world, self, base, assigned, needed)) return;
   const watch = !nearest && !wave && !hit;
-  const target = watch ? lanePoint(exposed, self.team, base.attackRange * .65) : nearest || wave || base;
+  const target = watch ? lanePoint(exposed, self.team, base.attackRange * .65) : interception(world, base, nearest, wave, expert);
   const dist = Math.hypot(target.x - self.x, target.y - self.y);
   const label = (watch || target === base) ? (dist > radius ? '赶回高地' : '驻守高地')
     : target === wave ? '清理兵线' : '拦截来敌';
@@ -91,7 +98,7 @@ function defendJade(world, base, self, enemies, assigned, consider) {
   }, world.practice ? score : 1910);
 }
 
-function defendNextTower(world, self, enemies, assigned, consider) {
+function defendNextTower(world, self, { enemies, expert }, assigned, consider) {
   const structures = world.structures || [];
   for (const tower of structures) {
     if (tower.team !== self.team || tower.kind !== 'turret' || tower.role === 'outer' ||
@@ -108,7 +115,7 @@ function defendNextTower(world, self, enemies, assigned, consider) {
     // enemy went. The jade and the tower beat even a contested boss.
     const raider = enemies.find(m => !m.intangible &&
       Math.hypot(m.x - tower.x, m.y - tower.y) < tower.attackRange + 120);
-    const target = raider || wave || tower;
+    const target = interception(world, tower, raider, wave, expert);
     consider({
       x: target.x, y: target.y, dist: Math.hypot(self.x - target.x, self.y - target.y),
       kind: 'defend_tower', label: '回防' + laneName(tower.lane, self.team),
@@ -174,8 +181,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   }
 
   const assigned = [];
-  if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, enemies, assigned, consider);
-  if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendNextTower(snapshot, self, enemies, assigned, consider);
+  if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, threats, assigned, consider);
+  if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendNextTower(snapshot, self, threats, assigned, consider);
 
   const myFountain = ARENA_FOUNTAINS?.[selfTeam];
   const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;

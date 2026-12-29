@@ -63,6 +63,34 @@ test('only a completely open enemy lane speeds the march after dawn. A live inte
   }
 });
 
+test('on both sides late reinforcements accelerate only on a fully open road and lose the bonus on contact', () => {
+  for (const team of [0, 1]) for (const lane of LANES) {
+    const { w, front, other, bow, enemy, place, step } = setup(team, lane);
+    w.structures = ARENA_TURRETS.filter(t => t.team !== team && t.lane === lane)
+      .map(t => ({ ...t, destroyed: true }));
+    w.overdrivePhaseActive = true;
+    place(900);
+    other.slowTimer = .5;
+    for (const [time, speed] of [[419, 212], [420, 212], [450, 234], [480, 256], [720, 256]]) {
+      w.simTime = time - 1 / 60;
+      step();
+      assert.equal(front.lastSpeed, speed);
+      assert.equal(bow.lastSpeed, speed);
+      assert.equal(other.lastSpeed, speed * .58);
+    }
+    const blocked = w.structures.find(t => t.role === 'high');
+    blocked.destroyed = false;
+    step();
+    assert.equal(front.lastSpeed, 148);
+    blocked.destroyed = true;
+    Object.assign(enemy, { x: front.x + front.dirX * 110, y: front.y + front.dirY * 110 });
+    step();
+    assert.ok(front.intercept && bow.flash > 0);
+    assert.ok(Math.abs(front.lastSpeed - 148) < 1e-6);
+    assert.equal(bow.lastSpeed, 0);
+  }
+});
+
 // These targets stand still. Check the frame before contact as well
 // as the first frame that reaches the target's footprint.
 function framesToContact(shot, radius) {

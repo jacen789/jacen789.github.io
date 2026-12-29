@@ -4,7 +4,7 @@ import { holdsGround } from './valley.js';
 import { clamp, lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 import { basicShotRadius, isMechIntangible, shotEnd, shotOrigin } from './skill-targeting.js';
 
-function inTowerFire(tower, point, walls = ARENA_OBSTACLES) {
+export function inTowerFire(tower, point, walls = ARENA_OBSTACLES) {
   return inTowerRing(tower, point) && !lineBlockedByWalls(tower.x, tower.y, point.x, point.y, walls);
 }
 
