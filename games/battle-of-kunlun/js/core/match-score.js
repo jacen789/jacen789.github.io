@@ -19,10 +19,12 @@ export function computeMatchScore(entry) {
   const combat = Math.max(0, count(entry.damageDealt) - siegeDamage - wildDamage);
   const healing = count(entry.healingDone);
   const aid = Math.min(healing, count(entry.allyHealing));
-  const score = credit(count(entry.kills) + count(entry.assists) * .88, 10, 26) -
-    count(entry.deaths) * .82 + credit(combat, 2700, 45) +
+  // The first finish and first assist are worth two each. Repeated
+  // finishes also earn damage credit, so their bonus tapers sooner.
+  const score = credit(count(entry.kills), 6, 14) + credit(count(entry.assists), 12, 26) -
+    count(entry.deaths) * .55 + credit(combat, 2700, 45) +
     credit(siegeDamage, 2400, 32) + credit(wildDamage, 2500, 4) +
-    credit(healing - aid, 1500, 6) + credit(aid, 760, 35) +
+    credit(healing - aid, 1500, 4) + credit(aid, 760, 28) +
     credit(bossClaims, 4, 20) + credit(fangClaims, 2, 9);
   return Number(score.toFixed(2));
 }

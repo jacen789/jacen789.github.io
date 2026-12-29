@@ -20,6 +20,17 @@ test('the same heal is worth more when it saves an ally, and only real wounds co
   assert.equal(score(null), 0);
 });
 
+test('finishing an opponent cannot use up credit for helping on the next one', () => {
+  const score = (kills, assists) => computeMatchScore({ kills, assists });
+  const first = score(0, 1);
+  assert.equal(first, score(1, 0));
+  assert.ok(first > 0);
+  assert.equal(score(10, 1) - score(10, 0), first);
+  assert.equal(score(1, 12) - score(0, 12), first);
+  assert.ok(score(0, 9) - score(0, 8) < first);
+  assert.ok(score(9, 0) - score(8, 0) < score(0, 9) - score(0, 8));
+});
+
 test('blocked attacks give no siege credit, and even a lethal attack spends only the unshielded life', () => {
   const w = new SimulationWorld();
   w.startSolo({ team: 0 });

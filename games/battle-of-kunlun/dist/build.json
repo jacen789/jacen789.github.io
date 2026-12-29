@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "297",
+  "release": "298",
   "inputs": {
     "../../scripts/build-game.mjs": "8f8e8c9822badc11b8f6453e4ee395342429c9c2866b50e34f524850e9bbe678",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -37,14 +37,14 @@
     "js/core/beast-motion.js": "850870ed14204371465c28ba86591bab820b2307ffe241c1358eb60bbf2b834a",
     "js/core/beast-poses.js": "307eb44521b7a18735766d3a51c7ef9063db644e7324c83a1f70c046e789d791",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "3a64d333fff10217ac8506112fbbae1d2a6f7df25d75b4d1508b69456678ea17",
+    "js/core/config.js": "bdab7fb18fcbc9370305afd4c7f1bab7d065a345c875bde3f03f12c69aa435ba",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
     "js/core/heroes.js": "4f2c066c975ed47623784c1d7904e6dc407ff01d26e1658bca1a9c0f29c3022b",
     "js/core/landmarks.js": "525ee9d0f5b7cf56c62295500012bc63e8347278f640d61bf65bf7b84f8d9941",
     "js/core/lanes.js": "2b6b903397b845ccc5aea1610f0540d5db591b8212e2b0d987e0ef294b49b808",
-    "js/core/match-score.js": "73e11a4ad7b9567a4281e82d41930221192126eb067db65ac0842f7e6c346621",
+    "js/core/match-score.js": "666a880045232c297cff040e7e2606898449944fc9ab3f8decedd84879df65fc",
     "js/core/math.js": "91bf75b7adee2d2e0f4cfb7bc108337e35bb7f196f5e1f038c78827635baec8e",
     "js/core/mountain-passes.js": "1247e992d72b5499cfb4deebb6ff37e320c4b9811437193c6c429ee7e8300242",
     "js/core/nav-graph.js": "7ac8e02becb50ee0efc5f07d233c956bd4cd34346db1eced96f10a9ef5945361",
@@ -222,11 +222,11 @@
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "bb575fbd7eb9b3bc36974e5d1ebe12e440a45a2a29a923422077da3914ed2a23",
-    "dist/js/activities-vsac2h2g.js": "11c5ec9d35d7181663e77e51c1dab720e3e2684d323be8bef19496d87842c992",
-    "dist/js/chunk-hjghevxm.js": "2ef7fe6c88385045bdd5b8d4d916eb3b03123179554c5a1eb34bbb475e35ed42",
+    "dist/js/app.js": "645afab6f6a0a05d451a73e8d84c01af1eac8ab4a82402a543b9d63db19622f6",
+    "dist/js/activities-qjmgtoem.js": "47406de278513c29bd5069e626088ab1c49a32e5b3f6810187fb248a5948755c",
+    "dist/js/chunk-3kzekw6c.js": "9b23614177f04b065020066adea251a11a0969ef58b4c41fa5e27fb64fec2dc7",
     "dist/app.css": "e33811cb0e8eac475b8a9b179a2b1df6c9b7d8feebe5533ef4e211357b30379d",
-    "index.html": "7aca7e61fedd5bb86d48682e130e310f3d20abfe550ea97c38b51d3a84695f80",
-    "sw.js": "9cdf1405d9d8704dbbdbeec83e5a838f1b9dae6939ca160cfcd0db0b3b8a8b1b"
+    "index.html": "519827edbbf47682207c881228c7eeeb4376b2a1c5c76339fecafd6bb877d843",
+    "sw.js": "94d3225622c5988dfc248c3589d249a8d3e355c909ec4b7f0ed3dfc15011db13"
   }
 }

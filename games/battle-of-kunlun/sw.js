@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=15733eccba86a145');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v297`;
+const CACHE_NAME = `${CACHE_PREFIX}v298`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,9 +10,9 @@ const APP_SHELL = [
   './manifest.webmanifest',
   '../../shared/fx.css',
   '../../shared/mobile.js',
-  './dist/js/activities-vsac2h2g.js',
+  './dist/js/activities-qjmgtoem.js',
   './dist/js/app.js',
-  './dist/js/chunk-hjghevxm.js',
+  './dist/js/chunk-3kzekw6c.js',
   './dist/app.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -21,10 +21,10 @@ const APP_SHELL = [
   './vendor/third-party-notices.html',
 ];
 const BUNDLES = {
-  './dist/js/activities-vsac2h2g.js': '11c5ec9d35d7181663e77e51c1dab720e3e2684d323be8bef19496d87842c992',
-  './dist/js/app.js?v=297': 'bb575fbd7eb9b3bc36974e5d1ebe12e440a45a2a29a923422077da3914ed2a23',
-  './dist/js/chunk-hjghevxm.js': '2ef7fe6c88385045bdd5b8d4d916eb3b03123179554c5a1eb34bbb475e35ed42',
-  './dist/app.css?v=297': 'e33811cb0e8eac475b8a9b179a2b1df6c9b7d8feebe5533ef4e211357b30379d',
+  './dist/js/activities-qjmgtoem.js': '47406de278513c29bd5069e626088ab1c49a32e5b3f6810187fb248a5948755c',
+  './dist/js/app.js?v=298': '645afab6f6a0a05d451a73e8d84c01af1eac8ab4a82402a543b9d63db19622f6',
+  './dist/js/chunk-3kzekw6c.js': '9b23614177f04b065020066adea251a11a0969ef58b4c41fa5e27fb64fec2dc7',
+  './dist/app.css?v=298': 'e33811cb0e8eac475b8a9b179a2b1df6c9b7d8feebe5533ef4e211357b30379d',
 };
 const MEDIA = {
   './art/coil-leopard.webp': ['c5c09e1222b6cd8a6ce8f67960225c1d0a1322347496ac19b310aa41a9b4ffaa', 287710],
