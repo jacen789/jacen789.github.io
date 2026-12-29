@@ -52,8 +52,9 @@ export function bindSignals(app) {
   const caption = document.getElementById('signal-caption');
   let point, latest;
   const cancelFlag = bindSignalFlag(app, document.getElementById('quick-signal'), kind => {
-    const pilot = app.world.getLocalMech();
-    if (pilot && !pilot.dead && !app.hud.leaderboardExpanded) send(kind, pilot);
+    if (app.hud.leaderboardExpanded) return;
+    const peek = app.world._camPeek;
+    send(kind, peek?.active ? peek : app.world.getLocalMech());
   });
 
   function clear() {

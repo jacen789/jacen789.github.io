@@ -346,7 +346,7 @@ test('displacement skills knock back and pull neutral monsters with water boost,
   assert.ok(Math.hypot(dryCamp.x - dryCamp.homeX, dryCamp.y - dryCamp.homeY) < 1, 'displaced monster returns smoothly to homeX/homeY');
 });
 
-test('ranged heroes hold stand-off firing distance and kite backward against both enemy heroes and neutral monsters', async () => {
+test('[slow] ranged heroes hold stand-off firing distance and kite backward against both enemy heroes and neutral monsters', async () => {
   const { assistPilot } = await import('../js/engine/solo-assist.js');
   const rangedSkills = ['sniper', 'frost', 'greed', 'decoy']; // marksman, mage, support, ranged assassin
 

@@ -126,7 +126,7 @@ test('nav-graph routes cleanly around capsule walls and multi-wall corridors', (
   );
 });
 
-test('follow and AI both turn the corner on the way from a recessed wall to the opposing jade', () => {
+test('[slow] follow and AI both turn the corner on the way from a recessed wall to the opposing jade', () => {
   // Test a long crossing, a start just inside the margin of the
   // recessed wall, and an angled approach from the lower jungle.
   for (const [x, y] of [[1658, 2498], [725, 1346], [2000, 2530]]) {
@@ -756,7 +756,7 @@ test('relief respects wall cover and counts manual allies only when actually at 
   }
 });
 
-test('the returning guard actually reaches a lone mid wave while the team keeps contesting the boss', () => {
+test('[slow] the returning guard actually reaches a lone mid wave while the team keeps contesting the boss', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     const { w, base, defenders, foes, boss, position } = threatenedJade(team);
     const [guard] = defenders;

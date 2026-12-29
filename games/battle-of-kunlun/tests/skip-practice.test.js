@@ -23,7 +23,7 @@ function practice(heroIdx, team, bank = false) {
   return { world, pilot, ally, shot, hint, setup, dodge, untilLanding };
 }
 
-test('every beast can let the first stone go by, but the same step only saves the ally on dry ground', () => {
+test('[slow] every beast can let the first stone go by, but the same step only saves the ally on dry ground', () => {
   for (const team of [0, 1]) for (const hero of HERO_ROSTER) {
     const wet = practice(hero.idx, team);
     const dry = practice(hero.idx, team, true);

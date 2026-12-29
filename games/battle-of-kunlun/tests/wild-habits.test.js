@@ -39,7 +39,7 @@ function advance(w, seconds) {
   for (let i = 0; i < seconds * 30; i++) w.advanceFrame(1 / 30);
 }
 
-test('all observation clearings are in sight, out of tower fire and quiet through every change of sky', () => {
+test('[slow] all observation clearings are in sight, out of tower fire and quiet through every change of sky', () => {
   for (const team of [0, 1]) for (const kind of viewingOrder) {
     const w = clearing(kind, undefined, team);
     const { camp, observation } = w.practice;

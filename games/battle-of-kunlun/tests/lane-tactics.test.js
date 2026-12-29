@@ -32,7 +32,7 @@ function laneBattle(team, heroIdx, lane) {
   return { w, me, gun, ally, rival, friends, attackers, place, plan };
 }
 
-test('from either gate a fighter walks back to a stalled file, hits the ambush and clears it', () => {
+test('[slow] from either gate a fighter walks back to a stalled file, hits the ambush and clears it', () => {
   for (const team of [0, 1]) for (const hero of [0, 2, 4, 8, 17]) {
     const { w, me, gun, friends, attackers, plan } = laneBattle(team, hero);
     friends(655);
@@ -164,7 +164,7 @@ test('two ranks can fire on the curb without a single rapid reversal or overlapp
   }
 });
 
-test('a pilot behind the outer gate takes the bend home or to a distant file without crossing the lock again', () => {
+test('[slow] a pilot behind the outer gate takes the bend home or to a distant file without crossing the lock again', () => {
   // Both starts came from a pursuit between the outer and inner mid gates.
   // The straight ray to the spring goes directly through the outer gun.
   for (const team of [0, 1]) for (const kind of ['local', 'bot']) for (const mode of ['meet', 'retreat', 'screen']) {
@@ -239,7 +239,7 @@ test('a mage gives ground earlier than a marksman but both keep firing as the de
   }
 });
 
-test('a moving defender cannot make a ranged attacker stop and start repeatedly near two overlapping gate approaches', () => {
+test('[slow] a moving defender cannot make a ranged attacker stop and start repeatedly near two overlapping gate approaches', () => {
   for (const team of [0, 1]) for (const heroIdx of [1, 4]) {
     const { w, me, rival, gun, place, friends } = laneBattle(team, heroIdx, 'mid');
     w.simTime = 84;
@@ -285,7 +285,7 @@ test('a moving defender cannot make a ranged attacker stop and start repeatedly 
   }
 });
 
-test('two open flanks cannot make bots or a guided pilot turn in place behind their own tree', () => {
+test('[slow] two open flanks cannot make bots or a guided pilot turn in place behind their own tree', () => {
   // These gate losses leave two nearly equal first corners toward the
   // opposing tree. The walking direction can be ahead of the body's turn.
   for (const team of [0, 1]) for (const kind of ['bot', 'local']) {
@@ -341,7 +341,7 @@ function openRoad(team, hero, lane, distance = 950) {
   return { ...setup, tree, end, wave: w.minions.filter(m => m.team === tree.team) };
 }
 
-test('past a fallen high gate the open tree does not draw a pilot away from a blocked file', () => {
+test('[slow] past a fallen high gate the open tree does not draw a pilot away from a blocked file', () => {
   for (const team of [0, 1]) for (const lane of ['mid', 'top', 'bottom']) {
     for (const hero of [0, 1, 3, 7, 16, 17]) {
       const { w, me, tree, wave, plan } = openRoad(team, hero, lane, hero === 1 ? 700 : 950);

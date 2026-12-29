@@ -1,6 +1,6 @@
 {
   "esbuild": "0.28.2",
-  "release": "298",
+  "release": "299",
   "inputs": {
     "../../scripts/build-game.mjs": "8f8e8c9822badc11b8f6453e4ee395342429c9c2866b50e34f524850e9bbe678",
     "../../shared/app-kit.js": "74d79097700c3e393d9a6d778afae75576405996196261851fa7f68db6da3fcf",
@@ -17,9 +17,9 @@
     "css/app.css": "96951b353835ccb244fc0ad2d821e01262cf84473ab9e130114b3a366c123253",
     "css/controls.css": "098c2d4aef4f76ed6f1406eb8c9e3d7bc84e41e4a71a95e86fa6aaf7d8fa6089",
     "css/guide.css": "f4c03362d36363545f29220040034a12f7f709a046449246f5a51c336ce16635",
-    "css/hud.css": "28ea41e190912debeca12bfa9740f34982a9552e30d5c73b99d39590f37ef491",
+    "css/hud.css": "fd4668d875fe15d5e7815961aa74c25a4e365b3f1760a7af29cd82a9444d3eea",
     "css/layout.css": "9f3c8d081eae9b590b80269f0eb6e41903d694cd3c92dafab752db9939c97bbc",
-    "css/lobby.css": "3ae9c02c6daa372bd6d78f07a9ff95ccf3d039864d064aad8bdeb3a580bd0e6e",
+    "css/lobby.css": "ca86cec617420e741d8354731540a7fb5a8341ef2d1ca9835799dac039ac2d02",
     "css/multiplayer.css": "c1fdb4805393d98e066b5bd73d093bf5e11545d5f0393ddf7ac5e7c58c474c1b",
     "css/scoreboard.css": "275e8628f61ac4bb1a6d5f362599605659290a1088842635e81def5edbcd8a15",
     "css/selection.css": "9d2079aa917351e934047f3afaaab7dd7f631fa47c058ffc19cd402803fd1020",
@@ -37,7 +37,7 @@
     "js/core/beast-motion.js": "850870ed14204371465c28ba86591bab820b2307ffe241c1358eb60bbf2b834a",
     "js/core/beast-poses.js": "307eb44521b7a18735766d3a51c7ef9063db644e7324c83a1f70c046e789d791",
     "js/core/combat-status.js": "cb222367651da9116253983c47131167241ba93824ad2541ab71a470c566d20a",
-    "js/core/config.js": "bdab7fb18fcbc9370305afd4c7f1bab7d065a345c875bde3f03f12c69aa435ba",
+    "js/core/config.js": "11d5777439aeacfaae3077f9d18ba45c0d0a2efa31bb0cfbdc02614cf31f80b3",
     "js/core/constants.js": "5a26b62bfb6445be4e993bb53314884fe7ef0ec353f93912d553b4c7c952dbe1",
     "js/core/field-motion.js": "a00de07562e0a7b1b0680661f3f36922342a6d8e940359d8c28c9f11d4c0ad14",
     "js/core/footing.js": "20473a6bda455e3c0a57cf5a15fb22b8a53bb5a55da6db9cd34bc60f0aa4cfec",
@@ -146,7 +146,7 @@
     "js/net/transport.js": "d7e74705c8d38bb126c3a5aa4ace905a16db1654ad4287b6d84a0769b7fca4bb",
     "js/platform/career.js": "142f70a1b6944b5600170b5ecce91b1fb8281fb34bfcb13da7a9e2b49bde6e5a",
     "js/platform/load-activities.js": "f0bc2eff600ca92bad443f49009cc2e8aac4b8c0028eb88243caea8c349a993e",
-    "js/platform/offline.js": "030a87769532f42969f3feb18e963d2a383370636419b0c4a6d5841ba1867675",
+    "js/platform/offline.js": "99021317a9145147942ebe40a02d1816fd5d87f71293eb17122cc8b3e328a7f5",
     "js/platform/poster.js": "af8686efcb3d97d1330712623e98c03c6819994d4a07497b7015b9cfd9ba5cd1",
     "js/platform/profile-store.js": "058963806fde7ec90ddfbf49cafa8891504c6a50233e903580098ffd877b031c",
     "js/platform/qrcode.js": "f64dbdc451b339495bb3f8e3755335182fd033e9cafeff7b010827a0e4e0d4ea",
@@ -218,15 +218,15 @@
     "js/ui/practice.js": "faa3761249e47aef68c50ef4b61c5fdc6475643db7163d167e4e88afffa7cb2d",
     "js/ui/preparation.js": "0da51d240c20966b7996a39eb3bf35f397fc3f8d957852c05d9f269a4ae01310",
     "js/ui/scoreboard-view.js": "2d160133163443ee37d1239e07db53c58be006bd5637c2bb947314c6007fd990",
-    "js/ui/signals.js": "1b9226bb1402c8fcba88c8a839000d39e3c94d5c3feea1f7126fe5dd267ef882",
+    "js/ui/signals.js": "140929a4ec4babaf554d02046ef3b34b3433957e3d4612153193cf1724496d99",
     "js/ui/touch-aim.js": "b8bb8b624f23b5fc79546f6f801444382e946e41beabe395eb61ef1be27141b8"
   },
   "outputs": {
-    "dist/js/app.js": "645afab6f6a0a05d451a73e8d84c01af1eac8ab4a82402a543b9d63db19622f6",
-    "dist/js/activities-qjmgtoem.js": "47406de278513c29bd5069e626088ab1c49a32e5b3f6810187fb248a5948755c",
-    "dist/js/chunk-3kzekw6c.js": "9b23614177f04b065020066adea251a11a0969ef58b4c41fa5e27fb64fec2dc7",
-    "dist/app.css": "e33811cb0e8eac475b8a9b179a2b1df6c9b7d8feebe5533ef4e211357b30379d",
-    "index.html": "519827edbbf47682207c881228c7eeeb4376b2a1c5c76339fecafd6bb877d843",
-    "sw.js": "94d3225622c5988dfc248c3589d249a8d3e355c909ec4b7f0ed3dfc15011db13"
+    "dist/js/app.js": "0cba99d1c4e0167a1ad23b6fa0c40c2493c13e31307a0595a45c39a9981b82be",
+    "dist/js/activities-il3ggbdo.js": "a6d6a6b67d4a7ace91511002a5e9e852a64926e928dfdcb50fd378dc51f6fef2",
+    "dist/js/chunk-d44okttf.js": "59c95aff3dee5fdb68c97e854c69298fedb7a952920ffe13b15e6ec39d511e49",
+    "dist/app.css": "327130a29d31f7fad634c99c38a93745769b2b8103fbf5cee718656bd32159f1",
+    "index.html": "ad268b5d88a59ee4b3faf8142a03f5c1f61e3dcffe23edd015dc2ac1efe0271a",
+    "sw.js": "bc92b3ba9cfd6d72d3cbbe84590155f397b4170663fcc0eb026a1d006b44a035"
   }
 }

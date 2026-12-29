@@ -221,7 +221,7 @@ test('only the additional distance actually travelled counts as a river push', (
   assert.match(pilotSummary(p, false, true, { hp: 157, maxHp: 2400 }), /7%.*木禾/);
 });
 
-test('every kit can be rehearsed repeatedly with a wounded ally, an answering archer and no lane waves', () => {
+test('[slow] every kit can be rehearsed repeatedly with a wounded ally, an answering archer and no lane waves', () => {
   for (const hero of HERO_ROSTER) {
     const w = createTrial(hero.skill);
     const [pilot, , archer, ally] = w.mechs;
@@ -322,7 +322,7 @@ test('fox preview and moving echoes follow the same opening path and ignore hidd
   }
 });
 
-test('drills use the real arena on both sides and never quietly add bots after three seconds', () => {
+test('[slow] drills use the real arena on both sides and never quietly add bots after three seconds', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     for (const [scene, seats] of [['river', 4], ['siege', 2], ['jungle', 1]]) {
       const w = createPracticeWorld({ scene, heroIdx: 6, team, coreMod: 0 });
@@ -363,7 +363,7 @@ test('drills use the real arena on both sides and never quietly add bots after t
   }
 });
 
-test('every beast earns the bird effect without walking to the camp, in both orientations', () => {
+test('[slow] every beast earns the bird effect without walking to the camp, in both orientations', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const { idx: heroIdx } of HERO_ROSTER) {
     const w = createPracticeWorld({ scene: 'jungle', heroIdx, team, coreMod: 0 });
     const pilot = w.getLocalMech();
@@ -674,7 +674,7 @@ test('every beast defends its own tower against the same three enemies and an ou
   }
 });
 
-test('sidestepping saves the tower by a sliver and clearing the wave saves over a third of the starting health', () => {
+test('[slow] sidestepping saves the tower by a sliver and clearing the wave saves over a third of the starting health', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const hz of [24, 60]) for (const style of ['idle', 'dodge', 'clear']) {
     const w = createPracticeWorld({ heroIdx: 2, team, coreMod: 1, scene: 'defense' });
     const [pilot, archer] = w.mechs;

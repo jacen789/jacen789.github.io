@@ -118,6 +118,19 @@ test('a guest gets one private echo at the rotated marker and no rival gets the 
   assert.deepEqual(host.world.teamSignals, [null, null]);
 });
 
+test('a fallen teammate can call from the minimap during the countdown without bypassing cooldowns', () => {
+  const guest = lobby(1);
+  const caller = guest.world.getLocalMech();
+  Object.assign(caller, { dead: true, respawnTimer: 8 });
+  guest.world.setCameraPeek({ active: true, ...marker });
+  const { x, y } = guest.world._camPeek;
+  assert.ok(requestSignal(guest, { kind: 'attack', x, y }));
+  assert.equal(guest.sent.length, 1);
+  assert.deepEqual([guest.sent[0].p.x, guest.sent[0].p.y], [marker.x, marker.y]);
+  assert.equal(requestSignal(guest, marker), false);
+  assert.equal(caller.respawnTimer, 8);
+});
+
 test('a flag tap, three drag sectors and cancelled or interrupted gestures never double-send', () => {
   const listeners = {};
   const app = { _listen(node, event, fn) { listeners[event] = fn; }, input: { _resetters: [] } };

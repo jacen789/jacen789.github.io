@@ -241,7 +241,7 @@ test('all twenty basic attacks respect the lock circle even with an escort, on b
   }
 });
 
-test('across all sixty skills only Long Rainbow can hurt a tower without ever entering its circle', () => {
+test('[slow] across all sixty skills only Long Rainbow can hurt a tower without ever entering its circle', () => {
   for (const { idx, name } of HERO_ROSTER) for (const slot of [0, 1, 2]) {
     const { w, me, tower, sign } = setup(idx, slot % 2);
     w.practice = { scene: 'siege' };
@@ -377,7 +377,7 @@ test('a stream, mine, heat, quills and returning bolts cannot be planted outside
 });
 
 
-test('follow and bots wait for a real wave on all three roads, advance, then withdraw when it disappears', () => {
+test('[slow] follow and bots wait for a real wave on all three roads, advance, then withdraw when it disappears', () => {
   for (const aiEnabled of [false, true]) for (const team of [0, 1]) {
     for (const [lane, heroIdx] of [['mid', 1], ['top', 2], ['bottom', 19]]) {
       const w = new SimulationWorld();
@@ -523,7 +523,7 @@ test('uncontested siege holds a steady shot until a warning, defender, lock or w
   }
 });
 
-test('automatic retreats escape all three tower rings and even a simultaneous jade lock', () => {
+test('[slow] automatic retreats escape all three tower rings and even a simultaneous jade lock', () => {
   // Start at either side of the outer tower or behind a later line.
   const origins = [
     [2239, 1539, 0], [2137, 1463, 0], [2135, 1351, 0],
@@ -907,7 +907,7 @@ test('a teammate holding the high ground pass leaves a second rank a safe way ba
   }
 });
 
-test('the route to an open jade goes around surviving guns without stopping to await a wave there', () => {
+test('[slow] the route to an open jade goes around surviving guns without stopping to await a wave there', () => {
   for (const team of [0, 1]) for (const mode of ['ai', 'bot', 'follow']) {
     for (const open of ['top', 'bottom', 'mid']) {
       const { w, me, guns } = startLaneApproach(team, mode, 10, 'mid', 1800, 1800);

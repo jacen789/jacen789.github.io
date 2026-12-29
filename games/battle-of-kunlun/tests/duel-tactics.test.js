@@ -101,7 +101,7 @@ const openings = {
   longevity: [[147, { buddy: [-142, 91] }, 'E'], [370, { buddy: [291, 62] }, 'Q']],
 };
 
-test('every beast changes its opening in response to the encounter, from either end of the map', () => {
+test('[slow] every beast changes its opening in response to the encounter, from either end of the map', () => {
   assert.deepEqual(Object.keys(openings).sort(), HERO_ROSTER.map(h => h.skill).sort());
   for (const [skill, cases] of Object.entries(openings)) {
     for (const team of [0, 1]) {

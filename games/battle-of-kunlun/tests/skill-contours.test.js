@@ -50,7 +50,7 @@ function recorder() {
   return ctx;
 }
 
-test('all releases keep hard circles off allied surfaces and hostile warnings at both detail levels', () => {
+test('[slow] all releases keep hard circles off allied surfaces and hostile warnings at both detail levels', () => {
   const arts = new Set();
   for (const hero of HERO_ROSTER) for (const slot of [0, 1, 2]) {
     const w = createPracticeWorld({ team: 0, heroIdx: hero.idx, coreMod: 0 });

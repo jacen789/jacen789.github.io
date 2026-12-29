@@ -2,7 +2,7 @@ import { openDialog } from '../../shared/app-kit.js';
 import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
 import { bindWakePreference, wakeEnabled } from '../../shared/screen-awake.js';
 import { retireMissingShells } from '../../shared/retire-shells.js';
-import { bindBackup } from './portal-backup.js?v=51';
+import { bindBackup } from './portal-backup.js?v=52';
 import { syncProgress } from './portal-records.js?v=51';
 import { bindAppUpdates } from './portal-updates.js?v=48';
 

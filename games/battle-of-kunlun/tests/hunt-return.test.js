@@ -44,7 +44,7 @@ test('a short pounce clears a visible pair, saving the dash when alone, hurt, ex
   }
 });
 
-test('protect a recall from a pursuer without turning back, reacting to a hidden foe or cancelling the last beat', () => {
+test('[slow] protect a recall from a pursuer without turning back, reacting to a hidden foe or cancelling the last beat', () => {
   for (const team of [0, 1]) for (const aiEnabled of [true, false]) {
     for (const mode of ['approach', 'shot', 'last', 'brush', 'quiet']) {
       const { w, m, enemy } = crossing(team, aiEnabled, 44);

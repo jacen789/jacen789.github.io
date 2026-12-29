@@ -1203,7 +1203,7 @@ test('steering is 12 or 14 bytes and never carries skill counters or a truncated
   }
 });
 
-test('host time, report and guest AI use elapsed combat time, with no rounding drift or pause time', () => {
+test('[slow] host time, report and guest AI use elapsed combat time, with no rounding drift or pause time', () => {
   for (const hz of [24, 60, 120]) {
     const { host, guest } = linkedPlayers();
     host._syncMultiplayerHUD = () => {};
@@ -1378,7 +1378,7 @@ function disconnectedPilot(t) {
   return { host, unit, first, back };
 }
 
-test('the last pilot can resume the same living body after a stretch of real computer play', t => {
+test('[slow] the last pilot can resume the same living body after a stretch of real computer play', t => {
   const { host, unit, back } = disconnectedPilot(t);
   assert.equal(host.connected, true);
   assert.equal(host.clients.size, 0);

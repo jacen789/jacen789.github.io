@@ -15,7 +15,7 @@ import { getSkillAimSpec } from '../js/core/skill-targeting.js';
 import { impactPreview } from '../js/render/aim-guides.js';
 import { heroActor } from '../js/render/entities.js';
 
-test('the guest sees each host impact once, with its actual footprint and no second damage calculation', () => {
+test('[slow] the guest sees each host impact once, with its actual footprint and no second damage calculation', () => {
   for (const hero of HERO_ROSTER) {
     const team = hero.idx % 2 ? TEAM_BLUE : TEAM_RED;
     const settings = { heroIdx: hero.idx, team, coreMod: 0 };

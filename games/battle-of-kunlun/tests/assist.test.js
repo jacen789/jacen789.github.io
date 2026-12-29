@@ -455,7 +455,7 @@ test('ranged follow routes around a ridge even inside attack range and stops on 
   }
 });
 
-test('an undirected attack held on a neutral hunts it without marching away, including a long ranged windup', () => {
+test('[slow] an undirected attack held on a neutral hunts it without marching away, including a long ranged windup', () => {
   for (const heroIdx of [1, 6, 9]) {
     const { w, p } = solo({ heroIdx });
     const camp = w.neutrals.find(n => n.name === '灌灌');

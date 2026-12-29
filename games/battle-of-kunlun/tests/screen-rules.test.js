@@ -46,7 +46,7 @@ function replay(width, height) {
   return { trace, zoom, visibleWidth: view.logicalW / w.camZoom };
 }
 
-test('only presentation changes with screen ratios, long aim framing and camera peeking', () => {
+test('[slow] only presentation changes with screen ratios, long aim framing and camera peeking', () => {
   const reference = replay(1280, 720);
   const compact = replay(1024, 768);
   const wide = replay(2520, 1080);

@@ -15,6 +15,8 @@
 | 房间 | `net/multiplayer.js`、`room-session.js`、`transport.js`、`room-recovery.js` | 邀请、协议、分队、灵印、主客双视角与重连 |
 | 本机记录与素材 | `platform/`、`audio/`、`render/` | 键名、备份范围、图集释放、静音、离线包和[来源](asset-sources.json) |
 
+清理媒体和覆盖战绩都在当前面板内再次确认。关闭面板、取消或更换备份使上次确认失效。旗子取查看点的世界坐标，阵亡不影响同队信号，频率与可见范围沿用战术图。
+
 ## 一个世界，两种视角
 
 [SimulationWorld](../js/engine/world.js) 持有场次、名单、地形、时间与战果。[world-step.js](../js/engine/world-step.js) 分步推进单人和房主模拟。模拟时间决定昼夜、预警、冷却和成长。绘制帧率、画质、镜头倍率、页面音量和手势设备都不能改变结算。战斗随机源与表现随机源分开。比较实验保留阵容种子、出场顺序、灵印、初始血量和输入时刻。

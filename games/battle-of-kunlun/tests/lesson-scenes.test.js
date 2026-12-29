@@ -52,7 +52,7 @@ function play(hero, subject, skyIndex = 0, options = {}) {
   };
 }
 
-test('each basic and skill has one named button and a real target or change of state', () => {
+test('[slow] each basic and skill has one named button and a real target or change of state', () => {
   for (const hero of HERO_ROSTER) {
     for (const key of LESSON_KEYS) {
       assert.equal(lessonSubject(hero.skill, key), key);
@@ -114,7 +114,7 @@ test('switching the condition changes the thing the lesson promises, including a
   }
 });
 
-test('each alternative has a different opening or finish, and follow-along reproduces the physical outcome', () => {
+test('[slow] each alternative has a different opening or finish, and follow-along reproduces the physical outcome', () => {
   for (const hero of HERO_ROSTER) {
     const routes = ROUTES[hero.skill];
     const sequences = new Set([comboSteps(hero.skill).map(x => x.key).join('')]);

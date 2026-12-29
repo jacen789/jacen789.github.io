@@ -479,7 +479,7 @@
   & .training-tools { display: flex; margin-top: 10px; gap: 7px; flex-wrap: wrap }
   & #guide-btn { flex: 1 0 auto }
   & #offline-media:not([hidden]) { flex: 2 1 292px; display: flex; gap: 6px }
-  & #offline-download { flex: 1 1 215px; font-variant-numeric: tabular-nums }
+  & :is(#offline-download, #offline-confirm) { flex: 1 1 215px; font-variant-numeric: tabular-nums }
   & :is(#guide-btn, #offline-media button) { background: transparent; color: #bfdee1 }
   & #difficulty-detail { padding-block: 10px }
   & .solo-choice {

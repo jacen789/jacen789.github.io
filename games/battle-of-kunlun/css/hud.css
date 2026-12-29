@@ -98,7 +98,7 @@
   .hud-strip {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 50px;
+    grid-template-columns: minmax(0, 1fr) minmax(56px, max-content);
     grid-template-rows: 16px 13px auto;
     gap: 1px 4px;
     align-content: center;

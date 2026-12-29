@@ -9,6 +9,10 @@ export function bindBackup() {
   const main = dialog.querySelector('#backup-main');
   const review = dialog.querySelector('#backup-review');
   const keep = dialog.querySelector('#backup-keep');
+  const replace = dialog.querySelector('#backup-replace');
+  const confirmOverwrite = dialog.querySelector('#backup-confirm');
+  const difference = dialog.querySelector('#backup-difference');
+  const explanation = difference.textContent;
   const load = dialog.querySelector('#backup-load');
   let pending;
   let selection = 0;
@@ -26,7 +30,15 @@ export function bindBackup() {
       `已恢复 ${added} 项，保留本机已有记录 ${skipped} 项。`;
     syncProgress();
   }
+  function reviewOverwrite(active) {
+    // The original target becomes Cancel, so a double tap never overwrites.
+    keep.hidden = active;
+    confirmOverwrite.hidden = !active;
+    replace.textContent = active ? '取消' : '使用备份';
+    difference.textContent = active ? '覆盖后无法撤销。请核对上方场次。' : explanation;
+  }
   function clearReview() {
+    reviewOverwrite(false);
     selection++;
     pending = null;
     review.hidden = true;
@@ -50,17 +62,21 @@ export function bindBackup() {
     review.hidden = false;
     keep.focus();
   }
-  function choose(replace) {
+  function choose(overwrite) {
     if (!pending || !dialog.open) return;
-    if (replace && !window.confirm('确认用备份覆盖对应的本机战绩？覆盖后无法撤销。')) return;
-    const commit = replace ? pending.replace : pending.keep;
+    if (overwrite && confirmOverwrite.hidden) return;
+    const commit = overwrite ? pending.replace : pending.keep;
     clearReview();
     try { showRestored(commit()); }
     catch (error) { syncProgress(); showError(error); }
     load.focus();
   }
   keep.addEventListener('click', () => choose(false));
-  dialog.querySelector('#backup-replace').addEventListener('click', () => choose(true));
+  replace.addEventListener('click', () => reviewOverwrite(confirmOverwrite.hidden));
+  confirmOverwrite.addEventListener('click', () => choose(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) reviewOverwrite(false);
+  });
   function openBackup() {
     status.textContent = '';
     if (!dialog.open) dialog.showModal();

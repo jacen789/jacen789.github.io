@@ -261,7 +261,7 @@ function pressuredGate(team, skill, gap, time, offset = 0) {
   return { w, pass, gate, guard };
 }
 
-test('both gate guards take the new route despite stones aimed at the gate', () => {
+test('[slow] both gate guards take the new route despite stones aimed at the gate', () => {
   for (const team of [0, 1]) for (const skill of ['pulse', 'flood']) {
     const { w, pass, gate, guard } = pressuredGate(team, skill, 330, 41);
     const order = w.ai.decideForMech(w, guard);
@@ -278,7 +278,7 @@ test('both gate guards take the new route despite stones aimed at the gate', () 
   }
 });
 
-test('a stag anticipates the end of rain, but saves both casts if the dry detour is quicker', () => {
+test('[slow] a stag anticipates the end of rain, but saves both casts if the dry detour is quicker', () => {
   for (const team of [0, 1]) {
     const { w, guard, pass } = pressuredGate(team, 'flood', 280, 57);
     assert.ok(w.weather.rain > .25);
@@ -295,7 +295,7 @@ test('a stag anticipates the end of rain, but saves both casts if the dry detour
   }
 });
 
-test('a healthy guard between waves can scout the lair through a new pass and commits beyond the opening', () => {
+test('[slow] a healthy guard between waves can scout the lair through a new pass and commits beyond the opening', () => {
   for (const team of [0, 1]) for (const skill of ['pulse', 'flood']) {
     const w = new SimulationWorld({ random: createMulberry32(99) });
     w.startSolo({ rosterSeed: 16, team: skill === 'pulse' ? team : 1 - team, heroIdx: 7 });
@@ -362,7 +362,7 @@ test('a retreating bird closes behind a visible pursuer but leaves a way back fo
   }
 });
 
-test('a teammate already rotating to mid re-routes after a player breaks the actual wall', () => {
+test('[slow] a teammate already rotating to mid re-routes after a player breaks the actual wall', () => {
   for (const pass of MOUNTAIN_PASSES.slice(4)) for (const open of [false, true]) {
     const team = pass.slot % 2;
     const w = new SimulationWorld({ random: createMulberry32(73) });

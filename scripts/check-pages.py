@@ -1,8 +1,12 @@
 """Run from the repository root with Python Playwright and Chromium installed."""
+import argparse
 import os
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from time import monotonic
 from hashlib import sha256
 import re
 import shutil
+import traceback
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,9 +28,12 @@ TOGGLE = '[data-screen-toggle]'
 
 def resize(page, width, height):
     page.set_viewport_size(dict(width=width, height=height))
-    page.wait_for_function('innerWidth === ' + str(width))
-    page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), page.url
+    page.wait_for_function('width => innerWidth === width', arg=width)
+    assert page.evaluate('''async () => {
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        return document.documentElement.scrollWidth <= innerWidth;
+    }'''), page.url
 
 
 def track_failures(page):
@@ -37,11 +44,52 @@ def track_failures(page):
 
 
 def press(page, selector, touch):
-    control = page.locator(selector)
-    if touch:
-        control.tap()
+    # Use a real pointer. If the target isn't ready (or needs scrolling),
+    # retain Playwright's full actionability checks and diagnostic timeout.
+    point = page.evaluate("""selector => {
+        const controls = document.querySelectorAll(selector);
+        const el = controls[0];
+        if (controls.length !== 1 || el.matches(':disabled')) return null;
+        const r = el.getBoundingClientRect();
+        const x = r.x + r.width / 2, y = r.y + r.height / 2;
+        return el.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
+    }""", selector)
+    if point:
+        (page.touchscreen.tap if touch else page.mouse.click)(*point)
+    elif touch:
+        page.locator(selector).tap()
     else:
-        control.click()
+        page.locator(selector).click()
+
+
+def advance_practice(page, condition):
+    # Exercise the same input, simulation, HUD and coach ticks as RAF. Batch
+    # only unobserved intermediate canvas paints while waiting for game time.
+    complete = page.evaluate("""async () => {
+        const app = window.__BATTLE_OF_KUNLUN__;
+        const reached = () => Boolean(""" + condition + """);
+        for (let batch = 0; batch < 60; batch++) {
+            if (app?.practice) {
+                if (reached()) return true;
+                const render = app.renderWorld;
+                let dirty = false;
+                app.renderWorld = () => { dirty = true; };
+                try {
+                    for (let i = 0; i < 45 && app.practice && !reached(); i++) {
+                        app._tick(1/30);
+                        await Promise.resolve();  // deliver coach key observers in order
+                    }
+                } finally {
+                    delete app.renderWorld;
+                    if (dirty) render.call(app);
+                }
+                if (reached()) return true;
+            }
+            await new Promise(requestAnimationFrame);
+        }
+        return false;
+    }""")
+    assert complete, condition
 
 
 def visible_box(page, selector):
@@ -79,11 +127,22 @@ def count_visible_screen_controls(page):
 
 def check_hit(page, selector):
     # A click alone can scroll an unreachable control into view.
-    box = visible_box(page, selector)
-    assert page.locator(selector).evaluate('''el => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    }'''), (selector, box, page.viewport_size)
+    check_hits(page, [selector])
+
+
+def check_hits(page, selectors, minimum=0):
+    error = page.evaluate("""([selectors, minimum]) => {
+        for (const selector of selectors) {
+            const nodes = document.querySelectorAll(selector);
+            if (nodes.length !== 1) return [selector, nodes.length];
+            const el = nodes[0], r = el.getBoundingClientRect();
+            if (r.width < minimum || r.height < minimum ||
+                r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 ||
+                !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+                return [selector, r.toJSON()];
+        }
+    }""", [selectors, minimum])
+    assert not error, (error, page.viewport_size)
 
 
 def check_gate(page, cold=True):
@@ -161,7 +220,7 @@ def check_positioning(page, touch, contest=False):
         return
     assert at < original - 260
     press(page, '#btn-skill-1', touch)
-    page.wait_for_function(APP + '.practice.world.simTime > .3')
+    advance_practice(page, APP + '.practice.world.simTime > .3')
     assert page.evaluate(APP + '.practice.world.mechs[1].x') < at - 100
     assert not page.evaluate(APP + '.practice.world.getLocalMech().waterPushes')
     press(page, '#practice-reset', touch)
@@ -186,7 +245,7 @@ def check_body_block(page, touch):
     }""")
     page.keyboard.down('d')
     try:
-        page.wait_for_function(APP + '.practice.world.simTime > .95')
+        advance_practice(page, APP + '.practice.world.simTime > .95')
         points = page.evaluate(APP + '.practice.world.mechs.slice(0, 2).map(m => [m.x, m.y])')
         assert points[1] == [x, y] and abs(points[0][1] - y) < .01
         assert abs(x - points[0][0] - gap) < .01, points
@@ -200,7 +259,7 @@ def check_body_block(page, touch):
     strike = page.touchscreen.tap if touch else page.mouse.click
     for box in pads:
         strike(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
-    page.wait_for_function(APP + '.practice.world.getLocalMech().featHits > 0')
+    advance_practice(page, APP + '.practice.world.getLocalMech().featHits > 0')
     assert page.evaluate(APP + '.practice.world.getLocalMech().x') > x
     assert '一鼓击中' in page.locator('#practice-help').inner_text()
     press(page, '#practice-reset', touch)
@@ -257,7 +316,7 @@ def check_observation(page, touch):
             page.locator('#btn-skill-2.sky-cue').wait_for(state='detached')
             assert page.locator('#skill2-status').text_content() == '就绪'
         if after == '雨歇·何罗鱼':
-            page.wait_for_function("document.getElementById('practice-help').textContent.includes('沟口觅食')")
+            advance_practice(page, "document.getElementById('practice-help').textContent.includes('沟口觅食')")
             press(page, '#practice-tide', touch)
             assert page.evaluate(APP + '.world.weather.level === 0')
         assert page.evaluate(APP + '.world === window.beforeSky')
@@ -302,7 +361,7 @@ def check_overview(page, touch):
     page.locator(button).scroll_into_view_if_needed()
     y = page.locator('#reading-annals').evaluate('panel => panel.scrollTop')
     press(page, button, touch)
-    assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == 17
+    page.wait_for_function(APP + '.practice?.world.getLocalMech()?.heroIdx === 17')
     press(page, '#practice-close', touch)
     assert page.locator('#reading-annals').is_visible()
     assert abs(page.locator('#reading-annals').evaluate('panel => panel.scrollTop') - y) < 2
@@ -311,7 +370,6 @@ def check_overview(page, touch):
 
 
 def check_guide(page, touch):
-    check_overview(page, touch)
     seal = page.locator('.core-mod-btn[aria-checked=true]').inner_text()
     press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
@@ -362,7 +420,10 @@ def check_guide(page, touch):
     page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 12')
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
-    check_observation(page, touch)
+
+
+def check_trials(page, touch):
+    seal = page.locator('.core-mod-btn[aria-checked=true]').inner_text()
     press(page, 'button.hero-card[data-hero-idx="12"]', touch)
     camps = ['blue_buff', 'red_buff', 'flood_ape', 'heluo', 'earth_boar', 'tyrant', 'overlord']
     trials = [('play', 'combo'), ('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), ('lane', 'sight'), *[('wild', kind) for kind in camps],
@@ -397,8 +458,8 @@ def check_guide(page, touch):
             press(page, '#practice-tide', touch)
             assert page.locator('#practice-help').inner_text() == '相距520 · 未见'
             press(page, '#practice-scene', touch)
-            page.wait_for_function("document.querySelector('#practice-help').textContent.endsWith('显形')")
-            page.wait_for_function("document.querySelector('#practice-help').textContent.endsWith('未见')")
+            advance_practice(page, "document.querySelector('#practice-help').textContent.endsWith('显形')")
+            advance_practice(page, "document.querySelector('#practice-help').textContent.endsWith('未见')")
             press(page, '#practice-tide', touch)
             assert page.locator('#practice-help').inner_text() == '相距520 · 可见'
         if scene == 'weather':
@@ -409,7 +470,7 @@ def check_guide(page, touch):
             press(page, '#practice-tide', touch)
             assert page.locator('#practice-tide').inner_text() == '候晴'
             press(page, '#btn-skill-1', touch)
-            page.wait_for_function(practice + '.echoHits === 1')
+            advance_practice(page, practice + '.echoHits === 1')
             assert page.evaluate(pilot + '.skillCooldowns[0] > 0')
             press(page, '#practice-scene', touch)
             assert page.evaluate(pilot + '.ownSkill') == 'stone'
@@ -421,7 +482,7 @@ def check_guide(page, touch):
             assert page.evaluate(target + '.hp === 145')
             press(page, '#btn-skill-1', touch)
             page.locator('#btn-skill-1.cooling').wait_for()
-            page.wait_for_function(APP + '.world.practice.exchange.hits > 0')
+            advance_practice(page, APP + '.world.practice.exchange.hits > 0')
             press(page, '#practice-scene', touch)
             assert page.evaluate(target + '.hp === 205')
             assert page.evaluate(pilot + '.skillCooldowns[0] === 0')
@@ -445,9 +506,9 @@ def check_guide(page, touch):
             family = 'window.__BATTLE_OF_KUNLUN__.world.neutrals.filter(n => n.parentId === ' + camp + '.id)'
             expected = 2 if key in ('blue_buff', 'red_buff') else 0
             assert page.evaluate(family + '.length') == expected
-            page.wait_for_function(pilot + '.hp < ' + pilot + '.maxHp')
+            advance_practice(page, pilot + '.hp < ' + pilot + '.maxHp')
             if expected:
-                page.wait_for_function(family + '.some(n => n.strike?.remaining > 0)')
+                advance_practice(page, family + '.some(n => n.strike?.remaining > 0)')
                 assert page.evaluate(family + '.every(n => n.alive && n.hp === n.maxHp)')
             assert page.evaluate(camp + '.hp === ' + camp + '.maxHp')
             press(page, '#practice-reset', touch)
@@ -496,24 +557,19 @@ def check_guide(page, touch):
         }''')
         if cover == 'river':
             press(page, '#btn-skill-1', touch)
-            page.wait_for_function(APP + '.world.practice.exchange.hits > 0')
+            advance_practice(page, APP + '.world.practice.exchange.hits > 0')
             press(page, '#practice-reset', touch)
             assert page.evaluate(APP + '.world.practice.exchange.cover') == cover
         press(page, '#practice-tide', touch)
     assert page.evaluate(APP + '.world.minions.length') == 0
     press(page, '#practice-close', touch)
-    check_lesson(page, touch)
-    check_lesson_library(page, touch)
-    check_free_combo(page, touch)
-    check_weather_lesson(page, touch)
     page.locator('#practice').wait_for(state='hidden')
-    press(page, 'button.hero-card[data-hero-idx="19"]', touch)
 
 
 def follow_keys(page, touch, keys):
     lesson = APP + '?.practice?.lesson'
     for i, key in enumerate(keys):
-        page.wait_for_function(lesson + f'?.index === {i} && ' + lesson + '?.phase === "cue"')
+        advance_practice(page, lesson + f'?.index === {i} && ' + lesson + '?.phase === "cue"')
         assert page.locator('#combo-keys [aria-current]').inner_text() == key
         assert page.locator('.lesson-cue .skill-keycap').inner_text() == key
         check_hit(page, '.lesson-cue')
@@ -521,7 +577,7 @@ def follow_keys(page, touch, keys):
             press(page, '.lesson-cue', True)
         else:
             page.keyboard.press(key.lower())
-    page.wait_for_function(lesson + '?.phase === "finished"')
+    advance_practice(page, lesson + '?.phase === "finished"')
 
 
 def check_lesson(page, touch):
@@ -537,7 +593,7 @@ def check_lesson(page, touch):
     press(page, '#learn-combo', touch)
     press(page, '#lesson-routes [data-subject="combo"]', touch)
     page.wait_for_function(APP + '.practice?.lesson?.mode === "watch"')
-    page.wait_for_function(lesson + '?.index >= 1')
+    advance_practice(page, lesson + '?.index >= 1')
     assert page.locator('#combo-keys kbd').all_text_contents() == list('QJJFJ')
     press(page, '#combo-show', touch)
     assert page.evaluate(APP + '.practice.suspended')
@@ -556,7 +612,7 @@ def check_lesson(page, touch):
     check_hit(page, '#manual-show')
     press(page, '#manual-show', touch)
     assert page.evaluate(lesson + '?.mode === "watch"')
-    page.wait_for_function(lesson + '?.phase === "finished"', timeout=30000)
+    advance_practice(page, lesson + '?.phase === "finished"')
     assert page.locator('#combo-show').inner_text() == '看原速'
     last_at = page.evaluate(lesson + '?.lastCastAt')
     # The last J kills immediately. Observing the actual pads catches
@@ -574,7 +630,7 @@ def check_lesson(page, touch):
     }""")
     press(page, '#combo-show', touch)
     assert page.evaluate(lesson + '?.mode === "realtime"')
-    page.wait_for_function(lesson + '?.phase === "finished"')
+    advance_practice(page, lesson + '?.phase === "finished"')
     assert playback.evaluate('read => read()') == [[key, key] for key in 'QJJFJ']
     playback.dispose()
     assert page.evaluate(lesson + '?.lastCastAt') == last_at
@@ -599,7 +655,7 @@ def check_lesson_library(page, touch):
     page.wait_for_function(lesson + '?.round?.lesson?.subject === "E"')
     assert page.locator('#combo-keys kbd').all_text_contents() == ['E']
     assert '御兵' in page.locator('#combo-keys').inner_text()
-    page.wait_for_function(lesson + '?.phase === "finished"')
+    advance_practice(page, lesson + '?.phase === "finished"')
     assert '截住来箭' in page.locator('#practice-help').inner_text()
     press(page, '#lesson-change', touch)
     assert page.locator('#lesson-routes button').count() == 3
@@ -615,10 +671,10 @@ def check_lesson_library(page, touch):
     assert page.evaluate(lesson + '?.pilot.featHits > 0')
     press(page, '#practice-close', touch)
     press(page, '#learn-trait', touch)
-    page.wait_for_function(lesson + '?.phase === "finished"')
+    advance_practice(page, lesson + '?.phase === "finished"')
     assert '虎搏可以再用' in page.locator('#practice-help').inner_text()
     press(page, '#practice-tide', touch)
-    page.wait_for_function(lesson + '?.phase === "finished"')
+    advance_practice(page, lesson + '?.phase === "finished"')
     assert '虎搏仍在冷却' in page.locator('#practice-help').inner_text()
     assert '虎搏可以再用' in page.locator('#combo-hint').inner_text()
     press(page, '#practice-close', touch)
@@ -643,7 +699,7 @@ def check_free_combo(page, touch):
         press(page, '#btn-phase', True)
     else:
         page.keyboard.press('f')
-    page.wait_for_function(attempt + '?.variants?.recent.length === 1 && ' + APP + '.world.simTime > .24')
+    advance_practice(page, attempt + '?.variants?.recent.length === 1 && ' + APP + '.world.simTime > .24')
     if touch:
         press(page, '#btn-skill-1', True)
     else:
@@ -656,7 +712,7 @@ def check_free_combo(page, touch):
     press(page, '#combo-show', touch)
     page.wait_for_function(lesson + '?.round?.lesson?.subject === "counter"')
     assert page.evaluate(lesson + '?.mode === "watch"')
-    page.wait_for_function(lesson + '?.phase === "finished"', timeout=30000)
+    advance_practice(page, lesson + '?.phase === "finished"')
     assert '留 E 归山' in page.locator('#practice-help').inner_text()
     assert page.evaluate(lesson + '?.pilot.skillCooldowns[1] <= 0')
     press(page, '#practice-close', touch)
@@ -690,7 +746,7 @@ def check_weather_lesson(page, touch):
             press(page, '#btn-skill-2', True)
         else:
             page.keyboard.press('e')
-        page.wait_for_function(APP + '.world.simTime > 0.65')
+        advance_practice(page, APP + '.world.simTime > 0.65')
         if touch:
             press(page, '#btn-skill-1', True)
         else:
@@ -805,13 +861,15 @@ def check_room_insets(page):
     session.detach()
 
 
-def check_choices(page, touch):
-    def order(selector):
-        return page.locator(selector).evaluate_all("""cards => cards.map(c => [
-            c.dataset.heroIdx, c.querySelector('strong').innerText
-        ])""")
+def roster_order(page, selector):
+    return page.locator(selector).evaluate_all("""cards => cards.map(c => [
+        c.dataset.heroIdx, c.querySelector('strong').innerText
+    ])""")
 
-    roster = order('.hero-card')
+
+
+def check_choices(page, touch):
+    roster = roster_order(page, '.hero-card')
     assert len({name for _, name in roster}) == 20
     assert roster[-1] == ['19', '乘黄']
     assert page.locator('.hero-card').evaluate_all("""cards => {
@@ -842,8 +900,7 @@ def check_choices(page, touch):
         const r = el.getBoundingClientRect();
         return r.height >= 44 && tier.top >= r.top && tier.bottom <= r.bottom + 1;
     }''')
-    for selector in ('.growth summary', '#hero-orb-e', '#try-skill'):
-        check_hit(page, selector)
+    check_hits(page, ['.growth summary', '#hero-orb-e', '#try-skill'])
     press(page, '#hero-orb-e', touch)
     assert page.locator('#skill-copy').evaluate('el => el.scrollTop === 0')
     assert page.locator('#hero-kit-e-name').text_content() == '延年'
@@ -858,11 +915,14 @@ def check_choices(page, touch):
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
     assert page.locator('.hero-card.selected').get_attribute('data-hero-idx') == '19'
-    check_guide(page, touch)
+
+
+def check_room(page, touch):
+    roster = roster_order(page, '.hero-card')
     press(page, '#btn-multiplayer', touch)
     page.wait_for_function(APP + '?.multiplayer?.active')
     page.locator('#duel-room').wait_for()
-    assert order('.duel-swatch') == roster
+    assert roster_order(page, '.duel-swatch') == roster
     if touch:
         resize(page, 480, 320)
     assert page.locator('.duel-swatch').evaluate_all("""cards => cards.every(card => {
@@ -987,7 +1047,7 @@ def check_practice(page, touch):
     check_body_block(page, touch)
     press(page, '#btn-skill-2', touch)
     page.wait_for_function(APP + '.practice.world.getLocalMech().skillCooldowns[1] > 0')
-    page.wait_for_function(APP + '.practice.world.getLocalMech().waterPushes === 1')
+    advance_practice(page, APP + '.practice.world.getLocalMech().waterPushes === 1')
     page.keyboard.down('q')
     page.wait_for_function(APP + '.practice.renderer._skillAim?.slot === 0')
     resize(page, 390, 844)
@@ -1002,7 +1062,7 @@ def check_practice(page, touch):
     # actual wave contact, not simply the opening damage on its health bar.
     assert page.evaluate(APP + '.practice.tower?.maxHp === 3000 && ' + APP + '.practice.tower.hp === 960')
     assert '破甲' not in page.locator('#practice-help').inner_text()
-    page.wait_for_function(APP + '.practice.tower.hp < 960')
+    advance_practice(page, APP + '.practice.tower.hp < 960')
     assert '破甲' in page.locator('#practice-help').inner_text()
     assert page.evaluate(APP + '.world.mechs.length === 2')
     press(page, '#practice-scene', touch)
@@ -1042,12 +1102,12 @@ def check_practice(page, touch):
     page.wait_for_function(APP + '.world.simTime === 0')
     press(page, '#practice-scene', touch)
     page.wait_for_function(APP + '.practice.camp?.alive')
-    page.wait_for_function(APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
+    advance_practice(page, APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
     assert page.evaluate(APP + '.practice.camp.hp === ' + APP + '.practice.camp.maxHp')
     assert page.locator('#hud-tier-badge').inner_text() == '1级'
     origin = page.evaluate('[{0}.world.getLocalMech().x, {0}.world.getLocalMech().y]'.format(APP))
     page.keyboard.down('j')
-    page.wait_for_function(APP + '.world.getLocalMech().blueBuffTimer > 0', timeout=32000)
+    advance_practice(page, APP + '.world.getLocalMech().blueBuffTimer > 0')
     page.keyboard.up('j')
     assert page.locator('#hud-tier-badge').inner_text() == '2级'
     assert page.locator('#hud-length').inner_text() == '1/6'
@@ -1062,28 +1122,28 @@ def check_practice(page, touch):
     press(page, '#practice-scene', touch)
     assert page.locator('#practice-title').inner_text() == '夺牙试招'
     page.keyboard.down('j')
-    page.wait_for_function(APP + '.practice.camp.dropTime > 0')
+    advance_practice(page, APP + '.practice.camp.dropTime > 0')
     page.keyboard.up('j')
-    page.wait_for_function(APP + '.practice.camp.dropTime < 10.5')
+    advance_practice(page, APP + '.practice.camp.dropTime < 10.5')
     assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
     page.keyboard.down('w')
     page.keyboard.down('d')
-    page.wait_for_function(APP + '.world.getLocalMech().overlordBuffTimer > 0')
+    advance_practice(page, APP + '.world.getLocalMech().overlordBuffTimer > 0')
     page.keyboard.up('w')
     page.keyboard.up('d')
     assert page.evaluate(APP + '.practice.camp.dropTime === 0')
     assert '持牙' in page.locator('#practice-help').inner_text()
     press(page, '#practice-reset', touch)
     assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
-    page.wait_for_function(APP + '.practice.camp?.strike?.remaining > 0')
+    advance_practice(page, APP + '.practice.camp?.strike?.remaining > 0')
     assert page.evaluate(APP + '.practice.camp.aggroTargetId === ' + APP + '.world.mechs[1].id')
     # Drag the enemy into the pit. The same last hit from outside should
     # lose the fang when we choose not to step into the circle.
     check_positioning(page, touch, contest=True)
     page.keyboard.down('j')
-    page.wait_for_function(APP + '.practice.camp.dropTime > 0')
+    advance_practice(page, APP + '.practice.camp.dropTime > 0')
     page.keyboard.up('j')
-    page.wait_for_function(APP + '.world.mechs[1].overlordBuffTimer > 0')
+    advance_practice(page, APP + '.world.mechs[1].overlordBuffTimer > 0')
     assert '对手夺牙' in page.locator('#practice-help').inner_text()
     assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
     press(page, '#practice-scene', touch)
@@ -1155,12 +1215,9 @@ def check_landscape_hud(page, *, auto):
     """Keep combat clear during manual play and when the AI controls appear."""
     for width, height in [(480, 270), (480, 320), (568, 320), (640, 360), (844, 390)]:
         resize(page, width, height)
-        for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-recall', '#btn-skill-1',
+        check_hits(page, ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-recall', '#btn-skill-1',
                          '#btn-skill-2', '#btn-phase', '#btn-attack', '#btn-ai', '#quick-signal',
-                         *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])]:
-            check_hit(page, selector)
-            box = visible_box(page, selector)
-            assert min(box['width'], box['height']) >= 44, (selector, box)
+                         *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])], minimum=44)
         assert page.evaluate("""() => {
             const box = s => document.querySelector(s).getBoundingClientRect();
             const score = box('#hud-strip'), controls = box('.top-actions');
@@ -1429,6 +1486,11 @@ def check_quick_orders(page, touch):
         x, y = rect['x'] + rect['width'] / 2, rect['y'] + rect['height'] / 2
         session = page.context.new_cdp_session(page)
         try:
+            page.evaluate('''() => {
+                const {world} = window.__BATTLE_OF_KUNLUN__;
+                Object.assign(world.getLocalMech(), {dead: true, respawnTimer: 12});
+                world.setCameraPeek({active: true, x: 2100, y: 935});
+            }''')
             for cancel in (True, False):
                 def touch_event(kind, points):
                     session.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=points))
@@ -1440,7 +1502,14 @@ def check_quick_orders(page, touch):
                 if cancel:
                     assert not page.evaluate(signal)
             page.wait_for_function(signal + '?.kind === "retreat"')
+            point = page.evaluate(signal)
+            assert (point['x'], point['y']) == (2100, 935), point
         finally:
+            page.evaluate('''() => {
+                const {world} = window.__BATTLE_OF_KUNLUN__;
+                world.setCameraPeek(null);
+                Object.assign(world.getLocalMech(), {dead: false, respawnTimer: 0});
+            }''')
             session.detach()
     else:
         assert not page.locator('#quick-signal').is_visible()
@@ -1457,6 +1526,33 @@ def check_quick_orders(page, touch):
         assert page.evaluate(APP + '.input._keyAimSlot === null')
         assert page.evaluate(pilot + '.skillCooldowns[2]') == pre
     assert not page.evaluate(APP + '.hud.leaderboardExpanded')
+
+
+def check_clock(page):
+    # Stationary clock in the top corner. The forecast has its own space
+    # and the live weather glyph stays clear of a double-digit minute.
+    assert page.evaluate("""() => {
+        const {hud, world} = window.__BATTLE_OF_KUNLUN__;
+        const weather = world.weather;
+        const clock = document.querySelector('#hud-clock');
+        const goal = document.querySelector('#hud-objective');
+        const next = document.querySelector('#hud-forecast');
+        try {
+            world.weather = {...weather, condition: 'storm', conditionAge: 1, remaining: 3, next: '雨歇', arrival: 20};
+            hud.syncHUD(world, {matchTimeMs: 678000});
+            const stamp = document.createRange();
+            stamp.selectNodeContents(clock);
+            const mark = getComputedStyle(clock, '::before');
+            const edge = clock.getBoundingClientRect().left + parseFloat(mark.left) + parseFloat(mark.width);
+            return clock.dataset.weather === '雷' && clock.textContent === '11:18' &&
+                stamp.getBoundingClientRect().left >= edge + 2 &&
+                goal.innerText.includes('雷') && next.innerText === '歇3s' &&
+                clock.clientWidth >= clock.scrollWidth && [goal, next].every(e => e.clientWidth >= e.scrollWidth - 1);
+        } finally {
+            world.weather = weather;
+            hud.syncHUD(world);
+        }
+    }""")
 
 
 def check_match(page, touch, training=None):
@@ -1494,30 +1590,7 @@ def check_match(page, touch, training=None):
     # Measure while the match awaits input. A live fight can kill the pilot
     # between viewports and correctly hide the follow button until respawn.
     check_fullscreen(page, touch)
-    # Stationary clock in the top corner. The forecast has its own space
-    # and the live weather glyph stays clear of a double-digit minute.
-    assert page.evaluate("""() => {
-        const {hud, world} = window.__BATTLE_OF_KUNLUN__;
-        const weather = world.weather;
-        const clock = document.querySelector('#hud-clock');
-        const goal = document.querySelector('#hud-objective');
-        const next = document.querySelector('#hud-forecast');
-        try {
-            world.weather = {...weather, condition: 'storm', conditionAge: 1, remaining: 3, next: '雨歇', arrival: 20};
-            hud.syncHUD(world, {matchTimeMs: 678000});
-            const stamp = document.createRange();
-            stamp.selectNodeContents(clock);
-            const mark = getComputedStyle(clock, '::before');
-            const edge = clock.getBoundingClientRect().left + parseFloat(mark.left) + parseFloat(mark.width);
-            return clock.dataset.weather === '雷' && clock.textContent === '11:18' &&
-                stamp.getBoundingClientRect().left >= edge + 2 &&
-                goal.innerText.includes('雷') && next.innerText === '歇3s' &&
-                [clock, goal, next].every(e => e.clientWidth >= e.scrollWidth - 1);
-        } finally {
-            world.weather = weather;
-            hud.syncHUD(world);
-        }
-    }""")
+    check_clock(page)
     if touch:
         check_hud_insets(page)
         check_landscape_hud(page, auto=False)
@@ -1861,9 +1934,7 @@ def check_offline(context, page, url, touch):
         context.set_offline(False)
 
 
-def check(browser, base, touch):
-    context = browser.new_context(viewport=dict(width=360, height=640) if touch else dict(width=1366, height=768),
-                                  is_mobile=touch, has_touch=touch)
+def open_lobby(context, base, touch):
     context.add_init_script("""
         const request = Element.prototype.requestFullscreen;
         window.screenRequests = 0;
@@ -1876,7 +1947,7 @@ def check(browser, base, touch):
         screen.orientation.unlock = () => { window.unlockedOrientation = true; };
     """)
     page = context.new_page()
-    page.set_default_timeout(12000)
+    page.set_default_timeout(18000)
     errors = track_failures(page)
     page.goto(base)
     url = base + GAME
@@ -1888,10 +1959,15 @@ def check(browser, base, touch):
         assert page.evaluate('screenRequests === 0 && !window.requestedOrientation')
         resize(page, 844, 390)
     page.wait_for_function(APP + '?.lobby')
+    if touch:
+        resize(page, 640, 360)
+    return page, errors
+
+
+def check_lobby(page, touch):
     for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
-        for selector in ['#btn-start', '#try-skill', '#quick-guide', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE]:
-            check_hit(page, selector)
+        check_hits(page, ['#btn-start', '#try-skill', '#quick-guide', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', TOGGLE])
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();
             return r.width >= 44 && r.height >= 44 && r.bottom <= document.querySelector('.moba-footer').getBoundingClientRect().top
@@ -1908,8 +1984,7 @@ def check(browser, base, touch):
             })"""), size
         assert count_visible_screen_controls(page) == 1
     press(page, '#training-menu', touch)
-    for selector in ['#roam-valley', '#btn-start-ai', '#guide-btn', '[data-drill=weather]']:
-        check_hit(page, selector)
+    check_hits(page, ['#roam-valley', '#btn-start-ai', '#guide-btn', '[data-drill=weather]'])
     press(page, '#training-dialog [data-dismiss]', touch)
     press(page, '#solo-menu', touch)
     assert page.locator('#solo-blessing').get_attribute('aria-pressed') == 'false'
@@ -1921,17 +1996,6 @@ def check(browser, base, touch):
         press(page, f'#solo-dialog [data-difficulty={level}]', touch)
         assert page.evaluate(APP + '.difficulty') == level
     press(page, '#solo-dialog [data-dismiss]', touch)
-    check_choices(page, touch)
-    check_split_aim(page, touch)
-    training = check_practice(page, touch)
-    resize(page, *((640, 360) if touch else (1366, 768)))
-    check_match(page, touch, training)
-    check_report_practice(page, touch)
-    press(page, '#btn-back-menu', touch)
-    check_offline(context, page, url, touch)
-    assert not errors, errors
-    context.close()
-    print('PASS', 'touch' if touch else 'desktop', 'practice, play, rotation, fullscreen, offline and invitations', flush=True)
 
 
 def check_preferences(page, base):
@@ -1988,12 +2052,15 @@ def check_preferences(page, base):
         '13 场 4 胜', '3 场 2 胜', '未分档', '2 场 1 胜', '11 次', '7 次']
     check_hit(page, '#backup-keep')
     check_hit(page, '#backup-replace')
-    page.once('dialog', lambda prompt: prompt.dismiss())
-    page.locator('#backup-replace').tap()
+    press(page, '#backup-replace', True)
+    check_hit(page, '#backup-confirm')
+    assert page.locator('#backup-replace').inner_text() == '取消'
+    press(page, '#backup-replace', True)
+    assert page.locator('#backup-confirm').is_hidden()
     assert page.evaluate("JSON.parse(localStorage.getItem('battle_of_kunlun_career_v1')).matches") == 13
     assert page.evaluate("localStorage.getItem('battle_of_kunlun_best_kills')") == '11'
-    page.once('dialog', lambda prompt: prompt.accept())
-    page.locator('#backup-replace').tap()
+    press(page, '#backup-replace', True)
+    press(page, '#backup-confirm', True)
     page.locator('#backup-review').wait_for(state='hidden')
     assert '3 场' in page.locator('#stat-battle-of-kunlun').text_content()
     assert page.evaluate("localStorage.getItem('battle_of_kunlun_best_kills')") == '7'
@@ -2250,11 +2317,14 @@ def check_updating_game(browser):
             press(other, '#offline-download', True)
             other.wait_for_function("document.querySelector('#offline-download').textContent.includes('已就绪')")
             assert sorted(Path(p).name for p in art_requests) == ['valley.webp'] + ['wild-habits.webp'] * 3, art_requests
-            other.once('dialog', lambda dialog: dialog.dismiss())
             press(other, '#offline-clear', True)
-            assert other.locator('#offline-clear').is_visible()
-            other.once('dialog', lambda dialog: dialog.accept())
+            check_hit(other, '#offline-confirm')
+            assert other.locator('#offline-clear').inner_text() == '取消'
             press(other, '#offline-clear', True)
+            assert other.locator('#offline-confirm').is_hidden()
+            assert '已就绪' in other.locator('#offline-download').inner_text()
+            press(other, '#offline-clear', True)
+            press(other, '#offline-confirm', True)
             other.locator('#offline-clear').wait_for(state='hidden')
             assert other.evaluate('''async () => {
                 const bucket = await caches.open('battle-of-kunlun-media');
@@ -2282,7 +2352,7 @@ def check_updating_game(browser):
 
 
 def check_portal(browser, base):
-    context = browser.new_context(has_touch=True)
+    context = browser.new_context(has_touch=True, reduced_motion='reduce')
     page = context.new_page()
     errors = track_failures(page)
     page.goto(base)
@@ -2290,45 +2360,52 @@ def check_portal(browser, base):
     assert page.locator('a.demo').evaluate('a => a.href') == base + GAME + '?demo=1'
     for width, height in [(320, 568), (360, 640), (390, 844), (768, 1024), (1366, 768), (640, 360), (480, 320), (800, 320)]:
         resize(page, width, height)
-        for selector in ['a.card-link', '.demo', '#map-open', '#backup-open']:
-            check_hit(page, selector)
+        check_hits(page, ['a.card-link', '.demo', '#map-open', '#backup-open'])
         assert page.evaluate('[...document.images].every(i => i.complete && i.naturalWidth > 0)')
-        page.locator('#map-open').tap()
+        press(page, '#map-open', True)
         page.locator('#map-overlay polygon').wait_for()
         page.locator('#arena-info').evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")
         fixed = page.locator('[data-view=river]').bounding_box()
         for mode, label in [('lane', '外门'), ('boss', '穷奇'), ('brush', '草丛'), ('river', '弱水')]:
             control = '[data-view=' + mode + ']'
             check_hit(page, control)
-            page.locator(control).tap()
-            assert page.locator('.map-views').evaluate('''el => Array.from(el.children).every(b =>
-                b.offsetWidth >= 44 && b.offsetHeight >= 44)''')
-            assert page.locator('#arena-info').evaluate('d => d.scrollHeight === d.clientHeight')
-            after = page.locator('[data-view=river]').bounding_box()
-            assert all(abs(fixed[attr] - after[attr]) < 1 for attr in ('x', 'y', 'width', 'height'))
-            assert page.locator('#map-note [data-layer=' + mode + ']').is_visible()
-            labels = page.locator('#map-overlay').text_content()
+            press(page, control, True)
+            # Snapshot the same frame in a single browser round trip.
+            layer = page.evaluate("""selector => {
+                const $ = s => document.querySelector(s);
+                const panel = $('#arena-info'), svg = $('#map-overlay'), button = $(selector);
+                const count = sel => svg.querySelectorAll(sel).length;
+                return {
+                    stable: panel.scrollHeight === panel.clientHeight &&
+                        Array.from($('.map-views').children).every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44),
+                    active: button.getAttribute('aria-pressed') === 'true' &&
+                        $('#map-note [data-layer=' + button.dataset.view + ']').checkVisibility({visibilityProperty: true}),
+                    after: $('[data-view=river]').getBoundingClientRect().toJSON(),
+                    labels: svg.textContent, note: $('#map-note').innerText,
+                    walls: count('[data-wall]'), lanes: count('polyline'),
+                    bushes: count('[data-bush]'), gates: count('[data-gate]'),
+                    radii: Array.from(svg.querySelectorAll('[data-range]'), n => Number(n.getAttribute('r')))
+                };
+            }""", control)
+            assert layer['stable'] and layer['active'], (mode, page.viewport_size)
+            assert all(abs(fixed[k] - layer['after'][k]) < 1 for k in fixed)
+            labels, note = layer['labels'], layer['note']
             assert label in labels
-            assert page.locator('#map-overlay [data-wall]').count() == (48 if mode == 'brush' else 0)
+            assert layer['walls'] == (48 if mode == 'brush' else 0)
             if mode == 'lane':
                 assert labels.count('木禾') == 2
-                assert page.locator('#map-overlay polyline').count() == 3
-                radii = page.locator('#map-overlay [data-range]').evaluate_all(
-                    "nodes => nodes.map(n => Number(n.getAttribute('r')))")
-                assert sorted(radii) == [245] * 12 + [265] * 6 + [310] * 2
+                assert layer['lanes'] == 3
+                assert sorted(layer['radii']) == [245] * 12 + [265] * 6 + [310] * 2
                 assert all(labels.count(name) == 6 for name in ('高地门', '内门', '外门'))
                 assert all(labels.count(name) == 7 for name in ('上路', '中路', '下路'))
             if mode == 'brush':
-                assert page.locator('#map-overlay [data-bush]').count() == 16
-                assert '普攻伏击' in page.locator('#map-note').inner_text()
+                assert layer['bushes'] == 16 and '普攻伏击' in note
             if mode == 'river':
-                assert page.locator('#map-overlay [data-gate]').count() == 2
-                assert '烛龙岸' in labels and '穷奇岸' in labels
-                assert '直接走过不会传送' in page.locator('#map-note').inner_text()
+                assert layer['gates'] == 2
+                assert '烛龙岸' in labels and '穷奇岸' in labels and '直接走过不会传送' in note
             if mode == 'boss':
                 assert all(labels.count(name) == 2 for name in ('灌灌', '狌狌', '长右', '狸力'))
-                assert '烛龙' in labels and '12 秒' in page.locator('#map-note').inner_text()
-            assert page.locator(control).get_attribute('aria-pressed') == 'true'
+                assert '烛龙' in labels and '12 秒' in note
         page.keyboard.press('Escape')
         page.locator('#arena-info').wait_for(state='hidden')
     page.locator('.demo').tap()
@@ -2364,27 +2441,183 @@ def check_missing_bookmarks(browser, base):
     print('Broken bookmarks, deep links and private URL parameters passed', flush=True)
 
 
-if __name__ == '__main__':
-    assert Path('index.html').is_file()
+def check_preferences_page(browser, base):
+    page = browser.new_page(viewport=dict(width=844, height=390), is_mobile=True, has_touch=True)
+    errors = track_failures(page)
+    check_preferences(page, base)
+    assert not errors, errors
+    page.close()
+
+
+# One group keeps dependent checks on the same page (notably the practice
+# and match control positions). Other groups can start from a clean profile.
+SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_preferences_page, check_restricted_browser)
+SCENES = {
+    'play': (check_lobby, check_choices, check_room, check_split_aim, check_practice, check_match, check_report_practice),
+    'guide': (check_overview, check_guide, check_observation, check_trials),
+    'lessons': (check_lesson, check_lesson_library, check_free_combo, check_weather_lesson),
+    'offline': (check_offline,),
+}
+# A nested assertion needs the same scene, inputs and transitions as its parent.
+NESTED = {
+    check_lobby: (check_gate,),
+    check_room: (check_rematch_layout, check_room_insets),
+    check_practice: (check_drag_cancel, check_positioning, check_body_block),
+    check_match: (check_quick_orders, check_fullscreen, check_clock, check_hud_insets, check_landscape_hud,
+                  check_drag_cancel, check_map_drag, check_moving_stick, check_ai_controls, check_tactical_map),
+    check_offline: (check_study_links, check_invite_layout, check_mountain_weather, check_impact_edges),
+}
+
+
+def check_device(browser, base, device, steps):
+    touch = device == 'mobile'
+    context = browser.new_context(viewport=dict(width=360, height=640) if touch else dict(width=1366, height=768),
+                                  is_mobile=touch, has_touch=touch, reduced_motion='reduce',
+                                  device_scale_factor=.5 if steps[0] in (check_trials, check_overview, check_lesson) else 1)
+    try:
+        if any(s in steps for s in (check_lobby, check_match, check_report_practice, check_fullscreen, check_quick_orders)):
+            page, errors = open_lobby(context, base, touch)
+        else:
+            page = context.new_page()
+            page.set_default_timeout(18000)
+            errors = track_failures(page)
+            if touch:
+                page.set_viewport_size(dict(width=640, height=360))
+            page.goto(base + GAME)
+            page.wait_for_function(APP + '?.lobby')
+        training = None
+        for step in steps:
+            start = monotonic()
+            if step in (check_overview, check_guide, check_room):
+                press(page, 'button.hero-card[data-hero-idx="19"]', touch)
+            if step in (check_lesson, check_lesson_library):
+                press(page, 'button.hero-card[data-hero-idx="17"]', touch)
+            if step in (check_match, check_quick_orders) and not touch and not page.evaluate(APP + '.clickMove'):
+                press(page, '#solo-menu', touch)
+                press(page, '#solo-walk', touch)
+                press(page, '#solo-dialog [data-dismiss]', touch)
+            if step in (check_clock, check_quick_orders, check_fullscreen):
+                press(page, '#btn-start', touch)
+                page.wait_for_function(APP + "?.world?.state === 'playing'")
+                if step == check_clock:
+                    check_clock(page)
+                else:
+                    step(page, touch)
+            elif step == check_offline:
+                resize(page, *((844, 390) if touch else (1280, 720)))
+                check_offline(context, page, base + GAME, touch)
+            elif step == check_match:
+                resize(page, *((640, 360) if touch else (1366, 768)))
+                check_match(page, touch, training)
+            elif step == check_report_practice:
+                if check_match not in steps:
+                    press(page, '#btn-start', touch)
+                    page.wait_for_function(APP + "?.world?.state === 'playing'")
+                check_report_practice(page, touch)
+                press(page, '#btn-back-menu', touch)
+            else:
+                result = step(page, touch)
+                if step == check_practice:
+                    training = result
+            assert not errors, errors
+            print(f'PASS {device} {step.__name__} {monotonic()-start:.1f}s', flush=True)
+    finally:
+        context.close()
+
+
+def run_groups(groups):
+    # Browser startup is expensive. Reuse one per worker, keeping each
+    # scenario's cookies, storage, SW and input devices in its own context.
+    with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwright() as playwright:
+        Thread(target=server.serve_forever, kwargs={'poll_interval': .05}, daemon=True).start()
+        base = f'http://127.0.0.1:{server.server_port}/'
+        # Playwright redirects shared bitmaps to the profile volume by
+        # default, which can fill a small disk with several concurrent fights.
+        shm = Path('/dev/shm')
+        use_shm = shm.is_dir() and shutil.disk_usage(shm).free > 1_500_000_000
+        browser = playwright.chromium.launch(
+            executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),
+            ignore_default_args=['--disable-dev-shm-usage'] if use_shm else [],
+            args=['--disable-gpu', '--disable-accelerated-2d-canvas',
+                  '--disable-smooth-scrolling', '--num-raster-threads=1'])
+        errors = []
+        try:
+            for device, steps in groups:
+                try:
+                    if device:
+                        check_device(browser, base, device, steps)
+                    else:
+                        for step in steps:
+                            start = monotonic()
+                            if step == check_updating_game:
+                                step(browser)
+                            else:
+                                step(browser, base)
+                            print(f'PASS {step.__name__} {monotonic()-start:.1f}s', flush=True)
+                except Exception:
+                    print('FAIL', device or 'site', [step.__name__ for step in steps], flush=True)
+                    traceback.print_exc()
+                    errors.append(device or steps[0].__name__)
+            assert not errors, f'Failed groups: {errors}'
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--only', action='append', help='function name substring or group, e.g. cold, lesson, mobile')
+    parser.add_argument('--device', choices=('mobile', 'desktop'))
+    parser.add_argument('--jobs', type=int, choices=range(1, 5),
+                        default=3 if (os.cpu_count() or 1) < 4 else 4)
+    parser.add_argument('--list', action='store_true', help='list matching cases without opening a browser')
+    args = parser.parse_args()
     work = os.getenv('CHECK_WORK')
     if work and work != GAME.split('/')[1]:
-        raise ValueError('Unknown work ' + work)
-    with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwright() as playwright:
-        Thread(target=server.serve_forever, daemon=True).start()
-        base = f'http://127.0.0.1:{server.server_port}/'
-        browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
-        if not work:
-            check_missing_bookmarks(browser, base)
-            check_portal(browser, base)
-            check_cold_lobby(browser, base)
-            check_updating_game(browser)
-            prefs = browser.new_page(viewport=dict(width=844, height=390), is_mobile=True, has_touch=True)
-            errors = track_failures(prefs)
-            check_preferences(prefs, base)
-            assert not errors, errors
-            prefs.close()
-        check_restricted_browser(browser, base)
-        for mobile in (True, False):
-            check(browser, base, mobile)
-        browser.close()
-        server.shutdown()
+        parser.error('Unknown work ' + work)
+    keywords = [value.lower().replace('-', '_') for value in args.only or ['']]
+    groups = []
+
+    def select(device, name, functions):
+        steps = []
+        for case in functions:
+            if any(word in (device, name) or word in case.__name__ for word in keywords):
+                steps.append(case)
+                continue
+            children = [child for child in NESTED.get(case, ()) if any(word in child.__name__ for word in keywords)]
+            if children:
+                direct = (check_clock, check_quick_orders, check_fullscreen)
+                steps.append(children[0] if len(children) == 1 and children[0] in direct else case)
+        if steps:
+            groups.append((device, steps))
+
+    devices = [args.device] if args.device else ['mobile', 'desktop']
+    for name, cases in SCENES.items():
+        if name == 'offline' and not args.device:
+            if not work:
+                select(None, 'offline', (check_updating_game,))
+            select(None, 'site', (check_restricted_browser,) if work else SITE)
+        for device in devices:
+            select(device, name, cases)
+    if not groups:
+        parser.error('No matching check. Use --list for available checks.')
+    if args.list:
+        for device, steps in groups:
+            for step in steps:
+                print(device or 'site', step.__name__, *(f.__name__ for f in NESTED.get(step, ())))
+        return
+    assert Path('index.html').is_file()
+    start = monotonic()
+    jobs = min(len(groups), args.jobs)
+    if jobs == 1:
+        run_groups(groups)
+    else:
+        lanes = [groups[i::jobs] for i in range(jobs)]
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            for future in as_completed([pool.submit(run_groups, lane) for lane in lanes]):
+                future.result()
+    print(f'PASS {len(groups)} groups, {jobs} workers in {monotonic()-start:.1f}s', flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -9,13 +9,21 @@ export function prepareOffline() {
   const row = document.getElementById('offline-media');
   const download = document.getElementById('offline-download');
   const clear = document.getElementById('offline-clear');
+  const confirmClear = document.getElementById('offline-confirm');
   const training = document.getElementById('training-dialog');
   let current;
   let failed = false;
   let downloading = false;
 
+  function reviewClear(active) {
+    download.hidden = active;
+    confirmClear.hidden = !active;
+    clear.textContent = active ? '取消' : '清理媒体';
+  }
+
   function refresh(action = 'status') {
     if (current || !workers.controller) return;
+    if (!confirmClear.hidden) reviewClear(false);
     const { port1, port2 } = new MessageChannel();
     current = port1;
     let timer;
@@ -83,11 +91,19 @@ export function prepareOffline() {
       current.postMessage('pause');
       return;
     }
-    if (window.confirm('清理本游戏已缓存的图片与声音？程序和战绩会保留。下次游玩需要联网加载素材。')) {
-      refresh('clear');
-    }
+    if (!current) reviewClear(confirmClear.hidden);
   });
+  confirmClear.addEventListener('click', () => {
+    if (!training.open || confirmClear.hidden || current) return;
+    reviewClear(false);
+    refresh('clear');
+  });
+  function cancelReview() {
+    if (!confirmClear.hidden) reviewClear(false);
+  }
+  training.addEventListener('close', cancelReview);
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelReview();
     if (training.open && !document.hidden) check();
   });
   workers.addEventListener('controllerchange', check);

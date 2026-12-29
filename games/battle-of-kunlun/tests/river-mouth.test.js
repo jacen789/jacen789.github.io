@@ -84,7 +84,7 @@ function baitAtFord(team, hz, kind, alive) {
   assert.ok(Math.abs(stone.dist - stone.maxRange) < .01);
 }
 
-test('ordinary wild strikes can both start and stop a skipped stone at real lane range', () => {
+test('[slow] ordinary wild strikes can both start and stop a skipped stone at real lane range', () => {
   for (const team of [0, 1]) for (const hz of [15, 60, 120]) {
     for (const kind of ['earth_boar', 'flood_ape']) {
       baitAtFord(team, hz, kind, false);

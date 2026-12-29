@@ -290,7 +290,7 @@ test('a boss aiming at a fleeing pilot hits the pursuer only if it runs into the
   }
 });
 
-test('both packet sizes reproduce a chase, lock, hit and cancellation on both sides without visitor damage', () => {
+test('[slow] both packet sizes reproduce a chase, lock, hit and cancellation on both sides without visitor damage', () => {
   for (const team of [0, 1]) for (const includeSlow of [true, false]) {
     const players = [{ id: 0, team: 1 - team, heroIdx: 2 }, { id: 1, team, heroIdx: 1 }];
     const [host, guest] = players.map(({ id }) => {

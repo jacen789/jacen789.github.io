@@ -38,7 +38,7 @@ function run(lesson) {
   return [round.hits, round.basic, round.skill, round.rival.hp, pilot.allyHealing, pilot.featHits];
 }
 
-test('every visible lesson can be repeated on real cooldowns with the displayed keys', () => {
+test('[slow] every visible lesson can be repeated on real cooldowns with the displayed keys', () => {
   for (const hero of HERO_ROSTER) {
     for (const frontline of [false, true]) {
       const options = { team: frontline ? TEAM_RED : TEAM_BLUE, frontline, coreMod: hero.idx % 3 };
