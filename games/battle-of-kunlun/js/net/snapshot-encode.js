@@ -238,11 +238,14 @@ function maskBody(data) {
   data.motion = undefined;
 }
 
-function maskCamps(world, team, out) {
+function maskCamps(world, team, out, screened) {
   let copied = false;
   for (let i = 0; i < world.neutrals?.length; i++) {
     const n = world.neutrals[i];
-    if (!n.alive || !hiddenInAir(world, n, team)) continue;
+    if (!n.alive) continue;
+    const reacting = n.reactingUntil > world.simTime || n.habit === 'scatter' || n.intrusionUntil > world.simTime;
+    if (!(screened && hiddenInAir(world, n, team)) &&
+        !(reacting && world.hasSight?.(team, n) === false)) continue;
     // Make the first edit on private copies, never on shared broadcast data.
     if (!copied) {
       out.nuP = out.nuP ? out.nuP.slice() : world.neutrals.flatMap(c => [rnd(c.x), rnd(c.y)]);
@@ -512,7 +515,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   };
   const nuP = shared ? shared.nuP : encodeCampPositions(world);
   if (nuP) out.nuP = nuP;
-  if (screened) maskCamps(world, rival.team, out);
+  if (rival) maskCamps(world, rival.team, out, screened);
   if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
   return out;
 }

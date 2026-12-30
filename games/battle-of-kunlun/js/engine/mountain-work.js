@@ -1,3 +1,4 @@
+import { publishField } from '../core/field-events.js';
 import { MOUNTAIN_PASSES, blocksRepair, seamAt, setOpenPasses } from '../core/mountain-passes.js';
 import { wetSeam } from '../core/art-targets.js';
 
@@ -46,6 +47,7 @@ export function updatePasses(world, mask, live = true) {
 function changePass(world, pass, opening, wave = false) {
   if (!pass || world.state !== 'playing' || !!(world.openPasses & pass.bit) === opening) return false;
   updatePasses(world, world.openPasses ^ pass.bit);
+  if (opening) publishField(world, 'fracture', pass);
   if (opening) world.cinema?.mark(pass, wave ? '洪涛裂石 · 山路初通' : '夔鼓裂山 · 两岸开道', 42, true, '破山开道');
   const trip = world.practice?.roam;
   if (trip) trip.pass = { slot: pass.slot, opening, at: world.simTime };

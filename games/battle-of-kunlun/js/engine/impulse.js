@@ -85,7 +85,7 @@ function meetsBody(world, unit, other) {
   return (unit.x - other.x) ** 2 + (unit.y - other.y) ** 2 <= (spacing + .8) ** 2;
 }
 
-function awaken(world, camp, body) {
+export function awaken(world, camp, body) {
   const keeper = nestKeeper(world, camp);
   if (!keeper.alive || keeper.returning || keeper.aggroTargetId != null ||
       keeper.intrusionUntil > world.simTime) return;

@@ -10,7 +10,7 @@ export const WILD_HABITS = Object.freeze([
 
 // The daily schedule can run without any hero being present. Short
 // interruptions have the same visibility rules as the regular poses.
-export const WILD_ACTIONS = Object.freeze([...WILD_HABITS, 'listen', 'calm']);
+export const WILD_ACTIONS = Object.freeze([...WILD_HABITS, 'listen', 'calm', 'scatter']);
 
 // A phase received over the network can only describe this species.
 // The river shoal already has its own flood-following movement.
@@ -21,6 +21,7 @@ export function validHabit(animal, phase) {
     return phase === still || phase === 'home' || phase === 'prowl';
   }
   switch (phase) {
+    case 'scatter': return Boolean(animal.hasYoung || animal.parentId);
     case 'listen': return ['red_buff', 'earth_boar', 'flood_ape'].includes(animal.kind);
     case 'calm': return ['blue_buff', 'red_buff', 'earth_boar', 'flood_ape'].includes(animal.kind);
     case 'prowl': return false;
@@ -95,6 +96,7 @@ export function shareMoment(parent, young) {
 
 export function habitText(camp, sky) {
   switch (camp.habit) {
+    case 'scatter': return '受惊';
     case 'home': return Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) < 1 ? '守巢' : '归巢';
     case 'vigil': return '瞑目';
     case 'sleep': return camp.isBoss ? '伏眠' : '酣睡';

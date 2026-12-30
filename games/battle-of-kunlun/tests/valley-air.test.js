@@ -8,6 +8,7 @@ import { heroFiringRange } from '../js/engine/team-play.js';
 import { atRiskFromWind, coverAt, heatContact, kindle, litGround, strikeLight } from '../js/core/world-reactions.js';
 import { stubbleAt } from '../js/core/reeds.js';
 import { basicAttackPlan, performBasicAttack } from '../js/engine/basic-attack.js';
+import { dropBlazeMine, stepBlazeZones } from '../js/engine/hazards.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
 import { SimulationWorld } from '../js/engine/world.js';
@@ -80,6 +81,46 @@ test('two real reed roots catch across the same clear slope, unless a wall, rain
     assert.equal(!!stubbleAt(w, next), barrier === 'none', team + ' ' + barrier);
     assert.equal(spread, Number(barrier === 'none'));
     if (barrier === 'water' || barrier === 'rain') assert.ok(w.zones.some(z => z.kind === 'steam'));
+  }
+});
+
+test('a burning footprint catches one passing gust before detonation and cannot lift wet sparks', () => {
+  for (const team of [0, 1]) for (const wet of ['dry', 'rain', 'flood']) {
+    const { w, pilot, root } = valley(team);
+    w.mechs = [pilot];
+    w.minions = [];
+    w.weather.condition = null;
+    dropBlazeMine(w, root, pilot.id, 48, 6, 0, 5);
+    let lifted = 0;
+    w.onFieldEvent = e => { if (e.kind === 'cinder') lifted++; };
+    stepBlazeZones(w, .48);
+    assert.equal(lifted, 0);
+    w.weather.condition = 'wind';
+    if (wet === 'rain') w.weather.rain = 1;
+    if (wet === 'flood') w.zones.push({ x: root.x, y: root.y, radius: 113, team: -1, delay: 0, life: 5, kind: 'marsh' });
+    stepBlazeZones(w, .1);
+    assert.equal(lifted, wet === 'dry' ? 2 : 0);
+    w.zones = w.zones.filter(z => z.kind !== 'cinder');
+    stepBlazeZones(w, .2);
+    assert.equal(lifted, wet === 'dry' ? 2 : 0);
+  }
+});
+
+test('a gust can light its own dry clump, but only the next clump is a spread', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, root, next, run } = valley(team);
+    w.mechs = [pilot];
+    w.minions = [];
+    dropBlazeMine(w, root, pilot.id, 96, 6, 0, 5);
+    const kinds = [];
+    w.onFieldEvent = e => {
+      if (e.kind === 'burn' || e.kind === 'spread') kinds.push([e.kind, e.x, e.y]);
+    };
+    stepBlazeZones(w, .52);
+    run(8);
+    assert.deepEqual(kinds, [['burn', root.x, root.y]]);
+    run(102);
+    assert.deepEqual(kinds, [['burn', root.x, root.y], ['spread', next.x, next.y]]);
   }
 });
 

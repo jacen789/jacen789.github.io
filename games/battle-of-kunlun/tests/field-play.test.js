@@ -4,7 +4,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { createMulberry32 } from '../../../shared/rng.js';
 import { HERO_ROSTER } from '../js/core/constants.js';
 import { litGround } from '../js/core/world-reactions.js';
-import { Director } from '../js/core/director.js';
+import { Director, inShot } from '../js/core/director.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { projectShot } from '../js/engine/world-camera.js';
 
@@ -20,11 +20,12 @@ function watchMatch(seed) {
   const counts = {};
   const lit = new Set();
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
+  const framed = {}, firstInFrame = {}, chapters = [];
   world.onFieldEvent = event => {
     counts[event.kind] = (counts[event.kind] || 0) + 1;
-    if (film.nextTurn > lastTurn) {
-      captions++;
-      lastTurn = film.nextTurn;
+    if (!film.intro && inShot(world, event)) {
+      framed[event.kind] = (framed[event.kind] || 0) + 1;
+      firstInFrame[event.kind] ??= Math.round(world.simTime * 10) / 10;
     }
   };
   while (world.state === 'playing' && world.simTime < 1200) {
@@ -32,6 +33,11 @@ function watchMatch(seed) {
     const dt = 1 / (30 * (film.slow > 0 ? .35 : 1));
     film.tick(world, dt, false);
     projectShot(world, dt);
+    if (film.nextTurn > lastTurn) {
+      captions++;
+      chapters.push([Math.round(world.simTime * 10) / 10, film.caption]);
+      lastTurn = film.nextTurn;
+    }
     if (++frames % 3 === 0) {
       let live = 0;
       for (const z of world.zones) if (z.kind === 'steam') live++;
@@ -48,7 +54,7 @@ function watchMatch(seed) {
     }
   }
   return { seed, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
-    roster: world.mechs.map(m => m.heroIdx), clouds, captions, counts };
+    roster: world.mechs.map(m => m.heroIdx), clouds, captions, counts, framed, firstInFrame, chapters };
 }
 
 function run(seed) {
@@ -70,7 +76,13 @@ if (isMainThread) {
       assert.ok(row.clouds <= 6);
       assert.ok((row.counts.steam || 0) < row.seconds * .68, 'leave room for open-ground fights');
       assert.ok(row.captions <= 1 + row.seconds / 9);
+      assert.ok((row.counts.startle || 0) < row.seconds / 6);
+      assert.ok((row.counts.tend || 0) < row.seconds / 6);
     }
+    assert.ok(games.some(g => g.framed.transfer || g.framed.reversal || g.framed.retaliation),
+      'at least one impact or turn should be inside the actual lens');
+    assert.ok(games.some(g => g.counts.startle || g.counts.tend),
+      'at least one family or keeper should react to the changing ground');
     for (const key of ['steam', 'conceal', 'drift', 'illuminated', 'transfer', 'wall']) {
       assert.ok(games.some(g => g.counts[key]), 'expected natural ' + key);
     }

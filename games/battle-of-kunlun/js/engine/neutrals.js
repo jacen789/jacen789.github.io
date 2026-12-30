@@ -336,6 +336,7 @@ export function stepNeutrals(world, dt) {
     if (camp.aggroTargetId !== aggroTarget?.id) camp.replyRadius = 0;
     camp.aggroTargetId = aggroTarget?.id ?? null;
     if (aggroTarget || camp.strike || camp.aoeWindup > 0) camp.habit = null;
+    if (camp.tending && (!camp.habit || camp.returning || camp.combatDelay > 0)) camp.tending = null;
     if (camp.pushTime > 0) continue;
     if (camp.strike) {
       advanceStrike(world, camp, dt);
@@ -370,6 +371,8 @@ export function stepNeutrals(world, dt) {
 }
 
 function resetHunt(camp) {
+  camp.nextSense = camp.reactingUntil = 0;
+  camp.tending = null;
   camp.songUntil = 0;
   camp.habit = null;
   camp.habitTime = 0;

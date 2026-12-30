@@ -1,7 +1,7 @@
 import { readCounter } from './expert-counter.js';
 import { drawPursuit } from './counterplay.js';
 import { openShortcut, closeBehind } from './pass-tactics.js';
-import { drumReach, escapeGlide, riskyLanding, waveCast } from './ai-skills.js';
+import { drumReach, escapeGlide, pressureAngle, riskyLanding, waveCast } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall, inHomeSpring } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
@@ -543,9 +543,20 @@ export class ArenaAI {
     const reaction = casual ? world.simTime - botState.noticedAt : Infinity;
     const hold = casual && (reaction < .6 || mech.nextTactic > world.simTime);
     const sweep = !warning && !siegeWindow && waveCast(world, mech, strat, skills);
-    const qAim = sweep?.angle ?? skills.aim ?? skillAim1;
-    const qDistance = sweep?.distance ?? skills.distance;
-    const eAim = skills.sk1.aim ? skills.aim : skillAim2;
+    let qAim = sweep?.angle ?? skills.aim ?? skillAim1;
+    let qDistance = sweep?.distance ?? skills.distance;
+    let eAim = skills.sk1.aim ? skills.aim : skillAim2;
+    if (!isHuman && !hold && !warning && !sweep && !clearing && !siegeWindow && focus &&
+        !world.practice && !mech.landing && !(mech.dashTimer > 0 || mech.castAnimTimer > 0)) {
+      const q = skills.wantsS1 && counter?.reserve !== 0;
+      const e = !q && skills.wantsS2 && counter?.reserve !== 1;
+      const option = q || e ? pressureAngle(world, mech, focus, threats, q ? skills.sk0 : skills.sk1,
+        q ? qAim : eAim, q ? qDistance : skillDistance2) : null;
+      if (option && !warned(option, threats, false)) {
+        if (q) { qAim = option.angle; qDistance = option.distance; }
+        else { eAim = option.angle; skillDistance2 = option.distance; }
+      }
+    }
     const first = counter?.reserve !== 0 && !hold && (skills.wantsS1 || Boolean(sweep)) &&
       !riskyLanding(world, mech, 0, skills.sk0, qAim, qDistance);
     const second = counter?.reserve !== 1 && !hold && skills.wantsS2 && !(casual && first) &&

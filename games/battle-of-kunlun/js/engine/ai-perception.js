@@ -267,7 +267,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     if (camp.habit && !camp.parentId) {
       const x = camp.homeX, y = camp.homeY, r = alertRadius(camp);
       if ((hx - x) ** 2 + (hy - y) ** 2 < (r + maxRange + 20) ** 2 &&
-          snapshot.hasSight?.(selfTeam, camp) !== false) nests.push({ x, y, r });
+          snapshot.hasSight?.(selfTeam, camp) !== false) nests.push({ x, y, r, awake: alertRadius(camp, true) });
       continue;
     }
     if (!(camp.strike?.remaining > 0 || camp.aoeWindup > 0) ||

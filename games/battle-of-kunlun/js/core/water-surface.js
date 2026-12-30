@@ -23,6 +23,14 @@ export function sealsWater(zone) {
   return zone.kind === 'bank' || zone.kind === 'dry';
 }
 
+export function waterSealed(world, point) {
+  for (let i = 0; i < world?.zones?.length; i++) {
+    const z = world.zones[i];
+    if (sealsWater(z) && zoneContains(z, point)) return true;
+  }
+  return false;
+}
+
 // Temporary banks and drought take precedence over every source. A
 // natural ledge can still be flooded by either team.
 // A drying patch probes the surface beneath itself when new water arrives.

@@ -157,9 +157,13 @@ export function atRiskFromWind(world, root, team) {
   return false;
 }
 
-function liftCinders(world, at, width) {
+// A dry pool of fire need not wait for its final explosion to meet
+// a gust. One lift per footprint, whether it ignites now or much later.
+export function liftCinders(world, at, width) {
+  if (at.lofted || world.weather?.condition !== 'wind' || !world.zones) return;
   const flow = valleyWind(world.weather, at.x, at.y);
   if (Math.abs(flow) < .24 || isRaining(world.weather) || isOnWater(world, at)) return;
+  at.lofted = true;
   // Fly from opposite edges of a clump, always with the air. No target
   // lookup or homing. Either path can be stopped by a different obstacle.
   for (let side = -1; side <= 1; side += 2) {
@@ -168,7 +172,11 @@ function liftCinders(world, at, width) {
     probe.y = at.y + offset;
     if (probe.x < 0 || probe.x > WORLD_W || probe.y < 0 || probe.y > WORLD_H ||
         lineBlockedByWalls(at.x, at.y, probe.x, probe.y, world.obstacles, 3) || isOnWater(world, probe)) continue;
-    addAir(world, 'cinder', probe);
+    const spark = addAir(world, 'cinder', probe);
+    if (spark) {
+      spark.originX = at.x;
+      spark.originY = at.y;
+    }
   }
 }
 
@@ -178,6 +186,7 @@ export function kindle(world, fire) {
   const root = dryReeds(world, fire);
   if (root) ignite(world, root, false);
   else {
+    if (!submergedEmber(world, fire)) publishField(world, 'flame', fire);
     liftCinders(world, fire, fire.r || 0);
     if (isNight(world.weather) && !submergedEmber(world, fire)) addAir(world, 'flare', fire);
   }
@@ -223,7 +232,10 @@ function drift(world, z, dt) {
       const root = dryReeds(world, z);
       if (root) {
         z.life = 0;
-        ignite(world, root, true);
+        // A gust can ignite the clump under an armed flame before
+        // detonation. It only carried fire if it reached a different bed.
+        const crossed = (root.x - z.originX) ** 2 + (root.y - z.originY) ** 2 > root.r ** 2;
+        ignite(world, root, crossed);
         return;
       }
     }
@@ -238,7 +250,6 @@ export function stepAir(world, zone, dt) {
     heatContact(world, zone);
     if (!zone.steamed && !zone.lofted && zone.life <= STUBBLE.duration - .26 &&
         world.weather?.condition === 'wind') {
-      zone.lofted = true;
       liftCinders(world, zone, zone.radius);
     }
   }

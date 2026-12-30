@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { windReach } from '../core/river-weather.js';
 import { canFlyOverWall, planCast } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, needsTowerShield, provokesTower, towerCover } from '../core/siege.js';
@@ -17,7 +18,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle } from '../core/math.js';
-import { dashEnd, dashRange, isOnWater } from '../core/valley.js';
+import { chosenReach, dashEnd, dashRange, hasLandingImpact, isOnWater, predictKnockback } from '../core/valley.js';
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { inTowerRing } from '../core/lanes.js';
 import { getMechTier } from '../core/roster.js';
@@ -121,6 +122,54 @@ export function drumReach(world, self, focus, skill, angle) {
   const end = dashEnd(world, self, angle, reach, skill, true);
   if (guardingTower(world, self, end) || Math.hypot(end.x - focus.x, end.y - focus.y) > RAIN_POOL.radius) return null;
   return reach;
+}
+
+function pressure(world, self, foe, launch, landing, nests) {
+  let score = landing.wall ? 3 : 0;
+  if (landing.transfer) {
+    const next = landing.blocker;
+    if (next.team === self.team) return -5;
+    if (next.team === foe.team) score += next.recallTimer > 0 || next.abilityWindup > 0 ? 5 : 3;
+  }
+  for (const nest of nests) {
+    const r2 = nest.awake ** 2;
+    if ((launch.x - nest.x) ** 2 + (launch.y - nest.y) ** 2 < r2) return -5;
+    if ((foe.x - nest.x) ** 2 + (foe.y - nest.y) ** 2 > r2 &&
+        (landing.x - nest.x) ** 2 + (landing.y - nest.y) ** 2 < r2 &&
+        !lineBlockedByWalls(landing.x, landing.y, nest.x, nest.y, world.obstacles)) score += 4;
+  }
+  return score;
+}
+
+// Compare the original landing with three launch angles around the
+// visible opponent. This is a cast decision, never a per-frame search.
+// Use exactly the pilot's sweep and keep the original aim on every tie.
+export function pressureAngle(world, self, focus, threats, skill, aim, distance) {
+  if (!focus || focus.intangible || focus.shield || !(skill?.push > 0) ||
+      !hasLandingImpact(skill) || !skill.dashDist || skill.aim === 'rescue' || skill.stoneReach) return;
+  const foe = world.getMechById?.(focus.id);
+  if (!foe || foe.dead || foe.team === self.team || hiddenFrom(world, foe, self.team)) return;
+  const reach = dashRange(world, self, skill);
+  const radius = skill.pulseRadius || skill.radius;
+  const dx = foe.x - self.x, dy = foe.y - self.y, bearing = Math.atan2(dy, dx);
+  if (!(Math.hypot(dx, dy) < reach + radius - 12)) return;
+  let best = 0, option;
+  for (let i = 0; i < 4; i++) {
+    const turn = bearing + (i === 1 ? .9 : i === 2 ? -.9 : 0);
+    const x = dx - Math.cos(turn) * BEAST_SPACING, y = dy - Math.sin(turn) * BEAST_SPACING;
+    const angle = i ? Math.atan2(y, x) : aim ?? bearing;
+    const step = chosenReach(reach, i ? Math.hypot(x, y) : distance);
+    const end = dashEnd(world, self, angle, step, skill, true);
+    if (Math.hypot(end.x - foe.x, end.y - foe.y) > radius - 10 || guardingTower(world, self, end) ||
+        lineBlockedByWalls(end.x, end.y, foe.x, foe.y, world.obstacles)) continue;
+    const dest = predictKnockback(world, foe, end, skill.push, radius, self.team, self);
+    if (!dest) continue;
+    const score = pressure(world, self, foe, end, dest, threats.nests);
+    if (i && score <= best) continue;
+    best = score;
+    if (i) { option = end; option.angle = angle; option.distance = step; }
+  }
+  return option;
 }
 
 export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle, stance = 'balanced') {

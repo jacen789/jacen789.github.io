@@ -6,7 +6,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { heatContact, kindle } from '../core/world-reactions.js';
+import { heatContact, kindle, liftCinders } from '../core/world-reactions.js';
 import { submergedEmber } from '../core/valley.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import { resetPositionTrail } from './unit-motion.js';
@@ -295,6 +295,7 @@ export function stepBlazeZones(world, dt) {
     if (z.fuse > 0) {
       const armedAge = (z.maxFuse || SKILL_CONFIG.blazeFuse) - z.fuse;
       if (armedAge >= armTime) {
+        if (!z.lofted) liftCinders(world, z, z.r);
         const zTeam = Number.isInteger(z.ownerTeam) ? z.ownerTeam : world.getOwnerTeam(z.owner);
         for (let k = 0; k < world.mechs.length; k++) {
           const sn = world.mechs[k];

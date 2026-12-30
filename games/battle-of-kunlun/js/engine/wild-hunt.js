@@ -1,3 +1,4 @@
+import { awaken } from './impulse.js';
 import { publishField } from '../core/field-events.js';
 import { feedingChannel } from '../core/wild-habits.js';
 import { HEAD_R, WORLD_W } from '../core/constants.js';
@@ -72,13 +73,20 @@ export function watchTerritory(world, camp, offset) {
   }
   if (world.practice?.roam) return null;
   let nearest = null;
-  let best = alertRadius(camp, camp.intrusionUntil > world.simTime) ** 2;
+  const calm = alertRadius(camp, camp.intrusionUntil > world.simTime) ** 2;
+  if (!calm) return null;
+  let best = alertRadius(camp, true) ** 2;
   for (const hero of world.mechs || []) {
     const d = (hero.x - camp.homeX) ** 2 + (hero.y - camp.homeY) ** 2;
-    if (d >= best || !seen(world, camp, hero)) continue;
+    if (d >= best) continue;
+    // A body can enter and leave the nest during the same shove.
+    // A nearby attack wakes a sleeper too. Neither grants sight.
+    if (d >= calm && !hero.impulse?.strong && !(hero.attackAnimTimer > 0 || hero.castAnimTimer > 0)) continue;
+    if (!seen(world, camp, hero)) continue;
     nearest = hero;
     best = d;
   }
+  if (nearest && (best >= calm || nearest.impulse?.strong)) awaken(world, camp, nearest);
   return nearest;
 }
 
@@ -224,6 +232,7 @@ export function changeBank(world, camp, { x, y } = camp.strike) {
   const index = world.zones.findIndex(z => z.originCamp === camp.id);
   if (index < 0) world.zones.push(ground);
   else world.zones[index] = ground;
+  return ground;
 }
 
 function release(world, camp) {

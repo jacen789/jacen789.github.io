@@ -254,6 +254,8 @@ test('only automatic spectating gives the impact a camera nudge and the actual t
     w.duelMode = mode === 'duel';
     const film = w.cinema = new Director(a, true);
     film.automatic = mode !== 'follow';
+    w.camX = b.x;
+    w.camY = b.y;
     publishField(w, 'transfer', b, 74, b);
     assert.equal(!!film.event, mode === 'pure');
     assert.equal(film.caption, '');

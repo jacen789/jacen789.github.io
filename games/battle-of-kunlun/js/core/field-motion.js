@@ -176,7 +176,7 @@ export function wildMotion(camp, view) {
   if (!camp.parentId && (camp.habit === 'eat' || camp.habit === 'work' || camp.habit === 'carry')) {
     // Keep looking at the last stalk or the bank even after the last
     // footfall. A viewer arriving midswing must see the same bearing.
-    const site = feedingSite(camp);
+    const site = camp.habit === 'work' ? camp : feedingSite(camp);
     const direction = camp.habit === 'carry' ? -1 : 1;
     s.angle = Math.atan2(direction * (site.y - y), direction * (site.x - x));
   } else if (camp.habit === 'share') {
@@ -217,6 +217,8 @@ export function wildMotion(camp, view) {
   if (big) pose = guardianRest(camp, view, s, phase) ?? pose;
   const habit = !big && !fish ? habitPose(camp, view, s, phase, offer) : null;
   const flying = bird && (habit === null || camp.habit === 'carry');
-  const lift = flying && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
+  const startled = camp.habit === 'scatter' && !view.reduced;
+  const lift = startled ? (bird ? 20 : 6) * Math.sin(Math.PI * Math.min(1, (s.time - s.since) / .84))
+    : flying && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
   return { angle: s.angle, pose, lift, big, bird, habit, activity };
 }

@@ -39,12 +39,22 @@ function addTarget(view, actor, height, radius) {
 
 export function drawBattlefield(ctx, w, view) {
   const { inView, local, team } = view;
-  const bodies = [];
-  const heroes = [];
-  view.visible = w.mechs.filter(m => m && !m.dead && inView(m.x, m.y, 515) &&
-    (m.team === team || !w.isMechStealthedFrom(m, team)));
-  const active = view.visible.filter(m => inView(m.x, m.y, 68)).length;
-  const bursts = w.shockwaves?.filter(s => inView(s.x, s.y, 180)).length || 0;
+  // Reuse only the lists. Rebuild their contents from this team's
+  // filtered field on every paint, including the first after takeover.
+  const { bodies = [], heroes = [], strikes = [], visible = [], behindGate = [] } = view.layers || {};
+  bodies.length = heroes.length = strikes.length = visible.length = behindGate.length = 0;
+  view.visible = visible;
+  view.behindGate = behindGate;
+  let active = 0, bursts = 0;
+  for (const m of w.mechs) {
+    if (!m || m.dead || !inView(m.x, m.y, 515) || (m.team !== team && w.isMechStealthedFrom(m, team))) continue;
+    visible.push(m);
+    if (inView(m.x, m.y, 68)) active++;
+  }
+  for (let i = 0; i < w.shockwaves?.length && bursts < 5; i++) {
+    const s = w.shockwaves[i];
+    if (inView(s.x, s.y, 180)) bursts++;
+  }
   view.crowded = active >= 7 || bursts >= 5;
   drawArenaDeck(ctx, w, view);
   drawWeatherEffects(ctx, w, view);
@@ -69,13 +79,17 @@ export function drawBattlefield(ctx, w, view) {
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
     if (!inView(s.x, s.y, 480)) continue;
-    drawBuildingShadow(ctx, s.team === team ? 0 : 1, s);
-    drawStructureLight(ctx, s, view);
+    // The longest shadow extends 219 units. Keep the larger reach
+    // check and all lock rays even with the building off the canvas.
+    if (inView(s.x, s.y, 258)) {
+      drawBuildingShadow(ctx, s.team === team ? 0 : 1, s);
+      drawStructureLight(ctx, s, view);
+    }
     if (!view.clean) drawTowerReach(ctx, s, view);
+    if (!inView(s.x, s.y, 375)) continue;
     bodies.push({ depth: s.y, draw: drawStructure, body: s });
     if (!s.destroyed && !s.obscured && s.team !== team) addTarget(view, s, 74, s.r);
   }
-  const strikes = [];
   for (const c of w.neutrals) {
     if (c.kind === 'heluo') {
       if (c.obscured || !inView(c.x, c.y, 72)) view.surfaces?.delete(c.worldActor ?? c);
@@ -153,7 +167,6 @@ export function drawBattlefield(ctx, w, view) {
   }
   // Only bodies already painted can be behind the next gate. Depth
   // includes a leap's altitude, and this list has passed team sight.
-  view.behindGate = [];
   for (const { draw, body, motion, cover } of bodies) {
     if (cover) {
       ctx.save();

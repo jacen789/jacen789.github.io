@@ -135,6 +135,8 @@ test('the local event window is bounded, expires, resets and cannot follow a pro
   w.aiEnabled = true;
   const film = w.cinema = new Director(hero, false);
   film.intro = 0;
+  w.camX = hero.x;
+  w.camY = hero.y;
   publishField(w, 'lostLock', hero, 1, hero);
   assert.match(film.caption, /白汽/);
   const find = source => recentField(source, 'lostLock', hero, 10, 2, hero);

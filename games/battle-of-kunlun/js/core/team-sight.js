@@ -45,19 +45,27 @@ export function pilotSight(sky, subject, world, team) {
   return isOnWater(world, subject) ? waterSight(sky) : reach;
 }
 
+// A moving light can trigger a nested sight query. Pass through the
+// current subject explicitly, without a mutable last point or a closure.
+function clearRay(observer, radius, world, point) {
+  const dx = point.x - observer.x, dy = point.y - observer.y;
+  return dx * dx + dy * dy <= radius * radius &&
+    !lineBlockedByWalls(observer.x, observer.y, point.x, point.y, world.obstacles);
+}
+
 export function visitObservers(world, team, visit, subject) {
   const reach = pilotSight(world.weather, subject, world, team);
   for (const m of world.mechs || []) {
-    if (!m.dead && m.team === team && visit(m, reach)) return true;
+    if (!m.dead && m.team === team && visit(m, reach, world, subject)) return true;
   }
   for (const s of world.structures || []) {
-    if (!s.destroyed && s.team === team && visit(s, structureSight(s))) return true;
+    if (!s.destroyed && s.team === team && visit(s, structureSight(s), world, subject)) return true;
   }
   for (const f of world.fountains || []) {
-    if (f.team === team && visit(f, SPRING_SIGHT)) return true;
+    if (f.team === team && visit(f, SPRING_SIGHT, world, subject)) return true;
   }
   for (const u of world.minions || []) {
-    if (u.alive && u.team === team && visit(u, WAVE_SIGHT)) return true;
+    if (u.alive && u.team === team && visit(u, WAVE_SIGHT, world, subject)) return true;
   }
   return false;
 }
@@ -66,12 +74,7 @@ export function teamSees(world, team, point) {
   if (world.practice?.scene === 'river') return true;
   if (point.masked || (point.witnesses != null && !(point.witnesses & (1 << team)))) return false;
   if (point.alive && point.team !== team && hiddenInAir(world, point, team)) return false;
-  const { x, y } = point;
-  return visitObservers(world, team, (observer, radius) => {
-    const dx = x - observer.x, dy = y - observer.y;
-    return dx * dx + dy * dy <= radius * radius &&
-      !lineBlockedByWalls(observer.x, observer.y, x, y, world.obstacles);
-  }, point);
+  return visitObservers(world, team, clearRay, point);
 }
 
 // Every committed action or contact starts the same combat clock.

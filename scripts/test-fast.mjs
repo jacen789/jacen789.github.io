@@ -11,7 +11,7 @@ const isolation = ['--test-isolation', '--experimental-test-isolation'].find(fla
 const modules = [
   'atlas', 'briefing', 'combat-status', 'cast-history', 'environment-cues', 'field-motion',
   'difficulty', 'director', 'dash-aim', 'engine', 'field-notes', 'battle-log', 'growth', 'match-score', 'match-reel',
-  'ground-note', 'hunt-return', 'impulse', 'world-reactions', 'valley-air', 'swoop', 'team-play', 'team-signals', 'team-view', 'tower-footing',
+  'ground-note', 'hunt-return', 'wild-reflexes', 'impulse', 'world-reactions', 'valley-air', 'swoop', 'team-play', 'team-signals', 'team-view', 'tower-footing',
   'sky-cycle', 'physical-world', 'thunder', 'river-mouth', 'lane-stones', 'stone-ford', 'footing',
   'cast-sync', 'network', 'network-controls', 'transport', 'ui-platform', 'beast-arts', 'tactical-map',
   'signatures', 'team-sight', 'valley-recordings', 'skip-practice', 'shore-practice', 'combo-practice',

@@ -2870,6 +2870,11 @@ def check_cinema(browser, base):
         assert page.evaluate("""() => {
             const app = window.__BATTLE_OF_KUNLUN__, w = app.world, a = app.sound;
             app.theater.tick(3.1);
+            const film = w.cinema;
+            film.observe({ kind: 'unbrace', x: w.camX < 1800 ? 3500 : 100, y: w.camY < 1800 ? 3500 : 100 }, w);
+            if (film.caption.includes('门前')) return false;
+            film.observe({ kind: 'unbrace', x: w.camX, y: w.camY }, w);
+            if (!film.caption.includes('门前')) return false;
             w.cinema.mark(w.getLocalMech(), '夔鼓裂山 · 两岸开道', 42, true);
             a.listenToValley(w, app.renderer);
             const ear = a.field?.listener;

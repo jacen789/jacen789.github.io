@@ -1,4 +1,4 @@
-import { isOnWater, sealsWater, zoneContains } from './water-surface.js';
+import { isOnWater, sealsWater, waterSealed, zoneContains } from './water-surface.js';
 export { submergedEmber, getFrostRadius, isOnWater, naturalWater, zoneContains } from './water-surface.js';
 import { cutsFord } from './stone-ford.js';
 import { isNight } from './river-weather.js';
@@ -325,11 +325,7 @@ export function chosenReach(range, distance) {
 // deny the long takeoff. Neither night nor drizzle turns a path wet.
 export function glideSource(world, caster) {
   if (isOnWater(world, caster)) return 'water';
-  if (!isNight(world?.weather)) return null;
-  for (const z of world.zones || []) {
-    if (sealsWater(z) && zoneContains(z, caster)) return null;
-  }
-  return 'night';
+  return isNight(world?.weather) && !waterSealed(world, caster) ? 'night' : null;
 }
 
 export function dashRange(world, caster, skill) {

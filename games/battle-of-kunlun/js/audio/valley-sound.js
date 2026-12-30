@@ -123,6 +123,7 @@ export class ValleySound {
     this.buffers = new Map();
     this.voices = new Map();
     this.calls = new WeakMap();
+    this.fleeing = new WeakSet();
     this.waiting = new WeakSet();
     this.listener = null;
     this.last = -Infinity;
@@ -283,6 +284,16 @@ export class ValleySound {
     // Guest packets replace strike objects. Follow the falling timer,
     // including a brief loss of sight part way through one call.
     for (const animal of world.neutrals || []) {
+      if (animal.hasYoung) {
+        if (animal.habit !== 'scatter') this.fleeing.delete(animal);
+        else if (!this.fleeing.has(animal)) {
+          this.fleeing.add(animal);
+          if (animal.alive && !animal.obscured && inEarshot(world, me, animal)) {
+            const voice = animal.kind === 'blue_buff' ? 'chick' : 'cub';
+            this.play(voice, .155, false, viewSign(me.team) * (animal.x - me.x) / 340, 1.17);
+          }
+        }
+      }
       if (animal.parentId) this.feed(world, me, animal, dt);
       if (animal.kind !== 'heluo') continue;
       const left = animal.strike?.remaining || 0;

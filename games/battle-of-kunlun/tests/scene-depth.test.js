@@ -162,6 +162,25 @@ for (const team of [0, 1]) {
   });
 }
 
+test('reused field lists cannot retain a hidden body or an old tally after taking control', () => {
+  for (const team of [0, 1]) {
+    const { world, hero } = prepare(team);
+    const foe = { ...hero, id: 'visitor', x: hero.x + 61, team: 1 - team };
+    world.mechs.push(foe);
+    const layers = { bodies: [], strikes: [], visible: [], heroes: [], behindGate: [] };
+    for (const covered of [false, true, false]) {
+      const view = { ...fieldView(world, team), layers };
+      view.world.isMechStealthedFrom = () => covered;
+      drawBattlefield(context(), view.world, view);
+      assert.equal(view.visible, layers.visible);
+      assert.equal(view.visible.length, covered ? 1 : 2);
+      assert.equal(layers.heroes.length, view.visible.length);
+      assert.equal(layers.behindGate.length, view.visible.length);
+      assert.equal(view.targets.some(t => t.actor.id === foe.id), !covered);
+    }
+  }
+});
+
 test('a minion and a wild beast cast shadows on the ground and pass behind the same rock', async () => {
   const { world, hero } = prepare();
   deployFormation(world, hero.team, 1600, 'mid');

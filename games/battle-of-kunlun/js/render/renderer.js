@@ -83,6 +83,7 @@ export class GameRenderer {
     this._skillAim = null;
     this._facing = new WeakMap();
     this._march = new Map();
+    this._layers = { visible: [], heroes: [], bodies: [], strikes: [], behindGate: [] };
     this._passMotion = { times: [] };
     this._plateCover = new WeakMap();
     this._popupTracks = new WeakMap();
@@ -334,7 +335,7 @@ export class GameRenderer {
       light: Math.max(field.weather?.night || 0, (field.weather?.rain || 0) * .74,
         field.weather?.condition === 'storm' ? field.weather.strength : 0),
       // Practice can freeze its simulation while the player aims.
-      traces: this._traces, surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
+      layers: this._layers, traces: this._traces, surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       plateCover: this._plateCover, popupTracks: this._popupTracks, passMotion: this._passMotion,

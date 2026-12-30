@@ -1,4 +1,5 @@
-import { HERO_ROSTER, WORLD_H, WORLD_W } from './constants.js';
+import { GROUND_SCALE } from './valley.js';
+import { CANVAS_H, CANVAS_W, HERO_ROSTER, WORLD_H, WORLD_W } from './constants.js';
 import { cutaway, ease, pairedZoom, scenicFrame, trackScenery } from './valley-shots.js';
 
 export { ease };
@@ -8,6 +9,14 @@ export { ease };
 export function audience(world) {
   return world.cinema && world.aiEnabled && !world.duelMode && !world.practice
     ? world.cinema : null;
+}
+
+// Use the displayed frame instead of the destination of a crane shot.
+// Leave room for the bars, the nameplate and an animal's lifted head.
+export function inShot(world, at) {
+  const scale = world.camZoom || 1;
+  return Math.abs(at.x - world.camX) * scale < (world._viewLogicalW || CANVAS_W) * .45 &&
+    Math.abs(at.y - world.camY) * scale * GROUND_SCALE < (world._viewLogicalH || CANVAS_H) * .34;
 }
 
 export const OPENING = 2.75;
@@ -126,21 +135,43 @@ export class Director {
     if (cast.victims.size === 3) this.mark(enemy, '', 36, true);
   }
 
-  observe(event) {
+  observe(event, world) {
     if (!this.pure || !this.automatic || this.intro) return;
-    if (event.kind === 'conceal' || (event.kind === 'transfer' && event.strength >= 60)) {
-      this.mark(event, '', event.kind === 'transfer' ? 24 : 14);
+    // Small precursors help choose a subject. Save captions for an
+    // actual turn of fortune; they never compete with the battle HUD.
+    if (event.kind === 'conceal' || event.kind === 'awaken' ||
+        (event.kind === 'transfer' && event.strength >= 60)) {
+      this.mark(event, '', event.kind === 'transfer' ? 24 : 16);
       return;
     }
     if (this.clock < this.nextTurn) return;
     const line = event.kind === 'spread' ? '飞星渡岭 · 风起燎原'
       : event.kind === 'unbrace' ? '阵脚一散 · 门前无援'
-      : event.kind === 'retaliation' ? '惊巢回击 · 猎者亦猎物'
+      : event.kind === 'retaliation' ? '惊巢回击 · 百兽争途'
       : event.kind === 'lostLock' ? '白汽漫门 · 追光已断'
       : event.kind === 'reversal' ? '烟开雾散 · 回身一击' : '';
     if (!line) return;
+    const highlight = event.kind === 'reversal';
+    const weight = highlight ? 41 : 39;
+    if (this.event?.weight > weight) return;
+    this.mark(event, '', weight);
+    // Copy the position. The physics ring can be reused before the
+    // camera arrives. Drop the line altogether if the shot stays away.
+    this.turn = { x: event.x, y: event.y, line, weight, highlight, until: this.clock + 1.45 };
+    this.showTurn(world);
+  }
+
+  showTurn(world) {
+    const turn = this.turn;
+    if (!turn) return;
+    if (this.clock > turn.until || !this.pure || !this.automatic) {
+      this.turn = null;
+      return;
+    }
+    if (!inShot(world, turn) || (this.caption && this.priority > turn.weight && this.ends - this.clock >= 1)) return;
+    this.turn = null;
     this.nextTurn = this.clock + 9;
-    this.mark(event, line, 39, event.kind === 'reversal');
+    this.mark(turn, turn.line, turn.weight, turn.highlight && turn.until - this.clock >= 1.2);
   }
 
   defeat(killer, victim, badge) {
@@ -205,6 +236,7 @@ export class Director {
     if (this.clock >= this.ends) this.caption = this.title = '';
     if (reduced || this.clock - this.accent?.at >= .3) this.accent = null;
     if (this.event?.expires <= this.clock) this.event = null;
+    if (this.turn) this.showTurn(world);
     if (!this.automatic) {
       this.scenery = this.waking = null;
       return;

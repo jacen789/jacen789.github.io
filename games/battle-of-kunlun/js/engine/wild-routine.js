@@ -1,6 +1,7 @@
 import { lineBlockedByWalls } from '../core/math.js';
 import { WORLD_W } from '../core/constants.js';
 import { dailyActivity, feedingSite, resting } from '../core/wild-habits.js';
+import { reactToValley } from './wild-reflexes.js';
 import { nestKeeper } from '../core/wild-strike.js';
 import { changeBank, moveAnimal } from './wild-hunt.js';
 
@@ -83,7 +84,10 @@ function followParent(world, child, dt) {
   const y = parent.y + (bird ? behind : across);
   const reached = walk(world, child, x, y, tucked ? 90 : 63, dt);
   const close = Math.hypot(child.x - parent.x, child.y - parent.y) < 72;
-  if (reached && tucked) begin(child, parent.habit);
+  if (parent.habit === 'scatter') {
+    begin(child, 'scatter');
+    child.reactingUntil = parent.reactingUntil;
+  } else if (reached && tucked) begin(child, parent.habit);
   else if (parent.habit === 'share' && close) begin(child, 'share');
   else if (parent.habit === 'eat' && close) begin(child, 'eat');
   else begin(child, tucked || parent.habit === 'home' ? 'home' : 'seek');
@@ -137,6 +141,7 @@ export function stepRoutine(world, camp, dt) {
   if (!(world.simTime > 0) || !world.weather || (world.practice && !world.practice.observation && !world.practice.roam) || camp.kind === 'heluo' ||
       camp.returning || camp.combatDelay > 0 || camp.settleTimer > 0) return false;
   if (camp.parentId) return followParent(world, camp, dt);
+  if (reactToValley(world, camp, dt, begin, walk)) return true;
   const activity = dailyActivity(camp.kind, world.weather);
   if (!activity) return false;
   // Complete a forced return with the normal leash logic first.
