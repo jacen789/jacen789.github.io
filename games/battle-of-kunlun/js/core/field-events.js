@@ -1,3 +1,5 @@
+import { appendCue, CUE_LIMIT } from './field-cues.js';
+import { hiddenFrom } from './observations.js';
 import { lineBlockedByWalls } from './math.js';
 
 // Sound belongs to the impact. The receiver only learns whether its
@@ -29,6 +31,29 @@ export function publishField(world, kind, at, strength = 1, subject = null) {
   event.subject = subject?.id ?? null;
   if (world.cinema && world.aiEnabled && !world.duelMode && !world.practice) world.cinema.observe?.(event, world);
   world.onFieldEvent?.(event);
+}
+
+export function witnessesAt(world, at) {
+  let sides = 0;
+  for (let team = 0; team < 2; team++) {
+    if (at.team === team || (Number.isInteger(at.heroIdx)
+      ? !hiddenFrom(world, at, team) : world.hasSight?.(team, at) !== false)) sides |= 1 << team;
+  }
+  return sides;
+}
+
+// A single, short imprint, never a pointer to the moving subject. In a
+// crowd, drop decorative strokes before displacing a real attack or heal.
+export function leaveCue(world, kind, from, to, sides = 3) {
+  const witnesses = sides & witnessesAt(world, from) & witnessesAt(world, to);
+  const arcs = world.vfxArcs;
+  if (!arcs || arcs.length >= 26) return witnesses;
+  let n = 0;
+  for (const a of arcs) if (a.witnesses != null && ++n >= CUE_LIMIT) return witnesses;
+  if (witnesses || (world.cinema && world.aiEnabled && !world.duelMode && !world.practice)) {
+    appendCue(arcs, kind, from.x, from.y, to.x, to.y, witnesses);
+  }
+  return witnesses;
 }
 
 export function recentField(world, kind, at, radius, seconds, subject = null) {

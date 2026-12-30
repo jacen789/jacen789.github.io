@@ -1,3 +1,4 @@
+import { isFieldCue, visibleCue } from '../core/field-cues.js';
 import { projectGround } from '../core/valley.js';
 import { ValleyRecordings, routeEffect } from './valley-recordings.js';
 import { audience } from '../core/director.js';
@@ -74,6 +75,7 @@ export function battleMix(kind, origin, renderer) {
   const dx = p.x * 2 / w - 1;
   const dy = p.y * 2 / h - 1;
   const outside = Math.max(0, Math.abs(dx) - 1, Math.abs(dy) - 1);
+  if (kind === 'contact' && (Math.abs(dx) >= .98 || Math.abs(dy) >= .86)) return null;
   return {
     kind, side: clamp(dx, -1, 1) * .78,
     level: level * Math.max(lock ? .65 : 0, 1 - outside * .8),
@@ -83,6 +85,13 @@ export function battleMix(kind, origin, renderer) {
 // Drive the existing score and ambience buses, never the user's faders.
 const brightness = [7400, 9950, 12800];
 const airLevel = [.85, .54, .64];
+
+// Recut existing foley. A wet scrape, dry crunch, rustle and snapping
+// lock must still be different when the action is behind the pilot.
+const contacts = {
+  slide: ['wash', 1.72], sink: ['fall', 1.54], trample: ['wing', 1.41], transfer: ['drum', 1.55],
+  lostLock: ['drop', .79], spread: ['spark', 1.35], retaliation: ['snarl', 1.12], reversal: ['drop', 1.23],
+};
 
 export class SoundEngine extends Synth {
   constructor(context = null) {
@@ -336,6 +345,32 @@ export class SoundEngine extends Synth {
     this.recordings?.stopMusic(fadeSec);
   }
 
+  _playContact(world, renderer, effects) {
+    if (!world) this._cueWorld = null;
+    if (!world?.vfxArcs?.length || !renderer?.camera || !(renderer.logicalW > 0 && renderer.logicalH > 0)) return;
+    const memory = !world.duelMode && world.presentation === 'memory';
+    const side = renderer.camera.team;
+    for (let i = world.vfxArcs.length - 1; i >= 0; i--) {
+      const arc = world.vfxArcs[i];
+      if (!isFieldCue(arc) || arc.maxLife - arc.life > .2) continue;
+      if (!memory && this._heardBeats.has(arc)) continue;
+      if (!memory) this._heardBeats.add(arc);
+      if (!effects || !memory && !audience(world) && !visibleCue(world, side, arc)) continue;
+      // Network refreshes and interpolated snapshots reuse the same
+      // footprint. Do not replay it after a pause, mute or slow motion.
+      const stamp = world.simTime + arc.life;
+      if (this._cueWorld === world && stamp - this._cueStamp < .78 && stamp >= this._cueStamp - .25) continue;
+      const mix = battleMix('contact', { x: arc.x2, y: arc.y2 }, renderer);
+      if (!mix) continue;
+      this._cueWorld = world;
+      this._cueStamp = stamp;
+      const [key, rate] = contacts[arc.style];
+      this.recordings?.strike(key, rate, .77, 0, false, mix);
+      if (arc.style === 'lostLock') this.playTone(590, .15, 'triangle', .052, 123, 0, 0, mix);
+      return;
+    }
+  }
+
   listenToValley(world, renderer) {
     const final = world?.finale && !world.duelMode;
     const slow = final || world?.presentation === 'memory' && world.slow || world?.cinema && audience(world)?.slow > 0;
@@ -356,12 +391,14 @@ export class SoundEngine extends Synth {
     const ambience = this.bgmEnabled && this.musicVolume > 0;
     if ((!effects && !ambience) || !this._audioRunning() || this.fieldFailed || pilot?.dead) {
       for (const wave of world?.shockwaves || []) if (wave.style === 'hunt_q') this._heardBeats.add(wave);
+      this._cueWorld = null;
       this.field?.stop();
       this.recordings?.stopLayer('canopy', .08);
       return;
     }
     try {
       if (world && effects) this.recordings?.acquire('cuts');
+      this._playContact(world, renderer, effects);
       this.recordings?.forest(world, pilot, ambience ? this._ambientBus : null);
       this.field ??= new ValleySound(this.ctx, this._getSfxDestination(), this.recordings, this._ambientBus);
       if (world) this.field.listen(world, this._heardBeats, effects, ambience, pilot);

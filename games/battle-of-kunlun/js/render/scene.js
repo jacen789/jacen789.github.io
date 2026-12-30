@@ -1,3 +1,4 @@
+import { drawFieldCues } from './field-cues.js';
 import { drawLight } from './valley-light.js';
 import { drawWeatherEffects } from './weather-effects.js';
 import { drawSnowTracks, drawSurfaceTrail } from './surface-trails.js';
@@ -75,6 +76,7 @@ export function drawBattlefield(ctx, w, view) {
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawSnowTracks(ctx, view);
+  if (w.vfxArcs?.length) drawFieldCues(ctx, w.vfxArcs, view);
   drawFieldObjects(ctx, w, view, bodies);
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {

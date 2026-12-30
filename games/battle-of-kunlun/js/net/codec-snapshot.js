@@ -266,7 +266,7 @@ export function encodeStateBin(m, opts = {}) {
     writeBodyPts(b, deltaI8);
   };
 
-  const hasMoba = !!w.leaves?.length || !!w.openPasses || (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
+  const hasMoba = !!w.cues?.length || !!w.leaves?.length || !!w.openPasses || (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
   const areas = w.areas || [];
   const nuP = Array.isArray(w.nuP) && w.nuP.length >= 2 ? w.nuP : null;
   const owner = meta.paused && Number.isInteger(meta.pausedBy);
@@ -430,12 +430,19 @@ export function encodeStateBin(m, opts = {}) {
     for (let i = 0; i < stH.length; i++) u16(clamp(stH[i] || 0, 0, 65535));
     const nu = Array.isArray(w.nu) ? w.nu : [];
     const nuCount = Math.min(ARENA_WILDLIFE.length, Math.floor(nu.length / 4));
-    // The top bit reserves an optional sparse planting list. An
-    // untouched valley has the exact byte cost of a normal camp list.
-    u8(nuCount | (w.leaves?.length ? 128 : 0));
+    // Two optional lists. The other six bits hold the camp count.
+    u8(nuCount | (w.leaves?.length ? 128 : 0) | (w.cues?.length ? 64 : 0));
     if (w.leaves?.length) {
       u8(w.leaves.length / 2);
       for (const value of w.leaves) u8(value);
+    }
+    if (w.cues?.length) {
+      u8(w.cues.length / 6);
+      for (let i = 0; i < w.cues.length; i += 6) {
+        u8(w.cues[i]);
+        u8(w.cues[i + 1]);
+        for (let j = 2; j < 6; j++) u16(w.cues[i + j]);
+      }
     }
     for (let i = 0; i < nuCount; i++) {
       const k = i * 4;

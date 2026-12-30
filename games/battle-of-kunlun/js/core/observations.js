@@ -1,13 +1,14 @@
 // Resolve what a team can use for both a forecast and a drawing.
 // These predicates query the caller's sight. They never grant sight.
+import { visibleCue } from './field-cues.js';
 import { pointToSegmentDistSq } from './math.js';
 import { quietGround } from './river-weather.js';
 
 // Concealment and distance are independent. A scout on the far side
 // of a wall can lend sight, but it cannot see inside the screen.
 export function hiddenFrom(world, unit, team) {
-  return unit.team !== team && (world.isMechStealthedFrom?.(unit, team) ||
-    world.hasSight?.(team, unit) === false);
+  return unit.team !== team && (world.hasSight?.(team, unit) === false ||
+    Boolean(world.isMechStealthedFrom?.(unit, team)));
 }
 
 export function knownGround(world, team, p) {
@@ -27,6 +28,7 @@ export function visibleZone(world, team, zone) {
 }
 
 export function visibleTrail(world, team, s) {
+  if (s.witnesses != null) return visibleCue(world, team, s);
   return s.team === team || s.ownerTeam === team ||
     !world.hasSight || world.hasSight(team, { x: s.x1, y: s.y1 }) ||
     world.hasSight(team, { x: s.x2, y: s.y2 }) ||

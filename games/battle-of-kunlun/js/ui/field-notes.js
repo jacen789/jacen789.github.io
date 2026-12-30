@@ -1,6 +1,6 @@
 import { favorsWater, HERO_ROSTER, getHeroKit } from '../core/constants.js';
 import { portraitPosition } from '../core/heroes.js';
-import { combatantName, isLaneNote, laneStrike } from '../core/battle-log.js';
+import { combatantName, isLaneNote, laneStrike, SITE_NOTES } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
 import { keyLabel } from './key-layout.js';
 import { BEAST_TALES } from './guide.js';
@@ -39,6 +39,13 @@ export function beastPassage(skill) {
 // An observed outcome is stronger evidence than a cast. The visual
 // surprise has priority even if the same beast later casts its ultimate.
 const moments = {
+  slide: ['湿泥多送了一程', '这一推滑过了硬地上的落点。背靠山墙时，横走一步离开泥滩。'],
+  sink: ['松沙截短了击退', '沙在脚前堆住了。下次守窄口，站到干沙上试试。'],
+  trample: ['落地压开了草口', '伏在这里会露出身形。往旁边的浓叶退。'],
+  transfer: ['撞击传到了后排', '前排被击退，连身后的同伴也被撞开。试着错开半个身位。'],
+  lostLock: ['热雾截断了开明门追光', '火落水上起雾。先停手，等追光断开再回身。'],
+  reversal: ['借雾藏身后拿下击杀', '先停手，让白汽藏住自己。等追兵靠近再出手。'],
+  retaliation: ['惊巢后挨了野兽一击', '兽群就近反击。把对手推向巢口后，自己先退一步。'],
   scatter: ['鼓音惊群', '虎搏扑伤了神兽，旁边的敌兵或野兽向两侧避让。它们在弱水里滑得更远。下次听见鼓响，等挡在牙前的蛫让开再咬。'],
   feather: ['掠水翎越过石墙命中', '出手那一刻蛊雕站在水里。趁它抬翅前填干脚下的水，长翎就会撞上山墙。'],
   waterCatch: ['在水中擒住对手', '这次猎物脚下有水。猎影飞来的时候还来得及上岸，已减速时记得先恢复。'],
@@ -141,7 +148,7 @@ export function selectFieldNotes(log, local) {
     const hero = HERO_ROSTER[actor];
     const mine = team === local.team && actor === local.heroIdx;
     const struck = team !== local.team && row.ground?.defender === local.heroIdx;
-    const importance = row.ground ? 4 : target === 'twig' ? 3 : target === 'ultimate' ? 0 : target === 'shore' ? 1 : 2;
+    const importance = SITE_NOTES[target] ?? (row.ground ? 4 : target === 'twig' ? 3 : target === 'ultimate' ? 0 : target === 'shore' ? 1 : 2);
     const rank = (mine || struck ? 4 : 0) + importance;
     if (chosen.get(actor)?.rank >= rank) continue;
     const { quote, tactic, gloss, chapter } = beastPassage(hero.skill);
@@ -209,6 +216,13 @@ export function renderFieldNotes(list, count, log, local, review) {
 export function practiceForNote(note, local) {
   const heroIdx = note.actor ?? local.heroIdx;
   const drill = (scene, label, options) => ({ scene, heroIdx, label: keyLabel(label), ...options });
+  if (note.target === 'lostLock' || note.target === 'reversal') {
+    return drill('river', '毕方 · 试火雾', { heroIdx: HERO_ROSTER.findIndex(h => h.skill === 'blaze') });
+  }
+  if (note.target === 'retaliation') return drill('jungle', '试引兽', { campKind: 'flood_ape' });
+  if (Object.hasOwn(SITE_NOTES, note.target)) {
+    return drill('river', '夔 · 试击退', { heroIdx: HERO_ROSTER.findIndex(h => h.skill === 'pulse'), subject: note.target });
+  }
   if (note.species === 'jufu') return drill('skip', '躲水漂');
   if (note.species === 'gui') return drill('siege', '练攻门');
   if (note.species) return drill('jungle', '练打' + note.name, { campKind: note.species });

@@ -21,6 +21,10 @@ import { getMechLength, getMechTier } from './unit.js';
 // Read the same marker as a player. Do not take the first dodge
 // step on the simulation tick that secretly selected the target.
 const REACTION_SECONDS = .16;
+// Cover is the furthest place tested by local steering. Include
+// the gun's exit margin as well as the actual step and body radii.
+const COVER_REACH = 320;
+const HAZARD_REACH = COVER_REACH + 64;
 
 // A visibly resting tail can threaten a channel even after the pursuer
 // stops. Its rounded tip extends past the aimed line, including at a wall.
@@ -126,12 +130,12 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     const snTeam = sn.team;
     if (selfId !== undefined && sn.id === selfId) return;
 
+    const teammate = isAllyTeam(selfTeam, snTeam);
+    if (!teammate && hiddenFrom(snapshot, sn, selfTeam)) return;
     const dHead = Math.hypot(snX - hx, snY - hy);
     const maxHp = sn.maxHp || 100;
     const hpPct = Number.isFinite(sn.hp) ? clamp(sn.hp / Math.max(1, maxHp), 0, 1) : 1;
 
-    const teammate = isAllyTeam(selfTeam, snTeam);
-    if (!teammate && hiddenFrom(snapshot, sn, selfTeam)) return;
     if (dHead < 205 && holdsGround(self) && holdsGround(sn)) blockers.push(isPlayerHead ? sn.head : sn);
 
     if (teammate) {
@@ -242,26 +246,30 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     const st = structs[i];
     if (!st || st.destroyed) continue;
     const bodyR = (st.r || 36) + HEAD_R + 10;
+    const range = st.attackRange || 280;
+    const distanceSq = (hx - st.x) ** 2 + (hy - st.y) ** 2;
+    if (distanceSq > (Math.max(bodyR, range) + HAZARD_REACH) ** 2) continue;
     let laserDanger = false;
     if (st.team !== selfTeam) {
-      const allyTanking = hasSiegeWave(snapshot, st) ||
-        allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
       const lockedSelf = st.lockedTargetId === self.id;
       const heatDanger = lockedSelf && (lockHeat(st) >= 1 || hpRatio < 0.58);
       // During an escape a ground warning can force another sidestep.
       // Treat the tower as live on both sides of the lock boundary.
       // A bend behind a high gate can lead past the tree before the
       // last gate has fallen. There is no reason to volunteer a hit there.
-      const protectedTree = st.kind === 'base' && (hx - st.x) ** 2 + (hy - st.y) ** 2 < (st.attackRange + 220) ** 2 &&
+      const protectedTree = st.kind === 'base' && distanceSq < (st.attackRange + 220) ** 2 &&
         protectsJade(structs, st.team);
-      laserDanger = heatDanger || (!allyTanking && (hpRatio < 0.48 || protectedTree)) ||
-        (self.returningToSpring && st.kind === 'turret');
+      // The wave query can raycast every soldier. Only ask if its
+      // answer changes this decision, never for a distant gate.
+      laserDanger = heatDanger || (self.returningToSpring && st.kind === 'turret') ||
+        ((hpRatio < .48 || protectedTree) && !hasSiegeWave(snapshot, st) &&
+          !allies.some(a => Math.hypot(a.x - st.x, a.y - st.y) <= range));
     }
     structureHazards.push({
       x: st.x,
       y: st.y,
       bodyR,
-      laserR: laserDanger ? (st.attackRange || 280) : 0,
+      laserR: laserDanger ? range : 0,
     });
   }
 
@@ -285,7 +293,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     if (zone.team === selfTeam) continue;
     if (zone.kind === 'steam') {
       const d = Math.hypot(zone.x - hx, zone.y - hy);
-      if (d >= 320 || zone.life < .35 + Math.max(0, d - zone.radius) / 185 ||
+      if (d >= COVER_REACH || zone.life < .35 + Math.max(0, d - zone.radius) / 185 ||
           snapshot.hasSight?.(selfTeam, zone) === false ||
           lineBlockedByWalls(hx, hy, zone.x, zone.y, snapshot.obstacles, HEAD_R)) continue;
       let occupied = false;

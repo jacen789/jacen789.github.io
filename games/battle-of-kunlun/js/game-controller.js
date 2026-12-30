@@ -868,7 +868,7 @@ export class BattleOfKunlunApp {
     if (this.practice) {
       this.practice.tick(dt);
       const drill = this.practice;
-      this.sound.listenToValley?.(drill?.running > 0 && !drill.drag && !drill.finished && !drill.suspended ? this.world : null);
+      this.sound.listenToValley?.(drill?.running > 0 && !drill.drag && !drill.finished && !drill.suspended ? this.world : null, this.renderer);
       return;
     }
 

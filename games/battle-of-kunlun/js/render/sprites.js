@@ -22,7 +22,7 @@ let pixels = 0;
 let canCrop = typeof OffscreenCanvas === 'function' && !!OffscreenCanvas.prototype.transferToImageBitmap;
 
 export function releaseTiles() {
-  for (const image of cells.values()) image.close();
+  for (const cell of cells.values()) cell.image.close();
   snowCaps = null;
   cells.clear();
   buffers.clear();
@@ -30,38 +30,46 @@ export function releaseTiles() {
 }
 
 function tileFor(sheet, x, y, size) {
-  const key = sheet.id + '/' + x + '/' + y + '/' + size;
-  let image = cells.get(key);
-  if (image) {
-    cells.delete(key);
-  } else {
-    while (pixels + size * size > maxPixels && cells.size) {
-      const oldest = cells.keys().next().value;
-      const old = cells.get(oldest);
-      pixels -= old.width * old.height;
-      old.close();
-      cells.delete(oldest);
-    }
-    try {
-      let buffer = buffers.get(size);
-      if (!buffer) {
-        buffer = new OffscreenCanvas(size, size).getContext('2d');
-        if (!buffer) throw new Error('Canvas 2D unavailable');
-        buffers.set(size, buffer);
-      }
-      if (buffer.isContextLost?.()) throw new Error('Canvas 2D context lost');
-      buffer.drawImage(sheet.source, x, y, size, size, 0, 0, size, size);
-      // Transfer leaves the buffer transparent for its next frame.
-      image = buffer.canvas.transferToImageBitmap();
-      pixels += size * size;
-    } catch {
-      // Some embedded browsers expose OffscreenCanvas only for WebGL.
-      canCrop = false;
-      releaseTiles();
-      return null;
-    }
+  // Integer atlas coordinates. A hit marks a second chance without
+  // deleting / reinserting the same hot cells dozens of times per frame.
+  const key = ((sheet.id * 8192 + x) * 8192 + y) * 1024 + size;
+  const hit = cells.get(key);
+  if (hit) {
+    hit.recent = true;
+    return hit.image;
   }
-  cells.set(key, image);
+  while (pixels + size * size > maxPixels && cells.size) {
+    const oldest = cells.keys().next().value;
+    const cell = cells.get(oldest);
+    cells.delete(oldest);
+    if (cell.recent) {
+      cell.recent = false;
+      cells.set(oldest, cell);
+      continue;
+    }
+    pixels -= cell.image.width * cell.image.height;
+    cell.image.close();
+  }
+  let image;
+  try {
+    let buffer = buffers.get(size);
+    if (!buffer) {
+      buffer = new OffscreenCanvas(size, size).getContext('2d');
+      if (!buffer) throw new Error('Canvas 2D unavailable');
+      buffers.set(size, buffer);
+    }
+    if (buffer.isContextLost?.()) throw new Error('Canvas 2D context lost');
+    buffer.drawImage(sheet.source, x, y, size, size, 0, 0, size, size);
+    // Transfer leaves the buffer transparent for its next frame.
+    image = buffer.canvas.transferToImageBitmap();
+    pixels += size * size;
+  } catch {
+    // Some embedded browsers expose OffscreenCanvas only for WebGL.
+    canCrop = false;
+    releaseTiles();
+    return null;
+  }
+  cells.set(key, { image, recent: false });
   return image;
 }
 
@@ -131,8 +139,7 @@ export function releaseFigures({ changingDrill = false } = {}) {
   for (const id of figures.keys()) dropFigure(id);
   releaseTiles();
   clearTimeout(idleRelease);
-  // Returning through the guide between two drills shouldn't resize
-  // the full valley twice. Retain only the shared, team-neutral pixels.
+  // A quick drill change can reuse the small tactical portraits.
   if (changingDrill && reducedSheets.size) idleRelease = setTimeout(releaseReducedSheets, 8000);
   else releaseReducedSheets();
 }
@@ -148,10 +155,8 @@ function loadFigure(id) {
       base: new SpriteSheet(new URL(base, import.meta.url), { deferred: true }),
       turns: new SpriteSheet(new URL(turns, import.meta.url), { deferred: true }),
     };
-  } else {
-    figures.delete(id);
+    figures.set(id, sheet);
   }
-  figures.set(id, sheet);
   return sheet;
 }
 
@@ -164,7 +169,19 @@ export function prepareFigures(mechs, local) {
   own?.turns.prepare();
 }
 
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=312', import.meta.url), { shared: true, deferred: true });
+// Resizing an HTMLImageElement can block the main thread even when
+// createImageBitmap returns a promise. Decode directly from the compressed
+// bytes at the largest useful size for this screen. A temporary dip in
+// frame rate must never start a second full-valley resize during a fight.
+function valleySize() {
+  if (typeof window === 'undefined') return;
+  const height = Math.min(window.innerHeight, window.innerWidth) * (window.devicePixelRatio || 1);
+  if (!(height > 0 && height <= 510)) return;
+  return { resizeWidth: 2944, resizeHeight: 2532, resizeQuality: 'low' };
+}
+const valleySizeHint = valleySize();
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=312', import.meta.url),
+  { shared: !valleySizeHint, decodeSize: valleySizeHint, deferred: true });
 const passes = new SpriteSheet(new URL('../../art/passes.webp?v=312', import.meta.url), { shared: true, deferred: true });
 // Do not spend the first half of a short demonstration drawing
 // silhouettes. A missing atlas still leaves the fallback playable.
@@ -211,12 +228,8 @@ function reducedImage(source, width, height) {
   return slot.image || source;
 }
 
-export function terrainSheet(pixelScale = 1) {
-  if (!ready(scenery)) return null;
-  const source = scenery.source;
-  return pixelScale <= .5
-    ? reducedImage(source, Math.round(source.width / 2), Math.round(source.height / 2))
-    : source;
+export function terrainSheet() {
+  return ready(scenery) ? scenery.source : null;
 }
 
 // Three team/ruin columns. The first four rows of both sheets match.

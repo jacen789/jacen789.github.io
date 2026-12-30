@@ -1,6 +1,6 @@
-import { publishField, recentField } from '../core/field-events.js';
+import { publishField, recentField, leaveCue } from '../core/field-events.js';
 import { newDamageRecord, deathRecap } from '../core/death-recap.js';
-import { recordDefeat } from '../core/battle-log.js';
+import { recordDefeat, recordNote } from '../core/battle-log.js';
 import {
   COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
@@ -137,6 +137,8 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     : ['', '', 'double', 'triple', 'quad', 'penta'][Math.min(5, activeCombo)] || '';
   if (recentField(world, 'conceal', victim, 570, 3, killer)) {
     publishField(world, 'reversal', victim, 1, killer);
+    const seen = leaveCue(world, 'reversal', killer, victim, 1 << killer.team);
+    if (seen & (1 << killer.team)) recordNote(world, killer, 'reversal');
   }
   world.cinema?.defeat(killer, victim, badge);
   recordDefeat(world, victim, killer, {}, badge);

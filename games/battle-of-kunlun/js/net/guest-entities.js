@@ -1,3 +1,4 @@
+import { appendCue, CUE_STYLES } from '../core/field-cues.js';
 import { updatePasses } from '../engine/mountain-work.js';
 import { campAlive, ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
 import { setWildVitality } from '../engine/neutrals.js';
@@ -452,6 +453,14 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   world.streams = w.streams || [];
   world.groundMarks = w.groundMarks || [];
   world.zones = w.areas || [];
+  if (staticChanged && world.vfxArcs) {
+    const arcs = world.vfxArcs, cues = raw.cues;
+    for (let i = arcs.length - 1; i >= 0; i--) if (arcs[i].witnesses != null) arcs.splice(i, 1);
+    for (let i = 0; i < cues?.length; i += 6) {
+      appendCue(arcs, CUE_STYLES[cues[i]], cues[i + 2], cues[i + 3], cues[i + 4], cues[i + 5],
+        1 << me.team, cues[i + 1] / 100);
+    }
+  }
   if (world.foliage) {
     world.foliage.fill(255);
     for (let i = 0; i < w.leaves?.length; i += 2) world.foliage[w.leaves[i]] = w.leaves[i + 1];

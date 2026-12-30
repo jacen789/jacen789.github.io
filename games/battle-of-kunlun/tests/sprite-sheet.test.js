@@ -186,53 +186,45 @@ test('only the pilot warms both poses immediately, and rematches keep just the c
   assert.equal(closed.length, 4);
 });
 
-test('small cameras share one resized ground, zoom uses the original and late bitmaps are released', async t => {
+test('terrain chooses a single decode size up front and never resizes during a fight', async t => {
   const { images, native, requests } = browser(t);
-  const jobs = [], closed = [];
-  install(t, 'createImageBitmap', (input, options) => {
-    return new Promise((resolve, reject) => jobs.push({ input, options, resolve, reject }));
+  const jobs = [];
+  install(t, 'createImageBitmap', async (input, options) => {
+    jobs.push({ input, options });
+    return { width: options.resizeWidth, height: options.resizeHeight };
   });
-  const image = id => ({ width: 2048, height: 1762, close: () => closed.push(id) });
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  assert.equal(terrainSheet(.38), null);
+  assert.equal(terrainSheet(), null);
   await settle();
-  assert.equal(images.length, 1);
   assert.ok(native[0].includes('/art/valley.webp'));
-  const source = images[0];
-  assert.equal(terrainSheet(.51), source);
-  assert.equal(jobs.length, 0);
-  for (const scale of [.5, .45, .3]) assert.equal(terrainSheet(scale), source);
+  assert.equal(terrainSheet(), images[0]);
+  assert.equal(jobs.length, 0, 'full-sized sheet uses the browser image cache');
+  install(t, 'window', { innerWidth: 844, innerHeight: 390, devicePixelRatio: 1 });
+  const small = await import('../js/render/sprites.js?compact');
+  assert.equal(small.terrainSheet(), null);
+  await settle();
+  const terrain = small.terrainSheet();
   assert.equal(jobs.length, 1);
-  assert.equal(jobs[0].input, source);
-  assert.deepEqual(jobs[0].options, { resizeWidth: 2048, resizeHeight: 1762, resizeQuality: 'high' });
-  const small = image('ready');
-  jobs[0].resolve(small);
-  await settle();
-  assert.equal(terrainSheet(.45), small);
-  assert.equal(terrainSheet(.75), source);
-  assert.equal(terrainSheet(.5), small);
-  releaseFigures({ changingDrill: true });
-  assert.equal(terrainSheet(.4), small);
+  assert.equal(jobs[0].input, requests[0].path);
+  assert.match(jobs[0].input, /valley\.webp$/);
+  assert.deepEqual(jobs[0].options, { resizeWidth: 2944, resizeHeight: 2532, resizeQuality: 'low' });
+  assert.deepEqual(terrain, { width: 2944, height: 2532 });
+  window.devicePixelRatio = 2;
+  for (const changingDrill of [true, false]) {
+    small.releaseFigures({ changingDrill });
+    assert.equal(small.terrainSheet(), terrain);
+  }
   assert.equal(jobs.length, 1);
-  releaseFigures();
-  assert.deepEqual(closed, ['ready']);
-  assert.equal(terrainSheet(.4), source);
-  releaseFigures();
-  assert.equal(terrainSheet(.4), source);
-  jobs[1].resolve(image('late'));
-  jobs[2].resolve({ ...image('ignored'), width: 4096, height: 3523 });
+  assert.equal(requests.length, 1);
+
+  window.devicePixelRatio = 1;
+  install(t, 'createImageBitmap', async () => { throw new Error('Unsupported resize'); });
+  const fallback = await import('../js/render/sprites.js?noresize');
+  assert.equal(fallback.terrainSheet(), null);
   await settle();
-  assert.deepEqual(closed, ['ready', 'late', 'ignored']);
-  assert.equal(terrainSheet(.4), source);
-  releaseFigures();
-  assert.equal(terrainSheet(.4), source);
-  jobs[3].reject(new Error('Unsupported resize'));
-  await settle();
-  assert.equal(terrainSheet(.4), source);
-  assert.equal(jobs.length, 4);
-  assert.equal(native.length, 1);
-  assert.equal(requests.length, 0);
-  releaseFigures();
+  assert.equal(fallback.terrainSheet().width, 4096);
+  assert.equal(native.filter(url => url.includes('/art/valley.webp')).length, 2);
+  assert.equal(requests.length, 2);
 });
 
 test('edge warnings and the tactical map share one reduced atlas with the same twenty cells', async t => {

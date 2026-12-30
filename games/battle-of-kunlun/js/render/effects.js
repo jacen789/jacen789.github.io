@@ -1,3 +1,4 @@
+import { isFieldCue } from '../core/field-cues.js';
 import { paintStrike } from './strikes.js';
 import { SWING_LIFT, clipSwing } from './swing-cover.js';
 // Airborne effects use upright silhouettes. Only the position of a strike,
@@ -234,7 +235,7 @@ export function drawVfxArcs(ctx, arcs, view) {
     const { x1, y1, x2, y2 } = arc;
     const alpha = arc.life / arc.maxLife;
     const t = 1 - alpha;
-    if (arc.style === 'pebble') continue; // Already in the depth queue.
+    if (arc.style === 'pebble' || isFieldCue(arc)) continue; // Drawn on the ground or in depth order.
     if (arc.style === 'hook' || arc.style === 'clawhook' ||
         arc.style === 'fork' || arc.style === 'spine') {
       paintStrike(ctx, arc, t, view);

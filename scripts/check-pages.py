@@ -2857,6 +2857,41 @@ def check_hillsides(browser, base):
         }""", first)
         page.wait_for_function("""['wild-habits', 'garden', 'valley'].every(key =>
             performance.getEntriesByType('resource').some(item => item.name.includes('/art/'+key+'.webp')))""")
+        # From the final report to two real landings. The note alone
+        # is supplied by the test, not the footing, cast or result.
+        page.goto(base + GAME + '?review')
+        press(page, '#btn-start', True)
+        page.wait_for_function(APP + '?.world?.state === "playing"')
+        page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, w = app.world, pilot = w.getLocalMech();
+            w.battleLogs[pilot.team].push({kind: 'note', at: 3, team: pilot.team,
+                actor: pilot.heroIdx, target: 'slide'});
+            w.state = 'gameover';
+            app.hud.showGameOver(w);
+        }""")
+        press(page, '#go-note-try', True)
+        page.wait_for_function(APP + '?.practice?.world?.practice?.study === "slide"')
+        assert 'Q' in page.locator('#practice-help').inner_text()
+        distances = []
+        for surface in ['湿泥', '干岸']:
+            page.wait_for_function("s => document.querySelector('#practice-title').textContent === s", arg=surface)
+            page.evaluate("""() => {
+                const w = window.__BATTLE_OF_KUNLUN__.practice.world;
+                window.takeoff = w.mechs[1].x;
+                w.onFieldEvent = e => { if (e.kind === 'slide') window.slid = true; };
+                window.slid = false;
+            }""")
+            press(page, '#btn-skill-1', True)
+            advance_practice(page, 'app.practice.world.mechs[1].x > window.takeoff + 60 && '
+                             '!app.practice.world.mechs[1].pulsePushTime')
+            distances.append(page.evaluate(APP + '.practice.world.mechs[1].x - window.takeoff'))
+            assert str(round(distances[-1])) in page.locator('#practice-help').inner_text()
+            assert page.evaluate('window.slid') == (surface == '湿泥')
+            if surface == '湿泥':
+                press(page, '#practice-tide', True)
+        assert distances[0] > distances[1] + 25, distances
+        press(page, '#practice-close', True)
+        page.locator('#go-note-try').wait_for()
         assert not errors, errors
     finally:
         page.close()

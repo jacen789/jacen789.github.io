@@ -1,6 +1,7 @@
+import { recordNote } from '../core/battle-log.js';
 import { walkingStride } from '../core/water-surface.js';
 import { awaken } from './impulse.js';
-import { publishField } from '../core/field-events.js';
+import { publishField, leaveCue } from '../core/field-events.js';
 import { feedingChannel, GRAZE_RADIUS } from '../core/wild-habits.js';
 import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -279,6 +280,8 @@ export function recordRetaliation(world, camp, hero) {
   if (!(keeper.intrusionUntil > world.simTime)) return;
   keeper.intrusionUntil = 0;
   publishField(world, 'retaliation', hero, 1, hero);
+  const seen = leaveCue(world, 'retaliation', camp, hero);
+  if (seen & (1 << hero.team)) recordNote(world, hero, 'retaliation');
 }
 
 export function advanceStrike(world, camp, dt) {

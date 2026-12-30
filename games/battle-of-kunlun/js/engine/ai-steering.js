@@ -298,12 +298,16 @@ export function pickBestAngle(
     p.x, p.y, worldW - p.x, worldH - p.y) < 140 && Math.cos(desiredAngle - p.angle) > .997;
   for (let i = 0; i < anglesScratch.length; i++) {
     const ang = normalizeAngle(anglesScratch[i]);
-    const ca = Math.cos(ang);
-    const sa = Math.sin(ang);
     const alignDiff = Math.abs(normalizeAngle(ang - desiredAngle));
     const turnDiff = Math.abs(normalizeAngle(ang - curAngle));
 
     let score = (Math.PI - alignDiff) * 58 - turnDiff * 24;
+    // All samples subtract penalties. Only a ride along the current
+    // can add points. Always finish the straight ray for its danger flag.
+    const prune = i > 1 && dangerWeight >= 0 && (!threats.ride || alignDiff >= .5);
+    if (prune && score <= bestScore) continue;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
     let angleDanger = 0;
     // The planned path bends at its waypoint. Reject a blocked first
     // step but don't extrapolate it through the mountain beyond a bend.
@@ -335,11 +339,13 @@ export function pickBestAngle(
     evalPointPenalty(firstX, firstY, 0, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls, alongEdge);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
+    if (prune && score <= bestScore) continue;
 
     const midStep = Math.min(118, travel);
     evalPointPenalty(hx + ca * midStep, hy + sa * midStep, 1, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls, alongEdge);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
+    if (prune && score <= bestScore) continue;
 
     const endX = hx + ca * travel;
     const endY = hy + sa * travel;

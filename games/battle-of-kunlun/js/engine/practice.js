@@ -69,6 +69,24 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     const skill = HERO_ROSTER[heroIdx].skill === primary ? alternative : primary;
     return HERO_ROSTER.findIndex(hero => hero.skill === skill);
   };
+  // Return from a report to two arrangements of the same strike.
+  // The button changes only the hour or the initial spacing. Every
+  // contact, including a miss after dragging, goes through real combat.
+  if (scene === 'river' && ['slide', 'sink', 'transfer', 'trample'].includes(subject)) {
+    world.structures = [];
+    world.neutrals = [];
+    world.practice.study = subject;
+    const sand = subject === 'sink';
+    const tree = subject === 'trample' && world.bushes.find(b => b.wood);
+    const x = tree ? tree.x - 119 : sand ? 1687 : subject === 'slide' ? 1656 : 1800;
+    const y = tree ? tree.y : sand ? 615 : subject === 'slide' ? 1394 : 1800;
+    const afterRain = subject === 'slide' ? !bank : sand && bank;
+    world.weather = updateMatchWeather({}, afterRain ? 45 : 4);
+    addUnit(heroIdx, false, x - 158, y, 0);
+    addUnit(other('frenzy', 'sniper'), true, x, y + (tree && bank ? 117 : 0), 0);
+    if (subject === 'transfer') addUnit(other('shield', 'pulse'), false, x + 101, y + (bank ? 121 : 0), 0);
+    return world;
+  }
   if (scene === 'sight') {
     // A straight stretch of road. No allied scouts and no false targets.
     world.structures = [];
@@ -366,7 +384,7 @@ export function castPracticeSkill(world, slot, angle = null, aimDistance = null)
   }
   // The archer answers. Blocking, dodging and clearing arrows have visible consequences.
   const archer = world.mechs[2];
-  if (fired && archer && !archer.dead) {
+  if (fired && archer && !archer.dead && !world.practice.study) {
     const patient = world.mechs[3];
     const victim = pilot.ownSkill === 'longevity' && patient?.graceTimer > 0 ? patient : pilot;
     archer.input.attackAimAngle = Math.atan2(victim.y - archer.y, victim.x - archer.x);

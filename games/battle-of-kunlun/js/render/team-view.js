@@ -5,7 +5,7 @@ import { teamAngle } from '../core/valley.js';
 // The simulation, network, replays and skill prediction all share one map.
 // Turn the ground before depth sorting so figures, roofs and text stay upright.
 const turn = p => ({ ...p, x: WORLD_W - p.x, y: WORLD_H - p.y });
-const facing = p => ({ ...turn(p), angle: teamAngle(p.angle, TEAM_RED) });
+const facing = p => ({ ...p, x: WORLD_W - p.x, y: WORLD_H - p.y, angle: teamAngle(p.angle, TEAM_RED) });
 const segment = p => ({
   ...p, x1: WORLD_W - p.x1, y1: WORLD_H - p.y1, x2: WORLD_W - p.x2, y2: WORLD_H - p.y2,
 });
@@ -13,12 +13,12 @@ const segment = p => ({
 // Picking and floating amounts both need a stable source across frames.
 // Rebuilding the projected copy must not give a hit a new trajectory.
 function target(p) {
-  return { ...turn(p), worldActor: p };
+  return { ...p, x: WORLD_W - p.x, y: WORLD_H - p.y, worldActor: p };
 }
 
 function hero(p) {
   return {
-    ...target(p),
+    ...p, x: WORLD_W - p.x, y: WORLD_H - p.y, worldActor: p,
     angle: teamAngle(p.angle, TEAM_RED),
     strideAngle: teamAngle(p.strideAngle, TEAM_RED),
     attackAimAngle: teamAngle(p.attackAimAngle, TEAM_RED),

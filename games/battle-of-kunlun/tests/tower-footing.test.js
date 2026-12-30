@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BEAST_SPACING, HEAD_R } from '../js/core/constants.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { retreatBearing } from '../js/core/siege.js';
-import { createThreatScratch } from '../js/engine/ai-perception.js';
+import { collectLocalThreats, createThreatScratch } from '../js/engine/ai-perception.js';
 import { nearLiveGun, pickBestAngle } from '../js/engine/ai-steering.js';
 import { towerFooting } from '../js/engine/tower-footing.js';
 
@@ -139,4 +139,19 @@ test('a phasing hunter changing lanes keeps a tangent past the old gate instead 
     assert.ok(Math.hypot(unit.x - gun.x, unit.y - gun.y) > gun.attackRange);
   }
   assert.ok(unit.x < gun.x - 200);
+});
+
+test('nearby cover still tests the gate behind it without raycasting waves at unreachable gates', () => {
+  const unit = { id: 'runner', x: 700, y: 750, hp: 39, maxHp: 100, team: 0 };
+  const gate = { kind: 'turret', team: 1, x: 1310, y: unit.y, r: 41, attackRange: 270 };
+  const far = { ...gate, x: 2430, get waveActive() { throw new Error('distant wave queried'); } };
+  const w = { structures: [gate, far], mechs: [unit], zones: [], minions: [] };
+  const threats = createThreatScratch();
+  const sense = () => collectLocalThreats(threats, w, unit, unit.x, unit.y, 700);
+  sense();
+  assert.ok(!nearLiveGun(unit.x, unit.y, threats));
+  assert.ok(nearLiveGun(unit.x + 310, unit.y, threats));
+  gate.waveActive = true;
+  sense();
+  assert.ok(!nearLiveGun(unit.x + 310, unit.y, threats));
 });

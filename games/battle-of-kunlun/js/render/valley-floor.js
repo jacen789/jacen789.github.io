@@ -216,7 +216,7 @@ export function drawArenaDeck(ctx, w, view) {
   const { inView, time } = view;
   const margin = VALLEY_MARGIN;
   const atlas = passSheet();
-  const sheet = !atlas && w.openPasses ? null : terrainSheet(w.state === 'menu' ? 1 : view.terrainPixelScale);
+  const sheet = !atlas && w.openPasses ? null : terrainSheet();
   ctx.save();
   if (sheet) {
     ctx.drawImage(sheet, -margin, -margin, WORLD_W + margin * 2, WORLD_H + margin * 2);
@@ -251,7 +251,10 @@ export function drawRiverSurface(ctx, w, view) {
     ctx.strokeStyle = '#c8fff5a0';
     ctx.beginPath();
     const run = Math.hypot(WORLD_W, WORLD_H) - 260;
-    for (let i = 0; i < run / 22; i++) {
+    // Thin the same glints instead of switching the whole bend off
+    // when one more fighter joins. Keep the ridge clip at every level.
+    const stride = view.crowded || view.detail === false ? 4 : 1;
+    for (let i = 0; i < run / 22; i += stride) {
       const u = (i * 193) % run - run / 2 + 4 * Math.sin(time * 1.4 + i);
       const v = (hashCoords(i, 45) - .5) * riverWidth(u) * 1.75;
       const start = riverPoint(u, v, shineStart);
@@ -429,7 +432,7 @@ function drawReeds(ctx, b, view, field, bodies, growth) {
   // Fireflies emerge around the clump when the rain lets up. Their
   // places depend only on its roots, never on who's in cover.
   const glow = nightInsects(sky, rainfall(sky, b.x, b.y));
-  if (glow > .08 && !reduced) {
+  if (glow > .08 && !reduced && !view.crowded && view.detail !== false) {
     ctx.save();
     for (let i = 0; i < 9; i++) {
       const seed = hashCoords(b.x, b.y, i);

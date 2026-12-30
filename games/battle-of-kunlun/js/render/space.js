@@ -143,11 +143,25 @@ export function fieldTextSize(view, size, minPixels = 10) {
 
 const captionFont = size => '700 ' + size + 'px system-ui, sans-serif';
 
+// Repeated gate and camp captions dominate text measurement. Avoid
+// measuring every frame at the same CSS scale, but invalidate on zoom.
+const metrics = new WeakMap();
 export function captionWidth(ctx, text, size) {
+  let table = metrics.get(ctx);
+  if (!table) metrics.set(ctx, table = new Map());
+  const cached = table.get(text);
+  if (cached && cached.size === size) return cached.width;
   ctx.save();
   ctx.font = captionFont(size);
   const width = ctx.measureText(text).width;
   ctx.restore();
+  if (cached) {
+    cached.size = size;
+    cached.width = width;
+  } else {
+    if (table.size >= 96) table.delete(table.keys().next().value);
+    table.set(text, { size, width });
+  }
   return width;
 }
 

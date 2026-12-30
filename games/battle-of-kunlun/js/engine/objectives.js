@@ -1,7 +1,8 @@
+import { recordNote } from '../core/battle-log.js';
 import { getTeamBase } from '../core/match-score.js';
 export { getTeamBase, remainingJadeHp } from '../core/match-score.js';
 import { creditDamage } from './contribution.js';
-import { publishField } from '../core/field-events.js';
+import { publishField, leaveCue } from '../core/field-events.js';
 import { enterCombat, hiddenInAir } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
@@ -372,7 +373,11 @@ export function stepStructuresAndNeutrals(world, dt) {
         if (lineBlockedByWalls(s.x, s.y, e.x, e.y, world.obstacles)) continue;
 
         if (hiddenInAir(world, e, s.team)) {
-          if (s.lockedTargetId === e.id) publishField(world, 'lostLock', e, 1, e);
+          if (s.lockedTargetId === e.id) {
+            publishField(world, 'lostLock', e, 1, e);
+            const seen = leaveCue(world, 'lostLock', s, e, 1 << e.team);
+            if (seen & (1 << e.team)) recordNote(world, e, 'lostLock');
+          }
           continue;
         }
         const isDivingAlly = provokesTower(world, s, e);

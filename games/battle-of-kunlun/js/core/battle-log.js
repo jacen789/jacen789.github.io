@@ -70,8 +70,14 @@ const witnessed = new Map([
   ['scatter', 'hunt'], ['echo', 'pulse'], ['mound', 'stone'], ['twig', 'stone'], ['shore', 'stone'],
 ]);
 
+// Site reports identify the beast that experienced a change, never
+// an unseen attacker. They belong only to that beast's own side.
+export const SITE_NOTES = Object.freeze({
+  slide: 2.7, sink: 2.6, trample: 3.1, transfer: 3, lostLock: 5, reversal: 5, retaliation: 3.4,
+});
+
 function validNote(actor, event, ground) {
-  if (!isHero(actor)) return false;
+  if (!isHero(actor) || typeof event !== 'string') return false;
   const hero = HERO_ROSTER[actor];
   if (event === 'wetted' || event === 'dried') {
     if (hero.role !== 'mage' || !ground || !isHero(ground.defender)) return false;
@@ -80,7 +86,7 @@ function validNote(actor, event, ground) {
     const advantage = favorsWater(hero.skill) === (event === 'wetted');
     return advantage ? damage >= hp && normal < hp : normal >= hp && damage < hp;
   }
-  return ground === undefined && (soldiers.has(event) || event === 'ultimate' || witnessed.get(event) === hero.skill);
+  return ground === undefined && (Object.hasOwn(SITE_NOTES, event) || soldiers.has(event) || event === 'ultimate' || witnessed.get(event) === hero.skill);
 }
 
 export function recordNote(world, caster, event, point = caster, ground) {
@@ -94,7 +100,7 @@ export function recordNote(world, caster, event, point = caster, ground) {
   const lastHit = soldiers.has(event);
   if (lastHit && caster.kind !== 'local' && caster.kind !== 'remote') return;
   for (const viewer of [TEAM_BLUE, TEAM_RED]) {
-    if (viewer !== team && (lastHit || !rivalWitnessed(world, caster, point))) continue;
+    if (viewer !== team && (lastHit || Object.hasOwn(SITE_NOTES, event) || !rivalWitnessed(world, caster, point))) continue;
     if (event === 'twig' && !seesOffering(point, viewer)) continue;
     if (ground && viewer === team && hiddenFrom(world, point, team)) continue;
     const log = world.battleLogs[viewer];

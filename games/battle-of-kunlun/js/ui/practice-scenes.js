@@ -50,6 +50,11 @@ const scenes = {
 };
 
 export function switchScene(ground) {
+  if (ground.world.practice.study) {
+    ground.settings.bank = false;
+    ground.settings.subject = undefined;
+    return ground.reset();
+  }
   const rival = ground.world.practice.lookout;
   if (rival) {
     performBasicAttack(ground.world, rival, rival.angle);
@@ -87,6 +92,10 @@ function showClearing(ground) {
 }
 
 export function changeTide(ground) {
+  if (ground.world.practice.study) {
+    ground.settings.bank = !ground.settings.bank;
+    return ground.reset();
+  }
   if (ground.world.practice.lookout) {
     ground.settings.skyIndex = ground.world.weather.night ? 0 : 1;
     updateMatchWeather(ground.world.weather, ground.settings.skyIndex ? 90 : 4);
@@ -115,6 +124,11 @@ export function changeTide(ground) {
   } else return;
   ground.reset();
 }
+
+const studyLabels = {
+  slide: ['湿泥', '干岸'], sink: ['松沙', '湿沙'],
+  transfer: ['前后站', '错开站'], trample: ['冲草口', '绕草口'],
+};
 
 export function prepareScene(ground, manual) {
   const { settings } = ground;
@@ -170,6 +184,16 @@ export function prepareScene(ground, manual) {
     document.getElementById('practice-rule').textContent = '';
   }
   document.getElementById('practice-scene').textContent = settings.defending ? '换夔' : scene.action;
+  if (ground.world.practice.study) {
+    const labels = studyLabels[settings.subject];
+    ground.tide.hidden = false;
+    ground.tide.textContent = labels[settings.bank ? 0 : 1];
+    ground.tide.title = '归位并切换到' + ground.tide.textContent;
+    ground.title.textContent = labels[settings.bank ? 1 : 0];
+    ground.help.textContent = ground.hint = keyLabel('Q 夔鼓震地');
+    document.getElementById('practice-scene').textContent = '回河道';
+    document.getElementById('practice-rule').textContent = '';
+  }
   if (ground.world.practice.observation) {
     showClearing(ground);
     document.getElementById('practice-rule').textContent = '';
@@ -188,6 +212,23 @@ export function prepareScene(ground, manual) {
 }
 
 export function sceneFeedback(ground, pilot) {
+  const { practice, mechs, vfxArcs } = ground.world;
+  if (practice.study) {
+    const target = mechs[1];
+    if (target.impulse) practice.push = target.impulse;
+    else if (practice.push) {
+      // Read the actual landing, including a drag or a wall. A miss
+      // must never report the preset's expected outcome.
+      const { startX, startY } = practice.push;
+      const distance = Math.round(Math.hypot(target.x - startX, target.y - startY));
+      const contact = vfxArcs.some(a => a.style === practice.study);
+      ground.help.textContent = ground.hint = contact && practice.study === 'trample' ? '落地压开草口'
+        : contact && practice.study === 'transfer' ? '撞退后排'
+        : '推开 ' + distance + ' 步';
+      practice.push = null;
+    }
+    return true;
+  }
   const rival = ground.world.practice.lookout;
   if (rival) {
     const sky = ground.world.weather;

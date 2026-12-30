@@ -1,6 +1,6 @@
 import { WORLD_H, WORLD_W } from './config.js';
 import { lineBlockedByWalls } from './math.js';
-import { publishField } from './field-events.js';
+import { publishField, leaveCue } from './field-events.js';
 import { reedsAt, dryReeds, STUBBLE, THICKET } from './reeds.js';
 import { isNight, isRaining, valleyWind } from './river-weather.js';
 import { isOnWater, zoneContains, submergedEmber } from './water-surface.js';
@@ -233,6 +233,7 @@ function drift(world, z, dt) {
         // detonation. It only carried fire if it reached a different bed.
         const crossed = (root.x - z.originX) ** 2 + (root.y - z.originY) ** 2 > root.r ** 2;
         ignite(world, root, crossed);
+        if (crossed) leaveCue(world, 'spread', { x: z.originX, y: z.originY }, root);
         return;
       }
     }

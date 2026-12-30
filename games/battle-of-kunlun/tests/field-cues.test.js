@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ARENA_WILDLIFE, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { recordNote, validBattleEntry } from '../js/core/battle-log.js';
+import { leaveCue } from '../js/core/field-events.js';
+import { CUE_LIMIT, CUE_STYLES, isFieldCue } from '../js/core/field-cues.js';
+import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
+import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
+import { observedField } from '../js/render/scouting.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { practiceForNote, selectFieldNotes } from '../js/ui/field-notes.js';
+import { SoundEngine } from '../js/audio/sound-engine.js';
+
+function match(team = 0) {
+  const w = new SimulationWorld();
+  const players = [{ id: 0, team: 0, heroIdx: 2 }, { id: 1, team: 1, heroIdx: 8 }];
+  w.startMultiplayer({ players, localPlayerId: team });
+  w.state = 'playing';
+  return w;
+}
+
+test('a personal encounter outranks generic casts and opens a reproducible two-way drill on either side', () => {
+  for (const team of [0, 1]) for (const subject of ['slide', 'sink', 'trample', 'transfer']) {
+    const w = match(team);
+    const m = w.getLocalMech();
+    w.hasSight = () => true;
+    recordNote(w, m, 'ultimate');
+    recordNote(w, m, subject);
+    recordNote(w, m, subject);
+    const log = w.battleLogs[team];
+    const [note] = selectFieldNotes(log, m);
+    assert.equal(note.target, subject);
+    assert.equal(log.filter(row => row.target === subject).length, 1);
+    assert.ok(validBattleEntry(log.at(-1), 0));
+    assert.ok(!validBattleEntry({ ...log.at(-1), target: [subject] }, 0));
+    assert.ok(!w.battleLogs[1 - team].some(row => row.target === subject));
+    const drill = practiceForNote(note, m);
+    const distances = [];
+    for (const bank of [false, true]) {
+      const world = createPracticeWorld({ ...drill, team, bank });
+      const target = world.mechs[1], x = target.x, y = target.y;
+      const outcomes = [];
+      world.onFieldEvent = event => outcomes.push(event.kind);
+      assert.ok(castPracticeSkill(world, 0));
+      for (let i = 0; i < 12; i++) world.advanceFrame(1 / 30);
+      distances.push(Math.hypot(target.x - x, target.y - y));
+      assert.equal(outcomes.includes(subject), !bank, subject);
+      assert.equal(world.vfxArcs.some(a => a.style === subject), !bank, subject);
+      for (let i = 0; i < 31; i++) world.advanceFrame(1 / 30);
+      assert.ok(!world.vfxArcs.some(isFieldCue));
+    }
+    if (subject === 'slide') assert.ok(distances[0] > distances[1] + 25);
+    if (subject === 'sink' || subject === 'transfer') assert.ok(distances[0] < distances[1] - 25);
+  }
+});
+
+test('sight cannot be recovered for an unwitnessed contact, even after taking over the camera', () => {
+  const w = match();
+  Object.assign(w, { duelMode: false, aiEnabled: true, cinema: {} });
+  const from = { x: 304, y: 400 }, to = { x: 370, y: 437 };
+  w.hasSight = (team, p) => team === 1 || p.x === from.x;
+  leaveCue(w, 'spread', from, to);
+  assert.equal(observedField(w, 0).vfxArcs.length, 1);
+  w.aiEnabled = false;
+  w.hasSight = () => true;
+  assert.equal(observedField(w, 0).vfxArcs.length, 0);
+  assert.equal(observedField(w, 1).vfxArcs.length, 1);
+  w.isMechStealthedFrom = () => true;
+  leaveCue(w, 'transfer', { ...from, team: 1, heroIdx: 7 }, to);
+  w.isMechStealthedFrom = () => false;
+  assert.equal(observedField(w, 0).vfxArcs.length, 0);
+  w.hasSight = (team, p) => p.x !== from.x;
+  assert.equal(observedField(w, 1).vfxArcs.length, 0);
+});
+
+test('bounded strokes use private full and lean packets and clear on fog, including a turned guest', () => {
+  assert.ok(ARENA_WILDLIFE.length < 64);
+  for (const includeSlow of [false, true]) {
+    const host = match(), guest = match(1);
+    const sync = new GuestSyncState();
+    const from = { x: 510, y: 610 }, to = { x: 800, y: 710 };
+    host.hasSight = team => team === 1;
+    for (const style of CUE_STYLES) leaveCue(host, style, from, to);
+    assert.equal(host.vfxArcs.length, CUE_LIMIT);
+    const send = world => decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow }));
+    for (const visible of [true, false]) {
+      host.hasSight = (team, p) => visible || p.x !== to.x;
+      const opts = { includeSlow, sharedCtx: prepareBroadcastContext(host) };
+      assert.equal(encodeWorldSnapshot(host, opts, 0).cues, undefined);
+      const world = encodeWorldSnapshot(host, opts, 1);
+      const packet = send(world);
+      assert.ok(packet && validWorld(packet.world));
+      assert.equal(packet.world.cues?.length, visible ? 6 * CUE_LIMIT : undefined);
+      assert.deepEqual(packet.world.cues, world.cues);
+      sync.applyWorldToSimulation(guest, packet.world, { localId: 1, dt: .04 });
+      const arcs = sceneForTeam(guest, 1).vfxArcs;
+      assert.equal(arcs.length, visible ? CUE_LIMIT : 0);
+      if (!visible) continue;
+      assert.deepEqual([arcs[0].x1, arcs[0].y2], [WORLD_W - from.x, WORLD_H - to.y]);
+      assert.equal(arcs[0].style, 'slide');
+      for (const cues of [[12, 80, 5, 6, 7, 8], [1, 0, 5, 6, 7, 8], [1, 83, 1, 2, 3, 4],
+        [1, 10, 1, 2, WORLD_W + 1, 5], [1, 2, 3], [...world.cues, ...world.cues]]) {
+        assert.equal(validWorld({ ...world, cues }), false);
+        assert.equal(send({ ...world, cues }), null);
+      }
+    }
+  }
+});
+
+test('physical foley is audible once, only for witnessed contacts within the actual framed camera', () => {
+  const w = match();
+  const sound = new SoundEngine(), clips = [];
+  sound.recordings = { strike: (name, ...args) => clips.push([name, args.at(-1).side]) };
+  const renderer = { logicalW: 900, logicalH: 500, camera: { camX: 500, camY: 500, camZoom: 1, team: 0 } };
+  const contact = (style, x, mask, enabled = true) => {
+    w.simTime += 1;
+    w.vfxArcs.length = 0;
+    leaveCue(w, style, { x: 500, y: 500 }, { x, y: 500 }, mask);
+    sound._playContact(w, renderer, enabled);
+    w.vfxArcs = w.vfxArcs.map(a => ({ ...a }));
+    sound._playContact(w, renderer, enabled);
+  };
+  w.hasSight = () => true;
+  contact('slide', 600, 2);
+  contact('trample', 1510, 1);
+  contact('slide', 350, 1, false);
+  contact('slide', 350, 1);
+  contact('transfer', 650, 1);
+  assert.deepEqual(clips.map(c => c[0]), ['wash', 'drum']);
+  assert.ok(clips[0][1] < 0 && clips[1][1] > 0);
+});

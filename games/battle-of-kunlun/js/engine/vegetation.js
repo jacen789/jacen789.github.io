@@ -1,4 +1,5 @@
-import { publishField } from '../core/field-events.js';
+import { recordNote } from '../core/battle-log.js';
+import { publishField, leaveCue } from '../core/field-events.js';
 import { RIPE, THICKET, regrowthRate, stubbleAt, trampleSite } from '../core/reeds.js';
 import { valleyWind } from '../core/river-weather.js';
 import { soilSlip, zoneContains } from '../core/water-surface.js';
@@ -8,6 +9,8 @@ export function flattenUnderfoot(world, body, path) {
   if (!plant) return;
   world.foliage[plant.id] = 28;
   publishField(world, 'trample', plant, 1, body);
+  const seen = leaveCue(world, 'trample', body, plant);
+  if (seen & (1 << body.team)) recordNote(world, body, 'trample');
 }
 
 const WILT_RATE = 36;

@@ -421,6 +421,9 @@ export function refreshImpulse(world, unit) {
     next.force = path.force;
     next.strong = true;
     next.covered = path.covered;
+    next.soil = path.soil;
+    next.onFirmGround = path.onFirmGround;
+    next.witnesses = path.witnesses;
     unit.impulse = next;
   } else if (path.freeX == null) return;
   if (next.freeX != null) {
@@ -473,7 +476,8 @@ export function predictKnockback(world, mech, source, strength, radius, viewer =
   }
   const wet = isOnWater(world, mech, null, viewer);
   const soil = wet ? 0 : soilSlip(world, mech, viewer);
-  let reach = Math.abs(strength) * massFactor(mech) * (wet ? 1.6 : 1 + soil * .24);
+  let onFirmGround = Math.abs(strength) * massFactor(mech);
+  let reach = onFirmGround * (wet ? 1.6 : 1 + soil * .24);
   // An echo can draw a body to its centre, never through it or a wall.
   if (strength < 0) {
     angle = Math.atan2(-hdy, -hdx);
@@ -483,12 +487,15 @@ export function predictKnockback(world, mech, source, strength, radius, viewer =
       const origin = source.r || (source.body ? HEAD_R : 0);
       gap = mech.kind !== 'minion' && origin ? r + origin + 2 : r * .5;
     }
-    reach = Math.min(reach, Math.max(0, Math.hypot(hdx, hdy) - gap));
+    const limit = Math.max(0, Math.hypot(hdx, hdy) - gap);
+    reach = Math.min(reach, limit);
+    onFirmGround = Math.min(onFirmGround, limit);
   }
   if (reach <= .5) return null;
   const end = impulsePath(world, mech, angle, reach, strength > 0, viewer, departing, 0);
   end.wet = wet;
   end.soil = soil;
+  if (soil) end.onFirmGround = onFirmGround;
   if (viewer != null && end.blocker) end.transfer = nextImpulse(world, end, end, viewer);
   return end;
 }

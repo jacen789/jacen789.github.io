@@ -328,7 +328,8 @@ export function drawRiverWeather(ctx, w, view) {
     // when a long skill pulls the camera out. Only the visible tiles draw.
     const halfW = view.width / (2 * view.camera.camZoom);
     const halfH = view.height / (2 * view.camera.camZoom * GROUND_SCALE);
-    for (let i = 0; i < 190; i++) {
+    const drops = view.crowded || view.detail === false ? 84 : 190;
+    for (let i = 0; i < drops; i++) {
       const fall = time * 1.8 + hashCoords(i, 238), lap = Math.floor(fall);
       const f = fall - lap;
       const x0 = firstDrop(hashCoords(i, lap) * 1500, camX - halfW - 74, 1500);

@@ -26,7 +26,7 @@ async function readSheet(sheet) {
       const response = await fetch(sheet.url, { signal: sheet.abort.signal });
       if (response.ok) {
         const blob = await response.blob();
-        if (!sheet.abort.signal.aborted) return await createImageBitmap(blob);
+        if (!sheet.abort.signal.aborted) return await createImageBitmap(blob, sheet.decodeSize);
       }
     } catch {
       // WebP in a Blob is unsupported by some embedded browsers.
@@ -36,10 +36,11 @@ async function readSheet(sheet) {
 }
 
 export class SpriteSheet {
-  constructor(url, { shared = false, deferred = false } = {}) {
+  constructor(url, { shared = false, deferred = false, decodeSize } = {}) {
     this.id = nextId++;
     this.url = url;
     this.shared = shared;
+    this.decodeSize = decodeSize;
     this.source = null;
     this.pending = null;
     this.abort = new AbortController();

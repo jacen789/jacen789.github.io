@@ -1,9 +1,10 @@
 import { flattenUnderfoot } from './vegetation.js';
 import { strikeRidge } from './mountain-work.js';
-import { publishField } from '../core/field-events.js';
+import { recordNote } from '../core/battle-log.js';
+import { publishField, leaveCue, witnessesAt } from '../core/field-events.js';
 import { scatterDust } from '../core/world-reactions.js';
 import { inTowerFire, towerCover } from '../core/siege.js';
-import { hiddenFrom, hiddenInAir } from '../core/team-sight.js';
+import { hiddenInAir } from '../core/team-sight.js';
 import { alertRadius, nestKeeper } from '../core/wild-strike.js';
 import { BEAST_SPACING, HEAD_R } from '../core/constants.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
@@ -29,9 +30,7 @@ export function startImpulse(world, unit, path, sourceId = null) {
       }
     }
   }
-  if (Math.abs(path.soil) > .25 && dx * dx + dy * dy > 24 ** 2) {
-    publishField(world, path.soil > 0 ? 'slide' : 'sink', unit, Math.abs(path.soil), unit);
-  }
+  if (world && Math.abs(path.soil) > .25) path.witnesses = witnessesAt(world, unit);
   unit.impulse = path;
   if (field) {
     unit.pushX = dx;
@@ -116,10 +115,27 @@ function disturbNests(world, unit, other) {
   }
 }
 
+// Compare the settled distance to the same push on firm ground. A
+// body, a wall or the centre of a pull can erase the difference.
+function showFooting(world, unit, path) {
+  if (path.witnesses == null) return;
+  const distance = Math.hypot(unit.x - path.startX, unit.y - path.startY);
+  if (distance <= 24) return;
+  const slide = path.soil > 0;
+  if (slide ? distance - path.onFirmGround < 4 :
+    path.onFirmGround - path.force < 4 || distance < path.force - 1 || path.wall || path.blocker) return;
+  const kind = slide ? 'slide' : 'sink';
+  publishField(world, kind, unit, Math.abs(path.soil), unit);
+  leaveCue(world, kind, { x: path.startX, y: path.startY }, unit, path.witnesses);
+  recordNote(world, unit, kind);
+}
+
 export function finishImpulse(world, unit) {
   const path = unit.impulse;
   unit.impulse = null;
-  if (!world || !path?.strong || !holdsGround(unit) || unit.alive === false) return;
+  if (!world || !path || !holdsGround(unit) || unit.alive === false) return;
+  showFooting(world, unit, path);
+  if (!path.strong) return;
   // Only a real landing can flatten a stand. Crossing it on foot,
   // previewing a shove, or stopping short against a wall leaves it alone.
   flattenUnderfoot(world, unit, path);
@@ -133,6 +149,8 @@ export function finishImpulse(world, unit) {
     const next = nextImpulse(world, path, unit);
     if (next && startImpulse(world, other, next)) {
       publishField(world, 'transfer', other, next.force, other);
+      const seen = leaveCue(world, 'transfer', unit, other);
+      if (seen & (1 << other.team)) recordNote(world, other, 'transfer');
     }
   } else if (meetsWall(world, unit, path.wall)) {
     if (unit.alive == null) {
@@ -146,12 +164,7 @@ export function finishImpulse(world, unit) {
     } else {
       unit.atkCd = Math.max(unit.atkCd || 0, .14);
     }
-    let mask = 0;
-    for (let side = 0; side < 2; side++) {
-      if (unit.team === side || (unit.alive == null ? !hiddenFrom(world, unit, side)
-        : world.hasSight?.(side, unit) !== false)) mask |= 1 << side;
-    }
-    scatterDust(world, unit, mask);
+    scatterDust(world, unit, witnessesAt(world, unit));
     publishField(world, 'wall', unit, path.force, unit);
     const seam = impactSeam(world, path, unit, unit.r || HEAD_R);
     if (seam) strikeRidge(world, seam);

@@ -1,3 +1,4 @@
+import { CUE_STYLES, visibleCue } from '../core/field-cues.js';
 import { ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
 import { submergedEmber } from '../core/valley.js';
 import { quietGround } from '../core/river-weather.js';
@@ -522,6 +523,13 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   if (nuP) out.nuP = nuP;
   const leaves = observedGrowth(world, rival?.team, true);
   if (leaves) out.leaves = leaves;
+  // Never broadcast contact coordinates on the all-player FX channel.
+  // Only the viewing side receives both witnessed, still visible ends.
+  if (rival) for (const arc of world.vfxArcs || []) {
+    if (arc.witnesses == null || !visibleCue(world, rival.team, arc)) continue;
+    (out.cues ??= []).push(CUE_STYLES.indexOf(arc.style), Math.max(1, rnd(arc.life * 100)),
+      rnd(arc.x1), rnd(arc.y1), rnd(arc.x2), rnd(arc.y2));
+  }
   if (rival) maskCamps(world, rival.team, out, screened);
   if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
   return out;

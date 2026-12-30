@@ -340,7 +340,6 @@ export class GameRenderer {
       // Practice can freeze its simulation while the player aims.
       layers: this._layers, traces: this._traces, surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveVisible: viewState.objectiveVisible,
-      terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       plateCover: this._plateCover, popupTracks: this._popupTracks, passMotion: this._passMotion,
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, localInBrush: Boolean(local && (world.isMechInBush?.(local) || coverAt(world, local))),
