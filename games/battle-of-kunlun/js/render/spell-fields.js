@@ -263,7 +263,7 @@ function drawAir(ctx, z, view) {
     return;
   }
   if (z.kind === 'cinder') {
-    const sign = Math.sign(valleyWind(view.world.weather, z.x, z.y));
+    const sign = Math.sign(valleyWind(view.world.weather, z.x, z.y, true));
     const dx = sign * (view.reduced ? 2.2 : 5);
     for (let i = 4; i >= 0; i--) {
       const x = z.x - dx * i, y = z.y + dx * i - 7;

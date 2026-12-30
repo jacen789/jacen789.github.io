@@ -27,7 +27,7 @@ export function appendCue(arcs, style, x1, y1, x2, y2, witnesses, life = CUE_LIF
 // completed turn earns a live line. The quieter ones need a fight in
 // the frame and are best read on the second viewing.
 export const TURNS = Object.freeze({
-  reversal: { weight: 98, line: '白雾藏身 · 回首破敌', lead: '藏身白汽', result: '回身反击' },
+  reversal: { weight: 98, line: '白汽藏身 · 出雾破敌', lead: '藏身白汽', result: '出雾破敌' },
   lostLock: { weight: 92, line: '白汽漫门 · 追光已断', lead: '追光逼近', result: '借雾断锁' },
   unbrace: { weight: 88, line: '阵脚一散 · 门前无援', lead: '门前有援', result: '一撞解围' },
   spread: { weight: 68, line: '风送飞星 · 苇岸相燃', lead: '上风起火', result: '飞星点苇' },

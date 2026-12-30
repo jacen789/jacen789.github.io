@@ -76,7 +76,7 @@ export function drawBattlefield(ctx, w, view) {
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawSnowTracks(ctx, view);
-  if (w.vfxArcs?.length) drawFieldCues(ctx, w.vfxArcs, view);
+  const contact = w.vfxArcs?.length && drawFieldCues(ctx, w.vfxArcs, view);
   drawFieldObjects(ctx, w, view, bodies);
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
@@ -178,6 +178,7 @@ export function drawBattlefield(ctx, w, view) {
     if (cover) ctx.restore();
     if (draw === drawHero) view.behindGate.push(body);
   }
+  if (contact) drawFieldCues(ctx, w.vfxArcs, view, true);
   for (const unit of w.minions || []) {
     if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawShellImpact(ctx, unit, view);
   }

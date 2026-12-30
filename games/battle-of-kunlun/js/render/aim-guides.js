@@ -60,12 +60,24 @@ function loftGuide(ctx, start, end, color, team) {
   ctx.restore();
 }
 
+// One potential downwind landing per gesture. A real interception
+// can still detonate a projectile before the projected ground contact.
+function sparkGuide(ctx, world, p, radius, team, delay) {
+  const next = forecastSpread(world, p, radius, team, delay);
+  if (!next) return false;
+  ctx.save();
+  ctx.setLineDash([9, 12]);
+  arrow(ctx, p, next, '#ffce76', 4);
+  ctx.restore();
+  return true;
+}
+
 function volley(ctx, world, pilot, spec, sk, angle, view) {
   const tier = getMechTier(pilot);
   const hunting = sk.id === 'sniper';
   const fish = spec.id === 'barrage_q' || spec.id === 'barrage';
   const count = fish ? tier.barrageCount || SKILL_CONFIG.barrageCount : sk.count || 1;
-  let focusVisible = false;
+  let focusVisible = false, spark = false;
   for (let i = 0; i < count; i++) {
     const start = volleyPath(world, pilot, sk, angle, i, count, spec.range);
     const radius = spec.radius || sk.radius || SKILL_CONFIG.barrageRadius;
@@ -77,6 +89,10 @@ function volley(ctx, world, pilot, spec, sk, angle, view) {
     } : world;
     const end = shotEnd(path, start, start.angle, start.range, radius,
       spec.wallPierce, hunting ? 16 : 12, sk.basic || fish || hunting ? pilot.team : null);
+    if (!spark && sk.explosive && world.weather?.condition === 'wind') {
+      const blast = Math.round((sk.blastRadius || 96) * tier.scale);
+      spark = sparkGuide(ctx, world, end, blast, pilot.team, end.dist / spec.projSpeed);
+    }
     if (sk.focus && i === Math.floor(count / 2)) focusVisible = end.dist >= sk.focus;
     const width = sk.basic ? 6 : count === 1 ? 14 : sk.focus ? 5 : 7;
     if (hunting) swoopTracks(ctx, start, end, radius, SELF);
@@ -287,13 +303,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
       if (dry.length) outlineEchoes(ctx, dry, r, '#ffb450');
       // One dotted downwind seam, not three competing range markers.
       if (world.weather?.condition === 'wind') for (const p of dry) {
-        const next = forecastSpread(world, p, r, pilot.team, SKILL_CONFIG.blazeArmTime);
-        if (!next) continue;
-        ctx.save();
-        ctx.setLineDash([9, 12]);
-        arrow(ctx, p, next, '#ffce76', 4);
-        ctx.restore();
-        break;
+        if (sparkGuide(ctx, world, p, r, pilot.team, SKILL_CONFIG.blazeArmTime)) break;
       }
       for (const p of dry) {
         const root = dryReeds(world, p, pilot.team);

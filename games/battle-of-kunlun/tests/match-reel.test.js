@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { leaveCue } from '../js/core/field-events.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { observedField } from '../js/render/scouting.js';
 import { MatchReel, memoryScene, projectMemory } from '../js/render/match-reel.js';
@@ -198,4 +199,34 @@ test('the editor ignores unseen evidence even when its two ends later enter the 
   projectMemory(scene, 0, false);
   assert.equal(scene.vfxArcs.length, 0);
   assert.ok(!scene.caption);
+});
+
+test('the setup follows the recorded plume, never a missing one or a later cloud at the kill', () => {
+  for (const visible of [false, true]) {
+    const { w, pilot, rival, tape, save } = pair();
+    w.hasSight = () => true;
+    for (let i = 0; i < 115; i++) {
+      w.zones = (visible && i >= 27 && i <= 34 || i >= 40) ? [{
+        kind: 'steam', team: -1, x: i >= 40 ? rival.x : pilot.x, y: pilot.y,
+        life: 1.3, delay: 0, radius: 85,
+      }] : [];
+      if (i === 60) leaveCue(w, 'reversal', pilot, rival);
+      if (i === 61) w.vfxArcs.length = 0;
+      save(i / 10);
+    }
+    assert.equal(tape.best.turn, 'reversal');
+    const s = memoryScene(tape);
+    s.simTime = 2.5;
+    projectMemory(s, 0, false);
+    assert.equal(s.caption, '');
+    s.simTime = 3;
+    projectMemory(s, 0, false);
+    assert.equal(!!s.caption, visible);
+    s.simTime = 5;
+    projectMemory(s, 0, false);
+    assert.equal(s.caption, '');
+    s.simTime = 6.6;
+    projectMemory(s, 0, false);
+    assert.equal(s.caption, '出雾破敌');
+  }
 });

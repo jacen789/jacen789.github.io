@@ -306,6 +306,27 @@ function readUnits(scene, section, frame, next, ratio) {
   }
 }
 
+// Look for the recorded plume at the first endpoint, once on opening.
+// An inference about a kill cannot fill a missing shot or recover fog.
+function mistLead(scene) {
+  const { best, peak, times } = scene.reel;
+  const x = best.x - best.dx / 2, y = best.y - best.dy / 2;
+  const section = groups.find(g => g.key === 'zones');
+  for (let i = 0; i < peak; i++) {
+    const before = times[peak] - times[i];
+    if (before > 3.2) continue;
+    // Don't flash a line if there is no readable beat before contact.
+    if (before < 1.6) break;
+    readUnits(scene, section, i * words, i * words, 0);
+    for (const z of scene.zones) {
+      if (z.kind === 'steam' && (x - z.x) ** 2 + (y - z.y) ** 2 <= (z.radius + 2) ** 2) {
+        return before;
+      }
+    }
+  }
+  return null;
+}
+
 export function memoryScene(reel) {
   const pilot = { team: reel.team, dead: true, id: -1, angle: 0 };
   const scene = {
@@ -322,6 +343,8 @@ export function memoryScene(reel) {
     scene.pools[key] = {};
   }
   scene.pools.neutrals = ARENA_WILDLIFE.map(c => ({ ...c, homeX: c.x, homeY: c.y }));
+  scene.plume = reel.best.turn === 'reversal' ? mistLead(scene) : 0;
+  scene.zones.length = 0;
   return scene;
 }
 
@@ -367,10 +390,13 @@ export function projectMemory(scene, dt, reduced) {
     const age = scene.simTime - times[peak];
     // No subtitle on contact. Give the image and its sound a clean
     // beat, then let the second line recede before returning to play.
-    scene.caption = age > -2.8 && age < -.67 ? story.lead :
+    const lead = Math.max(0, (scene.plume || 0) - 1.42);
+    const begin = scene.plume || 2.8;
+    const end = scene.plume ? Math.max(.5, begin - 1.6) : .67;
+    scene.caption = scene.plume != null && age >= -begin && age < -end ? story.lead :
       age >= .18 && age < 1.88 ? story.result : '';
-    const pan = (ease(clamp((age + 1.42) / 2.2, 0, 1)) - .5) * .56;
-    const hold = 4 * clamp((3.4 - Math.abs(age)) / 1.8, 0, 1);
+    const pan = (ease(clamp((age + 1.42 + lead) / (2.2 + lead), 0, 1)) - .5) * .68;
+    const hold = 4 * clamp((3.4 - Math.max(age, -age - lead)) / 1.8, 0, 1);
     x += (best.x + pan * best.dx) * hold;
     y += (best.y + pan * best.dy) * hold;
     weight += hold;

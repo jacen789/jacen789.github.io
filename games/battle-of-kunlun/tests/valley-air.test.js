@@ -4,13 +4,15 @@ import { ARENA_BUSHES, HERO_ROSTER, SKILL_CONFIG, getHeroKit } from '../js/core/
 import { fanFire } from '../js/engine/ai-skills.js';
 import { fireSteps, getSkillAimSpec, volleyPath } from '../js/core/skill-targeting.js';
 import { hiddenFrom, pilotSight } from '../js/core/team-sight.js';
-import { valleyWind, windReach } from '../js/core/river-weather.js';
+import { updateMatchWeather, valleyWind, windReach } from '../js/core/river-weather.js';
 import { heroFiringRange } from '../js/engine/team-play.js';
 import { forecastSpread, atRiskFromWind, brushAt, coverAt, heatContact, kindle, litGround, strikeLight } from '../js/core/world-reactions.js';
 import { stubbleAt } from '../js/core/reeds.js';
 import { basicAttackPlan, performBasicAttack } from '../js/engine/basic-attack.js';
 import { dropBlazeMine, stepBlazeZones } from '../js/engine/hazards.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
+import { stepBarrageArrows } from '../js/engine/projectiles.js';
+import { drawAimGuides } from '../js/render/aim-guides.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
 import { shelterAhead } from '../js/engine/ai-perception.js';
 import { SimulationWorld } from '../js/engine/world.js';
@@ -332,5 +334,71 @@ test('a visible flank lets an actual fire cast catch a reed belt without giving 
     }
     assert.deepEqual(ignited[0], [root.x, root.y]);
     assert.ok(ignited.length > 1 && new Set(ignited.map(p => p.join(','))).size === ignited.length);
+  }
+});
+
+test('two observed gusts reach dry reeds or turn to steam as the rain arrives on either bank', () => {
+  // Two landings observed in ordinary games. Replay their changing
+  // gusts, not a constant tailwind or an artificial row of fuel.
+  for (const team of [0, 1]) for (const [time, x, y, r] of [[17.9, 1323, 1995, 104], [267.4, 1257, 2022, 122]]) {
+    const { w, run } = valley(team);
+    const bank = ARENA_BUSHES[team];
+    const fire = { x: team ? 3600 - x : x, y: team ? 3600 - y : y, r };
+    w.hasSight = () => true;
+    w.simTime = time;
+    updateMatchWeather(w.weather, time);
+    const shower = time === 17.9, before = { ...w.weather };
+    assert.equal(valleyWind(w.weather, bank.x, bank.y, true), 0);
+    const sign = team ? -1 : 1;
+    const x1 = bank.x - sign * 70, y1 = bank.y + sign * 70;
+    assert.equal(valleyWind(w.weather, x1, y1), 0, 'footing and launch stay still');
+    assert.ok(valleyWind(w.weather, x1, y1, true) * sign > 0);
+    assert.equal(forecastSpread(w, fire, r, team), shower ? undefined : bank);
+    assert.deepEqual(w.weather, before);
+    const events = [];
+    w.onFieldEvent = e => events.push(e.kind);
+    kindle(w, fire);
+    for (let i = 1; i <= 96; i++) {
+      updateMatchWeather(w.weather, time + i / 60);
+      run(1);
+    }
+    assert.equal(!!stubbleAt(w, bank), !shower, team + ' at ' + time);
+    assert.equal(events.includes('steam'), shower);
+    assert.equal(events.filter(k => k === 'spread').length, shower ? 0 : 1);
+    assert.ok(!stubbleAt(w, ARENA_BUSHES[1 - team]));
+  }
+});
+
+test('one dotted path for the pair of fireballs reaches the same stand as the actual flight', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, run } = valley(team, 'blaze');
+    Object.assign(pilot, { x: team ? 1942 : 1658, y: team ? 2037 : 1563 });
+    w.simTime = 266.65;
+    updateMatchWeather(w.weather, w.simTime);
+    w.mechs = [pilot];
+    w.neutrals = [];
+    const angle = team ? -Math.PI / 4 : Math.PI * .75;
+    const stand = ARENA_BUSHES[team];
+    const marks = [];
+    const ctx = new Proxy({ globalAlpha: 1, setLineDash(t) { marks.push(t.join(',')); } },
+      { get: (o, k) => o[k] ?? (() => ctx) });
+    function preview() {
+      marks.length = 0;
+      drawAimGuides(ctx, w, pilot, { slot: 0, angle, manual: true }, undefined, { camera: { team } });
+      return marks.filter(m => m === '9,12').length;
+    }
+    w.hasSight = (_, p) => p !== stand;
+    assert.equal(preview(), 0);
+    w.hasSight = () => true;
+    assert.equal(preview(), 1);
+    assert.equal(w.zones.length, 0);
+    assert.ok(activateHeroSkill(w, pilot, 0, angle));
+    assert.equal(w.barrageArrows.length, 2);
+    for (let i = 0; i < 150; i++) {
+      updateMatchWeather(w.weather, w.simTime + 1 / 60);
+      stepBarrageArrows(w, 1 / 60);
+      run(1);
+    }
+    assert.ok(stubbleAt(w, stand));
   }
 });

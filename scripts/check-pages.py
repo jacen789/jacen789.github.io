@@ -2896,9 +2896,17 @@ def check_hillsides(browser, base):
         # live, the pilot still inside range and the contact unforced.
         page.evaluate("""() => {
             const app = window.__BATTLE_OF_KUNLUN__, w = app.world, m = w.getLocalMech();
+            w.battleLogs[m.team].push({kind: 'note', at: 5, team: m.team, actor: m.heroIdx, target: 'exposed'});
+            app.hud.showGameOver(w);
+        }""")
+        assert '显形' in page.locator('#go-note-lesson').inner_text()
+        assert page.locator('#go-note-try').inner_text() == '试断锁'
+        page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, w = app.world, m = w.getLocalMech();
             w.battleLogs[m.team].push({kind: 'note', at: 6, team: m.team, actor: m.heroIdx, target: 'lostLock'});
             app.hud.showGameOver(w);
         }""")
+        assert '截断' in page.locator('#go-note-lesson').inner_text()
         press(page, '#go-note-try', True)
         page.wait_for_function(APP + '?.practice?.world?.practice?.study === "lostLock"')
         for expected in ['借雾断锁', '追光命中']:

@@ -2,7 +2,7 @@ import { WORLD_H, WORLD_W } from './config.js';
 import { lineBlockedByWalls } from './math.js';
 import { publishField, leaveCue } from './field-events.js';
 import { reedsAt, dryReeds, STUBBLE, THICKET } from './reeds.js';
-import { isNight, isRaining, valleyWind } from './river-weather.js';
+import { isNight, isRaining, updateMatchWeather, valleyWind } from './river-weather.js';
 import { isOnWater, zoneContains, submergedEmber } from './water-surface.js';
 
 // These neutral footprints have no owner, victim set, damage or team bonus.
@@ -143,7 +143,7 @@ export function atRiskFromWind(world, root, team) {
   for (let i = 0; i < world.zones?.length; i++) {
     const z = world.zones[i];
     if (z.kind !== 'cinder' || z.life <= 0 || world.hasSight?.(team, z) === false) continue;
-    const flow = valleyWind(world.weather, z.x, z.y);
+    const flow = valleyWind(world.weather, z.x, z.y, true);
     const x = root.x - z.x, y = root.y - z.y;
     const reach = root.r + AIR.cinder.radius;
     const along = (x - y) * Math.SQRT1_2 * Math.sign(flow);
@@ -155,9 +155,16 @@ export function atRiskFromWind(world, root, team) {
   return false;
 }
 
-// A prediction traces the same two edges at today's wind, using only
-// the viewer's ground. Never reserve a destination: the next shower,
-// an opening in the ridge or a changing gust can still stop a spark.
+// The two launch edges share a public clock. Only today's visible
+// ground is knowable. A drill may instead hold the sky still.
+const nextSky = {};
+function forecastClock(world) {
+  if (world.practice || !Number.isFinite(world.simTime) || !(world.weather.conditionLeft > 0)) return null;
+  const sky = updateMatchWeather(nextSky, world.simTime);
+  return sky.condition === 'wind' && Math.abs(sky.conditionLeft - world.weather.conditionLeft) < .05
+    ? world.simTime : null;
+}
+
 const forecast = { kind: 'cinder', x: 0, y: 0, life: 0 };
 export function forecastSpread(world, at, width, team, delay = 0) {
   if (world.weather?.condition !== 'wind' || (team !== 0 && team !== 1) ||
@@ -165,7 +172,8 @@ export function forecastSpread(world, at, width, team, delay = 0) {
   // At ignition the first root will already be bare. Cast from its
   // rim after the brief lift, ignoring only that root in the dry sweep.
   const root = dryReeds(world, at, team);
-  return castCinders(world, root || at, root?.r ?? width, team, root, delay);
+  const launch = delay + (root ? AIR.cinder.liftDelay : 0);
+  return castCinders(world, root || at, root?.r ?? width, team, root, launch);
 }
 
 export function liftCinders(world, at, width) {
@@ -173,8 +181,11 @@ export function liftCinders(world, at, width) {
 }
 
 function castCinders(world, at, width, viewer, root = null, delay = 0) {
-  const flow = valleyWind(world.weather, at.x, at.y);
-  if (Math.abs(flow) < .18 || isRaining(world.weather, at) || isOnWater(world, at, null, viewer)) return;
+  const clock = viewer == null ? null : forecastClock(world);
+  const start = clock == null ? null : clock + delay;
+  const sky = start == null ? world.weather : updateMatchWeather(nextSky, start);
+  const flow = valleyWind(sky, at.x, at.y);
+  if (Math.abs(flow) < .18 || isRaining(sky, at) || isOnWater(world, at, null, viewer)) return;
   if (viewer == null) at.lofted = true;
   // Fly from opposite edges of a clump, always with the air. No target
   // lookup or homing. Either path can be stopped by a different obstacle.
@@ -187,10 +198,9 @@ function castCinders(world, at, width, viewer, root = null, delay = 0) {
     if (viewer != null) {
       forecast.x = probe.x;
       forecast.y = probe.y;
-      const launch = delay + (root ? AIR.cinder.liftDelay : 0);
       const wind = world.weather.conditionLeft ?? Infinity;
-      forecast.life = Math.min(AIR.cinder.duration, wind - launch);
-      const plant = drift(world, forecast, forecast.life, viewer, root);
+      forecast.life = Math.min(AIR.cinder.duration, wind - delay);
+      const plant = drift(world, forecast, forecast.life, viewer, root, start);
       if (plant && (plant.x - at.x) ** 2 + (plant.y - at.y) ** 2 > plant.r ** 2) return plant;
       continue;
     }
@@ -214,7 +224,7 @@ export function kindle(world, fire) {
   }
 }
 
-function drift(world, z, dt, viewer = null, spent = null) {
+function drift(world, z, dt, viewer = null, spent = null, start = null) {
   const ember = z.kind === 'cinder';
   if (ember && (isRaining(world.weather, z) || isOnWater(world, z, null, viewer))) {
     if (viewer == null) heatContact(world, z);
@@ -223,9 +233,15 @@ function drift(world, z, dt, viewer = null, spent = null) {
   }
   // Always sweep the air. A coarse step cannot skip a reed clump or
   // pierce a thin bank, and the same gust slows near the channel.
-  let left = Math.min(z.life, dt);
+  let left = Math.min(z.life, dt), sky = world.weather, next = left;
   while (left > 1e-8) {
-    const flow = valleyWind(world.weather, z.x, z.y);
+    // Refresh only the preview, at 10 Hz. The real spark is already
+    // stepped against the actual weather of each simulation tick.
+    if (start != null && left <= next) {
+      sky = updateMatchWeather(nextSky, start + dt - left);
+      next = left - .099;
+    }
+    const flow = valleyWind(sky, z.x, z.y, ember);
     if (Math.abs(flow) < .01) {
       if (ember) z.life = 0;
       return;
@@ -246,7 +262,7 @@ function drift(world, z, dt, viewer = null, spent = null) {
         z.travel = (z.travel || 0) + Math.abs(advance);
         if (z.travel >= 10) publishField(world, 'drift', z);
       }
-    } else if (isRaining(world.weather, z) || isOnWater(world, z, null, viewer)) {
+    } else if (isRaining(sky, z) || isOnWater(world, z, null, viewer)) {
       if (viewer == null) heatContact(world, z);
       z.life = 0;
       return;
@@ -254,7 +270,10 @@ function drift(world, z, dt, viewer = null, spent = null) {
       // Use the glowing core, never the much larger light halo or
       // the spell's blast radius. Touching the fringe is enough.
       const root = dryReeds(world, z, viewer, AIR.cinder.radius, spent);
-      if (root && viewer != null) return root;
+      if (root && viewer != null) {
+        if (start != null && isRaining(updateMatchWeather(nextSky, start + dt - left), root)) return;
+        return root;
+      }
       if (root) {
         z.life = 0;
         // A gust can ignite the clump under an armed flame before

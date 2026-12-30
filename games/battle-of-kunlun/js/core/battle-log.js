@@ -73,7 +73,7 @@ const witnessed = new Map([
 // Site reports identify the beast that experienced a change, never
 // an unseen attacker. They belong only to that beast's own side.
 export const SITE_NOTES = Object.freeze({
-  slide: 2.7, sink: 2.6, trample: 3.1, transfer: 3, lostLock: 5, reversal: 5, retaliation: 3.4,
+  slide: 2.7, sink: 2.6, trample: 3.1, transfer: 3, lostLock: 5, exposed: 3.6, reversal: 5, retaliation: 3.4,
 });
 
 function validNote(actor, event, ground) {

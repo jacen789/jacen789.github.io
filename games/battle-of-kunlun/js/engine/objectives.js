@@ -3,7 +3,8 @@ import { getTeamBase } from '../core/match-score.js';
 export { getTeamBase, remainingJadeHp } from '../core/match-score.js';
 import { creditDamage } from './contribution.js';
 import { publishField, leaveCue } from '../core/field-events.js';
-import { enterCombat, hiddenInAir } from '../core/team-sight.js';
+import { enterCombat, hiddenInAir, isBrushExposed } from '../core/team-sight.js';
+import { coverAt } from '../core/world-reactions.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { defenseDamage, hasSiegeWave, siegeBonus, towerCover, isTankingTower, provokesTower } from '../core/siege.js';
@@ -424,18 +425,24 @@ export function stepStructuresAndNeutrals(world, dt) {
         if (world.duelMode) world.pushNetFx('towerShot', -1, target.x, target.y, i);
         s.atkCd = Math.max(0, (s.attackInterval || 0.95) + nextAttack);
         if (target.kind === 'minion') damageMinion(world, target, dmg, s.team);
-        else damageMech(
-          world,
-          target,
-          dmg,
-          null,
-          s.kind === 'base' ? '被敌方木禾击倒' : '被敌方开明兽击倒',
-          {
-            ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense', tower: s.kind === 'turret',
-            structureRole: s.kind === 'base' ? 'base' : s.role,
-            color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',
-          }
-        );
+        else {
+          // Read exposure before the hit refreshes it. A nearby scout
+          // alone or a blocked shot isn't evidence of a mistimed retreat.
+          const exposed = s.kind === 'turret' && isBrushExposed(target) && coverAt(world, target);
+          const hit = damageMech(
+            world,
+            target,
+            dmg,
+            null,
+            s.kind === 'base' ? '被敌方木禾击倒' : '被敌方开明兽击倒',
+            {
+              ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense', tower: s.kind === 'turret',
+              structureRole: s.kind === 'base' ? 'base' : s.role,
+              color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',
+            }
+          );
+          if (exposed && hit.dmg > 0) recordNote(world, target, 'exposed');
+        }
         if (world.state !== 'playing') return;
       }
     }

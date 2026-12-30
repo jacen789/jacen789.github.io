@@ -196,13 +196,16 @@ export function sunshine(sky, x, y) {
 
 // Sign in the (x - y) direction. The two banks slope down toward
 // the same channel. The calm strip follows its meanders and width.
-export function valleyWind(sky, x, y) {
+export function valleyWind(sky, x, y, aloft = false) {
   if (sky?.condition !== 'wind') return 0;
   const u = (x + y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
   const v = (y - x) * Math.SQRT1_2;
   const bank = Math.abs(v - riverBend(u)) - riverWidth(u);
-  if (bank <= 144) return 0;
-  return Math.sign(v) * sky.strength * ramp(bank, 144, 340) * exposure(u, v);
+  // Footing and takeoff stay calm on the flat. Above the reeds the
+  // same wind can still carry a spark almost to the water's edge.
+  const calm = aloft ? 32 : 144;
+  if (bank <= calm) return 0;
+  return Math.sign(v) * sky.strength * ramp(bank, calm, calm + 196) * exposure(u, v);
 }
 
 // The cross-valley component is symmetric under a half turn. A loose

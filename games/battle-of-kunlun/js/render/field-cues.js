@@ -43,20 +43,30 @@ function scatter(ctx, t) {
 }
 
 function collision(ctx, t) {
+  // A taper along the incoming force, with two flecks thrown back.
+  // Two contacts can overlap. Avoid a stack of direction markers.
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  for (let i = 0; i < 2; i++) {
-    const x = -37 + 22 * i + t * 17;
-    ctx.moveTo(x, -19);
-    ctx.lineTo(x + 12, 0);
-    ctx.lineTo(x, 19);
+  const tip = 7 + t * 9;
+  ctx.moveTo(-55 + t * 31, 1);
+  ctx.lineTo(-3, -5);
+  ctx.lineTo(tip, -1);
+  ctx.lineTo(-1, 5);
+  ctx.closePath();
+  for (let side = -1; side <= 1; side += 2) {
+    const y = side * (9 + t * 12);
+    ctx.moveTo(0, y);
+    ctx.lineTo(-14, y + side * 2);
+    ctx.lineTo(-23 + side * 6, y + side * 20);
+    ctx.closePath();
   }
-  ctx.strokeStyle = '#67341a';
-  ctx.lineWidth = 8;
-  ctx.stroke();
-  ctx.strokeStyle = '#ffedac';
+  ctx.strokeStyle = '#613617';
   ctx.lineWidth = 4;
   ctx.stroke();
+  ctx.fillStyle = '#ffdf83';
+  ctx.fill();
+  ctx.fillStyle = '#fff6cb';
+  ctx.fillRect(-6, -3, 9, 6);
 }
 
 function claw(ctx, t) {
@@ -106,17 +116,26 @@ function sparks(ctx, length, t) {
   }
 }
 
-export function drawFieldCues(ctx, arcs, view) {
+// Tracks lie on the ground. Claws and transferred force flash in
+// front of the contacting bodies, below the gate beam and nameplates.
+export function drawFieldCues(ctx, arcs, view, raised = false) {
+  let pending = false;
   for (const arc of arcs) {
     if (!isFieldCue(arc) || !view.inView(arc.x2, arc.y2, 70)) continue;
+    const contact = arc.style === 'transfer' || arc.style === 'retaliation';
+    if (raised !== contact) {
+      if (contact) pending = true;
+      continue;
+    }
     const age = 1 - arc.life / arc.maxLife;
+    if (raised && age >= .65) continue;
     const t = view.reduced ? .62 : 1 - (1 - age) ** 3;
     const dx = arc.x2 - arc.x1, dy = arc.y2 - arc.y1;
     const length = Math.hypot(dx, dy);
     ctx.save();
     ctx.translate(arc.x2, arc.y2);
     if (length) ctx.rotate(Math.atan2(dy, dx));
-    ctx.globalAlpha *= Math.min(.94, (1 - age) * 1.6);
+    ctx.globalAlpha *= raised ? Math.min(.95, (.65 - age) * 2) : Math.min(.94, (1 - age) * 1.6);
     switch (arc.style) {
       case 'slide': case 'sink': furrow(ctx, length, arc.style === 'slide'); break;
       case 'trample': scatter(ctx, t); break;
@@ -128,4 +147,5 @@ export function drawFieldCues(ctx, arcs, view) {
     }
     ctx.restore();
   }
+  return pending;
 }
