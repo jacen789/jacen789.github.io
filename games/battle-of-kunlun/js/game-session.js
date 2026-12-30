@@ -1,13 +1,13 @@
 import { bindPlaySettings } from './ui/play-settings.js';
 import { bindKeyLayout } from './ui/key-layout.js';
 import { LESSON_KEYS } from './engine/lesson-steps.js';
-import { SOLO_LEVELS } from './core/battle-guide.js';
 import { bindLessonLibrary } from './ui/lesson-library.js';
 import { bindPreparation } from './ui/preparation.js';
 import {
   AI_STANCES,
   CAMERA_VIEW_MODES,
   HERO_ROSTER,
+  SOLO_LEVELS,
   SPEED_LEVELS,
   STORAGE_KEYS,
   TEAM_BLUE,

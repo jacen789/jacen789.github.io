@@ -18,6 +18,7 @@ import {
   nextBasicRange,
   MAX_ARENA_MECHS,
   MECH_BASE_SPEED,
+  SOLO_LEVELS,
   SPEED_LEVELS,
   TEAM_BLUE,
   TEAM_RED,
@@ -28,7 +29,7 @@ import { computeMechSpeed, createMech } from './unit.js';
 import { healMech, syncMechMaxHp } from './combat.js';
 import { getBasicAttackConfig, performBasicAttack, selectBasicAim } from './basic-attack.js';
 import { offerCover, recordAssistHit } from './solo-assist.js';
-import { isAssisted, SOLO_LEVELS } from '../core/battle-guide.js';
+import { isAssisted } from '../core/battle-guide.js';
 import {
   destroyDecoy as destroyDecoyImpl,
   detonateBlazeMine as detonateBlazeMineImpl,
@@ -381,6 +382,7 @@ export class SimulationWorld {
     this.pendingSpawns = [];
     this.portals = [];
     this.bushes = ARENA_BUSHES;
+    this.foliage = new Uint8Array(this.bushes.length).fill(255);
     this.openPasses = 0;
     this.obstacles = ARENA_OBSTACLES;
     this.bases = ARENA_BASES;

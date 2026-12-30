@@ -471,7 +471,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
 
     let openPasses = 0;
     let stH = [];
-    let nu = [];
+    let nu = [], leaves;
     const hunts = [];
     if (hasMoba) {
       openPasses = u8();
@@ -480,7 +480,14 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       stH = new Array(stHCount);
       for (let i = 0; i < stHCount; i++) stH[i] = u16();
       if (off < len) {
-        const nuCount = u8();
+        const header = u8(), nuCount = header & 127;
+        if (header & 128) {
+          const count = u8();
+          if (!count || count > ARENA_BUSHES.length) return null;
+          leaves = new Array(count * 2);
+          for (let i = 0; i < leaves.length; i++) leaves[i] = u8();
+          if (!validLeaves(leaves)) return null;
+        }
         if (nuCount > ARENA_WILDLIFE.length) return null;
         nu = new Array(nuCount * 4);
         for (let i = 0; i < nuCount; i++) {
@@ -662,6 +669,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, openPasses, nu, hunts, od, stM,
         minions, streams, groundMarks, heights, areas,
         ...(nuP ? { nuP } : {}),
+        ...(leaves ? { leaves } : {}),
       },
     };
   } catch {
@@ -852,6 +860,16 @@ export function validMeta(m) {
   );
 }
 
+function validLeaves(items) {
+  if (!Array.isArray(items) || !items.length || items.length % 2 || items.length > 2 * ARENA_BUSHES.length) return false;
+  for (let i = 0; i < items.length; i += 2) {
+    const id = items[i], amount = items[i + 1];
+    if (!Number.isInteger(id) || id < 0 || id >= ARENA_BUSHES.length || (i && id <= items[i - 2]) ||
+        !Number.isInteger(amount) || amount < 0 || amount >= 255) return false;
+  }
+  return true;
+}
+
 export function validWorld(w) {
   const nums = (a, max) => Array.isArray(a) && a.length <= max && a.every(num);
   const validTimers = (t) => {
@@ -909,6 +927,7 @@ export function validWorld(w) {
       w.nu.every((v, i) => i % 4 !== 3 || (validCampStatus(v, (i - 3) / 4) && (v !== ENRAGED_BOSS || !!w.od))))) &&
     (w.hunts === undefined || (Array.isArray(w.hunts) && w.hunts.length * 4 === w.nu?.length &&
       w.hunts.every((hunt, i) => validHunt(hunt, i, w.nu)))) &&
+    (w.leaves === undefined || validLeaves(w.leaves)) &&
     (w.nuP === undefined || (nums(w.nuP, 2 * ARENA_WILDLIFE.length) && w.nuP.length % 2 === 0 &&
       w.nuP.every((v, i) => i % 2 === 0 || inArena(w.nuP[i - 1], v)))) &&
     (w.minions === undefined || (Array.isArray(w.minions) && w.minions.length <= MAX_MINIONS && w.minions.every(validMinion))) &&

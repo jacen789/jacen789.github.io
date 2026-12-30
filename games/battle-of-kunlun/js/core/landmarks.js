@@ -1,4 +1,22 @@
-import { ARENA_OBSTACLES, WORLD_W, WORLD_H } from './config.js';
+import { ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, WORLD_W, WORLD_H } from './config.js';
+
+// Look in from the clearing, outside the largest alert boundary.
+// The hero can still step forward, use skills or start a real fight.
+export const OBSERVATION_SITES = {
+  blue_buff: [137, 165, 0],
+  red_buff: [152, 152, 3],
+  flood_ape: [152, 152, 1],
+  earth_boar: [-186, 108, 0],
+  tyrant: [100, 193, 3],
+  overlord: [-100, -193, 0],
+  heluo: [220, -10, 2],
+};
+
+export const viewingOrder = Object.keys(OBSERVATION_SITES);
+export function observationKind(name) {
+  if (name === '1') return viewingOrder[0];
+  return ARENA_NEUTRAL_CAMPS.find(c => c.name === name && viewingOrder.includes(c.kind))?.kind;
+}
 
 // The flowers light the ground around the trunks, not the displaced
 // silhouette of the canopy. Both banks belong to the same world plane.

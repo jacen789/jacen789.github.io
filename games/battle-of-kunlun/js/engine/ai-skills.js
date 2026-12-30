@@ -132,7 +132,9 @@ export function drumReach(world, self, focus, skill, angle) {
 }
 
 function pressure(world, self, foe, launch, landing, nests) {
-  let score = landing.wall ? 3 : 0;
+  // A fleeing target can no longer disappear into the strand it
+  // lands on. Never trade a stronger stun or a teammate for foliage.
+  let score = landing.wall ? 3 : landing.tramples && foe.hp < .5 * foe.maxHp ? 1 : 0;
   // Between two wall hits, open a path for a healthy teammate on
   // the far side. A breach by itself can just as easily aid escape.
   const pass = landing.breach || landing.transfer?.breach;

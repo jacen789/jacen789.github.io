@@ -6,7 +6,8 @@ import { chooseSparring } from './sparring.js';
 import { getHeroKit, SKILL_CONFIG } from '../core/constants.js';
 import { portalAt } from '../core/battle-guide.js';
 import { hasWaterPath, isOnWater } from '../core/valley.js';
-import { changeSky, viewingOrder } from '../engine/observation.js';
+import { changeSky } from '../engine/observation.js';
+import { viewingOrder } from '../core/landmarks.js';
 import { OPENING_HINTS } from './battle-tips.js';
 import { drillHint, firstThrowHint, openingHunt } from './field-drills.js';
 

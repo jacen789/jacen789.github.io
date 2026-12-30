@@ -53,7 +53,11 @@ function moment(world) {
       if (fish.kind === 'heluo' && shoalActivity(world, fish) === 'feed') return fish;
     }
   }
-  return nightInsects(sky) > .76 ? 'bloom' : null;
+  if (nightInsects(sky) > .76) return 'bloom';
+  for (const parent of world.neutrals) {
+    if (parent.hasYoung && parent.alive && parent.habit === 'eat' && parent.habitTime < .8) return parent;
+  }
+  return null;
 }
 
 // Called on a cut or at the director's 5 Hz scan, never by combat AI.

@@ -27,6 +27,7 @@ function trackTerrain(w, m, trail, routes) {
   trail.lee = lee;
   const root = live && w.isMechInBush(m);
   if (root && w.isMechStealthedFrom(m, 1 - m.team)) {
+    if (root.wood && !trail.root?.wood) routes.canopy++;
     if (trail.root && root !== trail.root && !trail.crossed) {
       routes.reeds++;
       trail.crossed = true;
@@ -73,13 +74,18 @@ function watchMatch(seed) {
   const counts = {};
   const lit = new Set(), strides = new Map();
   const outlets = MOUNTAIN_PASSES.slice(0, 4), lastLip = new Map();
-  const trails = new Map();
+  const trails = new Map(), meals = new Map();
   const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0,
-    sand: 0, mud: 0, lee: 0, ridge: 0, reeds: 0, screened: 0, cliff: 0, grove: 0 };
+    canopy: 0, forage: 0, sand: 0, mud: 0, lee: 0, ridge: 0, reeds: 0, screened: 0, cliff: 0, grove: 0 };
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
   const framed = {}, firstInFrame = {}, chapters = [];
   world.onFieldEvent = event => {
     counts[event.kind] = (counts[event.kind] || 0) + 1;
+    if (event.kind === 'browse') {
+      const plot = event.y * 4096 + event.x;
+      if (meals.has(event.subject) && meals.get(event.subject) !== plot) routes.forage++;
+      meals.set(event.subject, plot);
+    }
     if (event.kind === 'fracture' && outlets.some(p => p.x === event.x && p.y === event.y)) routes.breaches++;
     if (!film.intro && inShot(world, event)) {
       framed[event.kind] = (framed[event.kind] || 0) + 1;
@@ -160,6 +166,8 @@ if (isMainThread) {
       assert.ok(row.captions <= 1 + row.seconds / 9);
       assert.ok((row.counts.startle || 0) < row.seconds / 6);
       assert.ok((row.counts.tend || 0) < row.seconds / 6);
+      assert.ok(row.routes.forage > 0 && row.counts.regrow > 0, 'families actually change groves and cover returns');
+      assert.ok(row.counts.browse < row.seconds / 3, 'leave the families time to feed and rest');
     }
     for (const route of ['middle', 'bend', 'returning', 'filmed', 'reeds', 'screened', 'mud', 'sand', 'lee']) {
       assert.ok(games.some(g => g.routes[route]), 'expected an unaided run: ' + route);
@@ -169,7 +177,7 @@ if (isMainThread) {
       'at least one impact or turn should be inside the actual lens');
     assert.ok(games.some(g => g.counts.startle || g.counts.tend),
       'at least one family or keeper should react to the changing ground');
-    for (const key of ['steam', 'conceal', 'drift', 'illuminated', 'transfer', 'wall']) {
+    for (const key of ['steam', 'conceal', 'drift', 'illuminated', 'transfer', 'wall', 'bury']) {
       assert.ok(games.some(g => g.counts[key]), 'expected natural ' + key);
     }
   });

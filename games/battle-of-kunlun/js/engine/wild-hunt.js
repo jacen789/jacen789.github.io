@@ -1,7 +1,7 @@
 import { walkingStride } from '../core/water-surface.js';
 import { awaken } from './impulse.js';
 import { publishField } from '../core/field-events.js';
-import { feedingChannel } from '../core/wild-habits.js';
+import { feedingChannel, GRAZE_RADIUS } from '../core/wild-habits.js';
 import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { hasWaterPath, holdsGround, isOnWater } from '../core/valley.js';
@@ -116,8 +116,13 @@ function tryStep(world, camp, x, y, chasing) {
   if (chasing) {
     if (camp.kind === 'heluo' && !isOnWater(world, { x, y })) return false;
     const keeper = nestKeeper(world, camp);
-    const limit = camp.isBoss ? BOSS_ROAM_RADIUS : camp.parentId ? 206 : 92;
-    if ((x - keeper.homeX) ** 2 + (y - keeper.homeY) ** 2 > limit ** 2 ||
+    // A parent may forage farther than it pursues a target. If combat
+    // starts on the far side of that line, it may still step back in.
+    const limit = camp.isBoss ? BOSS_ROAM_RADIUS : camp.parentId ? 206 :
+      camp.hasYoung && camp.habit ? GRAZE_RADIUS : 92;
+    const gap = (x - keeper.homeX) ** 2 + (y - keeper.homeY) ** 2;
+    const inward = camp.hasYoung && gap < (camp.x - keeper.homeX) ** 2 + (camp.y - keeper.homeY) ** 2;
+    if ((gap > limit ** 2 && !inward) ||
         (x - camp.homeX) ** 2 + (y - camp.homeY) ** 2 > camp.leashDist ** 2) return false;
     for (const hero of world.mechs || []) {
       if (holdsGround(hero) && (hero.x - x) ** 2 + (hero.y - y) ** 2 < (HEAD_R + camp.r) ** 2) return false;

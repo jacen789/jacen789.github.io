@@ -11,6 +11,8 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { threatens } from '../core/observations.js';
+import { observedGrowth } from '../core/reeds.js';
 import { hasSteam } from '../core/world-reactions.js';
 import { isBrushExposed, seesOffering, hiddenInAir } from '../core/team-sight.js';
 import { hasSiegeWave, isTankingTower, lockHeat, towerShotDue } from '../core/siege.js';
@@ -244,8 +246,11 @@ function maskCamps(world, team, out, screened) {
     const n = world.neutrals[i];
     if (!n.alive) continue;
     const reacting = n.reactingUntil > world.simTime || n.habit === 'scatter' || n.intrusionUntil > world.simTime;
+    // A travelling flock can indirectly disclose an unseen spell.
+    // Keep actual incoming attack warnings, never the route to fruit.
+    const travelling = (n.hasYoung || n.parentId) && !(n.strike && threatens(world, team, n.strike));
     if (!(screened && hiddenInAir(world, n, team)) &&
-        !(reacting && world.hasSight?.(team, n) === false)) continue;
+        !((reacting || travelling) && world.hasSight?.(team, n) === false)) continue;
     // Make the first edit on private copies, never on shared broadcast data.
     if (!copied) {
       out.nuP = out.nuP ? out.nuP.slice() : world.neutrals.flatMap(c => [rnd(c.x), rnd(c.y)]);
@@ -515,6 +520,8 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   };
   const nuP = shared ? shared.nuP : encodeCampPositions(world);
   if (nuP) out.nuP = nuP;
+  const leaves = observedGrowth(world, rival?.team, true);
+  if (leaves) out.leaves = leaves;
   if (rival) maskCamps(world, rival.team, out, screened);
   if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
   return out;

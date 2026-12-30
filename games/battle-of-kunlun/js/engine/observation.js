@@ -1,25 +1,7 @@
-import { ARENA_NEUTRAL_CAMPS } from '../core/constants.js';
+import { OBSERVATION_SITES } from '../core/landmarks.js';
 import { feedingChannel } from '../core/wild-habits.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { teamPoint } from '../core/valley.js';
-
-// Look in from the clearing, outside the largest alert boundary.
-// The hero can still step forward, use skills or start a real fight.
-const clearings = {
-  blue_buff: [137, 165, 0],
-  red_buff: [152, 152, 3],
-  flood_ape: [152, 152, 1],
-  earth_boar: [-186, 108, 0],
-  tyrant: [100, 193, 3],
-  overlord: [-100, -193, 0],
-  heluo: [220, -10, 2],
-};
-
-export const viewingOrder = Object.keys(clearings);
-export function observationKind(name) {
-  if (name === '1') return viewingOrder[0];
-  return ARENA_NEUTRAL_CAMPS.find(c => c.name === name && viewingOrder.includes(c.kind))?.kind;
-}
 
 const daylight = [
   { title: '晴', action: '候雨', at: 4 },
@@ -61,7 +43,7 @@ export function changeSky(world) {
 }
 
 export function openClearing(world, addUnit, team, heroIdx, kind, skyIndex) {
-  const [dx, dy, start] = clearings[kind];
+  const [dx, dy, start] = OBSERVATION_SITES[kind];
   const index = skyIndex ?? start;
   const fish = kind === 'heluo';
   const skies = fish ? riverSkies : daylight;

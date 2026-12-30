@@ -59,7 +59,7 @@ for (const [entry, output] of [['js/app.js', 'dist/js/app.js'], ['css/app.css', 
           // Otherwise esbuild emits tiny app/room and app/battle chunks as
           // separate startup requests. No battle code is pulled into the lobby.
           const common = ['js/activities.js', 'js/battle-runtime.js'].includes(local(path))
-            ? ['../../../shared/synth.js', './engine/observation.js', './ui/lesson-library.js',
+            ? ['../../../shared/synth.js', './core/landmarks.js', './ui/lesson-library.js',
               './ui/hero-grid.js', './platform/profile-store.js'].map(name => `import '${name}';`).join('') : '';
           return { contents: common + pinMedia(readFileSync(path, 'utf8')) };
         });

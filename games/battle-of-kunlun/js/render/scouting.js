@@ -1,3 +1,4 @@
+import { observedGrowth } from '../core/reeds.js';
 import { audience } from '../core/director.js';
 import { knownGround, threatens, visibleTrail, visibleZone } from '../core/observations.js';
 import { hiddenFrom, seesOffering } from '../core/team-sight.js';
@@ -33,6 +34,7 @@ export function observedField(world, team) {
   const out = {
     ...world,
     teamSignals: undefined,
+    foliage: observedGrowth(world, team),
     mechs: world.mechs.filter(m => m.team === team || (!m.dead && !hiddenFrom(world, m, team))),
     minions: world.minions.filter(known),
     structures: world.structures.map(s => s.destroyed || s.kind === 'base' || known(s) ? s : obscuredTower(s)),

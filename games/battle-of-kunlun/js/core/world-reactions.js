@@ -1,7 +1,7 @@
 import { WORLD_H, WORLD_W } from './config.js';
 import { lineBlockedByWalls } from './math.js';
 import { publishField } from './field-events.js';
-import { reedsAt, dryReeds, STUBBLE } from './reeds.js';
+import { reedsAt, dryReeds, STUBBLE, THICKET } from './reeds.js';
 import { isNight, isRaining, valleyWind } from './river-weather.js';
 import { isOnWater, zoneContains, submergedEmber } from './water-surface.js';
 
@@ -127,6 +127,9 @@ function ignite(world, root, spread) {
     artId: STUBBLE.id, kind: STUBBLE.field, x: root.x, y: root.y, radius: root.r,
     life: STUBBLE.duration, maxLife: STUBBLE.duration, team: -1, delay: 0,
   };
+  // Char sets its own recovery time. When it recedes the leaves
+  // already give cover, but a woodland must flower again before feeding.
+  if (root.wood && world.foliage) world.foliage[root.id] = THICKET;
   world.zones.push(scar);
   publishField(world, spread ? 'spread' : 'burn', root);
 }

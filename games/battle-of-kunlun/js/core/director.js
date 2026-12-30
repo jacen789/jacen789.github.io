@@ -148,7 +148,7 @@ export class Director {
     if (!this.pure || !this.automatic || this.intro) return;
     // Small precursors help choose a subject. Save captions for an
     // actual turn of fortune; they never compete with the battle HUD.
-    if (event.kind === 'conceal' || event.kind === 'awaken' ||
+    if (event.kind === 'conceal' || event.kind === 'awaken' || event.kind === 'trample' ||
         (event.kind === 'transfer' && event.strength >= 60)) {
       this.mark(event, '', event.kind === 'transfer' ? 24 : 16);
       return;

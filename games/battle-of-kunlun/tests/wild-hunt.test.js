@@ -301,6 +301,9 @@ test('[slow] both packet sizes reproduce a chase, lock, hit and cancellation on 
     });
     const sync = new GuestSyncState();
     const pilot = host.getHumanMech(1);
+    // Check every visible chase and committed warning. Off-screen
+    // foraging and pursuit are checked separately on the same wire.
+    host.hasSight = () => true;
     const send = () => {
       const sharedCtx = prepareBroadcastContext(host, { includeSlow });
       const world = encodeWorldSnapshot(host, { includeSlow, sharedCtx }, 1);

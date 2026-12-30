@@ -7,7 +7,8 @@ import { hasWaterPath, isOnWater } from '../js/core/valley.js';
 import { feedingChannel, feedingSite, habitText, resting, shoalActivity, WILD_HABITS } from '../js/core/wild-habits.js';
 import { alertRadius } from '../js/core/wild-strike.js';
 import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
-import { changeSky, observationKind, viewingOrder } from '../js/engine/observation.js';
+import { changeSky } from '../js/engine/observation.js';
+import { observationKind, viewingOrder } from '../js/core/landmarks.js';
 import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
@@ -375,8 +376,13 @@ test('guests see real habits and ground in both snapshots, reject impossible act
     const turned = sceneForTeam(guest, 1).neutrals;
     for (const [i, n] of host.neutrals.entries()) {
       if (n.habit) phases.add(n.habit);
-      assert.equal(turned[i].habit, n.habit);
-      if (n.hasYoung) {
+      const hidden = !visible && n.alive && (n.hasYoung || n.parentId);
+      if (hidden) {
+        assert.equal(packet.world.hunts[i], null);
+        assert.deepEqual(packet.world.nuP.slice(i * 2, i * 2 + 2), [0, 0]);
+        assert.equal(turned[i].habit, null);
+      } else assert.equal(turned[i].habit, n.habit);
+      if (n.hasYoung && !hidden) {
         const a = feedingSite(n), b = feedingSite(turned[i]);
         assert.deepEqual([a.x + b.x, a.y + b.y], [WORLD_W, WORLD_H]);
       }

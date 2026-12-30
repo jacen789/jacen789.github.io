@@ -1,5 +1,5 @@
 import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
-import { SOLO_LEVELS } from '../core/battle-guide.js';
+import { SOLO_LEVELS } from '../core/config.js';
 
 function byId(id) { return document.getElementById(id); }
 

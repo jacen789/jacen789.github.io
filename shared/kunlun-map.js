@@ -329,11 +329,17 @@ const reeds = [
   [648, 2014, 66], [1956, 703, 72],
   [2005, 598, 70], [2064, 493, 70],
   [157, 1424, 58], [1304, 301, 54],
+  // Fruiting understorey on both approaches to each family. Keep the
+  // den open and let the outer boughs meet the old stands of reeds.
+  [850, 1757, 74, true], [794, 1872, 72, true],
+  [947, 1483, 58, true], [791, 1515, 54, true],
+  [1696, 730, 62, true], [1820, 746, 82, true],
+  [1410, 649, 82, true], [1371, 514, 53, true],
 ];
 
-export const ARENA_BUSHES = Object.freeze(reeds.flatMap(([x, y, r], i) => [
-  Object.freeze({ id: i * 2, x, y, r }),
-  Object.freeze({ id: i * 2 + 1, x: WORLD_W - x, y: WORLD_H - y, r }),
+export const ARENA_BUSHES = Object.freeze(reeds.flatMap(([x, y, r, wood = false], i) => [
+  Object.freeze({ id: i * 2, x, y, r, wood }),
+  Object.freeze({ id: i * 2 + 1, x: WORLD_W - x, y: WORLD_H - y, r, wood }),
 ]));
 
 const bankCamps = Object.freeze([

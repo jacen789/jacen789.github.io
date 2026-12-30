@@ -1,7 +1,5 @@
 import { lessonSubject } from './engine/combo-routes.js';
-import { LANDMARKS } from './core/landmarks.js';
-import { chosenReach, usesAimDistance } from './core/valley.js';
-import { observationKind } from './engine/observation.js';
+import { LANDMARKS, observationKind } from './core/landmarks.js';
 import {
   AI_STANCE_LABELS,
   APP_VERSION,
@@ -15,7 +13,6 @@ import {
   TEAM_BLUE,
 } from './core/constants.js';
 import { assignedTeam } from './core/roster.js';
-import { canTravel, pilotTimeScale, portalAt } from './core/battle-guide.js';
 import { openAudioContext } from '../../../shared/synth.js';
 import { loadActivities, loadBattle } from './platform/load-activities.js';
 import { syncLobbyAudio, syncSoloOptions } from './ui/preparation.js';
@@ -441,8 +438,8 @@ export class BattleOfKunlunApp {
     if (world.state !== 'playing' || this._screenBlocked || world._camPeek?.active ||
         this.practice?.drag || this.renderer._skillAim) return false;
     const local = world.getLocalMech();
-    const entry = portalAt(world, local);
-    if (!canTravel(local, entry)) return false;
+    const entry = this.runtime.portalAt(world, local);
+    if (!this.runtime.canTravel(local, entry)) return false;
     this.input?.cancelWalk?.();
     this._handleManualTakeover();
     if (this.multiplayer?.active && !this.multiplayer.host) {
@@ -704,7 +701,7 @@ export class BattleOfKunlunApp {
       const spec = this.runtime.getSkillAimSpec(this.world.getLocalMech(), aim.slot, this.world);
       this.world.setCameraSkillAim({
         ...aim,
-        range: usesAimDistance(spec) ? chosenReach(spec.range, aim.distance) : spec?.range || 320,
+        range: this.runtime.usesAimDistance(spec) ? this.runtime.chosenReach(spec.range, aim.distance) : spec?.range || 320,
         directional: Boolean(spec?.directional),
       });
     } else {
@@ -886,7 +883,7 @@ export class BattleOfKunlunApp {
       const preHitStop = film ? 0 : this.world._hitStopTimer || 0;
       const hitStopActive = this.world.state === 'playing' && preHitStop > 0;
       const simDt = film ? dt * film.rate * (film.slow && !this.renderer._reducedMotion ? .35 : 1)
-        : hitStopActive ? dt * 0.25 : dt * pilotTimeScale(this.world);
+        : hitStopActive ? dt * 0.25 : dt * this.runtime.pilotTimeScale(this.world);
       if (this.world.state === 'playing') {
         this.world.advanceFrame(simDt);
         if (preHitStop > 0 && this.world._hitStopTimer > 0 && this.world._hitStopTimer <= preHitStop) {

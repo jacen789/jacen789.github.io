@@ -1,7 +1,8 @@
 import { drawHillsides } from './hillside.js';
 import { nightInsects, rainfall, snowCover, valleyWind } from '../core/river-weather.js';
 import { freshFire } from '../core/world-reactions.js';
-import { reedsAt, stubbleAt } from '../core/reeds.js';
+import { drawBoughs, drawShoots } from './woodland.js';
+import { RIPE, THICKET, reedsAt, stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { drawRiverShoals, drawValleyLife } from './phenology.js';
 import { drawChannels, drawCurrents } from './river-current.js';
@@ -338,11 +339,23 @@ function drawFronds(ctx, row) {
   if (row.breeze) ctx.transform(1, 0, -row.breeze, 1, 0, 0);
   ctx.scale(row.width, row.height);
   ctx.globalAlpha *= row.alpha;
-  drawGardenRow(ctx, row.palette, row.index, row.pack);
+  if (row.wood && row.index % 2) drawBoughs(ctx, row);
+  else drawGardenRow(ctx, row.palette, row.index, row.pack);
   ctx.restore();
 }
 
-function drawReeds(ctx, b, view, field, bodies) {
+// Only figures already present in the surveyed scene may soften a
+// foreground bough. A hidden occupant cannot make a crown transparent.
+function overlapsCrown(actors, x, y, radius) {
+  for (let i = 0; i < actors?.length; i++) {
+    const a = actors[i];
+    if (!a.dead && a.alive !== false && !a.obscured && Math.abs(x - a.x) < radius &&
+        y >= a.y - 2 && y < a.y + radius * 1.16) return true;
+  }
+  return false;
+}
+
+function drawReeds(ctx, b, view, field, bodies, growth) {
   const sky = field.weather;
   const { local, time, reduced } = view;
   const distance = local && !local.dead ? Math.hypot(local.x - b.x, local.y - b.y) : Infinity;
@@ -380,8 +393,17 @@ function drawReeds(ctx, b, view, field, bodies) {
       row.palette = palette;
       row.width = hashCoords(b.x, b.y, 37 + index) > .5 ? -size : size;
       row.height = size * (1 - .09 * pack) * (.82 + .29 * hashCoords(b.x, b.y, 52 + index));
+      row.wood = b.wood;
+      row.growth = growth;
+      if (growth < RIPE) row.height *= .69 + .31 * (growth - THICKET) / (RIPE - THICKET);
       row.pack = pack;
       row.alpha = alpha;
+      if (b.wood && index % 2) {
+        row.x += b.r * (hashCoords(b.x, b.y, index) - .5) * .39;
+        row.height *= .78 + hashCoords(b.y, b.x, index) * .31;
+        if (overlapsCrown(field.neutrals, row.x, y, b.r) ||
+            overlapsCrown(field.mechs, row.x, y, b.r)) row.alpha = Math.min(.38, alpha);
+      }
       row.breeze = breeze;
       bodies.push(layer);
     }
@@ -537,8 +559,15 @@ export function drawFieldObjects(ctx, w, view, bodies) {
   for (const b of w.bushes) {
     if (!inView(b.x, b.y, 180)) continue;
     const patch = stubbleAt(w, b);
+    const growth = w.foliage?.[b.id] ?? RIPE;
     if (patch) drawLowReeds(ctx, b, patch, time, view);
-    else drawReeds(ctx, b, view, w, bodies);
+    else if (growth < THICKET) {
+      halo(ctx, b.x, b.y, b.r * 1.21, b.r * 1.21, '#1c3120', .48);
+      ctx.save();
+      stand(ctx, b.x, b.y);
+      drawShoots(ctx, b, growth);
+      ctx.restore();
+    } else drawReeds(ctx, b, view, w, bodies, growth);
   }
   for (const f of w.fountains) {
     if (inView(f.x, f.y, f.r + 110)) drawSpring(ctx, f, view);

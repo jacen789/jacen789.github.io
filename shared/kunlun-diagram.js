@@ -1,7 +1,7 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS,
   EYE_HEIGHT, LANES, LANE_PATHS, laneName, RIDGE_TRAILS, RIVER_BANKS, RIVER_BRANCHES, RIVER_RACES, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=17';
+} from './kunlun-map.js?v=18';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -65,8 +65,8 @@ function markCover(parts) {
   parts.push(svgEl('g', { fill: '#b6eca1' },
     ...grass.map(b => svgEl('circle', { cx: b.x, cy: b.y, r: b.r + 11 }))));
   for (const b of grass) {
-    parts.push(svgEl('circle', { cx: b.x, cy: b.y, r: b.r, fill: '#195237', 'data-bush': b.id },
-      svgEl('title', { text: '草丛' })));
+    parts.push(svgEl('circle', { cx: b.x, cy: b.y, r: b.r, fill: b.wood ? '#295429' : '#195237', 'data-bush': b.id },
+      svgEl('title', { text: b.wood ? '棪林' : '草丛' })));
   }
   for (const b of grass) {
     if (grass.some(a => a.id < b.id && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (a.r + b.r) ** 2)) continue;

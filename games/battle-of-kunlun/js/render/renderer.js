@@ -1,6 +1,7 @@
 import { visibleCastTime } from '../core/beast-motion.js';
 import { audience } from '../core/director.js';
 import { BattleTraces } from './battle-traces.js';
+import { releaseWoodland } from './woodland.js';
 import { prepareLight } from './valley-light.js';
 import { drawForeground } from './weather-effects.js';
 import { observedField } from './scouting.js';
@@ -96,6 +97,7 @@ export class GameRenderer {
 
   destroy() {
     releaseFigures();
+    releaseWoodland();
     this._unwatchReducedMotion?.();
     this._unwatchReducedMotion = null;
   }
@@ -225,6 +227,7 @@ export class GameRenderer {
       if (this._lastPilot) {
         this._lastPilot = null;
         releaseFigures({ changingDrill: true });
+        releaseWoodland();
         this._march.clear();
         this.ctx.clearRect(0, 0, this.logicalW, this.logicalH);
       }

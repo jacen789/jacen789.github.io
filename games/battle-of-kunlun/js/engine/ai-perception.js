@@ -1,5 +1,5 @@
 import { atRiskFromWind } from '../core/world-reactions.js';
-import { stubbleAt } from '../core/reeds.js';
+import { leafCover, THICKET } from '../core/reeds.js';
 import { sealsWater } from '../core/water-surface.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { alertRadius, waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
@@ -38,6 +38,19 @@ export function isAllyTeam(aTeam, bTeam) {
 }
 
 // Read a few strides of visible ground along the existing route.
+// Never infer an invisible trip from a den or a target position. An
+// animal bending over a visible crown will finish before most escapes.
+export function reliableCover(world, root, team) {
+  if (leafCover(world, root, team) < THICKET) return false;
+  if (!root.wood) return true;
+  for (const c of world.neutrals || []) {
+    if (c.hasYoung && c.alive && c.habit === 'eat' &&
+        (c.x - root.x) ** 2 + (c.y - root.y) ** 2 <= root.r ** 2 &&
+        world.hasSight?.(team, c) !== false && world.hasSight?.(team, root) !== false) return false;
+  }
+  return true;
+}
+
 // Don't turn back or approach known pursuers to reach a stand of reeds.
 export function shelterAhead(world, unit, enemies, bearing) {
   if (!world.bushes?.length) return null;
@@ -48,7 +61,7 @@ export function shelterAhead(world, unit, enemies, bearing) {
     const along = dx * ux + dy * uy;
     if (along < 34 || along > 208 || along <= farthest ||
         Math.abs(dy * ux - dx * uy) > Math.min(b.r + 18, along * .72)) continue;
-    if (world.hasSight?.(unit.team, b) === false || stubbleAt(world, b) ||
+    if (world.hasSight?.(unit.team, b) === false || !reliableCover(world, b, unit.team) ||
         lineBlockedByWalls(unit.x, unit.y, b.x, b.y, world.obstacles, HEAD_R) ||
         atRiskFromWind(world, b, unit.team)) continue;
     let open = true;

@@ -86,10 +86,10 @@ test('two real reed roots catch across the same clear slope, unless a wall, rain
   }
 });
 
-test('one long reed bed conceals continuously, spreads across roots and can be cut by water', () => {
+test('one long reed bed reaches a fruiting grove. Fire crosses both canopies unless the middle is watered', () => {
   for (const team of [0, 1]) for (const cut of ['dry', 'wet', 'calm']) {
     const { w, pilot, root, next, run } = valley(team);
-    const belt = [12, 20, 22, 24, 6].map(i => w.bushes[i + team]);
+    const belt = [12, 20, 22, 24, 6, 38, 36].map(i => w.bushes[i + team]);
     for (let i = 1; i < belt.length; i++) {
       const a = belt[i - 1], b = belt[i];
       for (let t = 0; t <= 1; t += .05) {
@@ -106,9 +106,13 @@ test('one long reed bed conceals continuously, spreads across roots and can be c
     const start = cut === 'calm' ? middle : root;
     kindle(w, { x: start.x, y: start.y, r: 45 });
     run(120);
-    assert.deepEqual(order, cut === 'dry' ? [1, 2, 3, 4] : cut === 'wet' ? [1] : []);
+    assert.deepEqual(order, cut === 'dry' ? [1, 2, 3, 4, 5, 6] : cut === 'wet' ? [1] : []);
     assert.equal(!!brushAt(w, middle), cut === 'wet');
     assert.equal(!!brushAt(w, next), cut !== 'dry');
+    for (const tree of belt.slice(-2)) {
+      assert.ok(tree.wood);
+      assert.equal(!!stubbleAt(w, tree), cut === 'dry');
+    }
     if (cut === 'calm') {
       assert.ok(brushAt(w, root));
       const angle = Math.atan2(next.y - root.y, next.x - root.x);

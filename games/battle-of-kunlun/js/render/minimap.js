@@ -1,6 +1,6 @@
 import { drawCurrents } from './river-current.js';
 import { MOUNTAIN_PASSES, acrossPass } from '../core/mountain-passes.js';
-import { STUBBLE, stubbleAt } from '../core/reeds.js';
+import { STUBBLE, THICKET, leafCover, stubbleAt } from '../core/reeds.js';
 import { exposedPieces } from '../core/stone-ford.js';
 import { GULLY, POOL } from '../core/river-weather.js';
 import { portalAt, canTravel } from '../core/battle-guide.js';
@@ -97,7 +97,8 @@ function drawCover(ctx, world, sx, sy, detail) {
       for (const dx of [-.37, 0, .37]) ctx.fillRect(x + r * dx - .8, y - r * .25, 1.6, r * .44);
       continue;
     }
-    ctx.fillStyle = '#0c463c';
+    if (leafCover(world, bush) < THICKET) continue;
+    ctx.fillStyle = bush.wood ? '#19482b' : '#0c463c';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();

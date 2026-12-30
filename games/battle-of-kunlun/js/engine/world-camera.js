@@ -171,9 +171,9 @@ export function setPracticeFrame(world, tower) {
     // nests leave room for the young on the far side of the parent.
     const { homeX, homeY, isBoss, hasYoung } = lesson.camp;
     lesson.frame = {
-      zoom: Math.min(getCameraModeConfig(world).zoomScale * 1.82, height / (isBoss ? 398 : 330), width / 635),
-      x: (homeX - box.x) * (isBoss ? .86 : .45),
-      y: (homeY - box.y) * (hasYoung ? .63 : .47),
+      zoom: Math.min(getCameraModeConfig(world).zoomScale * 1.82, height / (isBoss ? 398 : hasYoung ? 423 : 330), width / (hasYoung ? 738 : 635)),
+      x: (homeX - box.x) * (isBoss ? .86 : hasYoung ? .70 : .45),
+      y: (homeY - box.y) * (hasYoung ? 1.07 : .47),
     };
     return;
   }

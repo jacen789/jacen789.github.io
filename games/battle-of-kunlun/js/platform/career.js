@@ -1,6 +1,5 @@
 import { RECENT_LIMIT, validRecentMatches } from '../../../../shared/battle-of-kunlun-storage.js';
-import { SOLO_LEVELS } from '../core/battle-guide.js';
-import { HERO_ROSTER, STORAGE_KEYS } from '../core/constants.js';
+import { HERO_ROSTER, SOLO_LEVELS, STORAGE_KEYS } from '../core/constants.js';
 import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
 
 export const CAREER_STORAGE_KEY = STORAGE_KEYS.career;

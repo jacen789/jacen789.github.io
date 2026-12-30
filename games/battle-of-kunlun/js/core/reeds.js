@@ -16,19 +16,62 @@ export function stubbleAt(world, root, viewer) {
   return null;
 }
 
+export const THICKET = 128;
+export const FLOWER = 192;
+export const RIPE = 255;
+
+// Only an observed patch can give away that something happened here.
+// Unknown ground uses the untouched map everywhere, including AI cover.
+export function leafCover(world, root, viewer) {
+  const growth = world.foliage?.[root.id] ?? RIPE;
+  if (growth < RIPE && viewer != null && world.hasSight?.(viewer, root) === false) return RIPE;
+  return stubbleAt(world, root, viewer) ? 0 : growth;
+}
+
+// A renderer reuses one short array per seat. Network copies instead
+// pack only changed, observed roots. Both paths forget on loss of sight.
+const seenPlants = new WeakMap();
+export function observedGrowth(world, team, packed = false) {
+  if (!world.foliage) return;
+  let out;
+  if (!packed) {
+    let views = seenPlants.get(world);
+    if (!views) seenPlants.set(world, views = []);
+    out = views[team] ??= new Uint8Array(world.foliage.length);
+    out.fill(RIPE);
+  }
+  for (let i = 0; i < world.foliage.length; i++) {
+    const amount = world.foliage[i];
+    if (amount === RIPE || (team != null && world.hasSight?.(team, ARENA_BUSHES[i]) === false)) continue;
+    if (packed) (out ??= []).push(i, amount);
+    else out[i] = amount;
+  }
+  return out;
+}
+
 // Overlapping leaves are one continuous edge, but the roots recover
 // independently. Use the nearest live root to test local discovery.
-export function reedsAt(world, x, y, except = null) {
+export function reedsAt(world, x, y, except = null, viewer = null) {
   const bushes = world.bushes || ARENA_BUSHES;
   let nearest = Infinity, cover = false;
   for (let i = 0; i < bushes.length; i++) {
     const b = bushes[i];
     const d = (x - b.x) ** 2 + (y - b.y) ** 2;
-    if (d > b.r * b.r || d >= nearest || b === except || stubbleAt(world, b)) continue;
+    if (d > b.r * b.r || d >= nearest || b === except || leafCover(world, b, viewer) < THICKET) continue;
     nearest = d;
     cover = b;
   }
   return cover;
+}
+
+// A short jolt at a wall cannot fell the canopy. This same test runs
+// again at the real point of contact, after a moving blocker can step in.
+export function trampleSite(world, path, at, viewer = null) {
+  if (!world?.foliage || !path?.strong || (at.x - path.startX) ** 2 + (at.y - path.startY) ** 2 < 44 ** 2) return null;
+  const plant = reedsAt(world, at.x, at.y, null, viewer);
+  if (!plant || (viewer != null && (world.hasSight?.(viewer, plant) === false ||
+      world.hasSight?.(viewer, at) === false))) return null;
+  return plant;
 }
 
 // Burn the clump containing the foot of the fire. Splash damage on
@@ -37,7 +80,7 @@ export function dryReeds(world, foot, viewer) {
   if (isRaining(world.weather, foot)) return null;
   for (const b of world.bushes || ARENA_BUSHES) {
     if ((foot.x - b.x) ** 2 + (foot.y - b.y) ** 2 > b.r ** 2) continue;
-    if ((viewer != null && world.hasSight?.(viewer, b) === false) || stubbleAt(world, b) ||
+    if ((viewer != null && world.hasSight?.(viewer, b) === false) || leafCover(world, b) < THICKET ||
         isRaining(world.weather, b) || moisture(world.weather, b.x, b.y, depositAt(world.weather, b.x, b.y)?.sand) > .58 ||
         isOnWater(world, foot, null, viewer) || isOnWater(world, b, null, viewer) ||
         lineBlockedByWalls(foot.x, foot.y, b.x, b.y, world.obstacles || [])) continue;

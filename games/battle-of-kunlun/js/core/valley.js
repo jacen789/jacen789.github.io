@@ -1,5 +1,6 @@
 import { isOnWater, sealsWater, soilSlip, waterSealed, zoneContains } from './water-surface.js';
 export { submergedEmber, getFrostRadius, isOnWater, naturalWater, riverUnderfoot, zoneContains } from './water-surface.js';
+import { trampleSite } from './reeds.js';
 import { seamAt } from './mountain-passes.js';
 import { cutsFord } from './stone-ford.js';
 import { isNight } from './river-weather.js';
@@ -371,6 +372,7 @@ function impulsePath(world, unit, angle, reach, push, viewer, departing, depth) 
   end.angle = angle;
   end.startX = unit.x;
   end.startY = unit.y;
+  if (viewer != null && strong && trampleSite(world, end, end, viewer)) end.tramples = true;
   if (viewer != null && end.wall && world?.hasSight?.(viewer, end) !== false) {
     end.breach = impactSeam(world, end, end, sizing.radius, viewer);
   }

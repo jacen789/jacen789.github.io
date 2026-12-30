@@ -1,3 +1,4 @@
+import { flattenUnderfoot } from './vegetation.js';
 import { strikeRidge } from './mountain-work.js';
 import { publishField } from '../core/field-events.js';
 import { scatterDust } from '../core/world-reactions.js';
@@ -119,6 +120,9 @@ export function finishImpulse(world, unit) {
   const path = unit.impulse;
   unit.impulse = null;
   if (!world || !path?.strong || !holdsGround(unit) || unit.alive === false) return;
+  // Only a real landing can flatten a stand. Crossing it on foot,
+  // previewing a shove, or stopping short against a wall leaves it alone.
+  flattenUnderfoot(world, unit, path);
   const gate = path.covered;
   if (gate && !gate.destroyed && !inTowerFire(gate, unit, world.obstacles) && !towerCover(world, gate)) {
     publishField(world, 'unbrace', gate, path.force, unit);

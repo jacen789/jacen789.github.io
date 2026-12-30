@@ -1,9 +1,9 @@
 import { portraitPosition } from '../core/heroes.js';
 import { fieldScoreRows, jadeResult } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
-import { CORE_MODULES, HERO_ROSTER, TEAM_BLUE } from '../core/constants.js';
+import { CORE_MODULES, HERO_ROSTER, SOLO_LEVELS, TEAM_BLUE } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
-import { pilotSummary, formatElapsed, SOLO_LEVELS } from '../core/battle-guide.js';
+import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
 import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
 import { canFollowAlly } from '../engine/world-camera.js';
 import { beastPassage } from './field-notes.js';

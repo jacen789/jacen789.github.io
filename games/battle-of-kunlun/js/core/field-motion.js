@@ -176,7 +176,7 @@ export function wildMotion(camp, view) {
   if (!camp.parentId && (camp.habit === 'eat' || camp.habit === 'work' || camp.habit === 'carry')) {
     // Keep looking at the last stalk or the bank even after the last
     // footfall. A viewer arriving midswing must see the same bearing.
-    const site = camp.habit === 'work' ? camp : feedingSite(camp);
+    const site = camp.habit === 'eat' ? feedingSite(camp) : camp;
     const direction = camp.habit === 'carry' ? -1 : 1;
     s.angle = Math.atan2(direction * (site.y - y), direction * (site.x - x));
   } else if (camp.habit === 'share') {

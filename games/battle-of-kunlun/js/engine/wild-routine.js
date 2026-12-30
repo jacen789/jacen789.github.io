@@ -1,6 +1,8 @@
 import { lineBlockedByWalls } from '../core/math.js';
 import { WORLD_W } from '../core/constants.js';
-import { dailyActivity, feedingSite, resting } from '../core/wild-habits.js';
+import { publishField } from '../core/field-events.js';
+import { RIPE, leafCover } from '../core/reeds.js';
+import { dailyActivity, feedingGrounds, feedingSite, resting } from '../core/wild-habits.js';
 import { reactToValley } from './wild-reflexes.js';
 import { nestKeeper } from '../core/wild-strike.js';
 import { changeBank, moveAnimal } from './wild-hunt.js';
@@ -94,16 +96,52 @@ function followParent(world, child, dt) {
   return true;
 }
 
+// A flock keeps its chosen tree for this trip only. Ripening on the
+// opposite bank cannot pull it back mid-step. Losing this tree can.
+const foraging = new WeakMap();
+function findFruit(world, camp) {
+  for (const plot of feedingGrounds(camp) || []) {
+    if (leafCover(world, plot.root) === RIPE &&
+        !lineBlockedByWalls(camp.homeX, camp.homeY, plot.x, plot.y, world.obstacles, camp.r)) return plot;
+  }
+  return null;
+}
+
 function graze(world, camp, dt) {
   const bird = camp.kind === 'blue_buff';
   if (camp.habit === 'home') {
     // Remain at the nest a few seconds between trips. A survivor that
     // lost its young still feeds, without pretending to feed absent mouths.
-    if (walk(world, camp, camp.homeX, camp.homeY, 65, dt) && camp.habitTime > 4) begin(camp, 'seek');
+    if (walk(world, camp, camp.homeX, camp.homeY, 65, dt) && camp.habitTime > 4) {
+      if (camp.hasYoung) {
+        const food = findFruit(world, camp);
+        if (!food) { camp.habitTime = 3; return; }
+        foraging.set(camp, food);
+      }
+      begin(camp, 'seek');
+    }
     return;
+  }
+  let fruit;
+  if (camp.hasYoung && camp.habit !== 'carry' && camp.habit !== 'share') {
+    fruit = foraging.get(camp);
+    if (!fruit || (camp.habit !== 'seek' && camp.habit !== 'eat') ||
+        leafCover(world, fruit.root) !== RIPE) {
+      fruit = findFruit(world, camp);
+      foraging.set(camp, fruit);
+      begin(camp, 'seek');
+    }
+    if (!fruit || (camp.habit === 'seek' && camp.habitTime > 7)) {
+      begin(camp, 'home');
+      return;
+    }
   }
   if (camp.habit === 'eat') {
     if (camp.habitTime >= 1.8) {
+      const root = fruit.root;
+      world.foliage[root.id] = 24;
+      publishField(world, 'browse', root, 1, camp);
+      foraging.delete(camp);
       const young = world.neutrals.some(n => n.alive && n.parentId === camp.id);
       begin(camp, young ? 'carry' : 'home');
     }
@@ -130,7 +168,7 @@ function graze(world, camp, dt) {
     return;
   }
   begin(camp, 'seek');
-  const site = feedingSite(camp);
+  const site = fruit || feedingSite(camp);
   if (walk(world, camp, site.x, site.y, bird ? 45 : 34, dt)) {
     begin(camp, camp.hasYoung ? 'eat' : 'work');
   }

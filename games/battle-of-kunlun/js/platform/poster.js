@@ -1,6 +1,5 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
-import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, TEAM_META } from '../core/constants.js';
-import { SOLO_LEVELS } from '../core/battle-guide.js';
+import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, SOLO_LEVELS, TEAM_META } from '../core/constants.js';
 import { contributionTags, jadeResult } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
 import { drawBeast } from '../render/sprites.js';

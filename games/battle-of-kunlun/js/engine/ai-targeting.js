@@ -1,7 +1,7 @@
 import { onMark, respondToSignal, signalFor } from './team-signals.js';
 import { atRiskFromWind } from '../core/world-reactions.js';
 import { valleyWind } from '../core/river-weather.js';
-import { stubbleAt } from '../core/reeds.js';
+import { reliableCover } from './ai-perception.js';
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { clearStructureShot, hasSiegeWave, inTowerFire, isTankingTower, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
 import {
@@ -514,7 +514,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     for (let i = 0; i < bushes.length; i++) {
       const b = bushes[i];
       const db = Math.hypot(b.x - hx, b.y - hy);
-      if (db < bestBushDist && !stubbleAt(snapshot, b, self.team) && !atRiskFromWind(snapshot, b, self.team)) {
+      if (db < bestBushDist && reliableCover(snapshot, b, self.team) && !atRiskFromWind(snapshot, b, self.team)) {
         const enemyNearBush = nearestOpp && Math.hypot(nearestOpp.x - b.x, nearestOpp.y - b.y) < b.r + 140;
         if (!enemyNearBush) {
           bestBushDist = db;

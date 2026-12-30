@@ -11,8 +11,8 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '313';
-export const ROOM_PROTOCOL = 'kunlun-169';
+export const APP_VERSION = '314';
+export const ROOM_PROTOCOL = 'kunlun-170';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -126,6 +126,12 @@ export const FANG_TAKE_RADIUS = 94;
 export const FANG_REACH = 380;
 export const FANG_SECONDS = 45;
 export const WILD_BLESSING_SECONDS = 25;
+
+export const SOLO_LEVELS = Object.freeze({
+  casual: { name: '休闲', detail: '对手出招会多等一拍，留时间躲开。' },
+  standard: { name: '标准', detail: '正常出招，推线与支援兼顾。' },
+  expert: { name: '强敌', detail: '对手会集火、争牙夺龙、破山支援，留招躲大招。' },
+});
 
 export const AI_STANCES = Object.freeze(['balanced', 'aggressive', 'defensive']);
 export const AI_STANCE_LABELS = Object.freeze({

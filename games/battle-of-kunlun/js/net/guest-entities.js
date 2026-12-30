@@ -452,6 +452,10 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   world.streams = w.streams || [];
   world.groundMarks = w.groundMarks || [];
   world.zones = w.areas || [];
+  if (world.foliage) {
+    world.foliage.fill(255);
+    for (let i = 0; i < w.leaves?.length; i += 2) world.foliage[w.leaves[i]] = w.leaves[i + 1];
+  }
   world.barrageArrows = [];
   if (Array.isArray(w.ar)) {
     for (let i = 0; i + 3 < w.ar.length; i += 4) {

@@ -1,3 +1,4 @@
+import { growPlants } from './vegetation.js';
 import { advanceFieldImpulse } from './impulse.js';
 import { creditBoss, creditDamage, creditFang } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
@@ -173,11 +174,13 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   camp.settleTimer = 0;
 
   if (attacker && !attacker.dead) {
+    // The first hit already broke concealment. The nearby family
+    // must check sight after that transition, not one strike later.
+    enterCombat(attacker);
     alertNest(world, camp, attacker);
     camp.lastHitByTeam = attacker.team;
     (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
     creditDamage(world, attacker, dmg, 'wildDamage');
-    enterCombat(attacker);
     if (attacker.id === world.localMechId) {
       world.pushSound?.('hit');
       world.addPopup?.(
@@ -283,6 +286,7 @@ function reviveAnimal(world, camp) {
 }
 
 export function stepNeutrals(world, dt) {
+  growPlants(world, dt);
   if (!Array.isArray(world?.neutrals)) return;
   for (let i = 0; i < world.neutrals.length; i++) {
     const camp = world.neutrals[i];

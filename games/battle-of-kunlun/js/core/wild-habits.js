@@ -1,6 +1,6 @@
 import { hasWaterPath } from './valley.js';
 import { GULLY, POOL, isNight, isRaining, rainfall } from './river-weather.js';
-import { WORLD_H, WORLD_W } from './constants.js';
+import { ARENA_BUSHES, ARENA_WILDLIFE, WORLD_H, WORLD_W } from './constants.js';
 
 // An action is visible only on a visible animal. No separate day clock,
 // random spawn, team bonus or tracked target is needed on the client.
@@ -76,14 +76,44 @@ export function shoalActivity(world, camp) {
   return Math.hypot(camp.x - channel.mouth.x, camp.y - channel.mouth.y) < 28 ? 'feed' : 'seek';
 }
 
-// Food and work sites are attached to the nest, including in the rotated
-// view. All four are on the clear side of the local ridge.
+// The near edge of a fruiting crown is reachable from the den. Use
+// integer feet so a visible animal still faces the right branch on a
+// rounded packet or the half-turned map. No route needs to be sent.
+export const GRAZE_RADIUS = 156;
+const orchards = new Map();
+for (const den of ARENA_WILDLIFE) {
+  if (!den.hasYoung) continue;
+  const plots = [];
+  for (const root of ARENA_BUSHES) {
+    if (!root.wood) continue;
+    const dx = root.x - den.x, dy = root.y - den.y;
+    const distance = Math.hypot(dx, dy);
+    const reach = distance - Math.min(50, root.r * .81);
+    if (reach <= 0 || reach > GRAZE_RADIUS - den.r) continue;
+    plots.push({ root, distance, x: den.x + Math.round(dx * reach / distance),
+      y: den.y + Math.round(dy * reach / distance) });
+  }
+  orchards.set(den.x * WORLD_H + den.y, plots.sort((a, b) => a.distance - b.distance));
+}
+
+export function feedingGrounds(camp) {
+  return orchards.get(camp.homeX * WORLD_H + camp.homeY);
+}
+
 export function feedingSite(camp) {
+  if (camp.hasYoung) {
+    const plots = feedingGrounds(camp);
+    if (!plots) return camp;
+    if (camp.habit === 'eat') {
+      for (const plot of plots) if (Math.abs(camp.x - plot.x) < 2 && Math.abs(camp.y - plot.y) < 2) return plot;
+    }
+    return plots[0];
+  }
   const sign = camp.homeX < WORLD_W / 2 ? 1 : -1;
-  const [x, y] = sites[camp.kind];
+  const [x, y] = workSites[camp.kind];
   return { x: camp.homeX + sign * x, y: camp.homeY + sign * y };
 }
-const sites = { blue_buff: [-9, 77], red_buff: [77, 15], flood_ape: [61, 52], earth_boar: [-20, 75] };
+const workSites = { flood_ape: [61, 52], earth_boar: [-20, 75] };
 
 // Signed time from the hand-off. Use the side of the perch, not the
 // number or order of visible siblings. Turning the map keeps the same pair.

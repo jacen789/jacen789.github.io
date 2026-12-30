@@ -115,3 +115,22 @@ test('no capture in a room, a drill or a frozen report, full cast only in an exp
   projectMemory(scene, 0, false);
   assert.equal(scene.mechs.length, 2);
 });
+
+test('the reel keeps the visible crop phase at the shot, never the live undergrowth or an unseen gap', () => {
+  const { w, tape, save } = pair();
+  const plots = w.bushes.filter(b => b.wood);
+  const [open, leaf, flower, fruit, hidden] = plots;
+  w.hasSight = (_, at) => at !== hidden;
+  for (const [i, amount] of [24, 128, 198, 255, 24].entries()) w.foliage[plots[i].id] = amount;
+  save(0);
+  w.foliage.fill(255);
+  save(.1);
+  save(.2);
+  const scene = memoryScene(tape);
+  const phases = () => [open, leaf, flower, fruit, hidden].map(p => scene.foliage[p.id]);
+  assert.ok(tape.ready);
+  projectMemory(scene, 0, true);
+  assert.deepEqual(phases(), [28, 128, 192, 255, 255]);
+  projectMemory(scene, .11, true);
+  assert.deepEqual(phases(), [255, 255, 255, 255, 255]);
+});

@@ -1,5 +1,4 @@
-import { SOLO_LEVELS } from '../core/battle-guide.js';
-import { MAX_ARENA_MECHS } from '../core/constants.js';
+import { MAX_ARENA_MECHS, SOLO_LEVELS } from '../core/constants.js';
 
 export function roomRules(rules) {
   return {

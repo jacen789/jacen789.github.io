@@ -62,6 +62,20 @@ export function landingDanger(world, pilot, end) {
   return Boolean(world.structures?.some(inReach) || world.fountains?.some(inReach));
 }
 
+// Two bent leaf tips on the existing arrow, using the same forecast
+// as the collision sweep. Wall and breach warnings take precedence.
+function splitLeaves(ctx, end) {
+  if (!end.tramples || end.wall) return;
+  ctx.save();
+  ctx.translate(end.x, end.y);
+  ctx.rotate(end.angle);
+  for (let i = 0; i < 2; i++) {
+    polygon(ctx, [2, 4, 14, 8, 19, 20, 5, 15], '#c6ed85', INK, 2);
+    ctx.scale(1, -1);
+  }
+  ctx.restore();
+}
+
 export function markPushes(ctx, pushes, amount, pilot) {
   const strength = Math.abs(amount);
   for (const { target, dest } of pushes) {
@@ -70,9 +84,11 @@ export function markPushes(ctx, pushes, amount, pilot) {
     const color = crush ? '#ffbc69' : Math.abs(dest.soil) > .2 ? '#f7d595' : extra ? '#5efff8' : SELF;
     markEdge(ctx, target.x, target.y, 28, 0, TAU, color);
     arrow(ctx, target, dest, color, 8, extra ? strength : null);
+    splitLeaves(ctx, dest);
     if (dest.transfer) {
       const next = dest.transfer;
       arrow(ctx, dest.blocker, next, next.wall ? '#ffbc69' : '#ffe0a3', 5, null);
+      splitLeaves(ctx, next);
     }
     const seam = dest.breach || dest.transfer?.breach;
     if (seam) {

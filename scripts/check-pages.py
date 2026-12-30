@@ -446,7 +446,7 @@ def check_guide(page, touch):
                 });
             }''')
         if tab == 'terrain':
-            assert page.locator('#manual-map [data-bush]').count() == 36
+            assert page.locator('#manual-map [data-bush]').count() == 52
             assert page.locator('#manual-map [data-wall]').count() == 56
             assert '不会传送' in page.locator('#reading-terrain').inner_text()
     first_entry = page.locator('#beast-index li:first-child')
@@ -2485,7 +2485,8 @@ def check_cold_lobby(browser, base):
         startup_bytes = page.evaluate('''performance.getEntriesByType('resource')
             .filter(e => new URL(e.name).pathname.endsWith('.js'))
             .reduce((sum, e) => sum + e.decodedBodySize, 0)''')
-        assert 0 < startup_bytes <= 280_000, startup_bytes
+        # Keep combat physics and wildlife simulation behind the battle import.
+        assert 0 < startup_bytes <= 220_000, startup_bytes
         total = len(paths)
         # Compare actual response bodies including the HTML on our static server.
         cold_bytes, atlas_bytes = page.evaluate('''() => {
@@ -2772,7 +2773,7 @@ def check_portal(browser, base):
                 assert all(labels.count(name) == 6 for name in ('高地门', '内门', '外门'))
                 assert all(labels.count(name) == 7 for name in ('上路', '中路', '下路'))
             if mode == 'brush':
-                assert layer['bushes'] == 36 and '普攻伏击' in note
+                assert layer['bushes'] == 52 and '普攻伏击' in note and '采过' in note
             if mode == 'river':
                 assert layer['gates'] == 2 and layer['lanes'] == 15
                 assert '回潭' in note and '破山' in note
@@ -2834,6 +2835,28 @@ def check_hillsides(browser, base):
             return !w.isMechInBush(burnt) && w.zones.some(z => z.kind === 'steam' &&
                 Math.hypot(z.x - burnt.x, z.y - burnt.y) > 100);
         }""")
+        page.goto(base + GAME + '?observe=灌灌')
+        page.wait_for_function(APP + '?.world?.practice?.observation')
+        # Use actual trips, including a return to the young. No test
+        # spawns, edits to plant density or moves to a scripted marker.
+        advance_practice(page, "app.world.practice.camp.habit === 'eat'")
+        first = page.evaluate("""() => {
+            const w = window.__BATTLE_OF_KUNLUN__.world, c = w.practice.camp;
+            return w.bushes.find(b => b.wood && (b.x-c.x)**2+(b.y-c.y)**2 <= b.r**2)?.id;
+        }""")
+        assert first is not None
+        advance_practice(page, "app.world.practice.camp.habit === 'share'")
+        assert page.evaluate("""id => {
+            const w = window.__BATTLE_OF_KUNLUN__.world;
+            return w.foliage[id] < 128 && !w.isMechInBush(w.bushes[id]);
+        }""", first)
+        advance_practice(page, "app.world.practice.camp.habit === 'eat'")
+        assert page.evaluate("""id => {
+            const w = window.__BATTLE_OF_KUNLUN__.world, c = w.practice.camp;
+            return w.bushes.some(b => b.wood && b.id !== id && (b.x-c.x)**2+(b.y-c.y)**2 <= b.r**2);
+        }""", first)
+        page.wait_for_function("""['wild-habits', 'garden', 'valley'].every(key =>
+            performance.getEntriesByType('resource').some(item => item.name.includes('/art/'+key+'.webp')))""")
         assert not errors, errors
     finally:
         page.close()

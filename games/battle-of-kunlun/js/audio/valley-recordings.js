@@ -1,4 +1,5 @@
-import { stubbleAt } from '../core/reeds.js';
+import { rainfall } from '../core/river-weather.js';
+import { leafCover, THICKET } from '../core/reeds.js';
 import { MIGU_TREES, onScree } from '../core/landmarks.js';
 import { isOnWater } from '../core/valley.js';
 import { clamp } from '../core/math.js';
@@ -48,13 +49,14 @@ const levels = { fall: .22, wash: .171, drop: .154, spark: .168, drum: .129, win
 
 export function birdsByDay(world, me) {
   if (!world.weather || me.dead || me.combatDelay > 0 || me.hp < me.maxHp * .4) return 0;
-  const { night, rain } = world.weather;
+  const { night } = world.weather;
+  const rain = rainfall(world.weather, me.x, me.y);
   if (night >= .71 || rain >= .7) return 0;
   let gap = 280;
   for (const t of MIGU_TREES) gap = Math.min(gap, Math.hypot(me.x - t.x, me.y - t.y) - 90);
   for (const b of world.bushes || []) {
     const d = Math.hypot(me.x - b.x, me.y - b.y) - b.r;
-    if (d < gap && !stubbleAt(world, b, me.team)) gap = d;
+    if (d < gap && leafCover(world, b, me.team) >= THICKET) gap = d;
   }
   return .19 * clamp(1 - gap / 280, 0, 1) * (1 - (night || 0) / .71) * (1 - (rain || 0) / .7);
 }

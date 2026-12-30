@@ -1,5 +1,5 @@
 import { nightInsects, rainfall, snowCover } from '../core/river-weather.js';
-import { stubbleAt } from '../core/reeds.js';
+import { leafCover, THICKET } from '../core/reeds.js';
 import { hashCoords } from '../../../../shared/rng.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { riverPoint } from '../core/constants.js';
@@ -213,9 +213,9 @@ export function drawValleyLife(ctx, w, view) {
   let source, near = 295;
   if (dance) for (const b of w.bushes || []) {
     const d = Math.hypot(local.x - b.x, local.y - b.y);
-    if (d < near && !stubbleAt(w, b)) { source = b; near = d; }
+    if (d < near && leafCover(w, b) >= THICKET) { source = b; near = d; }
   }
   for (const b of w.bushes || []) {
-    if (inView(b.x, b.y, 208) && !stubbleAt(w, b)) lanterns(ctx, b, t, sky, local, still, b === source && dance);
+    if (inView(b.x, b.y, 208) && leafCover(w, b) >= THICKET) lanterns(ctx, b, t, sky, local, still, b === source && dance);
   }
 }

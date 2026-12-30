@@ -2,6 +2,7 @@ import { ARENA_BASES, ARENA_BUSHES, ARENA_FOUNTAINS, ARENA_PORTALS, ARENA_TURRET
   HERO_ROSTER } from '../core/constants.js';
 import { getMechLength } from '../core/roster.js';
 import { visibleCastTime } from '../core/beast-motion.js';
+import { THICKET, FLOWER, RIPE } from '../core/reeds.js';
 import { rateClash } from '../core/director.js';
 import { passObstacles } from '../core/mountain-passes.js';
 import { updateMatchWeather } from '../core/river-weather.js';
@@ -21,7 +22,16 @@ const fractions = new Set(['alpha', 'angle', 'castAimAngle', 'attackAimAngle', '
 
 // A column occupies one signed word. Separate fixed spans let a busy lane
 // shed distant extras without evicting a hero, an impact or the next frame.
-let words = 1 + gates.length;
+// A replay needs the silhouette, not the next growth tick. One bit
+// per reed and two per fruit tree fit all 52 roots in five words.
+let bits = 0;
+const plants = ARENA_BUSHES.map(({ id, wood }) => {
+  if (wood && bits % 2) bits++;
+  const slot = { id, wood, word: 1 + gates.length + (bits >> 4), shift: bits % 16 };
+  bits += wood ? 2 : 1;
+  return slot;
+});
+let words = 1 + gates.length + Math.ceil(bits / 16);
 function group(key, limit, fields, stable = false) {
   const columns = fields.split(' ').map(name => ({
     name, scale: names.has(name) ? 0 : fractions.has(name) ? 100 : 1,
@@ -78,6 +88,12 @@ function writeFrame(tape, frame, world, focus) {
   const start = words * frame;
   tape.times[frame] = world.simTime;
   data[start] = world.openPasses;
+  data.fill(0, start + 1 + gates.length, start + groups[0].base);
+  for (const p of plants) {
+    const growth = world.foliage?.[p.id] ?? RIPE;
+    const phase = growth < THICKET ? 0 : !p.wood || growth < FLOWER ? 1 : growth < RIPE ? 2 : 3;
+    data[start + p.word] |= phase << p.shift;
+  }
   for (let i = 0; i < gates.length; i++) {
     const s = world.structures[i];
     data[start + 1 + i] = !s || s.obscured ? missing : s.destroyed ? 0 : Math.max(1, s.hp);
@@ -228,6 +244,7 @@ export function memoryScene(reel) {
   const scene = {
     reel, presentation: 'memory', state: 'playing', simTime: reel.times[0], index: 0,
     pools: {}, structures: gates.map(s => ({ ...s })), weather: {},
+    foliage: new Uint8Array(ARENA_BUSHES.length),
     bases: ARENA_BASES, bushes: ARENA_BUSHES, fountains: ARENA_FOUNTAINS, portals: ARENA_PORTALS,
     decoys: [], afterimages: [], particles: [], groundDecals: [], groundMarks: [], streams: [],
     pendingSpawns: [], swoops: [], getLocalMech: () => pilot, isMechStealthedFrom: () => false,
@@ -254,6 +271,10 @@ export function projectMemory(scene, dt, reduced) {
   const ratio = a === b ? 0 : (scene.simTime - times[a]) / (times[b] - times[a]);
   scene.elapsed = scene.simTime;
   scene.openPasses = data[a * words];
+  for (const p of plants) {
+    const phase = (data[a * words + p.word] >> p.shift) & (p.wood ? 3 : 1);
+    scene.foliage[p.id] = phase === 0 ? 28 : !p.wood || phase === 3 ? RIPE : phase === 2 ? FLOWER : THICKET;
+  }
   scene.obstacles = passObstacles(scene.openPasses);
   updateMatchWeather(scene.weather, scene.simTime);
   for (let i = 0; i < scene.structures.length; i++) {

@@ -12,6 +12,8 @@ export { bindBattleLog } from './ui/battle-log.js';
 export { basicAttackPlan } from './engine/basic-attack.js';
 export { canStartRecall } from './engine/recall.js';
 export { clearGuidance, clearQueuedActions } from './engine/unit.js';
+export { chosenReach, usesAimDistance } from './core/valley.js';
+export { canTravel, pilotTimeScale, portalAt } from './core/battle-guide.js';
 export { getSkillAimSpec } from './core/skill-targeting.js';
 
 // Browser replays use exactly the same effects and dimensions as play.

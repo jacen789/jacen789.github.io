@@ -1,5 +1,4 @@
-import { SOLO_LEVELS } from '../core/battle-guide.js';
-import { CORE_MODULES } from '../core/config.js';
+import { CORE_MODULES, SOLO_LEVELS } from '../core/config.js';
 import { HERO_ROSTER, portraitPosition } from '../core/heroes.js';
 import { getLengthTier, getMechLength, matchRows } from '../core/roster.js';
 import { computeMatchScore, objectiveStats, fieldScoreRows, remainingJadeHp } from '../core/match-score.js';
