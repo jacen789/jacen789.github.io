@@ -1,7 +1,8 @@
+import { advanceFieldImpulse } from './impulse.js';
 import { creditBoss, creditDamage, creditFang } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
-import { advanceStrike, alertNest, engage, moveAnimal, placeAtNest, swimBend, watchTerritory } from './wild-hunt.js';
+import { recordRetaliation, advanceStrike, alertNest, engage, moveAnimal, placeAtNest, swimBend, watchTerritory } from './wild-hunt.js';
 import { stepRoutine } from './wild-routine.js';
 import { settleFooting } from '../core/footing.js';
 import { lineBlockedByWalls } from '../core/math.js';
@@ -201,6 +202,8 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     camp.pushX = 0;
     camp.pushY = 0;
     camp.pushTime = 0;
+    camp.impulse = null;
+    camp.intrusionUntil = 0;
 
     const killerTeam = attacker ? attacker.team : (Number.isInteger(opts.ownerTeam) ? opts.ownerTeam : camp.lastHitByTeam);
     recordHunt(world, camp, killerTeam, attacker);
@@ -266,6 +269,8 @@ function reviveAnimal(world, camp) {
   camp.pushX = 0;
   camp.pushY = 0;
   camp.pushTime = 0;
+  camp.impulse = null;
+  camp.intrusionUntil = 0;
   camp.alive = true;
   camp.dropTime = 0;
   camp.hunterTeam = null;
@@ -320,17 +325,7 @@ export function stepNeutrals(world, dt) {
       camp.habit = null;
       camp.strike = null;
       camp.aoeWindup = 0;
-      const ratio = Math.min(1, dt / camp.pushTime);
-      const mx = (camp.pushX || 0) * ratio;
-      const my = (camp.pushY || 0) * ratio;
-      if (!moveAnimal(world, camp, mx, my)) camp.pushTime = 0;
-      camp.pushX = (camp.pushX || 0) - mx;
-      camp.pushY = (camp.pushY || 0) - my;
-      camp.pushTime = Math.max(0, camp.pushTime - dt);
-      if (camp.pushTime === 0) {
-        camp.pushX = 0;
-        camp.pushY = 0;
-      }
+      advanceFieldImpulse(world, camp, dt, moveAnimal);
       settleHeroesAroundNeutrals(world);
     }
 
@@ -405,11 +400,12 @@ function stepShock(world, camp, dt) {
     if (!hero || hero.dead || isMechIntangible(hero) || !world.mechs.includes(hero)) continue;
     if (Math.hypot(hero.x - camp.x, hero.y - camp.y) <= aoeR && !lineBlockedByWalls(camp.x, camp.y, hero.x, hero.y, world.obstacles)) {
       queuePulseKnockback(hero, camp, 110, aoeR, null, world);
-      damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
+      const hit = damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
         ignoreBurstCap: true,
         dmgSource: 'env', fieldSource: 'wild', campKind: camp.kind,
         color: camp.color || '#f59e0b',
       });
+      if (hit.dmg > 0) recordRetaliation(world, camp, hero);
     }
   }
   for (const minion of world.minions || []) {

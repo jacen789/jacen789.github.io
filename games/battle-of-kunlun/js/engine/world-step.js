@@ -296,13 +296,9 @@ export function simulateWorldStep(world, dt, orders = null) {
     advancePulseKnockback(mech, dt, world.mechs, world.structures, world);
     const striker = wallAttacker(world, mech);
     if (striker) {
-      const hit = damageMech(world, mech, 13, striker.id, '被击退撞上山墙', {
+      damageMech(world, mech, 13, striker.id, '被击退撞上山墙', {
         mode: 'cut', color: '#ffbd72', ownerTeam: striker.team,
       });
-      if (hit.dmg) {
-        world.addGroundDecal(mech.x, mech.y, 37, 'crack', '#e2a84b', 1.25);
-        world.spawnBurst(mech.x, mech.y, '#ffcf86', 6, 1, { shape: 'shard' });
-      }
       if (mech.dead || !world.mechs.includes(mech) || world.state !== 'playing') continue;
     }
 

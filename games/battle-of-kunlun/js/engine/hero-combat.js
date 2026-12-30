@@ -1,5 +1,4 @@
-import { favorsWater, HEAD_R, SKILL_CONFIG } from '../core/constants.js';
-import { pointToSegmentDistSq } from '../core/math.js';
+import { favorsWater, SKILL_CONFIG } from '../core/constants.js';
 import { getMechTier } from '../core/roster.js';
 import { isOnWater, naturalWater } from '../core/valley.js';
 
@@ -78,16 +77,11 @@ export function softenFocus(world, target, attacker, power, commit = true) {
   return power;
 }
 
-// A preview only books a possible collision. Check the actual body
-// when the push ends, so escape, death, a shield, a second push or
-// another body stepping into the path can still prevent the impact.
+// Every strong collision staggers. Only the existing warrior passive
+// adds damage, and only on a direct blow to an enemy against rock.
 export function wallAttacker(world, unit) {
-  if (!unit.wallImpact || unit.pulsePushTime > 0) return null;
-  const { wall, caster } = unit.wallImpact;
+  if (unit.wallImpact == null) return null;
+  const caster = world.getMechById(unit.wallImpact);
   unit.wallImpact = null;
-  if (unit.dead || !world.mechs.includes(caster) || !world.obstacles?.includes(wall)) return null;
-  const gap = Number.isFinite(wall.x1)
-    ? pointToSegmentDistSq(unit.x, unit.y, wall.x1, wall.y1, wall.x2, wall.y2)
-    : (unit.x - wall.x) ** 2 + (unit.y - wall.y) ** 2;
-  return gap <= (wall.r + HEAD_R + 1) ** 2 ? caster : null;
+  return caster?.role === 'warrior' && caster.team !== unit.team ? caster : null;
 }

@@ -1,6 +1,6 @@
 import { BEAST_SPACING, HEAD_R, WORLD_H, WORLD_W } from './constants.js';
 import { clamp } from './math.js';
-import { bodySpacing, holdsGround, resolveObstacleCollision, resolveStructureCollision, stopAtBody } from './valley.js';
+import { bodySpacing, canTouch, holdsGround, resolveObstacleCollision, resolveStructureCollision, stopAtBody } from './valley.js';
 
 const margin = HEAD_R + 6;
 
@@ -9,14 +9,14 @@ export function occupant(world, unit, x, y) {
     if (unit === other || !holdsGround(other)) continue;
     const dx = other.x - x, dy = other.y - y;
     if (Math.abs(dx) < BEAST_SPACING && Math.abs(dy) < BEAST_SPACING &&
-        dx * dx + dy * dy < BEAST_SPACING * BEAST_SPACING - .0001) return other;
+        dx * dx + dy * dy < BEAST_SPACING * BEAST_SPACING - .0001 && canTouch(world, x, y, other)) return other;
   }
   for (const camp of world.neutrals || []) {
     if (!camp || !camp.alive || unit === camp) continue;
     const spacing = bodySpacing(camp);
     const dx = camp.x - x, dy = camp.y - y;
     if (Math.abs(dx) < spacing && Math.abs(dy) < spacing &&
-        dx * dx + dy * dy < spacing * spacing - .0001) return camp;
+        dx * dx + dy * dy < spacing * spacing - .0001 && canTouch(world, x, y, camp)) return camp;
   }
   return null;
 }

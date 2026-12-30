@@ -276,6 +276,7 @@ export function restoreAt(world, mech, pt) {
   mech.pulsePushTime = 0;
   mech.waterThreshold = null;
   mech.wallImpact = null;
+  mech.impulse = null;
   mech.pushSourceId = null;
   mech._fountainLaserAcc = 0;
   mech.lastAttackerId = null;
@@ -345,6 +346,7 @@ export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
   mech.pulsePushTime = 0;
   mech.waterThreshold = null;
   mech.wallImpact = null;
+  mech.impulse = null;
   clearMechSkillTimers(mech);
   world.swoops = world.swoops.filter((b) => !(b.owner === mech.id && !b.fired));
   clearQueuedActions(mech);

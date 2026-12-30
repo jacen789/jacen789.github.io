@@ -128,12 +128,14 @@ export class Director {
 
   observe(event) {
     if (!this.pure || !this.automatic || this.intro) return;
-    if (event.kind === 'conceal') {
-      this.mark(event, '', 14);
+    if (event.kind === 'conceal' || (event.kind === 'transfer' && event.strength >= 60)) {
+      this.mark(event, '', event.kind === 'transfer' ? 24 : 14);
       return;
     }
     if (this.clock < this.nextTurn) return;
     const line = event.kind === 'spread' ? '飞星渡岭 · 风起燎原'
+      : event.kind === 'unbrace' ? '阵脚一散 · 门前无援'
+      : event.kind === 'retaliation' ? '惊巢回击 · 猎者亦猎物'
       : event.kind === 'lostLock' ? '白汽漫门 · 追光已断'
       : event.kind === 'reversal' ? '烟开雾散 · 回身一击' : '';
     if (!line) return;

@@ -1,7 +1,7 @@
 import { windReach } from '../core/river-weather.js';
 import { enterCombat, hiddenInAir } from '../core/team-sight.js';
 import { recordNote } from '../core/battle-log.js';
-import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
+import { advanceFieldImpulse, pushBody } from './impulse.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { shareExperience } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
@@ -11,9 +11,9 @@ import {
   TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W,
 } from '../core/constants.js';
 import { canMarchFast, canSiegeFrom, lanePoint, laneProjection, MARCH_SPEED, openRoadSpeed } from '../core/lanes.js';
-import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, solveBallisticIntercept } from '../core/math.js';
+import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
-import { getFrostRadius, holdsGround, isOnWater, zoneContains } from '../core/valley.js';
+import { getFrostRadius, holdsGround } from '../core/valley.js';
 
 const WAVE_SIZE = LANES.length * 6;
 export const MAX_MINIONS = WAVE_SIZE * 4;
@@ -163,105 +163,19 @@ export function slowMinion(unit, duration) {
 }
 
 export function pushMinion(world, unit, source, strength, radius = Infinity) {
-  if (!world || !unit || unit.kind !== 'minion' || !unit.alive || !source || !strength) return false;
-  if (world.zones?.some(z => z.kind === 'ward' && z.team === unit.team && zoneContains(z, unit))) return false;
-  const dx = unit.x - source.x;
-  const dy = unit.y - source.y;
-  const dist2 = dx * dx + dy * dy;
-  if (dist2 > radius * radius + 1e-8) return false;
-  let angle = dist2 > 1e-8 ? Math.atan2(dy, dx) : (Number.isFinite(source.angle) ? source.angle : 0);
-  const wet = isOnWater(world, unit);
-  let reach = Math.abs(strength) * 0.82 * (wet ? 1.6 : 1);
-  if (strength < 0) {
-    if (dist2 < 1e-8) return false;
-    angle = Math.atan2(-dy, -dx);
-    reach = Math.min(reach, Math.max(0, Math.sqrt(dist2) - (unit.r || 16) * 0.5));
-  }
-  if (reach <= 0.5) return false;
-  const rad = unit.r || 16;
-  const obstacles = world.obstacles || ARENA_OBSTACLES;
-  const solidStructures = (world.structures || []).filter(s => s && !s.destroyed);
-  const hit = raycastWallHit(unit.x, unit.y, angle, reach, [...obstacles, ...solidStructures], rad - 0.01);
-  const minB = rad + 6;
-  const endX = clamp(unit.x + Math.cos(angle) * hit.dist, minB, WORLD_W - minB);
-  const endY = clamp(unit.y + Math.sin(angle) * hit.dist, minB, WORLD_H - minB);
-  unit.pushX = endX - unit.x;
-  unit.pushY = endY - unit.y;
-  unit.pushTime = 0.2;
-  unit.intercept = null;
-  return true;
+  return unit?.kind === 'minion' && pushBody(world, unit, source, strength, radius);
 }
 
 export function pushNeutral(world, camp, source, strength, radius = Infinity) {
-  if (!world || !camp || camp.kind === 'minion' || !camp.alive || !source || !strength) return false;
-  const dx = camp.x - source.x;
-  const dy = camp.y - source.y;
-  const dist2 = dx * dx + dy * dy;
-  if (dist2 > radius * radius + 1e-8) return false;
+  return camp?.kind !== 'minion' && pushBody(world, camp, source, strength, radius);
+}
 
-  const rad = camp.r || 26;
-  let angle = dist2 > 1e-8 ? Math.atan2(dy, dx) : (Number.isFinite(source.angle) ? source.angle : 0);
-  const isBoss = Boolean(camp.isBoss || camp.kind === 'tyrant' || camp.kind === 'overlord');
-  const scale = isBoss ? 0.35 : 0.78;
-  const wet = isOnWater(world, camp);
-  let reach = Math.abs(strength) * scale * (wet ? 1.6 : 1);
-  if (strength < 0) {
-    if (dist2 < 1e-8) return false;
-    angle = Math.atan2(-dy, -dx);
-    const sourceR = Number.isFinite(source.r) ? source.r : (source.body ? HEAD_R : 0);
-    const stopGap = sourceR > 0 ? sourceR + rad + 2 : rad * 0.5;
-    reach = Math.min(reach, Math.max(0, Math.sqrt(dist2) - stopGap));
-  }
-  if (reach <= 0.5) return false;
-
-  const obstacles = world.obstacles || ARENA_OBSTACLES;
-  const solidStructures = (world.structures || []).filter(s => s && !s.destroyed);
-  const hit = raycastWallHit(camp.x, camp.y, angle, reach, [...obstacles, ...solidStructures], rad - 0.01);
-  let travel = hit.dist;
-  const ux = Math.cos(angle);
-  const uy = Math.sin(angle);
-
-  const haltAtCircle = (bx, by, br) => {
-    const rx = bx - camp.x;
-    const ry = by - camp.y;
-    const proj = rx * ux + ry * uy;
-    if (proj <= 0) return;
-    const spacing = br + rad;
-    const perp2 = rx * rx + ry * ry - proj * proj;
-    if (perp2 >= spacing * spacing - 1e-4) return;
-    const stop = Math.max(0, proj - Math.sqrt(spacing * spacing - perp2) - 0.5);
-    if (stop < travel) travel = stop;
-  };
-  for (const hero of world.mechs || []) {
-    if (!hero || !holdsGround(hero)) continue;
-    haltAtCircle(hero.x, hero.y, HEAD_R);
-  }
-  for (const other of world.neutrals || []) {
-    if (!other || other === camp || !other.alive) continue;
-    haltAtCircle(other.x, other.y, other.r || 26);
-  }
-
-  const minB = rad + 6;
-  let endX = clamp(camp.x + ux * travel, minB, WORLD_W - minB);
-  let endY = clamp(camp.y + uy * travel, minB, WORLD_H - minB);
-  if (isBoss && Number.isFinite(camp.homeX) && Number.isFinite(camp.homeY)) {
-    const hdx = endX - camp.homeX;
-    const hdy = endY - camp.homeY;
-    const hd = Math.hypot(hdx, hdy);
-    if (hd > BOSS_ROAM_RADIUS) {
-      endX = camp.homeX + (hdx / hd) * BOSS_ROAM_RADIUS;
-      endY = camp.homeY + (hdy / hd) * BOSS_ROAM_RADIUS;
-    }
-  }
-  if (Math.hypot(endX - camp.x, endY - camp.y) <= 0.4) return false;
-
-  camp.pushX = endX - camp.x;
-  camp.pushY = endY - camp.y;
-  camp.pushTime = 0.2;
-  camp.strike = null;
-  camp.aoeWindup = 0;
-  camp.chasing = false;
-  camp.combatDelay = Math.max(camp.combatDelay || 0, 2.2);
+function movePushedMinion(world, unit, dx, dy) {
+  unit.x += dx;
+  unit.y += dy;
+  clampMinionFootprint(world, unit);
+  skirtSolidBodies(world, unit, dx, dy);
+  syncAnchor(world, unit);
   return true;
 }
 
@@ -464,30 +378,27 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     }
     if (unit.combatDelay > 0) unit.combatDelay = Math.max(0, unit.combatDelay - dt);
     if ((unit.slowTimer || 0) > 0) unit.slowTimer = Math.max(0, unit.slowTimer - dt);
-    if ((unit.pushTime || 0) > 0) {
-      const frac = Math.min(1, dt / unit.pushTime);
-      const stepX = (unit.pushX || 0) * frac;
-      const stepY = (unit.pushY || 0) * frac;
-      unit.x += stepX;
-      unit.y += stepY;
-      unit.pushX -= stepX;
-      unit.pushY -= stepY;
-      unit.pushTime = Math.max(0, unit.pushTime - dt);
-      clampMinionFootprint(world, unit);
-      skirtSolidBodies(world, unit, stepX, stepY);
-      syncAnchor(world, unit);
-    }
-    const chilled = isMinionChilled(world, unit);
     const nextAttack = attackCountdown(unit.cooldown, dt);
     unit.cooldown = Math.max(0, nextAttack);
     unit.flash = Math.max(0, unit.flash - dt);
+    if (unit.pushTime > 0) {
+      const incoming = unit.impulse;
+      advanceFieldImpulse(world, unit, dt, movePushedMinion);
+      // Ordinary recoil keeps the wave's reduced stride. Body contact
+      // consumes the step: no marching or instant counter on landing.
+      if (incoming?.depth || incoming?.blocker || unit.staggerUntil > world.simTime) {
+        unit.lastSpeed = 0;
+        continue;
+      }
+    }
+    const chilled = isMinionChilled(world, unit);
     if (unit.intercept && (world.simTime >= unit.intercept.until ||
         (unit.x - unit.intercept.x) ** 2 + (unit.y - unit.intercept.y) ** 2 > MINION_INTERCEPT_LIMIT ** 2 + 1e-6)) {
       unit.intercept = null;
       unit.regroupUntil = world.simTime + 1;
     }
     const target = acquire(world, unit);
-    const speedMult = (chilled ? 0.58 : 1) * ((unit.pushTime || 0) > 0 ? 0.35 : 1);
+    const speedMult = (chilled ? 0.58 : 1) * (unit.pushTime > 0 ? .35 : 1);
     const fast = !target && canMarchFast(world, unit.team, unit.lane);
     unit.lastSpeed = target ? 0 : (fast ? openRoadSpeed(world.simTime) : MARCH_SPEED) * speedMult;
     const guarding = target && target.kind !== 'turret' && target.kind !== 'base' && target.kind !== 'minion';
@@ -498,7 +409,7 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     }
     if (!target) {
       marching.push(unit);
-    } else if (unit.cooldown <= 0 && !(unit.pushTime > 0)) {
+    } else if (unit.cooldown <= 0 && !(unit.pushTime > 0 || unit.staggerUntil > world.simTime)) {
       unit.cooldown = Math.max(0, (unit.ranged ? 1.25 : .95) + nextAttack);
       enterCombat(unit);
       unit.flash = MINION_STRIKE_SECONDS;

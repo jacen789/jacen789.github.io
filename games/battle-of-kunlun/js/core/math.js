@@ -282,20 +282,22 @@ export function rayCircleEntry(ox, oy, dx, dy, cx, cy, rad, maxT) {
 /**
  * Analytic ray-vs-capsule/circle entry test for wall-clipped skill aim previews.
  */
-export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0) {
+export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0, structures = null) {
   const range = Math.max(0, maxRange || 0);
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
-  if (!Array.isArray(obstacles) || obstacles.length === 0 || range <= 0) {
+  const walls = Array.isArray(obstacles) ? obstacles.length : 0;
+  const count = walls + (structures?.length || 0);
+  if (!count || range <= 0) {
     return { hit: false, x: x1 + dx * range, y: y1 + dy * range, dist: range, obstacle: null };
   }
 
   let bestT = range;
   let bestObs = null;
 
-  for (let i = 0; i < obstacles.length; i++) {
-    const obs = obstacles[i];
-    if (!obs) continue;
+  for (let i = 0; i < count; i++) {
+    const obs = i < walls ? obstacles[i] : structures[i - walls];
+    if (!obs || (i >= walls && obs.destroyed)) continue;
     const wall = obs.r || 32;
     const rad = Math.max(1, wall + pad);
     const hasSeg = Number.isFinite(obs.x1) && Number.isFinite(obs.y1) && Number.isFinite(obs.x2) && Number.isFinite(obs.y2);

@@ -243,6 +243,18 @@ function paintTile(ctx, group, index, view) {
 // A low band of warm vapour lies behind bodies, incoming strokes and
 // health bars. Its edge breaks up as it dissipates, without a targeting ring.
 function drawAir(ctx, z, view) {
+  if (z.kind === 'dust') {
+    const t = view.reduced ? .55 : 1 - z.life / z.maxLife;
+    const reach = 10 + t * z.radius;
+    const rise = -68 * t * (1 - t);
+    halo(ctx, z.x, z.y, reach, reach * .73, '#e6b673', .73 * (1 - t));
+    for (let i = 0; i < 6; i++) {
+      const x = z.x + Math.cos(i * 2.4) * reach;
+      const y = z.y + Math.sin(i * 2.4) * reach * .62 + rise;
+      disk(ctx, x, y, (1 - t) * (6 + i % 3), i % 2 ? '#ffdc8c' : '#a28368', INK, 1);
+    }
+    return;
+  }
   if (z.kind === 'light' || z.kind === 'flare') {
     const warm = z.kind === 'flare';
     const opacity = .49 * Math.min(1, z.life * 2.6);

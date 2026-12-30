@@ -12,7 +12,16 @@ export const AIR = Object.freeze({
   cinder: { radius: 13, duration: 1.5, limit: 6 },
   light: { radius: 144, duration: 1.2, limit: 4 },
   flare: { radius: 114, duration: .85, limit: 4 },
+  dust: { radius: 46, duration: .34, limit: 6 },
 });
+
+// Dust uses the same per-seat visible-area path as steam. The mask
+// also prevents a late reveal if a hidden body leaves cover mid-puff.
+export function scatterDust(world, at, mask) {
+  if (!world.zones) return;
+  const dust = addAir(world, 'dust', at);
+  if (dust) dust.witnesses = mask;
+}
 
 function addAir(world, kind, at) {
   const { radius, duration, limit } = AIR[kind];
@@ -26,7 +35,7 @@ function addAir(world, kind, at) {
   }
   const zone = { artId: kind, kind, x: at.x, y: at.y, radius, life: duration, maxLife: duration, team: -1, delay: 0 };
   zones.push(zone);
-  publishField(world, kind, zone);
+  if (kind !== 'dust') publishField(world, kind, zone);
   return zone;
 }
 

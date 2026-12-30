@@ -5,12 +5,14 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
+import { startImpulse, finishImpulse } from './impulse.js';
 import { settleFooting } from '../core/footing.js';
 import {
   dashEnd,
   glideSource,
   holdsGround,
   predictKnockback,
+  refreshImpulse,
   resolveObstacleCollision,
   resolveStructureCollision,
   stopAtBody,
@@ -322,11 +324,7 @@ export function queuePulseKnockback(mech, source, strength, radius, sourceId = n
   const end = predictKnockback(world, mech, source, strength, radius);
   if (!end) return false;
   const { wet, angle } = end;
-  const caster = end.wall && world?.getMechById?.(sourceId);
-  mech.wallImpact = caster?.role === 'warrior' && caster.team !== mech.team
-    ? { wall: end.wall, caster } : null;
-  mech.pulsePushX = end.x - mech.x;
-  mech.pulsePushY = end.y - mech.y;
+  startImpulse(world, mech, end, sourceId);
   // Credit only extra travel beyond a dry push. A wall, death or a
   // second impact can stop the victim before the water makes a difference.
   mech.waterThreshold = wet && strength > 0 && sourceId != null && sourceId === world?.localMechId
@@ -339,14 +337,12 @@ export function queuePulseKnockback(mech, source, strength, radius, sourceId = n
       angle: Math.round(angle * 1000) / 1000, distance: Math.round(distance),
     });
   }
-  mech.recallTimer = 0;
-  mech.pulsePushTime = 0.24;
-  mech.pushSourceId = sourceId;
   return true;
 }
 
 export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures = null, world = null) {
   if ((mech.pulsePushTime || 0) > 0) {
+    if (world) refreshImpulse(world, mech);
     const fraction = Math.min(1, dt / mech.pulsePushTime);
     const body = mech.body || [];
     // Only a segmented body uses a trail as geometry. A single figure's
@@ -388,8 +384,14 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
     const startX = mech.x, startY = mech.y;
     mech.x += dx;
     mech.y += dy;
-    if (world && holdsGround(mech) && stopAtBody(world, mech, startX, startY, mech)) {
-      mech.wallImpact = null;
+    const path = mech.impulse;
+    const hit = world && holdsGround(mech) &&
+      stopAtBody(world, mech, startX, startY, mech, null, null, path?.strong);
+    if (hit) {
+      if (path) {
+        path.blocker = hit;
+        path.wall = null;
+      }
       mech.pulsePushTime = 0;
       dx = mech.x - startX;
       dy = mech.y - startY;
@@ -427,6 +429,7 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
         mech.landing.y += mech.y - startY;
       }
     }
+    if (!mech.pulsePushTime) finishImpulse(world, mech);
   }
   if (!mech.pulsePushTime) {
     mech.pushSourceId = null;

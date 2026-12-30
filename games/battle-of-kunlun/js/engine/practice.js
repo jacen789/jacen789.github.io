@@ -341,6 +341,7 @@ export function placePracticeTarget(world, target, x, y) {
 export function stopPracticePush(target) {
   target.pulsePushTime = 0;
   target.wallImpact = null;
+  target.impulse = null;
   target.pushSourceId = target.waterThreshold = null;
   target.trail?.clear();
   target.trail?.pushHead(target.x, target.y);

@@ -64,7 +64,7 @@ export function visitObservers(world, team, visit, subject) {
 
 export function teamSees(world, team, point) {
   if (world.practice?.scene === 'river') return true;
-  if (point.masked) return false;
+  if (point.masked || (point.witnesses != null && !(point.witnesses & (1 << team)))) return false;
   if (point.alive && point.team !== team && hiddenInAir(world, point, team)) return false;
   const { x, y } = point;
   return visitObservers(world, team, (observer, radius) => {

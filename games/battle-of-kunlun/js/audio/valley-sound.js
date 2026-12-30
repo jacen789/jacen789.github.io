@@ -95,10 +95,10 @@ const queue = ['bark', 'splash', 'hoof', ...beds, 'chick', 'cub', 'scree'];
 const weatherLoops = { wind: [.2, 5.4], rumble: [5.6, 12.3] };
 const footfalls = [12.4, 12.8, 13.2];
 
-function nearNest(world, me, animal) {
+function inEarshot(world, me, animal) {
   return Math.hypot(animal.x - me.x, animal.y - me.y) < 320 &&
     !lineBlockedByWalls(me.x, me.y, animal.x, animal.y, world.obstacles) &&
-    (me.full || world.hasSight(me.team, animal));
+    (me.full || world.hasSight?.(me.team, animal) === true);
 }
 
 // One hunter per team. The event can reach a guest a full leap
@@ -210,7 +210,7 @@ export class ValleySound {
     const parent = nestKeeper(world, child);
     const moment = shareMoment(parent, child);
     if (moment == null || moment < -.32 || moment > .18 ||
-        !nearNest(world, me, parent) || !nearNest(world, me, child)) return;
+        !inEarshot(world, me, parent) || !inEarshot(world, me, child)) return;
     if (moment < 0) {
       this.waiting.add(child);
     } else if (waiting && dt <= .2) {
@@ -230,6 +230,7 @@ export class ValleySound {
     if (this.listener !== me || now < this.last) {
       this.stop();
       this.listener = me;
+      this.nextRattle = now;
       this.x = me.x;
       this.y = me.y;
     }
@@ -244,6 +245,17 @@ export class ValleySound {
     if (now - this.last < .044) return;
     const dt = now - this.last;
     this.last = now;
+    // A single short rattle for a pile-up. Snapshots replace their
+    // objects, so use the age and listener clock rather than identity.
+    if (effects && now >= this.nextRattle) {
+      for (let i = 0; i < world.zones?.length; i++) {
+        const z = world.zones[i];
+        if (z.kind !== 'dust' || z.maxLife - z.life > .19 || !inEarshot(world, me, z)) continue;
+        this.nextRattle = now + .26;
+        this.play('scree', .172, false, viewSign(me.team) * (z.x - me.x) / 340, .8);
+        break;
+      }
+    }
     const mix = ambience && fieldMix(world, me);
     for (const kind of layers) this.fade(kind, ambience ? mix[kind] : 0);
 

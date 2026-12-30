@@ -11,8 +11,8 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '308';
-export const ROOM_PROTOCOL = 'kunlun-164';
+export const APP_VERSION = '309';
+export const ROOM_PROTOCOL = 'kunlun-165';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -158,6 +158,7 @@ export const RAINBOW = -1;
 export const SPEED_LEVELS = Object.freeze([0.75, 0.9, 1.0, 1.25]);
 
 // Footprints set personal space. Wing tips and tails are not hitboxes.
+export const BOSS_ROAM_RADIUS = 72;
 export const BEAST_SPACING = 84;
 export const HEAD_R = 16;
 export const SEG_R = 14;

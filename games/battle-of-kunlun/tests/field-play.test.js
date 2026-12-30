@@ -71,7 +71,7 @@ if (isMainThread) {
       assert.ok((row.counts.steam || 0) < row.seconds * .68, 'leave room for open-ground fights');
       assert.ok(row.captions <= 1 + row.seconds / 9);
     }
-    for (const key of ['steam', 'conceal', 'drift', 'illuminated']) {
+    for (const key of ['steam', 'conceal', 'drift', 'illuminated', 'transfer', 'wall']) {
       assert.ok(games.some(g => g.counts[key]), 'expected natural ' + key);
     }
   });

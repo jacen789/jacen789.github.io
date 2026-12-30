@@ -86,6 +86,7 @@ export const SKILL_TYPES = Object.freeze({
   }),
   shield: Object.freeze({
     id: 'shield',
+    anchorsShield: true,
     role: 'warrior',
     roleLabel: '战士',
     roleIcon: '⚔️',

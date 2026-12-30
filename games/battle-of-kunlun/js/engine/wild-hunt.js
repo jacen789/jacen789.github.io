@@ -1,3 +1,4 @@
+import { publishField } from '../core/field-events.js';
 import { feedingChannel } from '../core/wild-habits.js';
 import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -71,7 +72,7 @@ export function watchTerritory(world, camp, offset) {
   }
   if (world.practice?.roam) return null;
   let nearest = null;
-  let best = alertRadius(camp) ** 2;
+  let best = alertRadius(camp, camp.intrusionUntil > world.simTime) ** 2;
   for (const hero of world.mechs || []) {
     const d = (hero.x - camp.homeX) ** 2 + (hero.y - camp.homeY) ** 2;
     if (d >= best || !seen(world, camp, hero)) continue;
@@ -244,10 +245,18 @@ function release(world, camp) {
     const hit = damageMech(world, hero, camp.atkDmg, null, `遭 ${camp.name} 击倒`, {
       ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'wild', campKind: camp.kind, color: camp.color,
     });
+    if (hit.dmg > 0) recordRetaliation(world, camp, hero);
     if (skill.push && hit.dmg > 0 && !hero.dead) {
       queuePulseKnockback(hero, camp, skill.push, Infinity, null, world);
     }
   }
+}
+
+export function recordRetaliation(world, camp, hero) {
+  const keeper = nestKeeper(world, camp);
+  if (!(keeper.intrusionUntil > world.simTime)) return;
+  keeper.intrusionUntil = 0;
+  publishField(world, 'retaliation', hero, 1, hero);
 }
 
 export function advanceStrike(world, camp, dt) {
