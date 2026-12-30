@@ -2793,7 +2793,10 @@ def check_tour(browser, base):
         page.goto(base + GAME + '?roam=夫诸&site=crag&weather=storm')
         page.wait_for_function(APP + '?.world?.practice?.roam?.hold')
         press(page, '#practice-scene', True)
-        page.locator('#valley-atlas[open]').wait_for()
+        atlas = page.locator('#valley-atlas[open]')
+        atlas.wait_for()
+        # Wait for the opening scale before resizing and measuring the 44px controls.
+        atlas.evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")
         for width, height in ((480, 270), (844, 390)):
             resize(page, width, height)
             check_hits(page, ['#atlas-tour', '#atlas-close', '#atlas-weather'], minimum=44)
