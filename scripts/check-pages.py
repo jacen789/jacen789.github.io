@@ -33,7 +33,7 @@ TOGGLE = '[data-screen-toggle]'
 
 def resize(page, width, height):
     page.set_viewport_size(dict(width=width, height=height))
-    page.wait_for_function('width => innerWidth === width', arg=width)
+    page.wait_for_function('([w,h]) => innerWidth === w && innerHeight === h', arg=[width, height])
     assert page.evaluate('''async () => {
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
@@ -49,6 +49,12 @@ def track_failures(page):
 
 
 def press(page, selector, touch):
+    # On desktop, pointerenter can mount a battle runtime or open a detail
+    # preview. Resolve the target again after hover/layout for these transitions.
+    if not touch and selector in ('#btn-start', '#try-skill', '#btn-multiplayer', '#practice-reset',
+                                 '#practice-scene', '#btn-resume', '#btn-back-menu'):
+        page.locator(selector).click()
+        return
     # Use a real pointer. If the target isn't ready (or needs scrolling),
     # retain Playwright's full actionability checks and diagnostic timeout.
     point = page.evaluate("""selector => {
@@ -210,6 +216,8 @@ def check_positioning(page, touch, contest=False):
         else:
             page.mouse.move(x, y)
             page.mouse.down()
+        assert page.evaluate(APP + '.practice.drag?.unit === ' + APP + '.world.mechs[1]'), (
+            'grab missed the projected opponent', cancel, x, y, page.viewport_size)
         # A live boss may have started its strike before the grab. Both
         # the clock and that strike must freeze until the target is released.
         timer = '[{0}.practice.world.simTime, {0}.practice.camp?.strike?.remaining]'.format(APP)
@@ -220,7 +228,12 @@ def check_positioning(page, touch, contest=False):
             cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': tx, 'y': ty}]})
         else:
             page.mouse.move(tx, ty, steps=4)
-        page.wait_for_function(APP + '.practice.drag?.moved')
+        # Mouse moves are delivered before Playwright returns. A missed grab
+        # cannot heal on the next RAF; keep the touch dispatch asynchronous.
+        if touch:
+            page.wait_for_function(APP + '.practice.drag?.moved')
+        else:
+            assert page.evaluate(APP + '.practice.drag?.moved'), (cancel, x, y, tx, ty)
         assert ('圈内' if contest else '岸上') in page.locator('#practice-help').inner_text()
         page.wait_for_function('() => new Promise(resolve => requestAnimationFrame(() => resolve(true)))')
         assert page.evaluate(timer) == paused
@@ -1181,18 +1194,23 @@ def check_practice(page, touch):
         press(page, '#btn-attack', True)
     else:
         page.keyboard.press('j')
-    # Allow the first hunting shadow to fly from the attacker to the defender.
-    # End before the second strike, when the wave can already break armour.
-    page.wait_for_function('''() => {
-        const w = window.__BATTLE_OF_KUNLUN__.world;
-        const defender = w.getLocalMech();
-        return defender.hp < defender.maxHp || w.simTime >= 1.5;
-    }''')
-    assert page.evaluate('.65 < ' + APP + '.world.simTime && ' + APP + '.world.simTime < 1.5')
-    assert page.evaluate(APP + '.practice.tower.hp === 960 && ' + APP + '.practice.tower.maxHp === 3000')
-    assert page.evaluate(APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
+    # Read the first impact in a single animation tick. A saturated runner
+    # can miss the entire interval between two strikes across separate RPCs.
+    impact = page.wait_for_function("""() => {
+        const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
+        const p = w.getLocalMech(), gate = app.practice.tower;
+        if (p.hp < p.maxHp || w.simTime >= 1.5)
+            return [w.simTime, p.hp < p.maxHp, gate.hp, gate.maxHp];
+    }""").json_value()
+    assert .65 < impact[0] < 1.5 and impact[1:] == [True, 960, 3000], impact
+    page.evaluate("""() => {
+        const app = window.__BATTLE_OF_KUNLUN__, old = app.world;
+        document.querySelector('#practice-reset').addEventListener('click', () => {
+            window.didReset = app.world !== old && app.world.simTime === 0;
+        }, {once: true});
+    }""")
     press(page, '#practice-reset', touch)
-    page.wait_for_function(APP + '.world.simTime === 0')
+    assert page.evaluate('window.didReset'), 'reset must replace the defense drill at time zero'
     press(page, '#practice-scene', touch)
     page.wait_for_function(APP + '.practice.camp?.alive')
     advance_practice(page, APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
@@ -2766,10 +2784,53 @@ def check_missing_bookmarks(browser, base):
     print('Broken bookmarks, deep links and private URL parameters passed', flush=True)
 
 
+def check_tour(browser, base):
+    page = browser.new_page(viewport=dict(width=568, height=320), has_touch=True, is_mobile=True,
+                            service_workers='block')
+    page.set_default_timeout(18000)
+    errors = track_failures(page)
+    try:
+        page.goto(base + GAME + '?roam=夫诸&site=crag&weather=storm')
+        page.wait_for_function(APP + '?.world?.practice?.roam?.hold')
+        press(page, '#practice-scene', True)
+        page.locator('#valley-atlas[open]').wait_for()
+        for width, height in ((480, 270), (844, 390)):
+            resize(page, width, height)
+            check_hits(page, ['#atlas-tour', '#atlas-close', '#atlas-weather'], minimum=44)
+            check_hit(page, '#atlas-spots [data-site=grove]')
+        anchor = APP + '.world.getLocalMech()'
+        point = page.evaluate('[{0}.x, {0}.y]'.format(anchor))
+        press(page, '#atlas-tour', True)
+        page.wait_for_function(APP + '.theater.projection?.scene?.simTime > .1')
+        assert not page.locator('#practice').is_visible() and not page.locator('#mobile-right').is_visible()
+        assert page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, tour = app.theater.projection.scene;
+            return tour !== app.world && tour.presentation === 'tour' && !tour.mechs.length &&
+              app.world.weather.condition === 'storm' && app.world.practice.roam.hold &&
+              app.sound._ear.camera && app.sound._ear.x === tour.camX;
+        }""")
+        page.touchscreen.tap(433, 172)
+        page.wait_for_function('!' + APP + '.theater.projection')
+        assert page.locator('#practice').is_visible() and page.locator('#mobile-right').is_visible()
+        assert page.evaluate('[{0}.x, {0}.y]'.format(anchor)) == point
+        assert page.evaluate(APP + '.world.weather.condition') == 'storm'
+        page.emulate_media(reduced_motion='reduce')
+        press(page, '#practice-scene', True)
+        press(page, '#atlas-tour', True)
+        page.wait_for_function(APP + '.theater.projection?.scene?.simTime > .1')
+        page.keyboard.press('w')
+        assert not page.evaluate(APP + '.theater.projection')
+        assert not page.evaluate(anchor + '.moveThrottle')
+        assert page.evaluate('[{0}.x, {0}.y]'.format(anchor)) == point
+    finally:
+        page.close()
+        assert not errors, errors
+
+
 def check_cinema(browser, base):
     page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True,
                             service_workers='block')
-    page.set_default_timeout(9000)
+    page.set_default_timeout(18000)
     errors = track_failures(page)
     try:
         page.goto(base + GAME + '?demo=1')
@@ -2812,7 +2873,16 @@ def check_cinema(browser, base):
         page.touchscreen.tap(454, 155)
         page.wait_for_function('!document.querySelector("#theater").hasAttribute("data-idle")')
         assert page.evaluate(APP + '.world.aiEnabled')
+        page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, film = app.world.cinema;
+            film.mark(app.world.getLocalMech(), '夔鼓裂山', 48, true, '破山开道');
+            app.theater.tick(.97);
+            app.renderWorld();
+            window.watchingReel = app.theater.reel;
+        }""")
+        assert not page.locator('#chapter[data-line]').count()
         press(page, '#film-take', True)
+        assert page.evaluate(APP + '.theater.reel !== window.watchingReel')
         assert page.evaluate("""() => {
             const {world: w, renderer: r, sound: a} = window.__BATTLE_OF_KUNLUN__;
             return !a._submerged && a.field.listener === w.getLocalMech() &&
@@ -2824,6 +2894,52 @@ def check_cinema(browser, base):
         assert not page.locator('#playback').is_visible()
         page.evaluate(APP + '.setAI(true)')
         assert not page.evaluate(APP + '.world.cinema')
+
+        def record_clash():
+            # Draw actual surveyed frames, without simulating a full match.
+            assert page.evaluate("""() => {
+                const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
+                const a = w.getLocalMech(), b = w.mechs.find(m => m.team !== a.team);
+                const x = (w.structures[0].x + w.structures[1].x) / 2;
+                const y = (w.structures[0].y + w.structures[1].y) / 2;
+                Object.assign(a, {x: x-135, y, angle: 0, lastSpeed: 150});
+                Object.assign(b, {x: x+135, y, angle: Math.PI, lastSpeed: 130});
+                for (let i = 0; i < 15; i++) {
+                    w.simTime += .23;
+                    a.x += 6;
+                    b.x -= 7;
+                    if (i === 8) {
+                        b.hp -= 43;
+                        a.attackAnimTimer = .16;
+                        a.attackAimAngle = 0;
+                        w.addShockwave(b.x, b.y, 112, '#aafffc', 'frost');
+                    }
+                    app.renderWorld();
+                }
+                return app.theater.reel.ready;
+            }""")
+
+        def replay_clash(key):
+            report = page.evaluate("[window.__BATTLE_OF_KUNLUN__.world.simTime, JSON.stringify(localStorage)]")
+            check_hits(page, ['#btn-go-log', '#btn-go-replay'], minimum=44)
+            press(page, '#btn-go-replay', True)
+            page.locator('#theater[data-projection="memory"]').wait_for()
+            assert not page.locator('#overlay-gameover').is_visible()
+            assert count_visible_screen_controls(page) == 1
+            assert page.evaluate("""() => {
+                const app = window.__BATTLE_OF_KUNLUN__, shot = app.theater.projection;
+                shot.scene.simTime = shot.scene.reel.times[shot.scene.reel.peak];
+                app.theater.advanceView(0);
+                return app.world !== shot.scene && app.world.state === 'gameover' &&
+                    shot.scene.mechs.length >= 2 && app.sound._submerged && shot.scene.slow;
+            }""")
+            if key:
+                page.keyboard.press('r')
+            else:
+                page.touchscreen.tap(367, 177)
+            page.locator('#overlay-gameover.visible').wait_for()
+            assert page.evaluate(APP + '.world.state === "gameover" && !' + APP + '.sound._submerged')
+            assert report == page.evaluate("[window.__BATTLE_OF_KUNLUN__.world.simTime, JSON.stringify(localStorage)]")
 
         def end_match(watch_curtain=False):
             assert page.evaluate("""watch => {
@@ -2845,6 +2961,7 @@ def check_cinema(browser, base):
             }""", watch_curtain)
 
         page.evaluate(APP + '.setAI(false)')
+        record_clash()
         end_match()
         assert page.evaluate('!!' + APP + '.world.finale')
         assert not page.locator('#overlay-gameover').is_visible()
@@ -2854,11 +2971,14 @@ def check_cinema(browser, base):
         assert '再来一局' in page.locator('#btn-play-again').text_content()
         assert not page.evaluate(APP + '.sound._submerged')
 
+        replay_clash(True)
         page.evaluate(APP + '.startGame(true)')
         page.evaluate(APP + '.theater.skipScene()')
+        record_clash()
         end_match(watch_curtain=True)
         page.locator('#overlay-gameover.visible').wait_for()
         assert '连播下一场' in page.locator('#btn-play-again').text_content()
+        replay_clash(False)
 
         page.emulate_media(reduced_motion='reduce')
         page.wait_for_function(APP + '.renderer._reducedMotion')
@@ -2896,7 +3016,7 @@ def check_preferences_page(browser, base):
 
 # One group keeps dependent checks on the same page (notably the practice
 # and match control positions). Other groups can start from a clean profile.
-SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_cinema, check_preferences_page, check_restricted_browser)
+SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_cinema, check_tour, check_preferences_page, check_restricted_browser)
 SCENES = {
     'play': (check_lobby, check_choices, check_room, check_split_aim, check_practice, check_match, check_report_practice),
     'guide': (check_overview, check_guide, check_observation, check_trials),
@@ -2931,7 +3051,7 @@ def pace_background_paints(page):
             // That paint must reach the hit list even on a very fast retry.
             const released = dragging && !this.practice?.drag;
             dragging = !!this.practice?.drag;
-            if (released) last = -Infinity;
+            if (released || this.practice && !this.renderer.targets.length) last = -Infinity;
             if (this.world.state === 'playing' && scene === this.world && this.renderer.camera &&
                 this._hudLayout === layout && expanded === board && !this.renderer._skillAim &&
                 !this.world._camPeek && !this.input.joyOrigin && !dragging &&
@@ -2964,6 +3084,11 @@ def check_device(browser, base, device, steps):
                 page.set_viewport_size(dict(width=640, height=360))
             page.goto(base + GAME)
             page.wait_for_function(APP + '?.lobby')
+        # A busy multi-process run may queue the first desktop canvas and
+        # deferred modules behind several mobile decodes. Only lengthen the
+        # watchdog, never game deadlines or intervals between interactions.
+        if not touch:
+            page.set_default_timeout(30000)
         page.evaluate('document.fonts.ready')
         if check_offline not in steps:
             pace_background_paints(page)

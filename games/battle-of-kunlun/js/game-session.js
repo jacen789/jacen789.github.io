@@ -276,6 +276,7 @@ export function bindToolbarAndOverlayButtons(app) {
   }
   app._listen(document, 'visibilitychange', () => {
     if (document.hidden) {
+      app.theater?.stopView();
       app.sound?.pauseForHidden?.();
     } else {
       app.sound?.resumeFromHidden?.();
@@ -322,6 +323,7 @@ export function bindViewportObservers(app) {
   };
   app._listen(window, 'screen-block-change', ({ detail }) => {
     app._screenBlocked = detail.blocked;
+    if (detail.blocked) app.theater?.stopView();
     if (!app.world) {
       if (!detail.blocked) onResize();
       return;

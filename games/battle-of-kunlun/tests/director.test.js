@@ -131,3 +131,70 @@ test('boss chapters use the real spawn and final blow, even if the corpse return
   assert.equal(quiet.slow, 0);
   assert.ok(quiet.caption);
 });
+
+test('a quiet sunrise frames the same ten suns on both banks and yields at first contact', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, film, foes } = watch(team);
+    film.tick(w, 4.1, false);
+    w.weather.dawn = .45;
+    film.tick(w, .21, false);
+    assert.ok(film.scenery);
+    film.tick(w, 1, false);
+    projectShot(w, .016);
+    assert.ok((team ? WORLD_W - w.camX : w.camX) < 182);
+    const lens = w.camX;
+    Object.assign(foes[1], { x: pilot.x + 170, y: pilot.y, combatDelay: 1 });
+    film.tick(w, .016, false);
+    projectShot(w, .016);
+    assert.equal(film.scenery, null);
+    assert.equal(w.camX, lens);
+    film.tick(w, .7, false);
+    projectShot(w, .7);
+    assert.ok(Math.abs(w.camX - pilot.x) < 400);
+  }
+});
+
+test('a waking boss has one short portrait, suppressed for tactical and reduced motion', () => {
+  for (const [pure, reduced] of [[true, false], [false, false], [true, true]]) {
+    const { w, film } = watch();
+    film.pure = pure;
+    const boss = w.neutrals.find(c => c.kind === 'tyrant');
+    Object.assign(boss, { alive: true, hp: boss.maxHp });
+    film.tick(w, 4.3, reduced);
+    showBossEvent(w, boss, { phase: 'spawn' });
+    film.tick(w, .02, reduced);
+    assert.equal(film.title, '烛龙·视昼');
+    assert.equal(!!film.scenery, pure && !reduced);
+    film.tick(w, 3.4, reduced);
+    assert.equal(film.scenery, null);
+    assert.equal(film.title, '');
+  }
+});
+
+test('duel framing respects the actual separation, height and simultaneous opposing ultimates', () => {
+  const { w, film, pilot, foes: [enemy] } = watch();
+  w.mechs = [pilot, enemy];
+  w.structures = w.neutrals = [];
+  w._viewLogicalW = 1600;
+  w._viewLogicalH = 900;
+  Object.assign(pilot, { x: 1400, y: 1700, ownSkill: 'sniper' });
+  Object.assign(enemy, { x: 1800, y: 1700, ownSkill: 'quill' });
+  film.tick(w, 4.1, false);
+  assert.equal(film.current.x, 1600);
+  assert.equal(film.current.y, 1700);
+  assert.ok(Math.abs(400 * film.current.zoom - 1600 / 3) < 1);
+  film.cast(pilot, 1);
+  assert.equal(film.accent, null);
+  film.cast(enemy, 1.2);
+  assert.ok(film.accent);
+  enemy.y = 2140;
+  enemy.x = 1400;
+  film.tick(w, .31, false);
+  assert.equal(film.accent, null);
+  assert.ok(film.current.zoom < 1.2);
+  pilot.ownSkill = 'pulse';
+  film.cast(pilot, 6);
+  assert.ok(film.accent);
+  film.tick(w, .01, true);
+  assert.equal(film.accent, null);
+});

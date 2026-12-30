@@ -52,6 +52,16 @@ export function drawBattlefield(ctx, w, view) {
   ctx.save();
   clipGround(ctx, view);
   drawRiverSurface(ctx, w, view);
+  if (view.accent > 0) {
+    const { camX, camY, camZoom } = view.camera;
+    const width = view.width / camZoom, height = view.height / (camZoom * GROUND_SCALE);
+    ctx.save();
+    ctx.globalAlpha = .15 * view.accent;
+    ctx.fillStyle = '#020713';
+    ctx.fillRect(camX - width / 2, camY - height / 2, width, height);
+    ctx.restore();
+  }
+  view.traces?.draw(ctx, view);
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawSnowTracks(ctx, view);

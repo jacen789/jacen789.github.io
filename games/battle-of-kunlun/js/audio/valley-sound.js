@@ -18,12 +18,12 @@ import { isOnWater, viewSign } from '../core/valley.js';
 export function listenPoint(world, pilot, ear) {
   if (!world || !pilot) return pilot;
   const full = audience(world);
-  if (!full && (world._camAlly == null || (!pilot.dead && (world.duelMode || !world.aiEnabled)))) return pilot;
+  if (!full && !world.presentation && (world._camAlly == null || (!pilot.dead && (world.duelMode || !world.aiEnabled)))) return pilot;
   ear.team = pilot.team;
   ear.x = (full ? null : world._camPeek?.followX) ?? world.camX;
   ear.y = (full ? null : world._camPeek?.followY) ?? world.camY;
   ear.camera = true;
-  ear.full = !!full;
+  ear.full = !!full || world.presentation === 'tour';
   return ear;
 }
 

@@ -338,7 +338,7 @@ export class SoundEngine extends Synth {
 
   listenToValley(world, renderer) {
     const final = world?.finale && !world.duelMode;
-    const slow = final || world?.cinema && audience(world)?.slow > 0;
+    const slow = final || world?.presentation === 'memory' && world.slow || world?.cinema && audience(world)?.slow > 0;
     this.slowMotion(!!slow && !renderer?._reducedMotion);
     if (final) return;
     const pilot = listenPoint(world, world?.getLocalMech(), this._ear);

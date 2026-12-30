@@ -262,6 +262,7 @@ export class TrainingGround {
   }
 
   destroy() {
+    this.app.theater.stopView();
     this.abort.abort();
     this.sparring?.close();
     closeLessons();

@@ -99,7 +99,11 @@
   }
   #theater[data-loading] #film-skip::before { opacity: 1; transition: none }
   #theater[data-fade] .film-title { opacity: 0 }
-  [data-film="end"] .film-title { display: none }
+  [data-film="end"] .film-title, #theater[data-projection] .film-title { display: none }
+  #theater[data-projection] .skip-hint {
+    transition: opacity .45s;
+  }
+  #theater[data-projection][data-idle] .skip-hint { opacity: 0 }
   .skip-hint {
     position: absolute;
     bottom: max(var(--edge-bottom), 2cqh);

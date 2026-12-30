@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=15733eccba86a145');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v305`;
+const CACHE_NAME = `${CACHE_PREFIX}v306`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,11 +10,11 @@ const APP_SHELL = [
   './manifest.webmanifest',
   '../../shared/fx.css',
   '../../shared/mobile.js',
-  './dist/js/activities-xc5wmzlg.js',
+  './dist/js/activities-frwb5ib7.js',
   './dist/js/app.js',
-  './dist/js/battle-runtime-3hhp64dl.js',
-  './dist/js/chunk-h2np6fbx.js',
-  './dist/js/chunk-olvlj6jj.js',
+  './dist/js/battle-runtime-y7wud33m.js',
+  './dist/js/chunk-oxyf7rag.js',
+  './dist/js/chunk-r5tp62f6.js',
   './dist/app.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,12 +23,12 @@ const APP_SHELL = [
   './vendor/third-party-notices.html',
 ];
 const BUNDLES = {
-  './dist/js/activities-xc5wmzlg.js': 'b4da682617f886a25d1f9368661a69ae050b25faf6a2d1c342b831d79e7862e5',
-  './dist/js/app.js?v=305': '8157813661fc3b9690e9ff3f7c25adef9dc9e540a9386c4344a40412568a3ed7',
-  './dist/js/battle-runtime-3hhp64dl.js': '4f9237384a6d0bb61e73abd0ab677ba12d033f865e311c564b5083dd43a21eb5',
-  './dist/js/chunk-h2np6fbx.js': '4f9208e1f235a4f809c7f4bd9f66c8d1495bb0c20133b24479b74e260061b52f',
-  './dist/js/chunk-olvlj6jj.js': 'befaaebefb3e7c65ac57fa8906f887c28d71f7b9ad0cef6519f8a4d9f393f0bf',
-  './dist/app.css?v=305': '3e0e4759f7122707c66b25defbf8f0f8c6f572b8c237402184dd452e6d0aba4c',
+  './dist/js/activities-frwb5ib7.js': '44a381c5404b5b0bef2ea01745c317af5504545ebb0aab661785d29ce19bd6cb',
+  './dist/js/app.js?v=306': 'de6db8937891d3fbd017790c18c395a724d60f3125e0fc7deb1e126a2b51fe07',
+  './dist/js/battle-runtime-y7wud33m.js': '182667ff37bc9bb3615d5c33cdc2c9f150543b1fa263d27a2503fc21137f7820',
+  './dist/js/chunk-oxyf7rag.js': 'f5a820325eff25bf27b82d2275186daaec8669415a73804b37c07b2376669c4e',
+  './dist/js/chunk-r5tp62f6.js': '7672848e0a5c4cd6b545c45e8277ad25fed326ef9c1a5f40a7ee17b19978b88e',
+  './dist/app.css?v=306': '2d7a288a8a34cb791bef9b6b321067da0fca92d279d591b5529f7605f7b32e3a',
 };
 const MEDIA = {
   './art/coil-leopard.webp': ['c5c09e1222b6cd8a6ce8f67960225c1d0a1322347496ac19b310aa41a9b4ffaa', 287710],

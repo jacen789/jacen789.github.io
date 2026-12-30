@@ -591,7 +591,7 @@
     column-gap: clamp(12px, 2vw, 24px);
     max-width: min(920px, 96%, calc(100% - var(--corner-gap, 0px)));
     & > * { grid-column: 1 }
-    & #gameover-reason, & #btn-go-log { justify-self: center }
+    & #gameover-reason, & .go-review { justify-self: center }
     & #go-note { grid-column: 2; grid-row: 1 / 8; margin: 0 }
     & #go-stats, & #go-awards, & #go-new-best { grid-column: 1 / -1 }
     & .kbd-hint { display: none }
@@ -613,9 +613,9 @@
   #overlay-gameover .overlay-card.compact:has(#go-note:not([hidden])) {
     display: flex; flex-direction: column; gap: 4px;
     & > * { flex: none; margin-block: 0 }
-    & #gameover-reason, & #btn-go-log { align-self: center }
+    & #gameover-reason, & .go-review { align-self: center }
     & #go-note { order: 1 }
-    & #go-pilot-summary, & #go-stats, & #go-awards, & #btn-go-log, & #go-new-best { order: 2 }
+    & #go-pilot-summary, & #go-stats, & #go-awards, & .go-review, & #go-new-best { order: 2 }
   }
 }
 

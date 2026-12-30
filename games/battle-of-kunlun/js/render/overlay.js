@@ -302,3 +302,79 @@ export function drawCurtain(ctx, end, view) {
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
 }
+
+// One reusable ink plate, painted at the change of chapter. Its feathered
+// edges stop short of the centre, even on the narrow landscape layout.
+let inscription;
+let lastLine;
+let brush;
+function writePlate(line) {
+  if (!inscription) {
+    inscription = document.createElement('canvas');
+    inscription.width = 166;
+    inscription.height = 960;
+  }
+  const c = inscription.getContext('2d');
+  const paper = typeof getComputedStyle === 'function' && getComputedStyle(document.documentElement).getPropertyValue('--story-font');
+  c.clearRect(0, 0, 166, 800);
+  const length = line.length * 84 + 154;
+  const wash = c.createLinearGradient(0, 0, 0, length);
+  wash.addColorStop(0, '#04191d00');
+  wash.addColorStop(.15, '#04191dc9');
+  wash.addColorStop(.76, '#04191da6');
+  wash.addColorStop(1, '#04191d00');
+  c.fillStyle = wash;
+  for (let i = 0; i < 26; i++) {
+    const y = 17 * Math.sin(i * 2.3);
+    c.fillRect(23 + i * 4.6, y, 4.9, length - y);
+  }
+  c.fillStyle = '#fad899a8';
+  c.fillRect(149, 53, 2, length - 148);
+  c.textBaseline = 'middle';
+  c.textAlign = 'center';
+  c.fillStyle = '#fff0c9';
+  c.shadowColor = '#081a22';
+  c.shadowBlur = 6;
+  c.shadowOffsetY = 2;
+  c.font = '600 73px ' + (paper || 'serif');
+  let y = 89;
+  for (const ch of line) {
+    if (ch === '·') {
+      c.fillStyle = '#efc882';
+      c.fillRect(78, y - 24, 7, 7);
+      c.fillStyle = '#fff0c9';
+      y += 39;
+    } else {
+      c.fillText(ch, 81, y);
+      y += 84;
+    }
+  }
+  c.shadowBlur = c.shadowOffsetY = 0;
+  c.save();
+  c.translate(81, y + 6);
+  c.rotate(-.054);
+  c.fillStyle = '#b73522';
+  c.fillRect(-32, -33, 64, 66);
+  c.lineWidth = 2;
+  c.strokeStyle = '#ffdcaa';
+  c.strokeRect(-28, -29, 56, 58);
+  c.fillStyle = '#fff1cc';
+  c.font = 'bold 23px ' + (paper || 'serif');
+  c.fillText('山', 0, -11);
+  c.fillText('海', 0, 12);
+  c.restore();
+  brush = y + 75;
+  lastLine = line;
+}
+
+export function drawInscription(ctx, view, line, age, duration) {
+  if (!line || age < 0 || age >= duration || typeof document === 'undefined') return;
+  if (lastLine !== line) writePlate(line);
+  const reveal = view.reduced ? 1 : Math.min(1, age / .9, (duration - age) / .38);
+  const scale = Math.min(view.height * .56 / brush, view.height / 865, view.width * .074 / 166);
+  const w = 166 * scale, h = brush * scale;
+  ctx.save();
+  ctx.globalAlpha = reveal * reveal * (3 - 2 * reveal);
+  ctx.drawImage(inscription, 0, 0, 166, brush, view.width * .078, (view.height - h) * .48, w, h);
+  ctx.restore();
+}

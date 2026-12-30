@@ -9,7 +9,8 @@ import { atPier, bedUnderfoot, gapAt, RIVERBED } from '../core/riverbed.js';
 import { openDialog, closeDialog } from '../../../../shared/app-kit.js';
 import { getHeroKit, HERO_ROSTER, WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
 import { RANGE_NAMES, LANDMARKS, landmarkAt } from '../core/landmarks.js';
-import { SKY_STOPS, changeTraveller, skyAction, turnSky, visitSite, visitWeather } from '../engine/roaming.js';
+import { createPracticeWorld } from '../engine/practice.js';
+import { SKY_STOPS, changeTraveller, skyAction, travelValley, turnSky, visitSite, visitWeather } from '../engine/roaming.js';
 
 // The first line is an experiment. A short cue appears on the ground
 // only where the experiment makes sense. No unseen animal is queried.
@@ -165,16 +166,35 @@ export class ValleyAtlas {
       trip.hold = !trip.hold;
       this.showHour();
     }, options);
+    $('tour').addEventListener('click', () => this.tour(), options);
     $('close').addEventListener('click', () => this.close(), options);
     $('go').addEventListener('click', () => {
       this.returnToSite(this.focus);
       this.close();
     }, options);
     this.dialog.addEventListener('close', () => {
-      if (this.dialog.open || ground.app._screenBlocked || document.hidden) return;
+      if (this.dialog.open || ground.app.theater.projection || ground.app._screenBlocked || document.hidden) return;
       ground.resume();
       this.sync();
     }, options);
+  }
+
+  tour() {
+    const ground = this.ground;
+    const { app } = ground;
+    // Use the atlas orientation. There is no virtual player scouting
+    // from the air, and no one on the ground for an animal to chase.
+    const valley = createPracticeWorld({ ...ground.settings, team: 0 });
+    const eye = valley.getLocalMech();
+    valley.mechs.length = 0;
+    valley.getLocalMech = () => eye;
+    valley.presentation = 'tour';
+    this.close();
+    app.theater.presentView(valley, travelValley, () => {
+      if (!app._screenBlocked && !document.hidden) ground.resume();
+      ground.paint();
+      ground.canvas.focus({ preventScroll: true });
+    });
   }
 
   setWeather(key, hold = false) {

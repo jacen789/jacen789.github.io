@@ -1,5 +1,6 @@
 import { visibleCastTime } from '../core/beast-motion.js';
 import { audience } from '../core/director.js';
+import { BattleTraces } from './battle-traces.js';
 import { prepareLight } from './valley-light.js';
 import { drawForeground } from './weather-effects.js';
 import { observedField } from './scouting.js';
@@ -32,7 +33,7 @@ import {
   drawMinimap,
   drawMultiplayerCanvasOverlay,
   drawCurtain, drawScreenVignette,
-  drawThumbZoneAlerts,
+  drawInscription, drawThumbZoneAlerts,
 } from './overlay.js';
 
 export class GameRenderer {
@@ -85,6 +86,7 @@ export class GameRenderer {
     this._plateCover = new WeakMap();
     this._popupTracks = new WeakMap();
     this._snow = { marks: [] };
+    this._traces = new BattleTraces();
     this._surfaces = new WeakMap();
     this._surfaceFrame = 0;
     this.syncDpr(true);
@@ -171,6 +173,7 @@ export class GameRenderer {
   }
 
   reset(angleOrDir) {
+    this._traces.reset();
     this.targets.length = 0;
     this.camera = null;
     this._passMotion = { times: [] };
@@ -237,7 +240,7 @@ export class GameRenderer {
     ctx.save();
 
     const local = typeof world.getLocalMech === 'function' ? world.getLocalMech() : null;
-    if (local && this._lastPilot !== local) {
+    if (local && !viewState.projection && this._lastPilot !== local) {
       this._lastPilot = local;
       prepareFigures(world.mechs, local);
       prepareRidges();
@@ -248,10 +251,12 @@ export class GameRenderer {
 
     const guided = isAssisted(world, local);
     const film = audience(world);
-    const clean = film?.pure || world.finale;
+    const projection = viewState.projection && !world.duelMode && world.presentation;
+    const clean = film?.pure || world.finale || projection;
     const shake = this._reducedMotion || film || world.finale ? 0 : guided ? 0.3 : 1;
     const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
-    const surveyed = observedField(world, myTeam);
+    const surveyed = projection ? world : observedField(world, myTeam);
+    if (viewState.reel && !projection) viewState.reel.sample(surveyed);
     const field = sceneForTeam(surveyed, myTeam);
     const observer = myTeam === TEAM_RED ? field.mechs.find(m => m.worldActor === local) : local;
     const framed = frameValley(
@@ -324,11 +329,11 @@ export class GameRenderer {
     const plan = planAim(world, local, aim);
     this._minimapState.highContrast = this.highContrast;
     const view = {
-      clean, cinema: !!film?.pure, detail: this.qualityScale === 1, highContrast: this.highContrast,
+      clean, cinema: !!(film?.pure || projection), detail: this.qualityScale === 1, highContrast: this.highContrast,
       light: Math.max(field.weather?.night || 0, (field.weather?.rain || 0) * .74,
         field.weather?.condition === 'storm' ? field.weather.strength : 0),
       // Practice can freeze its simulation while the player aims.
-      surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
+      traces: this._traces, surfaces: this._surfaces, surfaceFrame: ++this._surfaceFrame, snow: this._snow,
       objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       plateCover: this._plateCover, popupTracks: this._popupTracks, passMotion: this._passMotion,
@@ -339,6 +344,10 @@ export class GameRenderer {
       hudBounds, thumbAlerts,
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
+    const accent = film?.pure && !view.reduced && film.accent;
+    if (accent && Math.abs(accent.x - framed.camX) < viewW / 2 && Math.abs(accent.y - framed.camY) < viewH / 2) {
+      view.accent = Math.sin(Math.PI * (film.clock - accent.at) / .3);
+    }
     drawBattlefield(ctx, field, view);
     if (viewState.destination && !aim && !local?.dead) {
       const goal = viewState.destination;
@@ -379,8 +388,13 @@ export class GameRenderer {
     }
     if (clean) {
       ctx.restore();
-      if (world.finale) drawCurtain(ctx, world.finale, view);
-      else drawForeground(ctx, view);
+      if (world.finale) {
+        drawCurtain(ctx, world.finale, view);
+        if (world.finale.wide) drawInscription(ctx, view, '木禾倾倒', world.finale.time, 2);
+      } else {
+        drawForeground(ctx, view);
+        if (film?.title && !film.intro) drawInscription(ctx, view, film.title, 3 + film.clock - film.ends, 3);
+      }
       ctx.restore();
       return;
     }

@@ -1,3 +1,5 @@
+import { ease, flowers, sunrise } from '../core/valley-shots.js';
+import { stepNeutrals } from './neutrals.js';
 import { HERO_ROSTER, MATCH_DAY_SECONDS, TEAM_BLUE } from '../core/constants.js';
 import { acrossPass, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { LANDMARKS } from '../core/landmarks.js';
@@ -127,4 +129,39 @@ export function changeTraveller(world, heroIdx) {
   world.practice.opening = null;
   world.practice.frame = null;
   return true;
+}
+
+// A visit uses a separate roaming valley. Pass through the flowering
+// grove just after the rain and reach the ford as the snow begins.
+const journey = [
+  [0, 111, 'mulberry', sunrise, 1.94],
+  [32, 145, 'jade', LANDMARKS.jade, 1.54],
+  [75, 192, 'grove', flowers, 1.78],
+  [97, 214, 'crag', LANDMARKS.crag, 1.49],
+  [116, 226, 'ford', LANDMARKS.ford, 1.62],
+  [144, 239, 'mulberry', sunrise, 1.94],
+];
+
+export function travelValley(world, dt, reduced) {
+  if (!world.practice?.roam || world.duelMode) return;
+  const visit = world.practice.roam;
+  const time = ((visit.travel || 0) + dt) % 144;
+  visit.travel = time;
+  let i = 0;
+  while (journey[i + 1][0] <= time) i++;
+  const at = journey[i], next = journey[i + 1];
+  const part = (time - at[0]) / (next[0] - at[0]);
+  const t = reduced ? 0 : ease(Math.max(0, Math.min(1, (part - .08) / .84)));
+  const x = at[3].x + (next[3].x - at[3].x) * t;
+  const y = at[3].y + (next[3].y - at[3].y) * t;
+  world.camX = x;
+  world.camY = y;
+  world.camZoom = at[4] + (next[4] - at[4]) * t;
+  visit.site = at[2];
+  visit.hour = (at[1] + part * (next[1] - at[1])) % MATCH_DAY_SECONDS;
+  visit.hold = true;
+  stepRoamSky(world, 0);
+  world.simTime += dt;
+  world.elapsed += dt;
+  if (dt > 0) stepNeutrals(world, dt);
 }

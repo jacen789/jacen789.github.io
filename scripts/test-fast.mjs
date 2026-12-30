@@ -10,7 +10,7 @@ const isolation = ['--test-isolation', '--experimental-test-isolation'].find(fla
 // stay in the release gate, with a fresh process for every test file.
 const modules = [
   'atlas', 'briefing', 'combat-status', 'cast-history', 'environment-cues', 'field-motion',
-  'difficulty', 'director', 'dash-aim', 'engine', 'field-notes', 'battle-log', 'growth', 'match-score',
+  'difficulty', 'director', 'dash-aim', 'engine', 'field-notes', 'battle-log', 'growth', 'match-score', 'match-reel',
   'ground-note', 'hunt-return', 'swoop', 'team-play', 'team-signals', 'team-view', 'tower-footing',
   'sky-cycle', 'physical-world', 'thunder', 'river-mouth', 'lane-stones', 'stone-ford', 'footing',
   'cast-sync', 'network', 'network-controls', 'transport', 'ui-platform', 'beast-arts', 'tactical-map',

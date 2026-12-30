@@ -1,6 +1,7 @@
 import { audience, CURTAIN, Director } from '../core/director.js';
 import { projectShot } from '../engine/world-camera.js';
 import { HERO_ROSTER } from '../core/constants.js';
+import { MatchReel, memoryScene, projectMemory } from '../render/match-reel.js';
 import { terrainSheet } from '../render/sprites.js';
 import { keyAction } from './key-layout.js';
 
@@ -14,11 +15,14 @@ export class Theater {
     this.chapter = document.getElementById('chapter');
     this.strip = document.getElementById('playback');
     this.skip = document.getElementById('film-skip');
+    this.hint = this.skip.querySelector('.skip-hint');
     this.director = document.getElementById('film-director');
     this.play = document.getElementById('film-play');
     this.speed = document.getElementById('film-speed');
     this.mode = document.getElementById('film-mode');
     this.again = document.getElementById('btn-play-again');
+    this.memory = document.getElementById('btn-go-replay');
+    app._listen(this.memory, 'click', () => this.showMemory());
     app._listen(this.skip, 'click', () => this.skipScene());
     app._listen(this.strip, 'click', e => {
       const button = e.target.closest('button');
@@ -69,6 +73,13 @@ export class Theater {
 
   key(e) {
     const { world } = this.app;
+    if (this.projection) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) this.stopView();
+      return;
+    }
     if (this.app._screenBlocked || (!world.cinema && !world.finale) || e.defaultPrevented ||
         e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('dialog, input, select, textarea')) return;
     if (world.finale) {
@@ -94,6 +105,69 @@ export class Theater {
     } else if (film.pure && code === 'KeyI' && world.state === 'playing') this.swap();
   }
 
+  showMemory() {
+    const { world, hud, multiplayer } = this.app;
+    if (!this.reel?.ready || this.projection || world.state !== 'gameover' ||
+        world.finale || world.duelMode || multiplayer?.active || !hud.elOvOver.classList.contains('visible')) return;
+    // Keep the report, disclosure controls, stored result and scroll position intact.
+    this.memory.blur();
+    hud.hideOverlays();
+    this.presentView(memoryScene(this.reel), projectMemory, () => {
+      hud.elOvOver.classList.add('visible');
+      hud.elOvOver.setAttribute('aria-hidden', 'false');
+      this.memory.focus({ preventScroll: true });
+      this.app.renderWorld();
+    });
+  }
+
+  // Tours and memories own a disposable drawing scene. Neither replaces
+  // app.world or steps the pilot, the server, the coach or the report.
+  presentView(scene, advance, exit) {
+    const app = this.app;
+    if (this.projection || scene === app.world || app.world.duelMode || app.multiplayer?.active) return;
+    app.input.resetInputs();
+    app.sound.unlock();
+    this.projection = { scene, advance, exit, age: 0 };
+    this.shell.dataset.film = 'pure';
+    this.stage.dataset.projection = scene.presentation;
+    this.skip.hidden = false;
+    this.strip.hidden = true;
+    this.hint.textContent = scene.presentation === 'tour' ? '轻点结束巡游' : '轻点返回战报';
+    this.skip.setAttribute('aria-label', this.hint.textContent);
+    this.skip.focus({ preventScroll: true });
+    app.renderer.reset(0);
+    app._syncScreenAwake();
+    this.advanceView(0);
+  }
+
+  advanceView(dt) {
+    const shot = this.projection;
+    if (!shot || document.hidden) return;
+    const { renderer, sound } = this.app;
+    if (shot.advance(shot.scene, dt, renderer._reducedMotion) === false) return this.stopView();
+    if (shot.scene.presentation === 'memory') this.stage.toggleAttribute('data-moment', shot.scene.slow);
+    shot.age += dt;
+    if (shot.age >= 3 && shot.age - dt < 3) this.stage.dataset.idle = '';
+    renderer.render(shot.scene, { projection: true });
+    sound.listenToValley(shot.scene, renderer);
+  }
+
+  stopView() {
+    const shot = this.projection;
+    if (!shot) return;
+    this.projection = null;
+    delete this.shell.dataset.film;
+    delete this.stage.dataset.projection;
+    delete this.stage.dataset.moment;
+    delete this.stage.dataset.idle;
+    this.skip.hidden = true;
+    this.hint.textContent = '轻点跳过';
+    this.app.sound.listenToValley(null);
+    this.app.renderer.reset(0);
+    shot.exit();
+    this.app._syncScreenAwake();
+  }
+
   wake() {
     const film = this.app.world.cinema;
     if (!film) return;
@@ -104,6 +178,7 @@ export class Theater {
   start(watching) {
     const { world, renderer } = this.app;
     this.clear(watching);
+    if (!world.duelMode && !world.practice) this.reel = new MatchReel(world.getLocalMech().team);
     this.again.firstChild.nodeValue = watching ? '连播下一场' : '再来一局';
     if (!watching || !world.aiEnabled || world.duelMode || world.practice) return;
     const film = world.cinema = new Director(world.getLocalMech(), renderer._reducedMotion);
@@ -119,7 +194,9 @@ export class Theater {
     projectShot(world, 0);
   }
 
-  clear(replay = false) {
+  clear(replay = false, keepRecording = false) {
+    if (!keepRecording) this.reel = null;
+    this.memory.hidden = !this.reel?.ready;
     this.replay = replay;
     this.report = null;
     this.app.world.cinema = this.app.world.finale = null;
@@ -134,6 +211,8 @@ export class Theater {
   takeControl() {
     const { world, renderer, input } = this.app;
     this.clear();
+    // Discard omniscient history before the first frame under team sight.
+    this.reel = new MatchReel(world.getLocalMech().team);
     this.again.firstChild.nodeValue = '再来一局';
     input.endPeek?.();
     world.setCameraPeek(null);
@@ -193,6 +272,7 @@ export class Theater {
   }
 
   skipScene() {
+    if (this.projection) return this.stopView();
     const { world } = this.app;
     this.app.sound.unlock();
     if (world.finale) return this.present();
@@ -231,7 +311,7 @@ export class Theater {
     if (this.follow !== world._camAlly || this.automatic !== film.automatic) this.showCamera(film);
     const line = film.pure && !film.intro ? film.caption : '';
     if (line && line !== this.chapter.textContent) this.chapter.textContent = line;
-    this.chapter.toggleAttribute('data-line', Boolean(line));
+    this.chapter.toggleAttribute('data-line', Boolean(line) && !film.title);
     this.stage.toggleAttribute('data-moment', film.slow > 0);
     this.stage.toggleAttribute('data-idle', film.clock >= this.hideAt && !this.strip.contains(document.activeElement));
   }
@@ -245,7 +325,7 @@ export class Theater {
     this.app.world.cinema = null;
     this.report = report;
     if (!base || world.duelMode || world.practice || renderer._reducedMotion) return this.present();
-    world.finale = { base, x: world.camX, y: world.camY, zoom: world.camZoom, time: 0 };
+    world.finale = { base, wide: !!wide, x: world.camX, y: world.camY, zoom: world.camZoom, time: 0 };
     this.strip.hidden = true;
     this.chapter.removeAttribute('data-line');
     this.stage.removeAttribute('data-moment');
@@ -257,7 +337,7 @@ export class Theater {
 
   present() {
     const report = this.report;
-    this.clear(this.replay);
+    this.clear(this.replay, true);
     report?.();
   }
 }

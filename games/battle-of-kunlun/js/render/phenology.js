@@ -184,7 +184,7 @@ function nightDance(local, w) {
 
 export function drawRiverShoals(ctx, w, view) {
   const { local, inView, time, reduced } = view;
-  if (view.crowded || local?.combatDelay > 0 || view.survey || !w.weather || (!reduced && nightDance(local, w))) return;
+  if (view.crowded || (!view.cinema && local?.combatDelay > 0) || view.survey || !w.weather || (!reduced && nightDance(local, w))) return;
   for (const shoal of shoals) {
     if (inView(shoal.x, shoal.y, 240)) beneath(ctx, w, shoal, reduced ? 0 : time, local, reduced);
   }
@@ -208,7 +208,7 @@ export function drawValleyLife(ctx, w, view) {
   }
   if (crowded) return;
   const dance = !still && nightDance(local, w);
-  if (!dance && local?.combatDelay > 0) return;
+  if (!dance && !view.cinema && local?.combatDelay > 0) return;
   if (dance && view.visible?.some(m => m.team !== local.team && Math.hypot(m.x - local.x, m.y - local.y) < 460)) return;
   let source, near = 295;
   if (dance) for (const b of w.bushes || []) {

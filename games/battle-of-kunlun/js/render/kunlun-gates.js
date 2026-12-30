@@ -109,6 +109,63 @@ export function objectiveOpacity(view, strip, quiet) {
   return quiet ? opacity : .32 + .68 * opacity;
 }
 
+// Anchored to the same posts and grain as the painted architecture, so
+// the roof cutout also removes smoke and cracks in front of the pilot.
+export function drawWear(ctx, s, enemy, view) {
+  const grain = s.kind === 'base';
+  if (s.obscured || s.destroyed || !(s.hp > 0 && s.hp < s.maxHp * (grain ? .3 : .5))) return;
+  const sign = enemy ? -1 : 1;
+  const t = view.reduced ? 0 : view.time;
+  ctx.save();
+  if (grain) ctx.translate(sign * 6, -74);
+  else ctx.translate(sign * (gate(s).post + 9), 29 - (gate(s).height - 108) * RISE_SCALE);
+  ctx.scale(sign, 1);
+  const ink = grain ? '#fff0ad' : '#ff973f';
+  halo(ctx, 0, 0, grain ? 29 : 17, 34, grain ? '#ffdf72' : '#ff9c34', .55 + .12 * Math.sin(t * 2));
+  ctx.beginPath();
+  ctx.moveTo(-8, -21);
+  ctx.lineTo(4, -9);
+  ctx.lineTo(-3, -3);
+  ctx.lineTo(6, 6);
+  ctx.lineTo(2, 20);
+  ctx.moveTo(6, 6);
+  ctx.lineTo(15, 3);
+  ctx.strokeStyle = '#411d14';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.9;
+  ctx.stroke();
+  if (!view.reduced && (view.cinema || view.detail && !view.crowded)) {
+    for (let i = 0; i < (grain ? 6 : 4); i++) {
+      const age = (t * (grain ? .32 : .43) + i * .27) % 1;
+      const opacity = Math.sin(age * Math.PI);
+      if (grain) {
+        const x = Math.sin(i * 5 + age * 6) * 16 + 25 * age + (i - 2) * 22;
+        ctx.save();
+        ctx.translate(x, -52 + 161 * age);
+        ctx.rotate(Math.sin(t * 2.4 + i) + i + age * 3);
+        ctx.globalAlpha *= opacity;
+        ctx.beginPath();
+        ctx.moveTo(-9, 0);
+        ctx.quadraticCurveTo(0, -7, 8, 1);
+        ctx.quadraticCurveTo(-2, 5, -9, 0);
+        ctx.fillStyle = i % 2 ? '#ffe687' : '#ffbc34';
+        ctx.fill();
+        ctx.restore();
+      } else {
+        const x = 18 * age + Math.sin(t * 2 + i) * 6;
+        const y = -98 * age;
+        const size = 9 + age * 22;
+        halo(ctx, x, y, size, size * 1.32, '#3d3836', opacity * .57);
+        halo(ctx, x - 6, y + 6, size * .66, size, '#d8c9ab', opacity * .28);
+        halo(ctx, x + 4, y * .53, 3, 5, '#ff9c34', opacity);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function paintGate(ctx, s, view, red, exposed, shielded, color) {
   const base = s.kind === 'base';
   const ruined = s.destroyed || s.hp <= 0;
@@ -123,6 +180,7 @@ function paintGate(ctx, s, view, red, exposed, shielded, color) {
         ruined ? '#545e6f' : color);
     }
   }
+  drawWear(ctx, s, red, view);
 }
 
 // Reuse one tile in the projection of the building. A soft cutout

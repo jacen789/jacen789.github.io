@@ -50,14 +50,15 @@ export function setCameraSkillAim(world, aim) {
 // Keep running the follow camera behind it, including aim and teleports.
 function frameCamera(world, x, y, width, height) {
   const peek = world._camPeek;
+  const explore = world.practice?.roam || world.cinema?.scenery || world.cinema?.fly;
   if (peek?.active) {
-    peek.followX = frameAxis(x, width, WORLD_W, world.practice?.roam);
-    peek.followY = frameAxis(y, height, WORLD_H, world.practice?.roam);
+    peek.followX = frameAxis(x, width, WORLD_W, explore);
+    peek.followY = frameAxis(y, height, WORLD_H, explore);
     x = peek.x;
     y = peek.y;
   }
-  world.camX = frameAxis(x, width, WORLD_W, world.practice?.roam);
-  world.camY = frameAxis(y, height, WORLD_H, world.practice?.roam);
+  world.camX = frameAxis(x, width, WORLD_W, explore);
+  world.camY = frameAxis(y, height, WORLD_H, explore);
 }
 
 export function setCameraPeek(world, point) {

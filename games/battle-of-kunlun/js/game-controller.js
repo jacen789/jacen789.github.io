@@ -300,7 +300,8 @@ export class BattleOfKunlunApp {
 
   _syncScreenAwake() {
     const activePlay = this.world.state === 'playing' || this.world.state === 'countdown';
-    this.screenAwake.setWanted(activePlay && !this._screenBlocked && !this.practice?.suspended);
+    this.screenAwake.setWanted(!this._screenBlocked && (!!this.theater?.projection ||
+      activePlay && !this.practice?.suspended));
     this._handleWakeStatus(this.screenAwake.status);
   }
 
@@ -862,6 +863,7 @@ export class BattleOfKunlunApp {
       return;
     }
     this.renderer.recordFrameTime(dt);
+    if (this.theater?.projection) return this.theater.advanceView(displayDt);
     if (this.world.state === 'playing' && !this.world.aiEnabled && !this.practice?.lesson) {
       this.input.applyHeldKeys(false);
       this.input.updateCursorAim?.();
@@ -941,6 +943,7 @@ export class BattleOfKunlunApp {
   renderWorld() {
     const pilot = Number.isFinite(this._basicAim) && this.world.state === 'playing' && this.world.getLocalMech();
     this.renderer.render(this.world, {
+      reel: this.theater?.reel,
       basicAim: pilot && !pilot.dead ? this.runtime.basicAttackPlan(this.world, pilot, this._basicAim) : null,
       topBarClearance: this.getTopBarClearance(),
       hudLayout: this._hudLayout,

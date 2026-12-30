@@ -746,11 +746,18 @@
     & .log-badge, & li:is([data-kind=boss], [data-kind=fang]) :is(.log-kind, .neutral) { color: var(--gold) }
     & li[data-kind=wild] .log-kind { color: #88d9b8 }
   }
-  #btn-go-log {
-    display: block;
+  .go-review {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .go-review #btn-go-replay {
+    color: #aceadf;
+    &::before { content: '▶︎'; margin-right: .55em; font-size: .8em }
+  }
+  .go-review button {
     cursor: pointer;
-    padding: 0 14px;
-    margin: 0 auto;
+    padding: 0 clamp(6px, 1.5cqw, 14px);
     min-height: 44px;
     color: #ffe49a;
     background: none;
@@ -802,7 +809,7 @@
     .lb-topbar .personal-stats { display: none }
   }
   @container arena (height < 310px) {
-    #btn-go-log { order: 1 }
+    .go-review { order: 1 }
   }
 }
 
