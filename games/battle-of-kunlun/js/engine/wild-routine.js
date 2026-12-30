@@ -18,7 +18,7 @@ function walk(world, animal, x, y, speed, dt) {
   const d = Math.hypot(dx, dy);
   if (d <= .25) return true;
   const k = Math.min(1, speed * dt / d);
-  moveAnimal(world, animal, dx * k, dy * k, true);
+  moveAnimal(world, animal, dx * k, dy * k, true, d);
   return false;
 }
 

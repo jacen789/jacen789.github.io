@@ -1,3 +1,4 @@
+import { strikeRidge } from './mountain-work.js';
 import { publishField } from '../core/field-events.js';
 import { scatterDust } from '../core/world-reactions.js';
 import { inTowerFire, towerCover } from '../core/siege.js';
@@ -5,7 +6,7 @@ import { hiddenFrom, hiddenInAir } from '../core/team-sight.js';
 import { alertRadius, nestKeeper } from '../core/wild-strike.js';
 import { BEAST_SPACING, HEAD_R } from '../core/constants.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
-import { holdsGround, nextImpulse, predictKnockback, refreshImpulse, stopAtBody } from '../core/valley.js';
+import { holdsGround, impactSeam, nextImpulse, predictKnockback, refreshImpulse, stopAtBody } from '../core/valley.js';
 
 // The cast supplies an impulse. A body passing it on cannot introduce
 // another cast, a second damage roll or an extra source of energy.
@@ -145,6 +146,8 @@ export function finishImpulse(world, unit) {
     }
     scatterDust(world, unit, mask);
     publishField(world, 'wall', unit, path.force, unit);
+    const seam = impactSeam(world, path, unit, unit.r || HEAD_R);
+    if (seam) strikeRidge(world, seam);
   }
 }
 

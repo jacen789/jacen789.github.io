@@ -1,4 +1,4 @@
-import { naturalWater, teamPoint, zoneContains } from './valley.js';
+import { riverUnderfoot, teamPoint, zoneContains } from './valley.js';
 import { MATCH_DAY_SECONDS, WORLD_H, WORLD_W, riverBend, riverWidth } from './config.js';
 import { aboveWater, fordJoint, hasNotch } from './stone-ford.js';
 import { LANDMARKS } from './landmarks.js';
@@ -78,7 +78,7 @@ export function pierTarget(world, me, sk) {
   const close = p => p && Math.hypot(me.x - p.x, me.y - p.y) <= sk.range;
   if (sk.id === 'stone') return world.zones.find(z => z.artId === 'sandbar' && close(z)) || null;
   const mark = me.lastRiverStone;
-  if (close(mark) && naturalWater(world.weather, mark.x, mark.y, world.zones)) return mark;
+  if (close(mark) && riverUnderfoot(world, mark)) return mark;
   const { x, y } = LANDMARKS.ford;
   return teamPoint(x + 180, y, me.team);
 }

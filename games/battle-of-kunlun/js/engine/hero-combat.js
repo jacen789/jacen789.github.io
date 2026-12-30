@@ -1,6 +1,6 @@
 import { favorsWater, SKILL_CONFIG } from '../core/constants.js';
 import { getMechTier } from '../core/roster.js';
-import { isOnWater, naturalWater } from '../core/valley.js';
+import { isOnWater, riverUnderfoot } from '../core/valley.js';
 
 // A pursuit belongs to the beast actually struck. A dash into empty
 // ground, a shield block or hitting the creep in front earns nothing.
@@ -32,7 +32,7 @@ function roleDamage(world, attacker, target, amount, opts, ground, commit) {
     const boosted = favorsWater(attacker.ownSkill) === wet;
     // Keep the opposite surface only if a temporary source or bank
     // changed these feet. Rain, the stone ford and the tide stay put.
-    if (ground && wet !== naturalWater(world.weather, target.x, target.y)) {
+    if (ground && wet !== riverUnderfoot(world, target)) {
       ground.wet = wet;
       ground.power = boosted ? power : power * 1.2;
     }

@@ -1,3 +1,4 @@
+import { sealsWater } from '../core/water-surface.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { alertRadius, waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
@@ -34,6 +35,7 @@ export function isAllyTeam(aTeam, bTeam) {
 export function createThreatScratch() {
   return {
     cover: null,
+    water: { zones: [] },
     enemies: [],
     allies: [],
     blockers: [],
@@ -225,7 +227,16 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       bossAoes.push({ x: mark.x, y: mark.y, r: mark.radius });
     }
   }
+  // The tide and breaches are public. Never infer an unseen dam or
+  // drought by testing the authoritative zone list while planning.
+  const water = out.water;
+  water.weather = snapshot.weather;
+  water.openPasses = snapshot.openPasses;
+  water.zones.length = 0;
   for (const zone of snapshot.zones || []) {
+    if (sealsWater(zone) && water.weather?.level > 0 &&
+        (zone.x - hx) ** 2 + (zone.y - hy) ** 2 < (zone.radius + 200) ** 2 &&
+        snapshot.hasSight?.(selfTeam, zone) !== false) water.zones.push(zone);
     if (zone.team === selfTeam) continue;
     if (zone.kind === 'steam') {
       const d = Math.hypot(zone.x - hx, zone.y - hy);

@@ -13,7 +13,7 @@ import { lineBlockedByWalls, raycastWallHit } from '../js/core/math.js';
 import { acrossPass, passSide, MOUNTAIN_PASSES, mirrorPasses, passObstacles, setOpenPasses } from '../js/core/mountain-passes.js';
 import { findNavNextWaypoint, siegeObstacles } from '../js/core/nav-graph.js';
 import { teamSees } from '../js/core/team-sight.js';
-import { traceDisplacement } from '../js/core/valley.js';
+import { isOnWater, traceDisplacement } from '../js/core/valley.js';
 import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
 import { changeTraveller, visitSite } from '../js/engine/roaming.js';
 import { mendRidge } from '../js/engine/mountain-work.js';
@@ -278,20 +278,44 @@ test('[slow] both gate guards take the new route despite stones aimed at the gat
   }
 });
 
-test('[slow] a stag anticipates the end of rain, but saves both casts if the dry detour is quicker', () => {
+test('[slow] a stag saves its spring on the wet approach and both casts if a dry detour is quicker', () => {
   for (const team of [0, 1]) {
-    const { w, guard, pass } = pressuredGate(team, 'flood', 280, 57);
-    assert.ok(w.weather.rain > .25);
-    const order = w.ai.decideForMech(w, guard);
-    assert.ok(order.skill2 && !order.phase);
-    later(w, 104);
-    assert.equal(w.openPasses, pass.bit);
-    assert.ok(guard.skillCooldowns[1] > 0 && guard.skillCooldowns[2] > 0);
+    for (const time of [57, 96]) {
+      const { w, guard, pass } = pressuredGate(team, 'flood', 280, time);
+      const wet = time === 57;
+      // The last drops of rain are not needed here. The side channel
+      // beneath the wall stays full well beyond the impact.
+      assert.equal(w.weather.rain > .25, wet);
+      const lip = acrossPass(pass, Math.sign(passSide(pass, guard)) * (pass.wall.r + HEAD_R));
+      assert.equal(isOnWater(w, lip), wet);
+      const order = w.ai.decideForMech(w, guard);
+      assert.equal(order.target.kind, 'defend_tower');
+      assert.equal(!!order.phase, wet);
+      assert.equal(!!order.skill2, !wet);
+      later(w, 104);
+      assert.equal(w.openPasses, pass.bit);
+      assert.equal(guard.skillCooldowns[1] > 0, !wet);
+      assert.ok(guard.skillCooldowns[2] > 0);
+    }
     const dry = pressuredGate(team, 'flood', 220, 96, -72);
     later(dry.w, 165);
     assert.equal(dry.w.openPasses, 0);
     assert.equal(dry.guard.skillCooldowns[1] + dry.guard.skillCooldowns[2], 0);
     assert.ok(Math.hypot(dry.guard.x - dry.gate.x, dry.guard.y - dry.gate.y) < 175);
+  }
+});
+
+test('on high ground a stag anticipates the end of rain before risking the wave', () => {
+  for (const team of [0, 1]) for (const time of [45, 57]) {
+    const { w, guard } = pressuredGate(team, 'flood', 280, time);
+    const pass = MOUNTAIN_PASSES[4 + team];
+    Object.assign(guard, acrossPass(pass, 280));
+    const target = { ...acrossPass(pass, -215), kind: 'defend_tower' };
+    assert.ok(w.weather.rain > .25);
+    assert.ok(!isOnWater(w, acrossPass(pass, pass.wall.r + HEAD_R)));
+    const order = openShortcut(w, guard, { target, blockedByWall: true, nearestOppDist: Infinity }, createThreatScratch());
+    if (time === 57) assert.ok(order.skill2 && !order.phase);
+    else assert.ok(order.phase && !order.skill2);
   }
 });
 

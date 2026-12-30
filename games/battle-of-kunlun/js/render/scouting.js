@@ -1,7 +1,6 @@
 import { audience } from '../core/director.js';
-import { quietGround } from '../core/river-weather.js';
+import { knownGround, threatens, visibleTrail, visibleZone } from '../core/observations.js';
 import { hiddenFrom, seesOffering } from '../core/team-sight.js';
-import { pointToSegmentDistSq } from '../core/math.js';
 
 // These are render copies. Unknown camps keep a landmark, never a live
 // radar blip, a tell from a distant fight, or a moving pointer target.
@@ -22,26 +21,15 @@ function obscuredTower(s) {
   };
 }
 
-// An incoming spell must keep its warning even when cast from out of
-// sight. A fight in the opposite jungle must not light up the far bank.
-function threatens(world, team, effect) {
-  const r = Math.max(0, effect.radius || effect.r || 0) + 128;
-  return world.mechs.some(m => m.team === team && !m.dead &&
-    (m.x - effect.x) ** 2 + (m.y - effect.y) ** 2 < r * r);
-}
-
 export function observedField(world, team) {
   if (audience(world)) {
     return { ...world, isMechStealthedFrom: () => false, getOwnerTeam: id => world.getOwnerTeam(id) };
   }
   if (!world.hasSight || world.practice?.scene === 'river') return world;
   const seen = p => world.hasSight(team, p);
-  const known = p => p.team === team || p.ownerTeam === team || seen(p);
+  const known = p => knownGround(world, team, p);
   const warning = p => known(p) || threatens(world, team, p);
-  const line = s => s.team === team || s.ownerTeam === team ||
-    seen({ x: s.x1, y: s.y1 }) || seen({ x: s.x2, y: s.y2 }) ||
-    world.mechs.some(m => m.team === team && !m.dead &&
-      pointToSegmentDistSq(m.x, m.y, s.x1, s.y1, s.x2, s.y2) < 200 ** 2);
+  const line = s => visibleTrail(world, team, s);
   const out = {
     ...world,
     teamSignals: undefined,
@@ -60,7 +48,7 @@ export function observedField(world, team) {
     if (world[key]?.length) out[key] = world[key].filter(warning);
   }
   // A spent strike or drumbeat leaves a surface, with no tell to expose through cover.
-  if (world.zones?.length) out.zones = world.zones.filter(z => quietGround(z) ? known(z) : warning(z));
+  if (world.zones?.length) out.zones = world.zones.filter(z => visibleZone(world, team, z));
   if (out.zones?.some(z => z.twig && !seesOffering(z, team))) {
     out.zones = out.zones.map(z => z.twig && !seesOffering(z, team) ? { ...z, twig: false } : z);
   }

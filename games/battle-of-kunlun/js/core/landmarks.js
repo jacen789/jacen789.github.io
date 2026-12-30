@@ -26,9 +26,9 @@ export const LANDMARKS = {
     hint: '数数扶桑上的太阳',
   },
   jade: {
-    name: '青丘', x: 806, y: 1542, bearing: 2.24, reach: 470, twin: true,
+    name: '青丘', x: 806, y: 1542, bearing: 2.24, reach: 570, twin: true,
     book: '南山经', quote: '青丘之山，其阳多玉，其阴多青雘。',
-    seek: '向阳面露白玉，阴面是青绿色的矿。循着巢边的落羽找灌灌，听幼鸟如何向亲鸟讨食。',
+    seek: '向阳面露白玉，阴面是青绿色的矿。循着落羽找灌灌。换夫诸，雷雨时点 F 破山。看水从哪里来，雨歇又往哪里去。',
     hint: '听灌灌幼鸟应声',
   },
   grove: {

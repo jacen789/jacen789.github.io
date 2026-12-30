@@ -1,6 +1,8 @@
 // Sight, storm conduction and footing use the same physical surface.
+import { visibleZone, visibleTrail, hiddenFrom } from './observations.js';
 import { aboveWater } from './stone-ford.js';
-import { inRunoff } from './river-weather.js';
+import { inRunoff, windStride } from './river-weather.js';
+import { alongCurrent, inBranch } from './river-current.js';
 import { SKILL_CONFIG, isInRiver } from './constants.js';
 import { pointToSegmentDistSq } from './math.js';
 import { getMechTier } from './roster.js';
@@ -15,8 +17,13 @@ export function zoneContains(zone, point) {
     (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius + 1e-8;
 }
 
-export function naturalWater(sky, x, y, zones) {
-  return isInRiver(x, y) ? !aboveWater(sky, x, y, zones) : Boolean(sky && inRunoff(sky, x, y));
+export function naturalWater(sky, x, y, zones, passes) {
+  if (isInRiver(x, y)) return !aboveWater(sky, x, y, zones);
+  return Boolean(sky && (inRunoff(sky, x, y) || inBranch(sky, passes, x, y)));
+}
+
+export function riverUnderfoot(world, point) {
+  return naturalWater(world?.weather, point.x, point.y, world?.zones, world?.openPasses);
 }
 
 export function sealsWater(zone) {
@@ -31,28 +38,46 @@ export function waterSealed(world, point) {
   return false;
 }
 
+// Only a deliberate step can borrow the current. A dry bank, forced
+// movement, or standing still always wins. Never add two pushing forces.
+export function currentStride(world, unit, dx, dy) {
+  if (!(world?.weather?.level > 0) || unit.dashTimer > 0 || unit.pulsePushTime > 0 || unit.pushTime > 0) return 1;
+  const forward = alongCurrent(world.weather, world.openPasses, unit.x, unit.y, dx, dy);
+  return forward && !waterSealed(world, unit) ? 1 + .30 * forward : 1;
+}
+
+export function terrainStride(world, unit, bearing) {
+  const wind = windStride(world?.weather, unit, bearing);
+  if (!(world?.weather?.level > 0)) return wind;
+  return Math.max(wind, currentStride(world, unit, Math.cos(bearing), Math.sin(bearing)));
+}
+
 // Temporary banks and drought take precedence over every source. A
 // natural ledge can still be flooded by either team.
 // A drying patch probes the surface beneath itself when new water arrives.
-export function isOnWater(world, target, except = null) {
+// A preview can only borrow water present in that team's view. The
+// authoritative simulation rechecks the full surface on actual impact.
+export function isOnWater(world, target, except = null, viewer = null) {
   let flooded = false;
   for (const zone of world?.zones || []) {
     if (zone === except || !zoneContains(zone, target)) continue;
+    if (viewer != null && !visibleZone(world, viewer, zone)) continue;
     if (sealsWater(zone)) return false;
     if (zone.kind === 'flood' || zone.kind === 'marsh') flooded = true;
   }
   if (flooded) return true;
-  if (naturalWater(world?.weather, target.x, target.y, world?.zones)) return true;
+  if (riverUnderfoot(world, target)) return true;
   for (const stream of world?.streams || []) {
     if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,
-      stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2) return true;
+      stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2 &&
+        (viewer == null || visibleTrail(world, viewer, stream))) return true;
   }
   for (const caster of world?.mechs || []) {
     if (caster.dead || !(caster.frostTimer > 0)) continue;
     const radius = getFrostRadius(caster);
     const dx = target.x - caster.x;
     const dy = target.y - caster.y;
-    if (dx * dx + dy * dy <= radius * radius) return true;
+    if (dx * dx + dy * dy <= radius * radius && (viewer == null || !hiddenFrom(world, caster, viewer))) return true;
   }
   return false;
 }

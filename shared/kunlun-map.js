@@ -14,12 +14,11 @@ export function riverWidth(u) {
   return 138 + 28 * Math.cos(u / 146) + 16 * Math.cos(u / 53);
 }
 
-export function riverPoint(u, offset = 0) {
+export function riverPoint(u, offset = 0, out = {}) {
   const v = riverBend(u) + offset;
-  return {
-    x: WORLD_W / 2 + (u - v) * Math.SQRT1_2,
-    y: WORLD_H / 2 + (u + v) * Math.SQRT1_2,
-  };
+  out.x = WORLD_W / 2 + (u - v) * Math.SQRT1_2;
+  out.y = WORLD_H / 2 + (u + v) * Math.SQRT1_2;
+  return out;
 }
 
 export function isInRiver(x, y) {
@@ -98,7 +97,10 @@ const upper = [[286, home], [sideRoad, home - 76], [sideRoad, 412], [270, 270], 
 const lower = upper.map(([x, y]) => [WORLD_W - x, WORLD_H - y]).reverse();
 
 function road(steps) {
-  const points = [ARENA_BASES[0], ...steps.map(([x, y]) => ({ x, y })), ARENA_BASES[1]];
+  return measurePath([ARENA_BASES[0], ...steps.map(([x, y]) => ({ x, y })), ARENA_BASES[1]]);
+}
+
+function measurePath(points) {
   let distance = 0;
   return Object.freeze(points.map(({ x, y }, i) => {
     if (i) distance += Math.hypot(x - points[i - 1].x, y - points[i - 1].y);
@@ -192,13 +194,54 @@ export const ARENA_OBSTACLES = walls([
   [1226, 1632, 1336, 1522, 30],  // the river gate opens to either bank
 ]);
 
+// Slots follow the mountain relief sheet. A cut across an outer ridge
+// can connect its watercourse to the road. The inner four stay upland.
+export const PASS_WALL_IDS = Object.freeze([4, 5, 6, 7, 36, 37, 38, 39]);
+
+// Stations run from the guardian pool to the reeds, with a shorter fork
+// into the outer pass. Round banks keep the way clear of both abutments.
+function branches(arm, cut) {
+  const paths = [];
+  for (let slot = 0; slot < 4; slot++) {
+    const turn = slot === 1 || slot === 2;
+    const swap = slot >= 2;
+    function trace(stations) {
+      return measurePath(stations.map(([x, y]) => {
+        if (swap) [x, y] = [y, x];
+        return turn ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
+      }));
+    }
+    const stem = trace(arm);
+    const fork = trace(cut);
+    const junction = stem.find(p => p.x === fork[0].x && p.y === fork[0].y);
+    paths.push(Object.freeze({ points: stem, turn, swap, radius: 51, offset: 0, bit: 0 }),
+      Object.freeze({ points: fork, turn, swap, radius: 38, offset: junction.distance,
+        lip: fork[2].distance, bit: 1 << slot }));
+  }
+  return Object.freeze(paths);
+}
+
+export const RIVER_BRANCHES = branches([
+  [904, 1016], [824, 1045], [767, 1084], [704, 1100], [643, 1146],
+  [600, 1213], [548, 1282], [474, 1305], [414, 1299], [359, 1262],
+], [
+  [704, 1100], [647, 1055], [566, 1036], [490, 1026], [417, 1040], [355, 1011],
+]);
+
+// A narrower race down the existing river leaves the shallows still.
+// Keep the central ford and both lairs calm, even at full flood.
+export const RIVER_RACES = Object.freeze([1, -1].map(side => Object.freeze({
+  points: measurePath(Array.from({ length: 19 }, (_, i) => riverPoint(side * (1090 - 46 * i)))),
+  radius: 72,
+})));
+
 export const ARENA_BUSHES = Object.freeze([
   Object.freeze({ id: 0, x: 1562, y: 1674, r: 85 }),
   Object.freeze({ id: 1, x: 2038, y: 1926, r: 85 }),
-  Object.freeze({ id: 2, x: 260, y: 1390, r: 92 }),
-  Object.freeze({ id: 3, x: 3340, y: 2210, r: 92 }),
-  Object.freeze({ id: 4, x: 1390, y: 260, r: 92 }),
-  Object.freeze({ id: 5, x: 2210, y: 3340, r: 92 }),
+  Object.freeze({ id: 2, x: 260, y: 1390, r: 76 }),
+  Object.freeze({ id: 3, x: 3340, y: 2210, r: 76 }),
+  Object.freeze({ id: 4, x: 1390, y: 260, r: 76 }),
+  Object.freeze({ id: 5, x: 2210, y: 3340, r: 76 }),
   Object.freeze({ id: 6, x: 679, y: 1838, r: 78 }),
   Object.freeze({ id: 7, x: 2921, y: 1762, r: 78 }),
   Object.freeze({ id: 8, x: 1762, y: 2921, r: 78 }),
@@ -209,6 +252,10 @@ export const ARENA_BUSHES = Object.freeze([
   Object.freeze({ id: 13, x: 3340, y: 1450, r: 90 }),
   Object.freeze({ id: 14, x: 2150, y: 260, r: 90 }),
   Object.freeze({ id: 15, x: 1450, y: 3340, r: 90 }),
+  Object.freeze({ id: 16, x: 359, y: 1248, r: 51 }),
+  Object.freeze({ id: 17, x: 3241, y: 2352, r: 51 }),
+  Object.freeze({ id: 18, x: 1248, y: 359, r: 51 }),
+  Object.freeze({ id: 19, x: 2352, y: 3241, r: 51 }),
 ]);
 
 const bankCamps = Object.freeze([

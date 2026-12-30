@@ -1,9 +1,12 @@
+import { hiddenFrom } from './observations.js';
 import { isNight } from './river-weather.js';
 import { coverAt, litGround, lightRadius } from './world-reactions.js';
 import { isOnWater } from './water-surface.js';
 import { SKILL_CONFIG } from './config.js';
 import { inBloomLight } from './landmarks.js';
 import { lineBlockedByWalls } from './math.js';
+
+export { hiddenFrom };
 
 // Coordinates and distances are in the world plane. Moving the camera,
 // zooming out or switching sides never creates an extra observer.
@@ -118,13 +121,6 @@ export function hiddenInAir(world, body, team) {
       body.aoeWindup > 0 || body.aoeFlashTimer > 0) return false;
   const cover = coverAt(world, body);
   return !!cover && !nearbyScout(world, body, cover, team);
-}
-
-// Concealment and distance are independent. A scout on the far side
-// of a wall can lend sight, but it cannot see inside the screen.
-export function hiddenFrom(world, unit, team) {
-  return unit.team !== team && (world.isMechStealthedFrom?.(unit, team) ||
-    world.hasSight?.(team, unit) === false);
 }
 
 // Only information visible on both visits can be inferred from a trace.

@@ -1,3 +1,4 @@
+import { currentStride } from '../core/water-surface.js';
 import { awaken } from './impulse.js';
 import { publishField } from '../core/field-events.js';
 import { feedingChannel } from '../core/wild-habits.js';
@@ -129,7 +130,13 @@ function tryStep(world, camp, x, y, chasing) {
   return true;
 }
 
-export function moveAnimal(world, camp, dx, dy, chasing = false) {
+export function moveAnimal(world, camp, dx, dy, chasing, remaining) {
+  const length = world.weather?.level > 0 ? Math.hypot(dx, dy) : 0;
+  if (length > 0 && length < remaining) {
+    const boost = Math.min(remaining / length, currentStride(world, camp, dx / length, dy / length));
+    dx *= boost;
+    dy *= boost;
+  }
   const x = camp.x + dx, y = camp.y + dy;
   const blocker = neighborInPath(world, camp, x, y);
   if (!blocker) return tryStep(world, camp, x, y, chasing);
@@ -165,8 +172,9 @@ export function swimBend(world, camp, dt) {
   }
   const dx = camp.homeX + x - camp.x;
   const dy = camp.homeY + y - camp.y;
-  const fraction = Math.min(1, 34 * dt / Math.max(.01, Math.hypot(dx, dy)));
-  moveAnimal(world, camp, dx * fraction, dy * fraction, true);
+  const gap = Math.max(.01, Math.hypot(dx, dy));
+  const fraction = Math.min(1, 34 * dt / gap);
+  moveAnimal(world, camp, dx * fraction, dy * fraction, true, gap);
   return true;
 }
 
@@ -210,7 +218,7 @@ function approach(world, camp, target, dt, skill) {
   }
   const step = Math.min(skill.speed * dt, travel);
   if (step <= .01) return false;
-  if (!moveAnimal(world, camp, dx * step / gap, dy * step / gap, true)) return false;
+  if (!moveAnimal(world, camp, dx * step / gap, dy * step / gap, true, travel)) return false;
   camp.chasing = true;
   return true;
 }

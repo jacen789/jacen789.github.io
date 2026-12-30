@@ -1,3 +1,4 @@
+import { currentStride } from '../core/water-surface.js';
 import { windReach } from '../core/river-weather.js';
 import { enterCombat, hiddenInAir } from '../core/team-sight.js';
 import { recordNote } from '../core/battle-log.js';
@@ -321,7 +322,7 @@ function intercept(world, unit, target, dt, speed) {
   unit.intercept ??= { x: unit.x, y: unit.y, until: world.simTime + 1.25 };
   unit.dirX = dx / gap;
   unit.dirY = dy / gap;
-  const step = Math.min(gap - reach + 3, speed * dt);
+  const step = Math.min(gap - reach + 3, speed * dt * currentStride(world, unit, unit.dirX, unit.dirY));
   const x = unit.x, y = unit.y;
   unit.x += unit.dirX * step;
   unit.y += unit.dirY * step;
@@ -400,7 +401,8 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     const target = acquire(world, unit);
     const speedMult = (chilled ? 0.58 : 1) * (unit.pushTime > 0 ? .35 : 1);
     const fast = !target && canMarchFast(world, unit.team, unit.lane);
-    unit.lastSpeed = target ? 0 : (fast ? openRoadSpeed(world.simTime) : MARCH_SPEED) * speedMult;
+    unit.lastSpeed = target ? 0 : (fast ? openRoadSpeed(world.simTime) : MARCH_SPEED) *
+      speedMult * currentStride(world, unit, unit.dirX, unit.dirY);
     const guarding = target && target.kind !== 'turret' && target.kind !== 'base' && target.kind !== 'minion';
     if (guarding && intercept(world, unit, target, dt, MARCH_SPEED * speedMult)) continue;
     if (!guarding && unit.intercept) {

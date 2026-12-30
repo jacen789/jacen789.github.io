@@ -1,6 +1,6 @@
 import { disturbed, publishField } from '../core/field-events.js';
 import { lineBlockedByWalls } from '../core/math.js';
-import { naturalWater, isOnWater, waterSealed, submergedEmber } from '../core/water-surface.js';
+import { riverUnderfoot, isOnWater, waterSealed, submergedEmber } from '../core/water-surface.js';
 import { WILD_STRIKES } from '../core/wild-strike.js';
 import { WORLD_W } from '../core/constants.js';
 import { changeBank } from './wild-hunt.js';
@@ -19,7 +19,7 @@ function alarm(world, camp) {
 }
 
 function exposedWater(world, camp) {
-  return !naturalWater(world.weather, camp.x, camp.y, world.zones) && isOnWater(world, camp);
+  return !riverUnderfoot(world, camp) && isOnWater(world, camp);
 }
 
 // The paw has to reach ground that will actually change. A newer

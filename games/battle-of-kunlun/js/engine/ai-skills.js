@@ -1,3 +1,4 @@
+import { passSide } from '../core/mountain-passes.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { windReach } from '../core/river-weather.js';
 import { canFlyOverWall, planCast } from '../core/skill-targeting.js';
@@ -126,6 +127,12 @@ export function drumReach(world, self, focus, skill, angle) {
 
 function pressure(world, self, foe, launch, landing, nests) {
   let score = landing.wall ? 3 : 0;
+  // Between two wall hits, open a path for a healthy teammate on
+  // the far side. A breach by itself can just as easily aid escape.
+  const pass = landing.breach || landing.transfer?.breach;
+  if (pass && world.mechs.some(a => a !== self && a.team === self.team && !a.dead &&
+      a.hp > .5 * a.maxHp && !a.recallTimer && (a.x - pass.x) ** 2 + (a.y - pass.y) ** 2 < 300 ** 2 &&
+      passSide(pass, a) * passSide(pass, launch) < 0)) score += 2;
   if (landing.transfer) {
     const next = landing.blocker;
     if (next.team === self.team) return -5;

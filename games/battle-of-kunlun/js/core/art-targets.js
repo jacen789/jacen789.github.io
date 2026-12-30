@@ -232,7 +232,7 @@ export function artPushes(world, pilot, plan) {
   let terrain = world;
   if (sk.id === 'stone' || sk.id === 'flood' || sk.id === 'flood_e') {
     const kind = sk.id === 'stone' ? 'bank' : 'flood';
-    const extra = centers.map(p => ({ ...p, kind, delay: 0, life: sk.duration, radius: sk.radius }));
+    const extra = centers.map(p => ({ ...p, kind, team: pilot.team, delay: 0, life: sk.duration, radius: sk.radius }));
     terrain = Object.create(world);
     terrain.zones = (world.zones || []).concat(extra);
   }

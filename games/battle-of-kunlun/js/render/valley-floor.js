@@ -3,6 +3,7 @@ import { freshFire } from '../core/world-reactions.js';
 import { stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { drawRiverShoals, drawValleyLife } from './phenology.js';
+import { drawChannels, drawCurrents } from './river-current.js';
 import { drawRiverWeather } from './river-weather.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { alertRadius } from '../core/wild-strike.js';
@@ -220,6 +221,7 @@ export function drawArenaDeck(ctx, w, view) {
   }
   view.survey = !sheet;
   drawPasses(ctx, w, view, sheet && atlas);
+  drawChannels(ctx, w, view);
   drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
   if (w.weather) drawRiverWeather(ctx, w, view);
   if (w.weather && sheet) drawValleyLife(ctx, w, view);
@@ -228,10 +230,14 @@ export function drawArenaDeck(ctx, w, view) {
   ctx.restore();
 }
 
+// Calm glints stay in place so only the drifting leaves indicate
+// direction. Reuse the two moving endpoints even in a wide shot.
+const shineStart = {}, shineEnd = {};
 export function drawRiverSurface(ctx, w, view) {
   const { time, inView } = view;
   ctx.save();
   drawRiverShoals(ctx, w, view);
+  drawCurrents(ctx, w, view);
   if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
   if (time) {
     ctx.lineWidth = 1.5;
@@ -239,11 +245,11 @@ export function drawRiverSurface(ctx, w, view) {
     ctx.beginPath();
     const run = Math.hypot(WORLD_W, WORLD_H) - 260;
     for (let i = 0; i < run / 22; i++) {
-      const u = (i * 193 + time * 39) % run - run / 2;
+      const u = (i * 193) % run - run / 2 + 4 * Math.sin(time * 1.4 + i);
       const v = (hashCoords(i, 45) - .5) * riverWidth(u) * 1.75;
-      const start = riverPoint(u, v);
+      const start = riverPoint(u, v, shineStart);
       if (!inView(start.x, start.y, 26) || aboveWater(w.weather, start.x, start.y, w.zones)) continue;
-      const end = riverPoint(u + 13 + 11 * Math.sin(i + time * 2), v);
+      const end = riverPoint(u + 13 + 11 * Math.sin(i + time * 2), v, shineEnd);
       if (aboveWater(w.weather, end.x, end.y, w.zones)) continue;
       ctx.moveTo(start.x, start.y);
       ctx.lineTo(end.x, end.y);

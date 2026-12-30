@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=15733eccba86a145');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v310`;
+const CACHE_NAME = `${CACHE_PREFIX}v311`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,11 +10,11 @@ const APP_SHELL = [
   './manifest.webmanifest',
   '../../shared/fx.css',
   '../../shared/mobile.js',
-  './dist/js/activities-zz7tvwip.js',
+  './dist/js/activities-jwrbdyrp.js',
   './dist/js/app.js',
-  './dist/js/battle-runtime-rp2njbjj.js',
-  './dist/js/chunk-hfgaewdm.js',
-  './dist/js/chunk-tieupnyf.js',
+  './dist/js/battle-runtime-n5crnyo2.js',
+  './dist/js/chunk-2zfj6axt.js',
+  './dist/js/chunk-kekuhfft.js',
   './dist/app.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,14 +23,15 @@ const APP_SHELL = [
   './vendor/third-party-notices.html',
 ];
 const BUNDLES = {
-  './dist/js/activities-zz7tvwip.js': 'fe8f004e88d67466ef0750a8ddf6a82e240494a94d015436eed5a37e4a9c4f95',
-  './dist/js/app.js?v=310': '780ae0d1a77ee27ee3b4bfdc621ae6b30ff8e817ac00e306d6279fe44878c1e6',
-  './dist/js/battle-runtime-rp2njbjj.js': 'cbdfddefd5398e8998b4cf9dbf5f84dc48ce1ef416f7e14f49057e9af5cd58e3',
-  './dist/js/chunk-hfgaewdm.js': 'a9cb1e5e44b664e374d4d6b79303634bbeac38804f94fc164ed5a8adf7d5d3ba',
-  './dist/js/chunk-tieupnyf.js': '678cf0b39eb189ae099bc0d8e562c45b5073867175bcdaf6775e76483cd1b23b',
-  './dist/app.css?v=310': '2d7a288a8a34cb791bef9b6b321067da0fca92d279d591b5529f7605f7b32e3a',
+  './dist/js/activities-jwrbdyrp.js': '9da4faa62c252c5d308058acae26cd1aa10cc8b754ef74ee90aa90f126340f23',
+  './dist/js/app.js?v=311': 'c5457d74321ee7db285add4fd21d8bcea5740fe1e948e49c8b68271fa48d3593',
+  './dist/js/battle-runtime-n5crnyo2.js': '1d2f896e5f83b31f0d76d3651d84d09325a2d50b54d6de9e2f158d099feb5bff',
+  './dist/js/chunk-2zfj6axt.js': 'f3468254bcf53d24993f0a5612d204b1e7ed7fb34987f680774a69cf42465e63',
+  './dist/js/chunk-kekuhfft.js': '480af01f75519eaefff4a5860ee1d8a33165aa9c68a0703846426c06a381abc7',
+  './dist/app.css?v=311': '2d7a288a8a34cb791bef9b6b321067da0fca92d279d591b5529f7605f7b32e3a',
 };
 const MEDIA = {
+  './art/channel-beds.webp': ['c66e383426e146f227890f4975b8a8f1fe1e63381240f923a594de29ff03bb72', 117746],
   './art/coil-leopard.webp': ['c5c09e1222b6cd8a6ce8f67960225c1d0a1322347496ac19b310aa41a9b4ffaa', 287710],
   './art/dancing-sun.webp': ['dd48ab10a087e2214ee08407c6ef021a9aae3d62378245416880449155f28710', 350870],
   './art/fire-crane.webp': ['a5ffaf4295bb1e11f86454d67b17cfdf8101640e4154940f07ad750fc82cbd06', 443666],

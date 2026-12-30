@@ -445,7 +445,7 @@ def check_guide(page, touch):
                 });
             }''')
         if tab == 'terrain':
-            assert page.locator('#manual-map [data-bush]').count() == 16
+            assert page.locator('#manual-map [data-bush]').count() == 20
             assert page.locator('#manual-map [data-wall]').count() == 48
             assert '不会传送' in page.locator('#reading-terrain').inner_text()
     first_entry = page.locator('#beast-index li:first-child')
@@ -1954,6 +1954,25 @@ def check_mountain_weather(page, url, touch):
         check_impact_edges(page)
     press(page, '#practice-close', touch)
 
+    # On the outer approach the wet pass feeds a second route. Reversing
+    # the current must not reset the cut or the traveller's ability to seal it.
+    if touch:
+        open_offline_scene(page, url + '?roam=夫诸&site=jade&weather=storm')
+        page.wait_for_function(APP + '?.world?.practice?.roam?.hold && ' + APP + '.world.weather.condition === "storm"')
+        assert page.locator('#practice-title').inner_text() == '青丘·雷雨'
+        assert page.evaluate(APP + '.world.openPasses') == 0
+        press(page, '#btn-phase', True)
+        page.wait_for_function(APP + '.world.openPasses === 1')
+        press(page, '#practice-scene', True)
+        page.locator('#atlas-weather').select_option(value='break')
+        page.locator('#atlas-traveller').select_option(label='精卫')
+        press(page, '#atlas-close', True)
+        assert page.evaluate(APP + '.world.openPasses') == 1
+        assert page.locator('#practice-title').inner_text() == '青丘·雨歇'
+        press(page, '#btn-skill-1', True)
+        page.wait_for_function(APP + '.world.openPasses === 0')
+        press(page, '#practice-close', True)
+
 
 def check_study_links(page, url, touch):
     # Offline links use the existing shell. A lesson is a temporary hero choice.
@@ -2742,9 +2761,10 @@ def check_portal(browser, base):
                 assert all(labels.count(name) == 6 for name in ('高地门', '内门', '外门'))
                 assert all(labels.count(name) == 7 for name in ('上路', '中路', '下路'))
             if mode == 'brush':
-                assert layer['bushes'] == 16 and '普攻伏击' in note
+                assert layer['bushes'] == 20 and '普攻伏击' in note
             if mode == 'river':
-                assert layer['gates'] == 2
+                assert layer['gates'] == 2 and layer['lanes'] == 11
+                assert '回潭' in note and '破山' in note
                 assert '烛龙岸' in labels and '穷奇岸' in labels and '直接走过不会传送' in note
             if mode == 'boss':
                 assert all(labels.count(name) == 2 for name in ('灌灌', '狌狌', '长右', '狸力'))

@@ -1,4 +1,11 @@
 {
+  "kunlun-channel-beds": {
+    "source": "原创 Canvas 2D 河床、石岸、草叶与水头，由 scripts/draw-channel-beds.mjs 依共享地图坐标绘制",
+    "review": "核对四向水路、满水截面与透明边缘，导出单张 WebP",
+    "files": {
+      "games/battle-of-kunlun/art/channel-beds.webp": "c66e383426e146f227890f4975b8a8f1fe1e63381240f923a594de29ff03bb72"
+    }
+  },
   "kunlun-relief": {
     "source": "原创山体和树木模型的深度投影，含八处开山断面，投影程序与原网格收录在山体遮挡工程包中",
     "review": "核对原始网格、两种山墙状态与发布数据摘要",

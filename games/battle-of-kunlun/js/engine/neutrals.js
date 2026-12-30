@@ -351,7 +351,7 @@ export function stepNeutrals(world, dt) {
       if (!occupied) camp.habit = null;
       if (!occupied && distFromHome > 0.25) {
         const returnStep = Math.min(distFromHome, (camp.isBoss ? 140 : 185) * dt);
-        moveAnimal(world, camp, (hx - camp.x) * returnStep / distFromHome, (hy - camp.y) * returnStep / distFromHome);
+        moveAnimal(world, camp, (hx - camp.x) * returnStep / distFromHome, (hy - camp.y) * returnStep / distFromHome, false, distFromHome);
         settleHeroesAroundNeutrals(world);
       }
       if (camp.combatDelay <= 0 && camp.hp < camp.maxHp) {

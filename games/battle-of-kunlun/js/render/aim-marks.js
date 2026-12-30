@@ -74,6 +74,12 @@ export function markPushes(ctx, pushes, amount, pilot) {
       const next = dest.transfer;
       arrow(ctx, dest.blocker, next, next.wall ? '#ffbc69' : '#ffe0a3', 5, null);
     }
+    const seam = dest.breach || dest.transfer?.breach;
+    if (seam) {
+      // Continue the existing preview just across the lip that would open.
+      const hit = dest.breach ? dest : dest.transfer;
+      arrow(ctx, hit, seam, '#9bffeb', 5);
+    }
     if (crush) {
       ctx.save();
       ctx.translate(dest.x, dest.y);

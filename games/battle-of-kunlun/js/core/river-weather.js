@@ -89,9 +89,10 @@ export const CONDITIONS = Object.freeze({
   snow: { name: '飞雪', sign: '雪', hint: '踏雪留下足迹', cue: '狌狌避雪，地上留足迹' },
 });
 
+// The second gust follows the ebb so even the low reeds have time to dry.
 const skies = [
   [6, 23, 'wind'], [38, 55, 'storm'], [68, 85, 'mist'], [94, 110, 'snow'],
-  [132, 147, 'mist'], [151, 162, 'wind'], [169, 179, 'storm'],
+  [132, 147, 'mist'], [169, 179, 'storm'], [216, 227, 'wind'],
 ];
 
 function matchSky(sky, t) {

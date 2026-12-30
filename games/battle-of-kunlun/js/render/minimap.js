@@ -1,3 +1,4 @@
+import { drawCurrents } from './river-current.js';
 import { MOUNTAIN_PASSES, acrossPass } from '../core/mountain-passes.js';
 import { STUBBLE, stubbleAt } from '../core/reeds.js';
 import { exposedPieces } from '../core/stone-ford.js';
@@ -144,6 +145,13 @@ function paintMinimap(ctx, world, myTeam, mmW, detail, highContrast) {
   ctx.beginPath();
   for (const p of RIVER_BANKS) ctx.lineTo(p.x * sx, p.y * sy);
   ctx.fill();
+
+  if (world.weather?.level > 0) {
+    ctx.save();
+    ctx.scale(sx, sy);
+    drawCurrents(ctx, world, null, detail);
+    ctx.restore();
+  }
 
   // Only the large board can resolve the gully. Show the natural
   // waterline, never a private skill or a fish hidden from view.

@@ -1,5 +1,5 @@
 import { newDamageRecord } from '../core/death-recap.js';
-import { windStride } from '../core/river-weather.js';
+import { terrainStride } from '../core/water-surface.js';
 import {
   CONTROL_TUNING,
   CORE_MODULES,
@@ -338,7 +338,7 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
   }
 
   const x = mech.x, y = mech.y;
-  const speed = maxSpeed * throttle * windStride(world?.weather, mech, isCompactHuman ? target : mech.angle);
+  const speed = maxSpeed * throttle * terrainStride(world, mech, isCompactHuman ? target : mech.angle);
   const minB = HEAD_R + 6;
   if (isCompactHuman) {
     const moveDirX = Math.cos(target);

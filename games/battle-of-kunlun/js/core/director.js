@@ -1,3 +1,4 @@
+import { currentStride } from './water-surface.js';
 import { GROUND_SCALE } from './valley.js';
 import { CANVAS_H, CANVAS_W, HERO_ROSTER, WORLD_H, WORLD_W } from './constants.js';
 import { cutaway, ease, pairedZoom, scenicFrame, trackScenery } from './valley-shots.js';
@@ -52,6 +53,8 @@ export function rateClash(world, center, out, film, impact = 0) {
   }
   let score = rivals ? 18 + n * 5 + fighting * 2 + Math.min(2, peril) * 10 + cast * 12
     : film && center === world.getLocalMech?.() ? 4 : 1;
+  // Follow a real pursuit in the current, never an empty waterway.
+  if (film && rivals && center.lastSpeed > 0 && currentStride(world, center, center.dirX, center.dirY) > 1.12) score += 9;
   score += impact;
   let focus = null, wide = false;
   for (const camp of world.neutrals) {

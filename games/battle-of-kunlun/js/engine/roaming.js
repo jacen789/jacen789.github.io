@@ -25,8 +25,9 @@ function entrance(key, heroIdx) {
   // The outer left ember lands on the reeds, the other two on water.
   if (key === 'ford' && skill === 'blaze') return { ...LANDMARKS.ford, bearing: -Math.PI / 2 };
   if (key === 'mulberry' && skill === 'pulse') return { x: 306, y: 260, bearing: Math.atan2(118, 143) };
-  if (key === 'crag' && ['pulse', 'flood', 'stone'].includes(skill)) {
-    const pass = MOUNTAIN_PASSES[4];
+  // Each ground shaper can visit the head of the pass or its dry inland twin.
+  if ((key === 'crag' || key === 'jade') && ['pulse', 'flood', 'stone'].includes(skill)) {
+    const pass = MOUNTAIN_PASSES[key === 'jade' ? 0 : 4];
     return { ...acrossPass(pass, skill === 'pulse' ? -126 : -206), bearing: Math.atan2(pass.dx, -pass.dy) };
   }
   return LANDMARKS[key];

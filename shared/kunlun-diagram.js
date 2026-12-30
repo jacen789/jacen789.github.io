@@ -1,6 +1,6 @@
 import {
-  ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=15';
+  ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, RIVER_BRANCHES, RIVER_RACES, VALLEY_MARGIN, WORLD_W, WORLD_H,
+} from './kunlun-map.js?v=16';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -73,16 +73,25 @@ export function drawKunlunDiagram(view, overlay) {
     height: WORLD_H + 2 * VALLEY_MARGIN, fill: ink, opacity: .3 })];
   if (view === 'river' || view === 'terrain') {
     parts.push(svgEl('polygon', { points: points(RIVER_BANKS), fill: '#6ef5f448', stroke: '#a2fffe', 'stroke-width': 14 }),
+      ...RIVER_RACES.map(race => svgEl('polyline', {
+        points: points(race.points), fill: 'none', stroke: '#9cffff73',
+        'stroke-width': race.radius * 1.75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      })),
+      ...RIVER_BRANCHES.map(branch => svgEl('polyline', {
+        points: points(branch.points), fill: 'none', stroke: '#a4fff4',
+        'stroke-width': branch.radius * 1.35, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        'stroke-dasharray': branch.bit ? '9 107' : 'none',
+      })),
       label(ARENA_BASES[0], '我方', teams[0]), label(ARENA_BASES[1], '敌方', teams[1]),
       svgEl('polyline', { points: points(ARENA_PORTALS), stroke: gold, 'stroke-width': 22, 'stroke-dasharray': '36 32' }));
     if (view === 'terrain') markCover(parts);
     else parts.push(label({ x: WORLD_W / 2, y: WORLD_H / 2 }, '弱水', '#b7fffa'));
     for (const gate of ARENA_PORTALS) {
-      const offset = gate.x < WORLD_W / 2 ? -510 : 510;
+      const offset = gate.x < WORLD_W / 2 ? -740 : 740;
       parts.push(svgEl('g', { transform: 'translate(' + gate.x + ' ' + gate.y + ') scale(1 1.163)', 'data-gate': gate.id },
         svgEl('path', { d: 'M0 -110L110 0 0 110 -110 0Z', fill: ink, stroke: gate.color, 'stroke-width': 26 }),
         svgEl('circle', { r: 39, fill: gate.color })));
-      if (view === 'river') parts.push(label({ x: gate.x + offset, y: gate.y }, gate.lair + '岸', gate.color));
+      if (view === 'river') parts.push(label({ x: gate.x + offset, y: gate.y + Math.sign(offset) * 402 }, gate.lair + '岸', gate.color));
     }
   } else if (view === 'lane') {
     // These are footprints. Apply the ground projection once, through

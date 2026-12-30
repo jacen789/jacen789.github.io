@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { createMulberry32 } from '../../../shared/rng.js';
 import { HERO_ROSTER } from '../js/core/constants.js';
+import { MOUNTAIN_PASSES, passSide, PASS_WIDTH } from '../js/core/mountain-passes.js';
+import { currentStride } from '../js/core/water-surface.js';
+import { inBranch, flowStrength } from '../js/core/river-current.js';
 import { litGround } from '../js/core/world-reactions.js';
 import { Director, inShot } from '../js/core/director.js';
 import { SimulationWorld } from '../js/engine/world.js';
@@ -18,11 +21,14 @@ function watchMatch(seed) {
   const pilot = world.startSolo({ heroIdx, team: seed & 1, aiEnabled: true });
   const film = world.cinema = new Director(pilot, false);
   const counts = {};
-  const lit = new Set();
+  const lit = new Set(), strides = new Map();
+  const outlets = MOUNTAIN_PASSES.slice(0, 4), lastLip = new Map();
+  const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0 };
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
   const framed = {}, firstInFrame = {}, chapters = [];
   world.onFieldEvent = event => {
     counts[event.kind] = (counts[event.kind] || 0) + 1;
+    if (event.kind === 'fracture' && outlets.some(p => p.x === event.x && p.y === event.y)) routes.breaches++;
     if (!film.intro && inShot(world, event)) {
       framed[event.kind] = (framed[event.kind] || 0) + 1;
       firstInFrame[event.kind] ??= Math.round(world.simTime * 10) / 10;
@@ -44,7 +50,29 @@ function watchMatch(seed) {
       clouds = Math.max(clouds, live);
       // Count entry into an illuminated footprint once. No light is
       // injected and the observer never modifies an actor or its sight.
+      if (!world.openPasses && lastLip.size) lastLip.clear();
       for (const m of world.mechs) {
+        // Crossing the centre of an actual cut is distinct from
+        // merely being near the ridge when the water reaches it.
+        if (world.openPasses) {
+          const slot = !m.dead && outlets.find(p => (world.openPasses & p.bit) && Math.abs(passSide(p, m)) < 68 &&
+            Math.abs((m.x - p.x) * p.dx + (m.y - p.y) * p.dy) < PASS_WIDTH / 2);
+          const side = slot && Math.sign(passSide(slot, m)) * slot.bit;
+          if (side && side === -lastLip.get(m)) routes.through++;
+          lastLip.set(m, side);
+        }
+        // Six consecutive samples span half a second of real movement.
+        // Count one run, not every frame with a foot in the water.
+        if (!m.dead && m.lastSpeed > 50 && currentStride(world, m, m.dirX, m.dirY) >= 1.12) {
+          const n = (strides.get(m) || 0) + 1;
+          strides.set(m, n);
+          if (n === 6) {
+            if (inBranch(world.weather, world.openPasses, m.x, m.y)) routes.bend++;
+            else routes.middle++;
+            if (flowStrength(world.weather) < 0) routes.returning++;
+            if (inShot(world, m)) routes.filmed++;
+          }
+        } else strides.delete(m);
         if (m.dead || !litGround(world, m)) lit.delete(m);
         else if (!lit.has(m)) {
           lit.add(m);
@@ -54,7 +82,7 @@ function watchMatch(seed) {
     }
   }
   return { seed, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
-    roster: world.mechs.map(m => m.heroIdx), clouds, captions, counts, framed, firstInFrame, chapters };
+    roster: world.mechs.map(m => m.heroIdx), clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
 function run(seed) {
@@ -78,6 +106,9 @@ if (isMainThread) {
       assert.ok(row.captions <= 1 + row.seconds / 9);
       assert.ok((row.counts.startle || 0) < row.seconds / 6);
       assert.ok((row.counts.tend || 0) < row.seconds / 6);
+    }
+    for (const route of ['middle', 'bend', 'returning', 'filmed']) {
+      assert.ok(games.some(g => g.routes[route]), 'expected an unaided run: ' + route);
     }
     assert.ok(games.some(g => g.framed.transfer || g.framed.reversal || g.framed.retaliation),
       'at least one impact or turn should be inside the actual lens');

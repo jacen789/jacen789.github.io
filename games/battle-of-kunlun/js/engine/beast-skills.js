@@ -9,7 +9,7 @@ import { recordNote } from '../core/battle-log.js';
 import { rivalWitnessed } from '../core/team-sight.js';
 import { planArt, artLine } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
-import { naturalWater, isOnWater, zoneContains } from '../core/valley.js';
+import { riverUnderfoot, isOnWater, zoneContains } from '../core/valley.js';
 import { strikeLines, strikeArea, blessCircle } from './art-impact.js';
 import { fieldTargets } from './objectives.js';
 import { queuePulseKnockback, triggerUnitDash } from './unit.js';
@@ -113,7 +113,7 @@ function impact(world, zone) {
   // the previous surface and dries it only after that damage is computed.
   if (sk.id === 'flood') erodeRidge(world, zone);
   const repaired = sk.id === 'stone_q' && (mendRidge(world, zone) || mendRiverbed(world, zone));
-  if (!repaired && sk.id === 'stone_q' && naturalWater(world.weather, zone.x, zone.y, world.zones)) {
+  if (!repaired && sk.id === 'stone_q' && riverUnderfoot(world, zone)) {
     const prior = caster.lastRiverStone;
     const visible = rivalWitnessed(world, caster, zone);
     if (prior && Math.hypot(zone.x - prior.x, zone.y - prior.y) < zone.radius) {

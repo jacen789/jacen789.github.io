@@ -9,6 +9,7 @@ import {
   normalizeAngle,
   pointToSegmentDistSq,
 } from '../core/math.js';
+import { currentStride } from '../core/water-surface.js';
 import { computePredictiveAim, selectStrategicTarget } from './ai-targeting.js';
 import { evaluateSkills } from './ai-skills.js';
 
@@ -343,6 +344,21 @@ export function pickBestAngle(
     const endCenterClear = Math.min(endX, worldW - endX, endY, worldH - endY);
     if (endCenterClear < 140) score -= (140 - endCenterClear) * 4;
 
+    // A small bend into a stream must actually save travel along a
+    // clear leg. One wet point cannot lure a bot off the direct line.
+    if (threats.ride && !angleDanger && alignDiff < .5 &&
+        !lineBlockedByWalls(hx, hy, endX, endY, walls, WALL_BUFFER)) {
+      const at = penScratch.foot ??= {};
+      at.x = endX;
+      at.y = endY;
+      const end = currentStride(threats.water, at, ca, sa);
+      if (end > 1) {
+        at.x = hx + ca * midStep;
+        at.y = hy + sa * midStep;
+        const gain = Math.min(end, currentStride(threats.water, at, ca, sa)) - 1;
+        score += gain * 130;
+      }
+    }
     if (i === 1) straightDanger = angleDanger;
     if (score > bestScore) {
       bestScore = score;

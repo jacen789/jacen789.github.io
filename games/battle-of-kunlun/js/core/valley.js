@@ -1,5 +1,6 @@
 import { isOnWater, sealsWater, waterSealed, zoneContains } from './water-surface.js';
-export { submergedEmber, getFrostRadius, isOnWater, naturalWater, zoneContains } from './water-surface.js';
+export { submergedEmber, getFrostRadius, isOnWater, naturalWater, riverUnderfoot, zoneContains } from './water-surface.js';
+import { seamAt } from './mountain-passes.js';
 import { cutsFord } from './stone-ford.js';
 import { isNight } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
@@ -384,7 +385,22 @@ function impulsePath(world, unit, angle, reach, push, viewer, departing, depth) 
   end.angle = angle;
   end.startX = unit.x;
   end.startY = unit.y;
+  if (viewer != null && end.wall && world?.hasSight?.(viewer, end) !== false) {
+    end.breach = impactSeam(world, end, end, sizing.radius, viewer);
+  }
   return end;
+}
+
+// The wet side matters. A hard, square impact can use water pooled
+// against the seam. A grazing hit or an exhausted impulse cannot.
+export function impactSeam(world, path, foot, radius, viewer = null) {
+  if (!path.strong || path.wall?.kind !== 'wall') return null;
+  const pass = seamAt(world, foot, false, radius);
+  if (!pass || pass.wall !== path.wall) return null;
+  const square = Math.abs(Math.sin(path.angle) * pass.dx - Math.cos(path.angle) * pass.dy);
+  const left = path.force - Math.hypot(foot.x - path.startX, foot.y - path.startY);
+  return square >= .7 && left * square >= STRONG_PUSH / 2 &&
+    isOnWater(world, foot, null, viewer) ? pass : null;
 }
 
 // Only the unspent normal component travels on. Never multiply by wet
@@ -467,7 +483,7 @@ export function predictKnockback(world, mech, source, strength, radius, viewer =
     else if (mech.alive == null) return null;
     departing ??= source;
   }
-  const wet = isOnWater(world, mech);
+  const wet = isOnWater(world, mech, null, viewer);
   let reach = Math.abs(strength) * massFactor(mech) * (wet ? 1.6 : 1);
   // An echo can draw a body to its centre, never through it or a wall.
   if (strength < 0) {

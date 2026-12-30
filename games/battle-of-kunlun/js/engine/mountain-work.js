@@ -44,24 +44,28 @@ export function updatePasses(world, mask, live = true) {
   for (const p of MOUNTAIN_PASSES) if (changed & p.bit & mask) announce(p, true);
 }
 
-function changePass(world, pass, opening, wave = false) {
+function changePass(world, pass, opening, caption) {
   if (!pass || world.state !== 'playing' || !!(world.openPasses & pass.bit) === opening) return false;
   updatePasses(world, world.openPasses ^ pass.bit);
   if (opening) publishField(world, 'fracture', pass);
-  if (opening) world.cinema?.mark(pass, wave ? '洪涛裂石 · 山路初通' : '夔鼓裂山 · 两岸开道', 42, true, '破山开道');
+  if (opening) world.cinema?.mark(pass, caption, 42, true, '破山开道');
   const trip = world.practice?.roam;
   if (trip) trip.pass = { slot: pass.slot, opening, at: world.simTime };
   return true;
 }
 
 export function breakRidge(world, foot) {
-  return changePass(world, seamAt(world, foot, false), true);
+  return changePass(world, seamAt(world, foot, false), true, '夔鼓裂山 · 两岸开道');
 }
 
 export function erodeRidge(world, wave) {
   const { contact } = wave;
   if (!contact || !wetSeam(world, contact, wave.seen)) return false;
-  return changePass(world, contact.pass, true, true);
+  return changePass(world, contact.pass, true, '洪涛裂石 · 山路初通');
+}
+
+export function strikeRidge(world, pass) {
+  return changePass(world, pass, true, '水击石裂 · 山口洞开');
 }
 
 export function mendRidge(world, stone) {

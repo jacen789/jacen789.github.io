@@ -60,6 +60,9 @@ function breeze(ctx, world, view, t) {
   });
 }
 
+const reflection = {};
+const glint = [-56, 3, -16, -2, -21, -5, 54, 0, 1, 1, 9, 4];
+const echo = [-17, 8, 22, 8, 51, 12, 27, 13];
 function silverRain(ctx, world, view, t) {
   // The light is reflected on water only. A long soft swell stays
   // distinct from the purple, branching drum strike. No screen flash.
@@ -67,16 +70,19 @@ function silverRain(ctx, world, view, t) {
   const light = world.weather.strength;
   scatter(view, 109, 97, (x, y, seed, weight) => {
     const f = (t * .58 + seed) % 1;
-    if (!isOnWater(world, { x, y })) return;
+    reflection.x = x;
+    reflection.y = y;
+    if (!isOnWater(world, reflection)) return;
     ctx.save();
-    ctx.globalAlpha *= light * wave * Math.sin(Math.PI * f);
-    const length = 21 + 42 * weight;
+    // Leave the shape of the reach and its pale wakes legible in a storm.
+    ctx.globalAlpha *= light * wave * Math.sin(Math.PI * f) * .53;
+    const length = 14 + 26 * weight;
     halo(ctx, x, y, length * 2.1, 54, '#8abdfc', .81);
     ctx.translate(x, y);
     ctx.scale(length / 60, .86);
     ctx.rotate(.06 * Math.sin(t * 4 + seed * 80));
-    polygon(ctx, [-56, 3, -16, -2, -21, -5, 54, 0, 1, 1, 9, 4], '#e1fdff');
-    if (weight > .34) polygon(ctx, [-17, 8, 22, 8, 51, 12, 27, 13], '#c1eafa');
+    polygon(ctx, glint, '#e1fdff');
+    if (weight > .34) polygon(ctx, echo, '#c1eafa');
     ctx.restore();
   });
   if (view.reduced) return;
