@@ -1,4 +1,5 @@
-import { snowCover } from '../core/river-weather.js';
+import { soilSlip } from '../core/water-surface.js';
+import { rainfall, snowCover } from '../core/river-weather.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { isOnWater } from '../core/valley.js';
 
@@ -66,11 +67,13 @@ export function surfaceContacts(view, unit, lifted = false) {
         if (view.snow.marks.length > 72) view.snow.marks.shift();
         continue;
       }
-      if ((!water && (fish || !s.damp)) || (!fish && unit !== view.local) || view.reduced || view.crowded) continue;
-      const rain = world.weather?.rain || 0;
+      if (view.reduced || view.crowded || (!fish && unit !== view.local)) continue;
+      const soil = !water && !fish ? Math.abs(soilSlip(world, p)) : 0;
+      if (!water && (fish || (!s.damp && soil < .25))) continue;
+      const rain = rainfall(world.weather, p.x, p.y);
       s.marks.push({ ...p, water, shape, dx, dy, time: placed,
         duration: water ? (fish ? .91 : .54) : 1.36 - .69 * rain,
-        strength: water ? 1 : s.damp-- / 3 });
+        strength: water ? 1 : Math.max(soil, s.damp > 0 ? s.damp-- / 3 : 0) });
       if (s.marks.length > 5) s.marks.shift();
     }
     s.next -= distance;

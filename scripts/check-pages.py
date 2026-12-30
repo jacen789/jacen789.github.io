@@ -2815,6 +2815,30 @@ def check_missing_bookmarks(browser, base):
     print('Broken bookmarks, deep links and private URL parameters passed', flush=True)
 
 
+def check_hillsides(browser, base):
+    # One unmodified spread bridges two patches in the same shower.
+    page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True,
+                            service_workers='block')
+    errors = track_failures(page)
+    page.set_default_timeout(18000)
+    try:
+        page.goto(base + GAME + '?roam=毕方&site=jade&weather=storm')
+        page.wait_for_function(APP + '?.world?.practice?.roam?.hold')
+        assert page.evaluate(APP + '.world.weather.rain') == 1
+        page.locator('#btn-skill-2.sky-cue').wait_for()
+        press(page, '#btn-skill-2', True)
+        page.wait_for_function(APP + '.world.zones.some(z => z.kind === "stubble")')
+        assert page.evaluate("""() => {
+            const w = window.__BATTLE_OF_KUNLUN__.world;
+            const burnt = w.zones.find(z => z.kind === 'stubble');
+            return !w.isMechInBush(burnt) && w.zones.some(z => z.kind === 'steam' &&
+                Math.hypot(z.x - burnt.x, z.y - burnt.y) > 100);
+        }""")
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def check_tour(browser, base):
     page = browser.new_page(viewport=dict(width=568, height=320), has_touch=True, is_mobile=True,
                             service_workers='block')
@@ -3063,7 +3087,7 @@ def check_preferences_page(browser, base):
 
 # One group keeps dependent checks on the same page (notably the practice
 # and match control positions). Other groups can start from a clean profile.
-SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_cinema, check_tour, check_preferences_page, check_restricted_browser)
+SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_cinema, check_tour, check_hillsides, check_preferences_page, check_restricted_browser)
 SCENES = {
     'play': (check_lobby, check_choices, check_room, check_split_aim, check_practice, check_match, check_report_practice),
     'guide': (check_overview, check_guide, check_observation, check_trials),

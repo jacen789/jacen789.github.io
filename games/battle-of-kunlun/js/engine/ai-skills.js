@@ -119,11 +119,16 @@ export function escapeGlide(world, self, focus, threats, skill) {
 // them back towards the team, leaving water where the chase continues.
 export function drumReach(world, self, focus, skill, angle) {
   if (!isRaining(world.weather) || self.skillCooldowns?.[0] > 0 || !Number.isFinite(angle)) return null;
-  const reach = focus.dist + BEAST_SPACING;
-  if (!(reach < skill.dashDist)) return null;
-  const end = dashEnd(world, self, angle, reach, skill, true);
-  if (guardingTower(world, self, end) || Math.hypot(end.x - focus.x, end.y - focus.y) > RAIN_POOL.radius) return null;
-  return reach;
+  // At the edge of a shower a shorter hop may still land in rain.
+  // Recheck the clipped endpoint, including walls and occupied feet.
+  for (let extra = BEAST_SPACING; extra >= BEAST_SPACING / 2; extra /= 2) {
+    const reach = focus.dist + extra;
+    if (!(reach < skill.dashDist)) continue;
+    const end = dashEnd(world, self, angle, reach, skill, true);
+    if (isRaining(world.weather, end) && !guardingTower(world, self, end) &&
+        Math.hypot(end.x - focus.x, end.y - focus.y) <= RAIN_POOL.radius) return reach;
+  }
+  return null;
 }
 
 function pressure(world, self, foe, launch, landing, nests) {

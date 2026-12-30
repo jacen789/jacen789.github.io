@@ -325,7 +325,7 @@ export class ArenaAI {
       !threats.nests.some(n => Math.hypot(goal.x - n.x, goal.y - n.y) < n.r));
 
     threats.ride = !isHuman && !retreat && !crossing && !ignoreHazards &&
-      threats.water.weather?.level > 0 && !strat.kiting && !strat.lanePressure &&
+      threats.water.weather && !strat.kiting && !strat.lanePressure &&
       strat.nearestOppDist > 340 && goal?.dist > 260 && !goal.inPosition;
 
     const changedOrder = botState.order !== goal?.kind;

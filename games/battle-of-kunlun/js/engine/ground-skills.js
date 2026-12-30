@@ -72,7 +72,7 @@ export function stepGroundSkills(world, dt) {
     const { skill, x2, y2 } = stream;
     // A channel collects rain while it is open. This can at most
     // double its lifetime, never the speed or the damage of its head.
-    stream.life -= isRaining(world.weather) ? dt * .5 : dt;
+    stream.life -= isRaining(world.weather, stream.origin) ? dt * .5 : dt;
     if (stream.life <= 1e-8) {
       world.streams.splice(i, 1);
     } else if (stream.remaining > 0) {

@@ -51,12 +51,16 @@ function reedHint(world, pilot) {
   const nearby = world.zones.find(z => z.artId === STUBBLE.id && z.life > 0 &&
     Math.hypot(z.x - pilot.x, z.y - pilot.y) < 355 && world.hasSight(pilot.team, z));
   if (nearby) {
-    if (regrowthRate(world, nearby) > 1) return '根部浸水，正在返青';
+    if (regrowthRate(world, nearby) > 1) return '根部湿润，正在返青';
+    if (isRaining(world.weather) && !isRaining(world.weather, nearby)) return '雨没过山，崖下仍干';
     if (!fire) return '朝焦茬拖 Q 引水';
     return world.weather.next === '降雨' ? '草低了，点候雨' : '草低了，暂时藏不住';
   }
+  if (fire && isRaining(world.weather) && world.bushes.some(b =>
+    Math.hypot(b.x - pilot.x, b.y - pilot.y) < 120 && !isRaining(world.weather, b) &&
+    !isOnWater(world, b, null, pilot.team) && world.hasSight(pilot.team, b))) return '山背无雨 · 试试 E';
   if (!fire || !atPier(world, pilot)) return null;
-  if (isRaining(world.weather)) return '雨中草湿，烧不着';
+  if (isRaining(world.weather, pilot)) return '雨中草湿，烧不着';
   if (world.blazeZones.some(z => z.owner === pilot.id)) return '看草丛和水上的火';
   return null;
 }
@@ -78,7 +82,7 @@ function passHint(world, pilot) {
     if (pilot.skillCooldowns[1] > 0 || pilot.skillCooldowns[0] > 0) return '归位再试 · E 接 Q';
     return '朝金纹跳 E · 空中 Q';
   }
-  if (skill === 'flood') return isRaining(world.weather) || isOnWater(world, pass)
+  if (skill === 'flood') return isRaining(world.weather, pass) || isOnWater(world, pass)
     ? '正对石脉点 F' : '点 E 浸湿 · 再 F';
   return skill === 'stone' ? '金纹 · 换夔开山' : null;
 }

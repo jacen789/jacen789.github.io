@@ -36,7 +36,7 @@ function place(world, caster, sk, point, seen = null) {
 // Resolve the actual impact first. Even a perfect jump cannot use its
 // own future pool to reach another target with the same beat.
 export function leaveRainPool(world, caster) {
-  if (world.state !== 'playing' || !isRaining(world.weather)) return;
+  if (world.state !== 'playing' || !isRaining(world.weather, caster)) return;
   const previous = world.zones.findIndex(z => z.artId === RAIN_POOL.id && z.caster === caster);
   if (previous >= 0) world.zones.splice(previous, 1);
   place(world, caster, RAIN_POOL, caster);

@@ -9,7 +9,7 @@ import {
   normalizeAngle,
   pointToSegmentDistSq,
 } from '../core/math.js';
-import { currentStride } from '../core/water-surface.js';
+import { walkingStride } from '../core/water-surface.js';
 import { computePredictiveAim, selectStrategicTarget } from './ai-targeting.js';
 import { evaluateSkills } from './ai-skills.js';
 
@@ -358,11 +358,11 @@ export function pickBestAngle(
       const at = penScratch.foot ??= {};
       at.x = endX;
       at.y = endY;
-      const end = currentStride(threats.water, at, ca, sa);
-      if (end > 1) {
+      const end = walkingStride(threats.water, at, ca, sa);
+      if (end !== 1) {
         at.x = hx + ca * midStep;
         at.y = hy + sa * midStep;
-        const gain = Math.min(end, currentStride(threats.water, at, ca, sa)) - 1;
+        const gain = Math.min(end, walkingStride(threats.water, at, ca, sa)) - 1;
         score += gain * 130;
       }
     }

@@ -25,6 +25,8 @@ function entrance(key, heroIdx) {
   if (key === 'grove' && skill === 'dance') return { x: 2050, y: 521, bearing: 2.5 };
   // The outer left ember lands on the reeds, the other two on water.
   if (key === 'ford' && skill === 'blaze') return { ...LANDMARKS.ford, bearing: -Math.PI / 2 };
+  // Face the shoulder where a single spread can straddle the rain line.
+  if (key === 'jade' && skill === 'blaze') return { x: 319, y: 1431, bearing: -2.54 };
   if (key === 'mulberry' && skill === 'pulse') return { x: FORD.x - 143, y: FORD.y - 118, bearing: Math.atan2(118, 143) };
   // Each ground shaper can visit the head of the pass or its dry inland twin.
   if ((key === 'crag' || key === 'jade') && ['pulse', 'flood', 'stone'].includes(skill)) {

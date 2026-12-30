@@ -266,7 +266,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
   water.openPasses = snapshot.openPasses;
   water.zones.length = 0;
   for (const zone of snapshot.zones || []) {
-    if (sealsWater(zone) && water.weather?.level > 0 &&
+    if ((sealsWater(zone) || zone.kind === 'flood' || zone.kind === 'marsh') &&
         (zone.x - hx) ** 2 + (zone.y - hy) ** 2 < (zone.radius + 200) ** 2 &&
         snapshot.hasSight?.(selfTeam, zone) !== false) water.zones.push(zone);
     if (zone.team === selfTeam) continue;

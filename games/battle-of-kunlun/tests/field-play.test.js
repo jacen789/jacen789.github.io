@@ -5,7 +5,8 @@ import { createMulberry32 } from '../../../shared/rng.js';
 import { pointToSegmentDistSq } from '../js/core/math.js';
 import { HERO_ROSTER, RIDGE_TRAILS } from '../js/core/constants.js';
 import { MOUNTAIN_PASSES, passSide, PASS_WIDTH } from '../js/core/mountain-passes.js';
-import { currentStride } from '../js/core/water-surface.js';
+import { rainfall } from '../js/core/river-weather.js';
+import { currentStride, soilSlip } from '../js/core/water-surface.js';
 import { inBranch, flowStrength } from '../js/core/river-current.js';
 import { litGround } from '../js/core/world-reactions.js';
 import { Director, inShot } from '../js/core/director.js';
@@ -16,6 +17,14 @@ import { projectShot } from '../js/engine/world-camera.js';
 // samples on opposite banks or a leap into the middle of a bypass.
 function trackTerrain(w, m, trail, routes) {
   const live = !m.dead && !m.dashTimer && m.lastSpeed > 50;
+  // Count a passage once, never a frame or a stationary body.
+  const slip = live && soilSlip(w, m);
+  const patch = slip > .35 ? 'mud' : slip < -.35 ? 'sand' : null;
+  if (patch && patch !== trail.patch) routes[patch]++;
+  trail.patch = patch;
+  const lee = live && w.weather.rain > .5 && rainfall(w.weather, m.x, m.y) < .25;
+  if (lee && !trail.lee) routes.lee++;
+  trail.lee = lee;
   const root = live && w.isMechInBush(m);
   if (root && w.isMechStealthedFrom(m, 1 - m.team)) {
     if (trail.root && root !== trail.root && !trail.crossed) {
@@ -66,7 +75,7 @@ function watchMatch(seed) {
   const outlets = MOUNTAIN_PASSES.slice(0, 4), lastLip = new Map();
   const trails = new Map();
   const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0,
-    ridge: 0, reeds: 0, screened: 0, cliff: 0, grove: 0 };
+    sand: 0, mud: 0, lee: 0, ridge: 0, reeds: 0, screened: 0, cliff: 0, grove: 0 };
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
   const framed = {}, firstInFrame = {}, chapters = [];
   world.onFieldEvent = event => {
@@ -152,7 +161,7 @@ if (isMainThread) {
       assert.ok((row.counts.startle || 0) < row.seconds / 6);
       assert.ok((row.counts.tend || 0) < row.seconds / 6);
     }
-    for (const route of ['middle', 'bend', 'returning', 'filmed', 'reeds', 'screened']) {
+    for (const route of ['middle', 'bend', 'returning', 'filmed', 'reeds', 'screened', 'mud', 'sand', 'lee']) {
       assert.ok(games.some(g => g.routes[route]), 'expected an unaided run: ' + route);
     }
     assert.ok(games.some(g => g.routes.grove || g.routes.cliff), 'ordinary play uses a side trail');

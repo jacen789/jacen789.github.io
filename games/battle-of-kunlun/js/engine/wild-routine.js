@@ -34,7 +34,7 @@ export function hearSong(world, caster, radius, kind) {
   for (const camp of world.neutrals || []) {
     if (!camp.alive || camp.parentId || camp.isBoss || camp.returning || camp.settleTimer > 0 ||
         camp.aggroTargetId || camp.strike || camp.combatDelay > 0 || camp.pushTime > 0 ||
-        !camp.habit || dailyActivity(camp.kind, world.weather) !== 'seek' ||
+        !camp.habit || dailyActivity(camp.kind, world.weather, camp) !== 'seek' ||
         Math.hypot(camp.x - caster.x, camp.y - caster.y) > radius ||
         lineBlockedByWalls(caster.x, caster.y, camp.x, camp.y, world.obstacles)) continue;
     if (kind === 'frenzy_e') {
@@ -142,7 +142,7 @@ export function stepRoutine(world, camp, dt) {
       camp.returning || camp.combatDelay > 0 || camp.settleTimer > 0) return false;
   if (camp.parentId) return followParent(world, camp, dt);
   if (reactToValley(world, camp, dt, begin, walk)) return true;
-  const activity = dailyActivity(camp.kind, world.weather);
+  const activity = dailyActivity(camp.kind, world.weather, camp);
   if (!activity) return false;
   // Complete a forced return with the normal leash logic first.
   if (!camp.habit && Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25) return false;

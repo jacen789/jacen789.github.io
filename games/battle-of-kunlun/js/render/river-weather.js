@@ -2,7 +2,7 @@ import { hashCoords } from '../../../../shared/rng.js';
 import { SpriteSheet, sheetReady } from './sprite-sheet.js';
 import { FORD, JOINT, fordOutline, fordTip, hasNotch } from '../core/stone-ford.js';
 import { DRIFT_SLOTS, FEED_AT, driftDistance } from '../core/field-motion.js';
-import { GULLY, POOL, RUN, basin } from '../core/river-weather.js';
+import { GULLY, POOL, RUN, basin, rainExposure } from '../core/river-weather.js';
 import { VALLEY_MARGIN, WORLD_H, WORLD_W, riverPoint } from '../core/constants.js';
 import { halo, polygon } from './space.js';
 import { GROUND_SCALE, hasWaterPath, isOnWater } from '../core/valley.js';
@@ -335,6 +335,7 @@ export function drawRiverWeather(ctx, w, view) {
       const y0 = firstDrop(hashCoords(lap, i) * 1120, camY - halfH, 1120);
       for (let x = x0; x <= camX + halfW + 10; x += 1500) {
         for (let y = y0; y <= camY + halfH + 205; y += 1120) {
+          if (hashCoords(i, lap, 75) > rainExposure(x, y)) continue;
           if (f < .76) {
             const h = (.76 - f) * 240;
             ctx.moveTo(x + h * .32, y - h);

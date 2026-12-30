@@ -1,4 +1,4 @@
-import { currentStride } from './water-surface.js';
+import { currentStride, soilSlip } from './water-surface.js';
 import { GROUND_SCALE } from './valley.js';
 import { CANVAS_H, CANVAS_W, HERO_ROSTER, WORLD_H, WORLD_W } from './constants.js';
 import { cutaway, ease, pairedZoom, scenicFrame, trackScenery } from './valley-shots.js';
@@ -58,6 +58,7 @@ export function rateClash(world, center, out, film, impact = 0) {
   // A clump or stream without an approaching rival is not a story.
   if (film && rivals && center.lastSpeed > 0) {
     if (currentStride(world, center, center.dirX, center.dirY) > 1.12) score += 9;
+    else if (closing && Math.abs(soilSlip(world, center)) > .5) score += 6;
     else if (closing && world.isMechInBush?.(center) && world.isMechStealthedFrom?.(center, partner.team)) score += 8;
   }
   score += impact;

@@ -1,4 +1,4 @@
-import { currentStride } from '../core/water-surface.js';
+import { walkingStride } from '../core/water-surface.js';
 import { awaken } from './impulse.js';
 import { publishField } from '../core/field-events.js';
 import { feedingChannel } from '../core/wild-habits.js';
@@ -131,9 +131,9 @@ function tryStep(world, camp, x, y, chasing) {
 }
 
 export function moveAnimal(world, camp, dx, dy, chasing, remaining) {
-  const length = world.weather?.level > 0 ? Math.hypot(dx, dy) : 0;
+  const length = Math.hypot(dx, dy);
   if (length > 0 && length < remaining) {
-    const boost = Math.min(remaining / length, currentStride(world, camp, dx / length, dy / length));
+    const boost = Math.min(remaining / length, walkingStride(world, camp, dx / length, dy / length));
     dx *= boost;
     dy *= boost;
   }

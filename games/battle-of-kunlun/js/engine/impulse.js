@@ -28,6 +28,9 @@ export function startImpulse(world, unit, path, sourceId = null) {
       }
     }
   }
+  if (Math.abs(path.soil) > .25 && dx * dx + dy * dy > 24 ** 2) {
+    publishField(world, path.soil > 0 ? 'slide' : 'sink', unit, Math.abs(path.soil), unit);
+  }
   unit.impulse = path;
   if (field) {
     unit.pushX = dx;

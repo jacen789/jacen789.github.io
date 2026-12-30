@@ -1,4 +1,5 @@
-import { nightInsects, snowCover, valleyWind } from '../core/river-weather.js';
+import { drawHillsides } from './hillside.js';
+import { nightInsects, rainfall, snowCover, valleyWind } from '../core/river-weather.js';
 import { freshFire } from '../core/world-reactions.js';
 import { reedsAt, stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
@@ -225,6 +226,7 @@ export function drawArenaDeck(ctx, w, view) {
   }
   view.survey = !sheet;
   drawPasses(ctx, w, view, sheet && atlas);
+  drawHillsides(ctx, w.weather, view);
   drawChannels(ctx, w, view);
   drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
   if (w.weather) drawRiverWeather(ctx, w, view);
@@ -404,7 +406,7 @@ function drawReeds(ctx, b, view, field, bodies) {
 
   // Fireflies emerge around the clump when the rain lets up. Their
   // places depend only on its roots, never on who's in cover.
-  const glow = nightInsects(sky);
+  const glow = nightInsects(sky, rainfall(sky, b.x, b.y));
   if (glow > .08 && !reduced) {
     ctx.save();
     for (let i = 0; i < 9; i++) {

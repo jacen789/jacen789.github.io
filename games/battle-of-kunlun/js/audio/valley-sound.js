@@ -1,6 +1,6 @@
 import { audience } from '../core/director.js';
 import { FINAL_MARCH } from '../core/lanes.js';
-import { nightInsects, snowCover, valleyWind } from '../core/river-weather.js';
+import { rainfall, nightInsects, snowCover, valleyWind } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { bedHeight, riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
@@ -51,8 +51,8 @@ export function fieldMix(world, me) {
   // The same stepped riverbed that concentrates a current changes
   // the sound at the listener. Never sample a distant actor or effect.
   const fall = Math.abs(bedHeight(u + 55) - bedHeight(u - 55)) / 27;
-  const rain = world.weather?.rain || 0;
-  const air = nightInsects(world.weather);
+  const rain = rainfall(world.weather, me.x, me.y);
+  const air = nightInsects(world.weather, rain);
   const snow = snowCover(world.weather);
   const gust = Math.abs(valleyWind(world.weather, me.x, me.y));
   const storm = world.weather?.condition === 'storm' ? world.weather.strength : 0;

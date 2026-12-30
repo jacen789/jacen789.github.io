@@ -66,7 +66,7 @@ export function coverAt(world, body) {
 // stream and a new bank all use the ordinary water test at each contact.
 const probe = { x: 0, y: 0 };
 function wetEdge(world, at, radius) {
-  if (isRaining(world.weather) || isOnWater(world, at, at)) return at;
+  if (isRaining(world.weather, at) || isOnWater(world, at, at)) return at;
   if (!radius) return;
   // A half turn of the valley must also turn the first contact.
   const reach = at.x < WORLD_W / 2 || (at.x === WORLD_W / 2 && at.y < WORLD_H / 2) ? radius : -radius;
@@ -75,7 +75,7 @@ function wetEdge(world, at, radius) {
     probe.x = at.x + Math.cos(a) * reach;
     probe.y = at.y + Math.sin(a) * reach;
     if (probe.x < 0 || probe.x > WORLD_W || probe.y < 0 || probe.y > WORLD_H) continue;
-    if (isOnWater(world, probe, at) && !lineBlockedByWalls(at.x, at.y, probe.x, probe.y, world.obstacles)) return probe;
+    if ((isRaining(world.weather, probe) || isOnWater(world, probe, at)) && !lineBlockedByWalls(at.x, at.y, probe.x, probe.y, world.obstacles)) return probe;
   }
 }
 
@@ -96,7 +96,7 @@ export function strikeLight(world, at) {
 
 export function freshFire(world, z) {
   return z.artId === STUBBLE.id && z.life > STUBBLE.duration - 2 &&
-    !z.steamed && !isRaining(world.weather) && !isOnWater(world, z);
+    !z.steamed && !isRaining(world.weather, z) && !isOnWater(world, z);
 }
 
 export function lightRadius(world, spot) {
@@ -136,7 +136,7 @@ const SPARK_SPEED = 420;
 // Forecast the visible part of a spark's path from its current wind.
 // This is only a risk estimate. Future changes to the ground remain unknown.
 export function atRiskFromWind(world, root, team) {
-  if (world.weather?.condition !== 'wind' || isRaining(world.weather)) return false;
+  if (world.weather?.condition !== 'wind' || isRaining(world.weather, root)) return false;
   for (let i = 0; i < world.zones?.length; i++) {
     const z = world.zones[i];
     if (z.kind !== 'cinder' || z.life <= 0 || world.hasSight?.(team, z) === false) continue;
@@ -156,7 +156,7 @@ export function atRiskFromWind(world, root, team) {
 export function liftCinders(world, at, width) {
   if (at.lofted || world.weather?.condition !== 'wind' || !world.zones) return;
   const flow = valleyWind(world.weather, at.x, at.y);
-  if (Math.abs(flow) < .24 || isRaining(world.weather) || isOnWater(world, at)) return;
+  if (Math.abs(flow) < .24 || isRaining(world.weather, at) || isOnWater(world, at)) return;
   at.lofted = true;
   // Fly from opposite edges of a clump, always with the air. No target
   // lookup or homing. Either path can be stopped by a different obstacle.
@@ -188,7 +188,7 @@ export function kindle(world, fire) {
 
 function drift(world, z, dt) {
   const ember = z.kind === 'cinder';
-  if (ember && (isRaining(world.weather) || isOnWater(world, z))) {
+  if (ember && (isRaining(world.weather, z) || isOnWater(world, z))) {
     heatContact(world, z);
     z.life = 0;
     return;
@@ -218,7 +218,7 @@ function drift(world, z, dt) {
         z.travel = (z.travel || 0) + Math.abs(advance);
         if (z.travel >= 10) publishField(world, 'drift', z);
       }
-    } else if (isOnWater(world, z)) {
+    } else if (isRaining(world.weather, z) || isOnWater(world, z)) {
       heatContact(world, z);
       z.life = 0;
       return;

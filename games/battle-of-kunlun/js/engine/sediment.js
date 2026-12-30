@@ -6,7 +6,7 @@ import { lineBlockedByWalls } from '../core/math.js';
 // Sample the old bank while the new spell is still winding up. The
 // incoming marsh cannot supply itself. A spring across a ridge is cut off.
 function fedByWater(world, zone) {
-  if (isRaining(world.weather) || isOnWater(world, zone)) return true;
+  if (isRaining(world.weather, zone) || isOnWater(world, zone)) return true;
   const r = RIVERBED.backwater.radius;
   for (let i = 0; i < 8; i++) {
     const angle = Math.PI / 4 * i;
@@ -89,7 +89,7 @@ export function settleRiverbed(world, zone) {
       eroded(world, crossing.anchor))) return false;
   const id = crossing ? 'causeway' : zone.twig ? 'sandbar' : zone.trace;
   const shape = RIVERBED[id];
-  if (!shape || (id === 'parched' && isRaining(world.weather))) return false;
+  if (!shape || (id === 'parched' && isRaining(world.weather, zone))) return false;
   if (id === 'backwater' && world.zones.some(z =>
     (z.kind === 'dry' || z.kind === 'bank') && zoneContains(z, zone))) return false;
   const maker = zone.caster.id + '/' + zone.caster.heroIdx;
@@ -109,7 +109,7 @@ export function settleRiverbed(world, zone) {
 }
 
 export function eroded(world, bed) {
-  if (bed.artId === 'parched') return isRaining(world.weather);
+  if (bed.artId === 'parched') return isRaining(world.weather, bed);
   if (bed.artId !== 'sandbar' && bed.artId !== 'causeway' && bed.artId !== 'breach') return false;
   const level = world.weather?.level ?? 0;
   if (level <= .2) bed.lowWater = true;

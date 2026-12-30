@@ -1,6 +1,7 @@
 // Sight, storm conduction and footing use the same physical surface.
 import { visibleZone, visibleTrail, hiddenFrom } from './observations.js';
 import { aboveWater } from './stone-ford.js';
+import { looseGround } from './hillside.js';
 import { inRunoff, windStride } from './river-weather.js';
 import { alongCurrent, inBranch } from './river-current.js';
 import { SKILL_CONFIG, groundHeight, isInRiver } from './constants.js';
@@ -30,10 +31,11 @@ export function sealsWater(zone) {
   return zone.kind === 'bank' || zone.kind === 'dry';
 }
 
-export function waterSealed(world, point) {
+export function waterSealed(world, point, viewer = null) {
   for (let i = 0; i < world?.zones?.length; i++) {
     const z = world.zones[i];
-    if (sealsWater(z) && zoneContains(z, point)) return true;
+    if (sealsWater(z) && zoneContains(z, point) &&
+        (viewer == null || visibleZone(world, viewer, z))) return true;
   }
   return false;
 }
@@ -55,10 +57,21 @@ export function mistDepth(world, point) {
   return .4 * Math.max(0, 1 - height / 74);
 }
 
+export function soilSlip(world, unit, viewer = null) {
+  const soil = looseGround(world?.weather, unit.x, unit.y);
+  if (!soil || waterSealed(world, unit, viewer) || isOnWater(world, unit, null, viewer)) return 0;
+  return soil;
+}
+
+export function walkingStride(world, unit, dx, dy, wind = 1) {
+  if (unit.dashTimer > 0 || unit.pulsePushTime > 0 || unit.pushTime > 0) return 1;
+  const current = currentStride(world, unit, dx, dy);
+  if (current > 1) return Math.max(wind, current);
+  return wind * (1 - .13 * Math.abs(soilSlip(world, unit)));
+}
+
 export function terrainStride(world, unit, bearing) {
-  const wind = windStride(world?.weather, unit, bearing);
-  if (!(world?.weather?.level > 0)) return wind;
-  return Math.max(wind, currentStride(world, unit, Math.cos(bearing), Math.sin(bearing)));
+  return walkingStride(world, unit, Math.cos(bearing), Math.sin(bearing), windStride(world?.weather, unit, bearing));
 }
 
 // Temporary banks and drought take precedence over every source. A

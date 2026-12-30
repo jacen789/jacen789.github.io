@@ -1,4 +1,4 @@
-import { nightInsects, snowCover } from '../core/river-weather.js';
+import { nightInsects, rainfall, snowCover } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { hashCoords } from '../../../../shared/rng.js';
 import { isAirborne } from '../core/beast-motion.js';
@@ -74,7 +74,7 @@ function bloom(ctx, x, y, i, sky, t, still) {
 // Local footsteps part the insects. No movement or position is ever
 // sampled from other players, so a hidden animal cannot give itself away.
 function lanterns(ctx, site, time, sky, local, still, dance) {
-  const air = nightInsects(sky);
+  const air = nightInsects(sky, rainfall(sky, site.x, site.y));
   const flurry = dance ? snowCover(sky) : 0;
   if (air < .04 && flurry < .04) return;
   ctx.save();

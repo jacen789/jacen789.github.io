@@ -52,7 +52,7 @@ export function skyCue(world, local, skill) {
     const target = salvoTarget(world, local, getSkillAimSpec(local, 2, world).range, true);
     if (target && (target.voltStunTimer > 0 || isOnWater(world, target))) return '拉回';
   }
-  if (skill.id === 'blaze_e' && !isRaining(world.weather) && world.mechs) {
+  if (skill.id === 'blaze_e' && world.mechs) {
     const { angle } = planCast(world, local, skill);
     if (fireSteps(world, local, skill, angle).some(p => dryReeds(world, p, local.team))) return '烧草';
   }
@@ -72,8 +72,8 @@ export function skyCue(world, local, skill) {
     const source = glideSource(world, local);
     return source === 'night' ? '夜飞' : source === 'water' ? '借水' : '';
   }
-  if (skill.id === 'frost_q' && isRaining(world.weather)) return '蓄水';
-  if (skill.id === 'pulse_e' && !local.landing && isRaining(world.weather) && !(local.skillCooldowns?.[0] > 0)) return '借雨';
+  if (skill.id === 'frost_q' && isRaining(world.weather, local)) return '蓄水';
+  if (skill.id === 'pulse_e' && !local.landing && isRaining(world.weather, local) && !(local.skillCooldowns?.[0] > 0)) return '借雨';
   if (skill.id === 'pulse_q' && local.landing?.skill.id === 'pulse_e' && !local.landing.charged) return '接鼓';
   return '';
 }

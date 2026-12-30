@@ -78,7 +78,7 @@ export function wetSeam(world, contact, incoming = null) {
     ground = Object.create(world);
     ground.zones = world.zones.filter(z => z.seen !== incoming);
   }
-  if (isRaining(world.weather)) {
+  if (isRaining(world.weather, contact)) {
     return !ground.zones?.some(z => (z.kind === 'dry' || z.kind === 'bank') && zoneContains(z, contact));
   }
   return isOnWater(ground, contact);

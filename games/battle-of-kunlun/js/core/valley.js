@@ -1,4 +1,4 @@
-import { isOnWater, sealsWater, waterSealed, zoneContains } from './water-surface.js';
+import { isOnWater, sealsWater, soilSlip, waterSealed, zoneContains } from './water-surface.js';
 export { submergedEmber, getFrostRadius, isOnWater, naturalWater, riverUnderfoot, zoneContains } from './water-surface.js';
 import { seamAt } from './mountain-passes.js';
 import { cutsFord } from './stone-ford.js';
@@ -470,7 +470,8 @@ export function predictKnockback(world, mech, source, strength, radius, viewer =
     departing ??= source;
   }
   const wet = isOnWater(world, mech, null, viewer);
-  let reach = Math.abs(strength) * massFactor(mech) * (wet ? 1.6 : 1);
+  const soil = wet ? 0 : soilSlip(world, mech, viewer);
+  let reach = Math.abs(strength) * massFactor(mech) * (wet ? 1.6 : 1 + soil * .24);
   // An echo can draw a body to its centre, never through it or a wall.
   if (strength < 0) {
     angle = Math.atan2(-hdy, -hdx);
@@ -485,6 +486,7 @@ export function predictKnockback(world, mech, source, strength, radius, viewer =
   if (reach <= .5) return null;
   const end = impulsePath(world, mech, angle, reach, strength > 0, viewer, departing, 0);
   end.wet = wet;
+  end.soil = soil;
   if (viewer != null && end.blocker) end.transfer = nextImpulse(world, end, end, viewer);
   return end;
 }

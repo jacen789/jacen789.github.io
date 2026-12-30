@@ -65,9 +65,9 @@ export function landingDanger(world, pilot, end) {
 export function markPushes(ctx, pushes, amount, pilot) {
   const strength = Math.abs(amount);
   for (const { target, dest } of pushes) {
-    const extra = dest.wet && Math.hypot(dest.x - target.x, dest.y - target.y) > strength + 2;
+    const extra = (dest.wet || dest.soil > 0) && Math.hypot(dest.x - target.x, dest.y - target.y) > strength + 2;
     const crush = dest.wall;
-    const color = crush ? '#ffbc69' : extra ? '#5efff8' : SELF;
+    const color = crush ? '#ffbc69' : Math.abs(dest.soil) > .2 ? '#f7d595' : extra ? '#5efff8' : SELF;
     markEdge(ctx, target.x, target.y, 28, 0, TAU, color);
     arrow(ctx, target, dest, color, 8, extra ? strength : null);
     if (dest.transfer) {

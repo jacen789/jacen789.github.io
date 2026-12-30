@@ -2,13 +2,19 @@ import { ARENA_OBSTACLES, COMBAT_DEPTH_CONFIG, MATCH_DAY_SECONDS, SKILL_CONFIG, 
 import { clamp } from './math.js';
 
 // Rain wets the ground locally. Night changes takeoff, never the
-// waterline. The animals and the two related skills share these cues.
+// waterline. Animals and spells share the same cues.
 export function isNight(sky) {
   return sky?.night >= .5;
 }
 
-export function isRaining(sky) {
-  return sky?.rain >= .25;
+// The river collects rain across the watershed. Local effects only
+// collect what actually reaches their point on this side of the ridge.
+export function rainfall(sky, x, y) {
+  return sky?.rain > 0 ? sky.rain * rainExposure(x, y) : 0;
+}
+
+export function isRaining(sky, at) {
+  return at ? rainfall(sky, at.x, at.y) >= .25 : sky?.rain >= .25;
 }
 
 export function snowCover(sky) {
@@ -16,8 +22,8 @@ export function snowCover(sky) {
 }
 
 // Reeds, the grass slope and their sounds all go quiet together.
-export function nightInsects(sky) {
-  return (sky?.night || 0) * (1 - (sky?.rain || 0)) * (1 - snowCover(sky));
+export function nightInsects(sky, rain = sky?.rain || 0) {
+  return (sky?.night || 0) * (1 - rain) * (1 - snowCover(sky));
 }
 
 export const RAIN_POOL = Object.freeze({ id: 'pulse_e', field: 'flood', radius: 132, duration: 3.2 });
@@ -70,6 +76,9 @@ export function updateWeather(sky, elapsed, pace = 1) {
   sky.rain = (ramp(t, 4, 6) - ramp(t, 13, 15)) * (1 - .52 * shower - .57 * interval);
   sky.night = ramp(t, 6, 15) - ramp(t, 23, 31);
   sky.dawn = ramp(t, 23, 28) - ramp(t, 28, 32);
+  // Dawn and dusk lean in opposite directions on the valley axis.
+  // Keep the mirrored banks equally sunny at every accepted tick.
+  sky.sunTilt = t > 19 ? (t - 38) / 12 : (t - 6) / 12;
   sky.level = ramp(t, 5, 9) - ramp(t, 17, 22);
   sky.front = RUN * sky.level;
   sky.foraging = ramp(t, 15.25, 17) - ramp(t, 17.5, 20);
@@ -132,27 +141,57 @@ function matchSky(sky, t) {
 // Only the high, permanent spines reach above the wind. Project
 // once onto the two valley axes. Their shoulders feather the shadow
 // across the wind and taller spines shelter a longer lee.
-const spines = ARENA_OBSTACLES.filter(w => w.height > 100).map(w => {
+export const SKY_RIDGES = ARENA_OBSTACLES.filter(w => w.height > 100).map(w => {
   const u = (w.x1 + w.y1 - WORLD_W) * Math.SQRT1_2;
   const v = (w.y1 - w.x1) * Math.SQRT1_2;
   const du = (w.x2 + w.y2 - w.x1 - w.y1) * Math.SQRT1_2;
   const dv = (w.y2 - w.x2 - w.y1 + w.x1) * Math.SQRT1_2;
-  return { u, v, du, dv, radius: w.r, depth: w.r + .84 * w.height };
+  return { wall: w, u, v, du, dv, radius: w.r, depth: w.r + .84 * w.height };
 });
 
-function exposure(u, v) {
+// Project the spine along the incoming ray. Height sets the reach,
+// thickness the penumbra. A shift along the valley changes the facing
+// of the lit slope, not its physical or line-of-sight collision.
+function exposure(u, v, reach = 1, tilt = 0, breadth = 1) {
   let open = 1;
-  for (let i = 0; i < spines.length; i++) {
-    const b = spines[i];
-    const k = b.du ? clamp((u - b.u) / b.du, 0, 1) : 0;
-    const across = Math.abs(u - b.u - k * b.du);
-    if (across > b.radius * 1.4) continue;
+  for (let i = 0; i < SKY_RIDGES.length; i++) {
+    const b = SKY_RIDGES[i];
+    const span = b.du + tilt * b.dv;
+    const offset = u - b.u - tilt * (b.v - v);
+    const k = span ? clamp(offset / span, 0, 1) : 0;
+    const across = Math.abs(offset - k * span);
+    const r = b.radius * breadth;
+    if (across > r * 1.4) continue;
     const behind = (b.v + k * b.dv - v) * Math.sign(v);
-    if (behind < 0 || behind >= b.depth) continue;
-    const shadow = ramp(across, b.radius * 1.4, b.radius * .55) * ramp(behind, b.depth, b.radius + 28);
+    const depth = b.depth * reach;
+    if (behind < 0 || behind >= depth) continue;
+    const shadow = ramp(across, r * 1.4, r * .55) * ramp(behind, depth, (b.radius + 28) * reach);
     open = Math.min(open, 1 - .93 * shadow);
   }
   return open;
+}
+
+export const RAIN_REACH = 2.05;
+export const RAIN_BREADTH = 2.23;
+export const SOLAR_BREADTH = 1.5;
+
+export function rainExposure(x, y) {
+  // Above the lowest part of the channel the two showers meet.
+  const v = (y - x) * Math.SQRT1_2;
+  const open = exposure((x + y - WORLD_W) * Math.SQRT1_2, v, RAIN_REACH, 0, RAIN_BREADTH);
+  return 1 - (1 - open) * ramp(Math.abs(v), 74, 364);
+}
+
+export function shadowLength(tilt) {
+  return .8 + 1.1 * Math.abs(tilt);
+}
+
+export function sunshine(sky, x, y) {
+  if (!sky || sky.night >= 1) return 0;
+  const tilt = sky.sunTilt ?? 0;
+  const light = (1 - (sky.night || 0)) * (1 - .7 * (sky.rain || 0));
+  return light * exposure((x + y - WORLD_W) * Math.SQRT1_2, (y - x) * Math.SQRT1_2,
+    shadowLength(tilt), tilt, SOLAR_BREADTH);
 }
 
 // Sign in the (x - y) direction. The two banks slope down toward

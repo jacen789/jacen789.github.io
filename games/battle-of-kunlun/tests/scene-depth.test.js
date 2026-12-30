@@ -36,6 +36,7 @@ function context() {
     drawImage(image, ...args) {
       if (image.path) images.push({ image: image.path, args, mask: this.mask, alpha: this.globalAlpha });
     },
+    createImageData: (width, height) => ({ data: new Uint8ClampedArray(4 * width * height) }),
     createRadialGradient: () => ({ addColorStop: noop }),
     createLinearGradient: () => ({ addColorStop: noop }),
     measureText: text => ({ width: text.length * 12 }),

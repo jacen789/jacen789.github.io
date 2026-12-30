@@ -1,5 +1,5 @@
 import { hasWaterPath } from './valley.js';
-import { GULLY, POOL, isNight, isRaining } from './river-weather.js';
+import { GULLY, POOL, isNight, isRaining, rainfall } from './river-weather.js';
 import { WORLD_H, WORLD_W } from './constants.js';
 
 // An action is visible only on a visible animal. No separate day clock,
@@ -37,10 +37,10 @@ export function resting(camp) {
   return camp.habit === 'sleep' || camp.habit === 'shelter' || camp.habit === 'vigil';
 }
 
-export function dailyActivity(kind, sky) {
+export function dailyActivity(kind, sky, den) {
   if (!sky) return null;
   const night = isNight(sky);
-  const rain = isRaining(sky);
+  const rain = den ? rainfall(sky, den.homeX, den.homeY) >= .25 : isRaining(sky);
   switch (kind) {
     case 'blue_buff': return night ? 'sleep' : rain ? 'shelter' : 'seek';
     case 'red_buff': return !night ? 'sleep' : rain || (sky.condition === 'snow' && (sky.strength ?? 1) >= .48) ? 'shelter' : 'seek';

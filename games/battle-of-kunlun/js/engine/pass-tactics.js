@@ -143,8 +143,8 @@ export function openShortcut(world, unit, strategy, threats) {
   const gap = distance(unit, pass);
   if (gap > 68 && Math.cos(angle - unit.angle) > .9) plan.throttle = 1;
   const ready = unit.abilityWindup || ENEMY_ABILITY_TIMING.windup;
-  const rainEnds = !world.practice && isRaining(world.weather) &&
-    !isRaining(updateMatchWeather({}, world.simTime + ready + last.delay));
+  const rainEnds = !world.practice && isRaining(world.weather, contact) &&
+    !isRaining(updateMatchWeather({}, world.simTime + ready + last.delay), contact);
   const wet = rainEnds ? isOnWater(world, contact) : wetSeam(world, contact);
   const springSkill = getHeroKit(unit.heroIdx)[1];
   if (!spring && !unit.abilityWindup) {
