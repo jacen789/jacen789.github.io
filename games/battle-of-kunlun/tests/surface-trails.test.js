@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
-import { fordPoint } from '../js/core/stone-ford.js';
+import { FORD, fordPoint } from '../js/core/stone-ford.js';
 import { isOnWater } from '../js/core/valley.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawSnowTracks, surfaceContacts } from '../js/render/surface-trails.js';
@@ -32,7 +32,7 @@ test('a single hoof, alternating feet and a dragging belly leave distinct prints
     const steps = cross().filter(p => !p.water);
     assert.ok(steps.length >= 2);
     assert.ok(steps.every(p => p.shape === shape && !isOnWater(view.world, p)));
-    const widths = steps.map(p => -.6 * (p.x - 449) + .8 * (p.y - 378));
+    const widths = steps.map(p => -.6 * (p.x - FORD.x) + .8 * (p.y - FORD.y));
     if (shape === 'paw' || shape === 'hoof') assert.ok(widths[0] * widths[1] < 0);
     else assert.ok(widths.every(width => Math.abs(width) < 1e-6));
     assert.ok(steps[0].strength > steps[1].strength);

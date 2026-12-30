@@ -129,7 +129,7 @@ test('nav-graph routes cleanly around capsule walls and multi-wall corridors', (
 test('[slow] follow and AI both turn the corner on the way from a recessed wall to the opposing jade', () => {
   // Test a long crossing, a start just inside the margin of the
   // recessed wall, and an angled approach from the lower jungle.
-  for (const [x, y] of [[1658, 2498], [725, 1346], [2000, 2530]]) {
+  for (const [x, y] of [[1615, 2482], [725, 1346], [2000, 2530]]) {
     for (const team of [TEAM_BLUE, TEAM_RED]) for (const aiEnabled of [false, true]) {
       const w = new SimulationWorld();
       const me = w.startSolo({ heroIdx: 17, team, aiEnabled, assist: true });
@@ -142,6 +142,7 @@ test('[slow] follow and AI both turn the corner on the way from a recessed wall 
       const jade = getTeamBase(w, 1 - team);
       Object.assign(me, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y, spawnProtectTimer: 0 });
       me.angle = me.targetAngle = Math.atan2(jade.y - me.y, jade.x - me.x);
+      assert.ok(!lineBlockedByWalls(me.x, me.y, me.x, me.y, w.obstacles, HEAD_R));
       if (!aiEnabled) w.toggleFollow();
       const gap = () => Math.hypot(me.x - jade.x, me.y - jade.y);
       for (let frame = 0; frame < 24 * 17 && gap() > 355; frame++) {

@@ -14,7 +14,7 @@ import { performBasicAttack } from './basic-attack.js';
 import { deployFormation, stepLane } from './minions.js';
 import { damageMech } from './damage.js';
 import { wildFootprint } from './wild-hunt.js';
-import { damageStructure, getTeamBase, getTeamTurret, initArenaNeutrals, initArenaStructures } from './objectives.js';
+import { damageStructure, getTeamTurret, initArenaNeutrals, initArenaStructures } from './objectives.js';
 import { fireBarrageSalvo } from './projectiles.js';
 import { syncMechMaxHp } from './progression.js';
 import { activateHeroSkill } from './skills.js';
@@ -24,7 +24,7 @@ import { SimulationWorld } from './world.js';
 // Open flanks with space for a sidestep on the actual map. Start the
 // pilot inside the alert ring, facing the chosen camp.
 const campApproaches = {
-  blue_buff: [116, 67],
+  blue_buff: [71, 117],
   red_buff: [-60, -119],
   flood_ape: [-130, 50],
   earth_boar: [-126, 54],
@@ -149,7 +149,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     // archer's shots. Moving forward to meet the wave is a real choice.
     // Angle both positions across the lane so the archer's body clears
     // the upper controls even at 480 × 270, without moving into range.
-    addUnit(heroIdx, false, tower.x - 96, tower.y + 49);
+    addUnit(heroIdx, false, tower.x - 82, tower.y + 42);
     const eagle = HERO_ROSTER.findIndex(hero => hero.skill === 'sniper');
     const archer = addUnit(eagle, true, tower.x + 315, tower.y - 161);
     const home = getTeamTurret(world, team);
@@ -163,11 +163,11 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     // Use the normal lane and aggro rules. The pilot has time to go first
     // or to wait for the two guards to enter the firing circle.
     const tower = getTeamTurret(world, 1 - TEAM_BLUE);
-    const base = getTeamBase(world, TEAM_BLUE);
+    const along = laneProjection(tower, tower.lane, TEAM_BLUE).along;
     addUnit(heroIdx, false, tower.x - 182, tower.y + 302);
     addUnit(other('shield', 'pulse'), true, tower.x + 140, tower.y + 75);
     world.wave = 1;
-    deployFormation(world, team, Math.hypot(tower.x - base.x, tower.y - base.y) - tower.attackRange - 250);
+    deployFormation(world, team, along - tower.attackRange - 250);
     return world;
   }
   const atFord = (index, enemy, dx, dy, bearing) => addUnit(index, enemy, WORLD_W / 2 + dx, WORLD_H / 2 + dy, bearing);
@@ -241,7 +241,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     const pilot = addUnit(heroIdx, false, WORLD_W / 2, WORLD_H / 2, -Math.PI / 4);
     const enemy = 1 - team;
     world.wave = 1;
-    deployFormation(world, enemy, laneProjection(pilot, 'mid', enemy).along - 110);
+    deployFormation(world, enemy, laneProjection(pilot, 'mid', enemy).along - 121);
     world.minions = world.minions.filter(unit => unit.ranged);
     atFord(other('shield', 'pulse'), false, -72, 89);
     if (bank) world.zones.push(wildFootprint('earth_boar', 'practice', pilot));

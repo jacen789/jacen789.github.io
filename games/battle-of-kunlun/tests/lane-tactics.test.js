@@ -170,11 +170,11 @@ test('[slow] a pilot behind the outer gate takes the bend home or to a distant f
   for (const team of [0, 1]) for (const kind of ['local', 'bot']) for (const mode of ['meet', 'retreat', 'screen']) {
     const { w, me, gun, friends } = laneBattle(team, 3, 'mid');
     const home = mode !== 'meet';
-    const rotate = n => team ? n : WORLD_W - n;
+    const sign = team ? 1 : -1;
     const angle = (home ? .58 : -1.12) + (team ? 0 : Math.PI);
     w.wave = 4;
     Object.assign(me, {
-      x: rotate(home ? 1502 : 1521), y: rotate(home ? 2310 : 2369), angle, targetAngle: angle, kind,
+      x: gun.x - sign * (home ? 49 : 30), y: gun.y + sign * (home ? 261 : 320), angle, targetAngle: angle, kind,
       skillCooldowns: [99, 99, 99], hp: me.maxHp * (home ? .38 : .5), returningToSpring: home,
       lastSpeed: 179, combatDelay: 6,
     });
@@ -204,11 +204,11 @@ test('[slow] a pilot behind the outer gate takes the bend home or to a distant f
 test('dodging the next drought pulse behind a gate keeps the gun dangerous after the first step out', () => {
   const { w, me, gun, friends, rival } = laneBattle(1, 3, 'mid');
   const sk = HERO_ROSTER.find(hero => hero.skills[2].id === 'drought').skills[2];
-  Object.assign(me, { kind: 'local', x: 1500, y: 2309, angle: .67, targetAngle: .67,
+  Object.assign(me, { kind: 'local', x: gun.x - 51, y: gun.y + 260, angle: .67, targetAngle: .67,
     skillCooldowns: [99, 99, 99], hp: me.maxHp * .38, returningToSpring: true, lastSpeed: 179, combatDelay: 6,
     lastHeroDmgTime: w.simTime - .85, lastHeroDmgVictimTeam: gun.team, lastHeroDmgX: gun.x, lastHeroDmgY: gun.y });
   const dry = { kind: sk.field, artId: sk.id, sk, caster: rival, team: gun.team,
-    x: 1442, y: 2322, radius: sk.radius, delay: 0, elapsed: 1.5, life: 3, maxLife: sk.duration, beats: 1 };
+    x: gun.x - 109, y: gun.y + 273, radius: sk.radius, delay: 0, elapsed: 1.5, life: 3, maxLife: sk.duration, beats: 1 };
   w.zones.push(dry);
   friends(-155);
   for (let i = 0; i < 45; i++) {

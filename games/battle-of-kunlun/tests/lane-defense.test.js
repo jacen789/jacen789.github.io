@@ -211,8 +211,8 @@ test('pursuit ends when the attacker retreats. A new attack does not pull the wa
     const hp = enemy.hp;
     // Move outward on the SAME side of the road, beyond the turtle's
     // reach even at the curb. An opponent across the road is reachable.
-    const side = team ? 131 : -131;
-    Object.assign(enemy, { x: front.x + side, y: front.y + side });
+    const { along } = laneProjection(front, 'mid', team);
+    Object.assign(enemy, lanePoint('mid', team, along, -249));
     assert.ok(laneProjection(enemy, 'mid').offsetSq > 220 ** 2);
     damageMinion(w, front, 1, enemy.team, enemy);
     step(26);

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { createMulberry32 } from '../../../shared/rng.js';
-import { HERO_ROSTER } from '../js/core/constants.js';
+import { pointToSegmentDistSq } from '../js/core/math.js';
+import { HERO_ROSTER, RIDGE_TRAILS } from '../js/core/constants.js';
 import { MOUNTAIN_PASSES, passSide, PASS_WIDTH } from '../js/core/mountain-passes.js';
 import { currentStride } from '../js/core/water-surface.js';
 import { inBranch, flowStrength } from '../js/core/river-current.js';
@@ -10,6 +11,46 @@ import { litGround } from '../js/core/world-reactions.js';
 import { Director, inShot } from '../js/core/director.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { projectShot } from '../js/engine/world-camera.js';
+
+// Count continuous movement, not stationary feet, two neighbouring
+// samples on opposite banks or a leap into the middle of a bypass.
+function trackTerrain(w, m, trail, routes) {
+  const live = !m.dead && !m.dashTimer && m.lastSpeed > 50;
+  const root = live && w.isMechInBush(m);
+  if (root && w.isMechStealthedFrom(m, 1 - m.team)) {
+    if (trail.root && root !== trail.root && !trail.crossed) {
+      routes.reeds++;
+      trail.crossed = true;
+      if (inShot(w, m)) routes.screened++;
+    }
+    trail.root = root;
+  } else {
+    trail.root = null;
+    trail.crossed = false;
+  }
+  let path = -1;
+  if (live) {
+    for (let i = 0; i < RIDGE_TRAILS.length; i++) {
+      const way = RIDGE_TRAILS[i];
+      // Cliff narrows and the central dogleg through the grove.
+      for (let j = 2; j <= 2 + (i % 2); j++) {
+        const a = way[j], b = way[j + 1];
+        if (pointToSegmentDistSq(m.x, m.y, a.x, a.y, b.x, b.y) < 66 ** 2) path = i;
+      }
+    }
+  }
+  if (path !== trail.path || Math.hypot(m.x - trail.x, m.y - trail.y) > 60) {
+    trail.fromX = m.x;
+    trail.fromY = m.y;
+    trail.traversed = false;
+  } else if (path >= 0 && !trail.traversed && Math.hypot(m.x - trail.fromX, m.y - trail.fromY) > 185) {
+    routes[path % 2 ? 'grove' : 'cliff']++;
+    trail.traversed = true;
+  }
+  trail.path = path;
+  trail.x = m.x;
+  trail.y = m.y;
+}
 
 // Four ordinary spectator starts. The seed chooses the leading beast and
 // roster, never the weather, lanes, tactics, locations, targets or spells.
@@ -23,7 +64,9 @@ function watchMatch(seed) {
   const counts = {};
   const lit = new Set(), strides = new Map();
   const outlets = MOUNTAIN_PASSES.slice(0, 4), lastLip = new Map();
-  const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0 };
+  const trails = new Map();
+  const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0,
+    ridge: 0, reeds: 0, screened: 0, cliff: 0, grove: 0 };
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
   const framed = {}, firstInFrame = {}, chapters = [];
   world.onFieldEvent = event => {
@@ -52,13 +95,15 @@ function watchMatch(seed) {
       // injected and the observer never modifies an actor or its sight.
       if (!world.openPasses && lastLip.size) lastLip.clear();
       for (const m of world.mechs) {
+        if (!trails.has(m.id)) trails.set(m.id, {});
+        trackTerrain(world, m, trails.get(m.id), routes);
         // Crossing the centre of an actual cut is distinct from
         // merely being near the ridge when the water reaches it.
         if (world.openPasses) {
-          const slot = !m.dead && outlets.find(p => (world.openPasses & p.bit) && Math.abs(passSide(p, m)) < 68 &&
+          const slot = !m.dead && MOUNTAIN_PASSES.find(p => (world.openPasses & p.bit) && Math.abs(passSide(p, m)) < 68 &&
             Math.abs((m.x - p.x) * p.dx + (m.y - p.y) * p.dy) < PASS_WIDTH / 2);
           const side = slot && Math.sign(passSide(slot, m)) * slot.bit;
-          if (side && side === -lastLip.get(m)) routes.through++;
+          if (side && side === -lastLip.get(m)) routes[slot.slot < 4 ? 'through' : 'ridge']++;
           lastLip.set(m, side);
         }
         // Six consecutive samples span half a second of real movement.
@@ -107,9 +152,10 @@ if (isMainThread) {
       assert.ok((row.counts.startle || 0) < row.seconds / 6);
       assert.ok((row.counts.tend || 0) < row.seconds / 6);
     }
-    for (const route of ['middle', 'bend', 'returning', 'filmed']) {
+    for (const route of ['middle', 'bend', 'returning', 'filmed', 'reeds', 'screened']) {
       assert.ok(games.some(g => g.routes[route]), 'expected an unaided run: ' + route);
     }
+    assert.ok(games.some(g => g.routes.grove || g.routes.cliff), 'ordinary play uses a side trail');
     assert.ok(games.some(g => g.framed.transfer || g.framed.reversal || g.framed.retaliation),
       'at least one impact or turn should be inside the actual lens');
     assert.ok(games.some(g => g.counts.startle || g.counts.tend),

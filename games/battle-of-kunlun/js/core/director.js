@@ -36,7 +36,7 @@ function shot(x, y, zoom = 1) {
 // Sample small neighbourhoods around actual participants. A clump leaving
 // the fountain must never outscore two enemies about to meet.
 export function rateClash(world, center, out, film, impact = 0) {
-  let partner;
+  let partner, closing = false;
   let n = 0, x = 0, y = 0, rivals = 0, peril = 0, cast = 0, fighting = 0;
   for (const m of world.mechs) {
     if (m.dead || !nearby(center, m, 510)) continue;
@@ -45,6 +45,7 @@ export function rateClash(world, center, out, film, impact = 0) {
     y += m.y;
     if (m.team !== center.team) {
       partner = m;
+      if ((m.x - center.x) * center.dirX + (m.y - center.y) * center.dirY > 0) closing = true;
       rivals++;
     }
     if (m.hp < m.maxHp * .28) peril++;
@@ -53,8 +54,12 @@ export function rateClash(world, center, out, film, impact = 0) {
   }
   let score = rivals ? 18 + n * 5 + fighting * 2 + Math.min(2, peril) * 10 + cast * 12
     : film && center === world.getLocalMech?.() ? 4 : 1;
-  // Follow a real pursuit in the current, never an empty waterway.
-  if (film && rivals && center.lastSpeed > 0 && currentStride(world, center, center.dirX, center.dirY) > 1.12) score += 9;
+  // The spectator alone may anticipate a meeting behind cover.
+  // A clump or stream without an approaching rival is not a story.
+  if (film && rivals && center.lastSpeed > 0) {
+    if (currentStride(world, center, center.dirX, center.dirY) > 1.12) score += 9;
+    else if (closing && world.isMechInBush?.(center) && world.isMechStealthedFrom?.(center, partner.team)) score += 8;
+  }
   score += impact;
   let focus = null, wide = false;
   for (const camp of world.neutrals) {

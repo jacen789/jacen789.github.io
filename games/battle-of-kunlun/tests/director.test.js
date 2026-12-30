@@ -7,7 +7,7 @@ import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { showBossEvent, damageNeutral } from '../js/engine/neutrals.js';
-import { audience, Director, HIGHLIGHT, OPENING } from '../js/core/director.js';
+import { audience, Director, HIGHLIGHT, OPENING, rateClash } from '../js/core/director.js';
 import { followAlly, projectShot } from '../js/engine/world-camera.js';
 
 function watch(team = 0, heroIdx = 6) {
@@ -17,6 +17,32 @@ function watch(team = 0, heroIdx = 6) {
   const foes = w.mechs.filter(m => m.team !== team);
   return { w, pilot, film, foes };
 }
+
+test('a stalking approach attracts the lens only while moving under cover', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, film, foes: [foe] } = watch(team);
+    const root = w.bushes[20 + team];
+    const sign = team ? -1 : 1;
+    Object.assign(w, { mechs: [pilot, foe], neutrals: [], structures: [], minions: [] });
+    Object.assign(pilot, { x: root.x, y: root.y, lastSpeed: 155, combatDelay: 0, dirX: sign, dirY: 0 });
+    Object.assign(foe, { x: root.x + sign * 325, y: root.y });
+    const rate = () => {
+      const out = { score: -1 };
+      rateClash(w, pilot, out, audience(w));
+      return out.score;
+    };
+    const stalking = rate();
+    pilot.dirX = -sign;
+    assert.ok(stalking > rate());
+    pilot.dirX = sign;
+    pilot.combatDelay = 6;
+    assert.ok(stalking > rate());
+    pilot.combatDelay = 0;
+    assert.ok(hiddenFrom(w, pilot, foe.team));
+    w.aiEnabled = false;
+    assert.ok(stalking > rate() && hiddenFrom(w, pilot, foe.team));
+  }
+});
 
 test('only the cinema render can see the opposite bank, for either orientation', () => {
   for (const team of [0, 1]) {

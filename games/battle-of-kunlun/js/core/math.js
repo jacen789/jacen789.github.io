@@ -1,5 +1,6 @@
 import { clamp } from '../../../../shared/app-kit.js';
-import { ARENA_OBSTACLES, WORLD_W, WORLD_H } from '../../../../shared/kunlun-map.js';
+import { crestContact } from './flight.js';
+import { ARENA_OBSTACLES, EYE_HEIGHT, WORLD_W, WORLD_H } from '../../../../shared/kunlun-map.js';
 
 export { clamp };
 
@@ -108,7 +109,13 @@ export function indexRidges(walls) {
 }
 indexRidges(ARENA_OBSTACLES);
 
-export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0) {
+// Feet and direct strikes use the full footprint. Sight passes over
+// low ledges. Unclassified obstacles stay opaque, including in drills.
+export function sightBlocked(ax, ay, bx, by, walls) {
+  return lineBlockedByWalls(ax, ay, bx, by, walls, 0, EYE_HEIGHT);
+}
+
+export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0, height = 0) {
   const localRidges = ridgeIndices.get(obstacles);
   if (localRidges) {
     if (Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * .5 + Math.abs(pad) <= MARGIN) {
@@ -117,6 +124,7 @@ export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0) {
       if (col >= 0 && col < COLUMNS && row >= 0 && row < ROWS) obstacles = localRidges[row * COLUMNS + col];
     }
     for (const o of obstacles) {
+      if (height && o.height < height) continue;
       if (segmentIntersectsCapsule(ax, ay, bx, by, o.x1, o.y1, o.x2, o.y2, o.r + pad)) return true;
     }
     return false;
@@ -124,7 +132,7 @@ export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0) {
   if (!Array.isArray(obstacles) || obstacles.length === 0) return false;
   for (let i = 0; i < obstacles.length; i++) {
     const obs = obstacles[i];
-    if (!obs) continue;
+    if (!obs || (height && obs.height < height)) continue;
     const rad = (obs.r || 32) + pad;
     if (Number.isFinite(obs.x1) && Number.isFinite(obs.y1) && Number.isFinite(obs.x2) && Number.isFinite(obs.y2)) {
       if (segmentIntersectsCapsule(ax, ay, bx, by, obs.x1, obs.y1, obs.x2, obs.y2, rad)) return true;
@@ -282,7 +290,7 @@ export function rayCircleEntry(ox, oy, dx, dy, cx, cy, rad, maxT) {
 /**
  * Analytic ray-vs-capsule/circle entry test for wall-clipped skill aim previews.
  */
-export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0, structures = null) {
+export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0, structures = null, flight = null) {
   const range = Math.max(0, maxRange || 0);
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
@@ -320,55 +328,44 @@ export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0, stru
     const by = obs.y2;
 
     const gap = pointToSegmentDistSq(x1, y1, ax, ay, bx, by);
+    let entry = bestT;
     if (gap <= rad * rad + 1e-6) {
-      // A pinned quill starts exactly at the expanded wall. Moving
-      // along or away from its near face cannot enter a convex wall.
+      // A pinned quill moving away from a convex face cannot enter it.
       if (pad > 0 && gap >= wall * wall - 1e-6) {
         const p = closestPointOnSegment(x1, y1, ax, ay, bx, by);
         if ((x1 - p.x) * dx + (y1 - p.y) * dy >= -1e-8) continue;
       }
-      bestT = 0;
-      bestObs = obs;
-      break;
-    }
-
-    const tA = rayCircleEntry(x1, y1, dx, dy, ax, ay, rad, bestT);
-    if (tA < bestT) {
-      bestT = tA;
-      bestObs = obs;
-    }
-    const tB = rayCircleEntry(x1, y1, dx, dy, bx, by, rad, bestT);
-    if (tB < bestT) {
-      bestT = tB;
-      bestObs = obs;
-    }
-
-    const abx = bx - ax;
-    const aby = by - ay;
-    const segLen2 = abx * abx + aby * aby;
-    if (segLen2 > 1e-6) {
-      const segLen = Math.sqrt(segLen2);
-      const ux = abx / segLen;
-      const uy = aby / segLen;
-      const nx = -uy;
-      const ny = ux;
-      const denom = dx * nx + dy * ny;
-      if (Math.abs(denom) > 1e-6) {
-        const projN = (x1 - ax) * nx + (y1 - ay) * ny;
-        for (const side of [-1, 1]) {
-          const t = (side * rad - projN) / denom;
-          if (t > 0 && t < bestT) {
-            const px = x1 + dx * t;
-            const py = y1 + dy * t;
-            const s = (px - ax) * ux + (py - ay) * uy;
-            if (s >= 0 && s <= segLen) {
-              bestT = t;
-              bestObs = obs;
-            }
+      entry = 0;
+    } else {
+      entry = Math.min(entry, rayCircleEntry(x1, y1, dx, dy, ax, ay, rad, entry));
+      entry = Math.min(entry, rayCircleEntry(x1, y1, dx, dy, bx, by, rad, entry));
+      const abx = bx - ax, aby = by - ay;
+      const segLen2 = abx * abx + aby * aby;
+      if (segLen2 > 1e-6) {
+        const segLen = Math.sqrt(segLen2);
+        const ux = abx / segLen, uy = aby / segLen;
+        const denom = dy * ux - dx * uy;
+        if (Math.abs(denom) > 1e-6) {
+          const projN = (y1 - ay) * ux - (x1 - ax) * uy;
+          for (let side = -1; side <= 1; side += 2) {
+            const t = (side * rad - projN) / denom;
+            if (t <= 0 || t >= entry) continue;
+            const s = (x1 + dx * t - ax) * ux + (y1 + dy * t - ay) * uy;
+            if (s >= 0 && s <= segLen) entry = t;
           }
         }
       }
     }
+    if (entry >= bestT) continue;
+    if (flight && obs.height > 0) {
+      const contact = crestContact(flight, entry, obs.height + pad);
+      if (contact >= bestT || (contact > entry &&
+          pointToSegmentDistSq(x1 + dx * contact, y1 + dy * contact, ax, ay, bx, by) > rad * rad + 1e-6)) continue;
+      entry = contact;
+    }
+    bestT = entry;
+    bestObs = obs;
+    if (bestT <= 0) break;
   }
 
   return {

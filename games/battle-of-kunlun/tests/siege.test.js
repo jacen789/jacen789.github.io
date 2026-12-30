@@ -27,13 +27,15 @@ test('the stone verge belongs only to its own lane, including both widened centr
   for (const tower of ARENA_TURRETS) {
     const { lane, team } = tower;
     const { along } = laneProjection(tower, lane, team);
-    for (const ahead of [-160, 0, 170]) {
+    for (const ahead of [-160, -120, 0, 120, 170]) {
       const centre = lanePoint(lane, team, along + ahead);
       const verge = laneHalfWidth(lane, centre) + HEAD_R;
       for (const side of [-1, 1]) {
         const lastStep = lanePoint(lane, team, along + ahead, side * verge);
         const wild = lanePoint(lane, team, along + ahead, side * (verge + 1));
-        assert.ok(canSiegeFrom(tower, lastStep), tower.id);
+        assert.ok(onTowerRoad(tower, lastStep), tower.id);
+        assert.ok(!onTowerRoad(tower, wild), tower.id);
+        assert.equal(canSiegeFrom(tower, lastStep), distance(tower, lastStep) <= tower.attackRange, tower.id);
         assert.equal(canSiegeFrom(tower, wild), false, tower.id);
         assert.equal(canSiegeFrom(tower, wild, 'sniper_e'), false);
       }
@@ -43,41 +45,43 @@ test('the stone verge belongs only to its own lane, including both widened centr
 });
 
 test('both openings on each flank fit two beasts side by side, with a recessed screen and a choice of exits', () => {
-  const routes = [
-    p => p,
-    ([x, y]) => [WORLD_W - x, WORLD_H - y],
-    ([x, y]) => [WORLD_W - y, WORLD_H - x],
-    ([x, y]) => [y, x],
+  // The cliff road has two staggered gaps. Across the river the
+  // second exit bends behind the grove, between the hook and the pass.
+  const openings = [
+    { path: [[324, 1360], [628, 1360]], back: 840, flanks: [1080, 1680] },
+    { path: [[360, 2150], [537, 2150]], back: 787, flanks: [1750, 2510] },
+    { path: [[1354, 230], [1354, 622]], back: 880, flanks: [1110, 1650], vertical: true },
+    { path: [[2096, 310], [2096, 440], [2030, 554], [2030, 797]], back: 1110, flanks: [1775, 2530], vertical: true },
   ];
-  for (const transform of routes) {
-    const blocked = (from, to, clearance = BEAST_SPACING / 2) =>
-      lineBlockedByWalls(...transform(from), ...transform(to), ARENA_OBSTACLES, clearance);
-    const exits = [
-      { y: 1360, turn: 622, back: 840, flanks: [1080, 1630] },
-      { y: 2130, turn: 590, back: 780, flanks: [1850, 2450] },
-    ];
-    for (const { y, turn, back, flanks } of exits) {
-      const [x0, y0] = transform([210, y]);
-      assert.ok(ARENA_TURRETS.every(s => distance(s, { x: x0, y: y0 }) > s.attackRange + BEAST_SPACING / 2));
-      const [x, z] = transform([turn, y]);
-      assert.ok(ARENA_NEUTRAL_CAMPS.every(camp => distance(camp, { x, y: z }) > camp.r + BEAST_SPACING));
+  const branches = [
+    [[628, 1360], [606, 1134], [678, 1051], [830, 1027]],
+    [[628, 1360], [740, 1501], [850, 1535], [877, 1767], [861, 1889]],
+    [[537, 2150], [697, 1987], [861, 1889], [950, 1942], [1017, 2143], [1157, 2221], [1340, 2251]],
+    [[537, 2150], [587, 2260], [670, 2450], [646, 2632], [758, 2690], [878, 2660]],
+    [[1354, 622], [1115, 607], [1051, 698], [1027, 830]],
+    [[1354, 622], [1528, 709], [1650, 790], [1772, 845], [2030, 797]],
+    [[2030, 797], [1970, 871], [1854, 909], [1771, 1035], [1744, 1204], [1755, 1407], [1880, 1546]],
+    [[2030, 797], [1965, 725], [2041, 553], [2146, 455], [2330, 492], [2350, 656], [2468, 793], [2641, 755]],
+  ];
+  for (const team of [0, 1]) {
+    const view = ([x, y]) => team ? [WORLD_W - x, WORLD_H - y] : [x, y];
+    const blocked = (a, b, pad = BEAST_SPACING / 2) =>
+      lineBlockedByWalls(...view(a), ...view(b), ARENA_OBSTACLES, pad);
+    const walk = path => {
+      for (let i = 1; i < path.length; i++) assert.ok(!blocked(path[i - 1], path[i]), path[i].join('/'));
+    };
+    for (const { path, back, flanks, vertical } of openings) {
+      const [x, y] = view(path[0]), [u, v] = view(path.at(-1));
+      assert.ok(ARENA_TURRETS.every(s => distance(s, { x, y }) > s.attackRange + BEAST_SPACING / 2));
+      assert.ok(ARENA_NEUTRAL_CAMPS.every(c => distance(c, { x: u, y: v }) > c.r + BEAST_SPACING));
       for (const shift of [-BEAST_SPACING / 2, BEAST_SPACING / 2]) {
-        assert.equal(blocked([210, y + shift], [turn + 13, y + shift]), false);
+        walk(path.map(([x, y]) => vertical ? [x + shift, y] : [x, y + shift]));
       }
-      assert.equal(blocked([478, y], [turn, y]), false);
-      assert.ok(blocked([478, y], [back, y]));
-      for (const flank of flanks) assert.ok(blocked([210, flank], [turn, flank], 0));
+      const across = (a, b) => vertical ? [b, a] : [a, b];
+      assert.ok(blocked(path.at(-1), across(back, path.at(-1)[vertical ? 0 : 1])));
+      for (const flank of flanks) assert.ok(blocked(across(path[0][vertical ? 1 : 0], flank), across(back, flank), 0));
     }
-    // A full body can turn either way. The front and rear cuts share
-    // one camp approach, with a second way home behind the upper wall.
-    const river = [[622, 1360], [622, 1080], [895, 1080], [965, 820]];
-    const middle = [[816, 1882], [913, 2090], [1125, 2137], [1314, 2286]];
-    const camp = [[622, 1360], [585, 1610], [633, 1822], ...middle];
-    const back = [[590, 2130], [600, 1885], ...middle];
-    const high = [[590, 2130], [586, 2270], [684, 2460], [675, 2630], [744, 2690], [912, 2650]];
-    for (const path of [river, camp, back, high]) for (let i = 1; i < path.length; i++) {
-      assert.equal(blocked(path[i - 1], path[i]), false, path[i].join('/'));
-    }
+    for (const path of branches) walk(path);
   }
 });
 
@@ -461,16 +465,18 @@ test('the eagle’s basic preview stops at the tower, but its piercing feather c
 test('the live score gives a four-character cue and stops pointing into an empty tower', () => {
   for (const team of [0, 1]) {
     const { w, me, tower, sign } = setup(1, team);
-    Object.assign(me, { x: tower.x, y: tower.y + sign * (tower.attackRange + 120) });
+    const { along } = laneProjection(tower, tower.lane, team);
+    const approach = offset => Object.assign(me, lanePoint(tower.lane, team, along - tower.attackRange - offset));
+    approach(120);
     const check = () => battleGoal(w.structures, me, w);
     const wave = w.minions;
     w.minions = [];
     assert.equal(check().label, '等兵进圈');
     assert.equal(check().wait, true);
-    me.y = tower.y + sign * (tower.attackRange - 12);
+    approach(-12);
     assert.equal(check().label, '退圈等兵');
     assert.equal(check().wait, true);
-    me.y = tower.y + sign * (tower.attackRange + 120);
+    approach(120);
     w.minions = wave;
     assert.equal(check().wait, false);
     assert.equal(check().label, '跟兵进圈');

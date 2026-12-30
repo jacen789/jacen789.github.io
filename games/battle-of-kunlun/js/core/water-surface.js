@@ -3,7 +3,7 @@ import { visibleZone, visibleTrail, hiddenFrom } from './observations.js';
 import { aboveWater } from './stone-ford.js';
 import { inRunoff, windStride } from './river-weather.js';
 import { alongCurrent, inBranch } from './river-current.js';
-import { SKILL_CONFIG, isInRiver } from './constants.js';
+import { SKILL_CONFIG, groundHeight, isInRiver } from './constants.js';
 import { pointToSegmentDistSq } from './math.js';
 import { getMechTier } from './roster.js';
 
@@ -44,6 +44,15 @@ export function currentStride(world, unit, dx, dy) {
   if (!(world?.weather?.level > 0) || unit.dashTimer > 0 || unit.pulsePushTime > 0 || unit.pushTime > 0) return 1;
   const forward = alongCurrent(world.weather, world.openPasses, unit.x, unit.y, dx, dy);
   return forward && !waterSealed(world, unit) ? 1 + .30 * forward : 1;
+}
+
+// Fog sits deepest on open water. A thin fringe spills over the
+// low terraces. Raising a bank or drying the ground clears it locally.
+export function mistDepth(world, point) {
+  if (isOnWater(world, point)) return 1;
+  if (waterSealed(world, point) || Math.abs(point.x - point.y) > 820) return 0;
+  const height = groundHeight(point.x, point.y);
+  return .4 * Math.max(0, 1 - height / 74);
 }
 
 export function terrainStride(world, unit, bearing) {

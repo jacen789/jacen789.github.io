@@ -309,8 +309,9 @@ test('a side perch does not extend assisted aim, but a deliberate shot can open 
   for (const kind of families) for (const team of [0, 1]) {
     const { world, pilot, keeper, young: [child] } = drill(kind, team, 1);
     world.soloAssist = true;
-    const [x, y] = kind === 'blue_buff' ? [549, 1881] : [1719, 3051];
-    Object.assign(pilot, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y });
+    const [dx, dy] = kind === 'blue_buff' ? [-128, 238] : [-245, 115];
+    const sign = team ? -1 : 1;
+    Object.assign(pilot, { x: keeper.x + dx * sign, y: keeper.y + dy * sign });
     const { range, speed, wallPierce } = getBasicAttackConfig(pilot);
     const pick = () => selectBasicAim(world, pilot, range, speed, wallPierce).camp;
     assert.ok(distance(keeper, pilot) > keeper.leashDist);

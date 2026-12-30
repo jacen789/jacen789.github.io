@@ -48,14 +48,17 @@ function duel(role, side = 0, separation = 130) {
 }
 
 test('a landing at a bend of the river screen clears both walls in a single step', () => {
-  for (const swap of [false, true]) for (const flip of [false, true]) {
-    // The fish can cross the two connected ridges in flight. Standing
-    // at their joint used to leave one foot inside the other wall.
-    const mirror = (x, y) => {
-      if (swap) [x, y] = [y, x];
-      return flip ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
-    };
-    for (const p of [mirror(812, 1350), mirror(814, 1352), mirror(818, 1346)]) {
+  for (let i = 0; i < 4; i++) {
+    // Land between the two joined ridges on each bank. The wings no
+    // longer mirror one another across the diagonal.
+    const a = ARENA_OBSTACLES[12 + i], b = ARENA_OBSTACLES[24 + i];
+    const { x2: x, y2: y } = a;
+    assert.deepEqual([x, y], [b.x1, b.y1]);
+    const first = Math.atan2(a.y1 - y, a.x1 - x), last = Math.atan2(b.y2 - y, b.x2 - x);
+    const dx = Math.cos(first) + Math.cos(last), dy = Math.sin(first) + Math.sin(last);
+    for (const depth of [37, 39, 41]) {
+      const t = depth / Math.abs(Math.sin(last - first));
+      const p = { x: x + dx * t, y: y + dy * t };
       const start = { ...p };
       Object.assign(p, { dashTimer: .05, dashWallPass: true });
       assert.equal(resolveObstacleCollision(p), false);
@@ -76,10 +79,11 @@ test('a sidestep clipped by another beast at a rounded wall end clears both cont
     b.team = 1 - a.team;
     const at = (x, y) => side ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
     w.obstacles = ARENA_OBSTACLES;
-    const start = at(3190.58654, 701.98288);
-    const stop = at(3104.30621, 697.03958);
+    const { x1, y1 } = w.obstacles[1];
+    const start = at(x1 + .58654, y1 - 50.01712);
+    const stop = at(x1 - 85.69379, y1 - 54.96042);
     Object.assign(b, stop);
-    const move = () => at(3186.99712, 702.09025);
+    const move = () => at(x1 - 3.00288, y1 - 49.90975);
     for (const live of [false, true]) {
       Object.assign(a, start);
       const end = live ? Object.assign(a, move()) : move();

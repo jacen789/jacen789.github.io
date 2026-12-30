@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=15733eccba86a145');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v311`;
+const CACHE_NAME = `${CACHE_PREFIX}v312`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,11 +10,11 @@ const APP_SHELL = [
   './manifest.webmanifest',
   '../../shared/fx.css',
   '../../shared/mobile.js',
-  './dist/js/activities-jwrbdyrp.js',
+  './dist/js/activities-fwv6ux2f.js',
   './dist/js/app.js',
-  './dist/js/battle-runtime-n5crnyo2.js',
-  './dist/js/chunk-2zfj6axt.js',
-  './dist/js/chunk-kekuhfft.js',
+  './dist/js/battle-runtime-2qeu22pp.js',
+  './dist/js/chunk-tfgvcbea.js',
+  './dist/js/chunk-vt2arxaa.js',
   './dist/app.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,12 +23,12 @@ const APP_SHELL = [
   './vendor/third-party-notices.html',
 ];
 const BUNDLES = {
-  './dist/js/activities-jwrbdyrp.js': '9da4faa62c252c5d308058acae26cd1aa10cc8b754ef74ee90aa90f126340f23',
-  './dist/js/app.js?v=311': 'c5457d74321ee7db285add4fd21d8bcea5740fe1e948e49c8b68271fa48d3593',
-  './dist/js/battle-runtime-n5crnyo2.js': '1d2f896e5f83b31f0d76d3651d84d09325a2d50b54d6de9e2f158d099feb5bff',
-  './dist/js/chunk-2zfj6axt.js': 'f3468254bcf53d24993f0a5612d204b1e7ed7fb34987f680774a69cf42465e63',
-  './dist/js/chunk-kekuhfft.js': '480af01f75519eaefff4a5860ee1d8a33165aa9c68a0703846426c06a381abc7',
-  './dist/app.css?v=311': '2d7a288a8a34cb791bef9b6b321067da0fca92d279d591b5529f7605f7b32e3a',
+  './dist/js/activities-fwv6ux2f.js': 'ead15351bf3dd96386a199009e983113f40c273cf98401ed3e86c2d19ca48509',
+  './dist/js/app.js?v=312': '2f4f086fcd5c8b4ce4eb94eead9f1a5bbdb0030ca307e05b92a95bb0d35a69e3',
+  './dist/js/battle-runtime-2qeu22pp.js': 'a8ad62a55387343ba3c1dcbeb28ce6ce0052c6bb2fac31f37565085a86456e3d',
+  './dist/js/chunk-tfgvcbea.js': '2b04058dde6c6ea33f9184640c1dfbe062e63ac99d1076c2c82c48e02ea878a2',
+  './dist/js/chunk-vt2arxaa.js': 'b4980ba306dc683bee53d9028f2ec775e01b9352c68589fa321b606f75cc48e8',
+  './dist/app.css?v=312': '789e53ecb9062d8a50c4dd29538cff7e0b924bafd537574fd07226d108cd530f',
 };
 const MEDIA = {
   './art/channel-beds.webp': ['c66e383426e146f227890f4975b8a8f1fe1e63381240f923a594de29ff03bb72', 117746],
@@ -38,7 +38,7 @@ const MEDIA = {
   './art/five-tails.webp': ['cf3eb3172c3c960cccd1a21e706bed1bb0d255538531992ce184acdca115a1d9', 355716],
   './art/flood-stag.webp': ['692983cd8bedfb7c99508f4a2304f79af62f13ea48047c31aee644d07908ae38', 404024],
   './art/flying-fish.webp': ['9b4506a1bc8660457f9952f381fc8bec229eb4503b0e6985d66950e1271ad101', 419990],
-  './art/frost.webp': ['972db8fb5dd10ca8971fe4246c2115623c45b23fc9d1272b791b8ad2d64a4714', 448882],
+  './art/frost.webp': ['91e708eac5c8077bb62f5f9682f624a705f9cc74ce65f6e9148cb97856dbeeb2', 516770],
   './art/garden.webp': ['8b1dfd7e78b3a4ee7963680c254936a8e6773b7fa9119ca6f67d33aa0746dc9c', 213928],
   './art/gate-tiger.webp': ['82854aa6467bc5b138dd0704efcf2c562c95a69d1829e38d0bb2f9a8fe70011e', 476964],
   './art/headwater.webp': ['9a107ccf145dce8febd0db1bbe1aefc684694c1dbba61444756a5325871c48ed', 299704],
@@ -48,12 +48,12 @@ const MEDIA = {
   './art/kunlun.webp': ['bb8f023c53f06b19c9e7b0e3776b02631724e4b9c26e8e8d1157882afa4e4e5f', 84936],
   './art/nine-heads.webp': ['0d2d0ac3c03d59843a7a291efaa6f9e875de4b4fb04222d3aac52fb6b5045c9a', 467652],
   './art/nine-tails.webp': ['1b45d97cdf291e726f448c59910d46a778894f12e155b38fd53a25e0ab28c98e', 380844],
-  './art/passes.webp': ['7456f7959b9396f662413bec67b0815e80002c04c5217f515aa8dc8c816ad220', 362244],
+  './art/passes.webp': ['dff1b0620f3c24d5ab35e64ecf0e5ae3a4b27e73f67575b4a7141ad3b019cdcc', 402320],
   './art/portraits.webp': ['8d3b819d54d52d4128afc297d528890ab1a85a5f59e028feb5728c93d05b11e4', 261224],
   './art/quill-boar.webp': ['aa651a17596cb8ab49e6d32ff1336649aba8f83dc98ae0c57829c7fa6470186f', 401932],
   './art/rain-dragon.webp': ['dda8172c7330d813cf17a7008b9a5e1708c5b9e1bdda7ba3ef91d87cbb4add27', 525102],
   './art/reed-roots.webp': ['e53cc3d33b64dbf768e5a11d0c725df88a6d7f5b7f9c8d47341e38f4157cfb15', 116540],
-  './art/relief.json': ['39247512b873c4cda3a58fcf019de0f0f020ffdb0c99844810474cfe4f2dd5df', 158921],
+  './art/relief.json': ['42e6160290e7b409cfe597db2a90ed80db97a6f5d1288e0f3aec8ac96490b982', 177410],
   './art/sanctuaries.webp': ['a6985a91ddaf1982f655a3839713890f30b4f5f7ca1e8c89ec042e1931216de9', 472996],
   './art/scarlet-bird.webp': ['ed77444ea9f625543fa69e46c8f342da0ecf0fb870e8e78c41ee379581dad0e3', 498046],
   './art/shield-turtle.webp': ['b106c7e91490b39405569c7c2f6c27551829f2ca553c0f32a3c92501fb5a51e2', 293102],
@@ -87,7 +87,7 @@ const MEDIA = {
   './art/turns/tiger-horse.webp': ['5c06065a56eef9991c6ea844d2db47d81c301d1e290ab7efaa9166f6f14ac779', 361730],
   './art/turns/twin-serpent.webp': ['783b221157dbeb4b0b840cbef12ab66385829a73fba5f3afee1f635dba56c8d6', 515992],
   './art/twin-serpent.webp': ['567654b75cf37714ee4eaa813c4dec4bcc7903189495f0603d19cbe89852c947', 394834],
-  './art/valley.webp': ['56e37e5a0d4f5b3b15ade9ce9ed0da527c0d756bd1f8f6c27b87fb04a268baad', 2094468],
+  './art/valley.webp': ['73ac45dbf58e6b03f97668834c7680e50f7b70917af039807171e095256552ab', 2350172],
   './art/wild-habits.webp': ['31d347a96fde17ba827d7a08bfa4f03b3426072f031738c1c6f07d704238b3e1', 610392],
   './art/winged-tiger.webp': ['31a8c3a388a1f062cf144bfdeb927f707db02a74f30ce731a65ecb6162b48dcf', 363262],
   './audio/canopy.mp3': ['432a05b3ab5f6b44872a1dfb44ab7b89c7a89b1533b1ea725967b0988e9d52b0', 163052],

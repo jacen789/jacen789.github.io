@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMulberry32 } from '../../../shared/rng.js';
-import { lanePoint, laneProjection } from '../js/core/lanes.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { drawPursuit } from '../js/engine/counterplay.js';
@@ -114,13 +113,17 @@ function runPastGate(team, lane, stopAt) {
   const hunter = world.startSolo({ team, heroIdx: 16, rosterSeed: 3, assist: false });
   const archer = world.mechs.find(m => m.team !== team && m.role === 'marksman');
   const tower = getTeamTurret(world, archer.team, lane);
-  const { along } = laneProjection(tower, lane, archer.team);
+  // Measure from the gate, not the curved road. Keep a straight, clear
+  // 302-step chase in both directions at the original opening range.
+  const sign = team ? -1 : 1;
   for (const unit of [hunter, archer]) {
     const offset = unit === archer ? 65 : 367;
-    Object.assign(unit, lanePoint(lane, archer.team, along + offset, -175), {
+    Object.assign(unit, {
+      x: tower.x - sign * offset, y: tower.y + sign * 175,
       lane, skillCooldowns: [8, 8, 8], abilityCooldown: 8, spawnProtectTimer: 0, attackCd: 0, lastSpeed: 0,
     });
   }
+  assert.equal(Math.hypot(hunter.x - archer.x, hunter.y - archer.y), 302);
   const aim = () => Math.atan2(archer.y - hunter.y, archer.x - hunter.x);
   for (const unit of [hunter, archer]) unit.angle = unit.targetAngle = aim();
   Object.assign(world, {

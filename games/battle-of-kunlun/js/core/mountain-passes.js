@@ -11,7 +11,7 @@ export const MOUNTAIN_PASSES = PASS_WALL_IDS.map((id, slot) => {
   const dx = (x2 - x1) / length, dy = (y2 - y1) / length;
   const cut = PASS_WIDTH / 2 + r;
   function end(id, x1, y1, x2, y2) {
-    return Object.freeze({ kind: 'wall', id, r, x1, y1, x2, y2, x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
+    return Object.freeze({ kind: 'wall', id, r, height: wall.height, x1, y1, x2, y2, x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
   }
   const ends = [
     end(id, x1, y1, x - dx * cut, y - dy * cut),

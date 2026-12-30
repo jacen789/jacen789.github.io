@@ -4,7 +4,7 @@ import { clamp } from './math.js';
 // In local ground units the slope descends towards the deeper channel.
 // Each survey row is [distance downhill, left edge, right edge]. The
 // artist's mesh and both camera orientations use these same stations.
-export const FORD = Object.freeze({ x: 449, y: 378 });
+export const FORD = Object.freeze({ x: 509, y: 438 });
 export const SECTIONS = Object.freeze([
   [-106, -7, 14], [-86, -35, 32], [-62, -43, 41], [-26, -39, 38],
   [-9, -49, 39], [35, -45, 44], [65, -30, 36], [89, -27, 41], [113, -4, 18],

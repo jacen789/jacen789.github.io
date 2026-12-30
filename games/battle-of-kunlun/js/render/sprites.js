@@ -23,6 +23,7 @@ let canCrop = typeof OffscreenCanvas === 'function' && !!OffscreenCanvas.prototy
 
 export function releaseTiles() {
   for (const image of cells.values()) image.close();
+  snowCaps = null;
   cells.clear();
   buffers.clear();
   pixels = 0;
@@ -163,8 +164,8 @@ export function prepareFigures(mechs, local) {
   own?.turns.prepare();
 }
 
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=233', import.meta.url), { shared: true, deferred: true });
-const passes = new SpriteSheet(new URL('../../art/passes.webp?v=244', import.meta.url), { shared: true, deferred: true });
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=312', import.meta.url), { shared: true, deferred: true });
+const passes = new SpriteSheet(new URL('../../art/passes.webp?v=312', import.meta.url), { shared: true, deferred: true });
 // Do not spend the first half of a short demonstration drawing
 // silhouettes. A missing atlas still leaves the fallback playable.
 export function prepareLessonArt(mechs) {
@@ -421,12 +422,39 @@ export function drawGardenBase(ctx, index, size = 1) {
   return true;
 }
 
-export function drawGardenRow(ctx, palette, row) {
+// The top two pixels of each stem hold snow longer than the flurry.
+// Half-size stamp for all fourteen rows, prepared once, with no readback.
+let snowCaps;
+function reedSnow(tile) {
+  const sheet = document.createElement('canvas');
+  sheet.width = tile * 2;
+  sheet.height = tile;
+  const c = sheet.getContext('2d');
+  if (!c) return null;
+  c.drawImage(garden.source, 0, tile, tile * 4, tile * 2, 0, 0, sheet.width, tile);
+  c.globalCompositeOperation = 'destination-out';
+  c.globalAlpha = .68;
+  c.drawImage(garden.source, 0, tile, tile * 4, tile * 2, 0, 2, sheet.width, tile);
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = '#e0f4fa';
+  c.fillRect(0, 0, sheet.width, tile);
+  return sheet;
+}
+
+export function drawGardenRow(ctx, palette, row, pack = 0) {
   if (!ready(garden)) return;
   const tile = garden.width / 4;
   const index = palette * 7 + row;
   ctx.drawImage(garden.source, index % 4 * tile, (1 + Math.floor(index / 4) / 2) * tile,
     tile, tile / 2, -128, -80, 256, 128);
+  if (pack > 0 && typeof document !== 'undefined') {
+    snowCaps ??= reedSnow(tile);
+    if (!snowCaps) return;
+    ctx.globalAlpha *= pack * .89;
+    ctx.drawImage(snowCaps, index % 4 * tile / 2, Math.floor(index / 4) * tile / 4,
+      tile / 2, tile / 4, -128, -80, 256, 128);
+  }
 }
 
 const roots = new SpriteSheet(new URL('../../art/reed-roots.webp?v=242', import.meta.url), { deferred: true });

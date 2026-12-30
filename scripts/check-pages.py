@@ -427,6 +427,7 @@ def check_guide(page, touch):
         assert page.locator(prefix + marker).count() == count
         check_hit(page, '#manual-close')
         if tab == 'lane':
+            assert page.locator('#manual-map [data-trail]').count() == 4
             page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
             names = page.locator('#reading-lane .lane-beasts b').all_text_contents()
             assert len(names) == 2 and names[0].startswith('蛫') and names[1] == '举父'
@@ -445,8 +446,8 @@ def check_guide(page, touch):
                 });
             }''')
         if tab == 'terrain':
-            assert page.locator('#manual-map [data-bush]').count() == 20
-            assert page.locator('#manual-map [data-wall]').count() == 48
+            assert page.locator('#manual-map [data-bush]').count() == 36
+            assert page.locator('#manual-map [data-wall]').count() == 56
             assert '不会传送' in page.locator('#reading-terrain').inner_text()
     first_entry = page.locator('#beast-index li:first-child')
     assert first_entry.locator('[data-choose]').get_attribute('data-choose') == '19'
@@ -1922,6 +1923,7 @@ def check_mountain_weather(page, url, touch):
     open_offline_scene(page, url + '?roam=夫诸&site=crag&weather=storm')
     page.wait_for_function(APP + '?.world?.practice?.roam?.hold && ' + APP + '.world.weather.condition === "storm"')
     assert page.locator('#practice-title').inner_text() == '章莪·雷雨'
+    assert page.evaluate(APP + '.world.weather.rain === 1 && ' + APP + '.world.weather.strength === 1')
     # Thunderstorms wet the seam, so a lone F suffices. The reverse
     # operation still requires a free passage when the stone lands.
     if touch:
@@ -2036,9 +2038,18 @@ def check_study_links(page, url, touch):
     page.wait_for_function(APP + '.world.simTime > ' + str(t))
     assert page.evaluate(APP + '.world.practice.roam.site === "jade"')
     press(page, '#practice-tide', touch)
-    assert page.evaluate(APP + '.world.weather.rain === 1')
+    # The held rising-water stop is between showers, well before
+    # peak thunder. Reset must keep the hour, intensity AND waterline.
+    def held_sky():
+        return page.evaluate('''() => {
+            const { weather, practice } = window.__BATTLE_OF_KUNLUN__.world;
+            return [practice.roam.hold, practice.roam.hour, weather.phase, weather.rain, weather.level];
+        }''')
+
+    rising = held_sky()
+    assert rising == [True, 29, '涨水', .48, .59326171875], rising
     press(page, '#practice-reset', touch)
-    assert page.evaluate(APP + '.world.weather.rain === 1 && ' + APP + '.world.practice.roam.hold')
+    assert held_sky() == rising
     press(page, '#practice-close', touch)
     assert page.locator('.moba-header #btn-lobby-bgm').is_visible()
     assert not page.evaluate(APP + '.sound.isBGMPlaying()')
@@ -2734,7 +2745,7 @@ def check_portal(browser, base):
                         $('#map-note [data-layer=' + button.dataset.view + ']').checkVisibility({visibilityProperty: true}),
                     after: $('[data-view=river]').getBoundingClientRect().toJSON(),
                     labels: svg.textContent, note: $('#map-note').innerText,
-                    walls: count('[data-wall]'), lanes: count('polyline'),
+                    walls: count('[data-wall]'), lanes: count('polyline'), trails: count('[data-trail]'),
                     bushes: count('[data-bush]'), gates: count('[data-gate]'),
                     radii: Array.from(svg.querySelectorAll('[data-range]'), n => Number(n.getAttribute('r')))
                 };
@@ -2753,17 +2764,17 @@ def check_portal(browser, base):
             assert all(abs(fixed[k] - layer['after'][k]) < 1 for k in fixed)
             labels, note = layer['labels'], layer['note']
             assert label in labels
-            assert layer['walls'] == (48 if mode == 'brush' else 0)
+            assert layer['walls'] == (56 if mode == 'brush' else 0)
             if mode == 'lane':
                 assert labels.count('木禾') == 2
-                assert layer['lanes'] == 3
+                assert layer['lanes'] == 3 and layer['trails'] == 4
                 assert sorted(layer['radii']) == [245] * 12 + [265] * 6 + [310] * 2
                 assert all(labels.count(name) == 6 for name in ('高地门', '内门', '外门'))
                 assert all(labels.count(name) == 7 for name in ('上路', '中路', '下路'))
             if mode == 'brush':
-                assert layer['bushes'] == 20 and '普攻伏击' in note
+                assert layer['bushes'] == 36 and '普攻伏击' in note
             if mode == 'river':
-                assert layer['gates'] == 2 and layer['lanes'] == 11
+                assert layer['gates'] == 2 and layer['lanes'] == 15
                 assert '回潭' in note and '破山' in note
                 assert '烛龙岸' in labels and '穷奇岸' in labels and '直接走过不会传送' in note
             if mode == 'boss':

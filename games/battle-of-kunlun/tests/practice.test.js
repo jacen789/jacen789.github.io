@@ -412,7 +412,7 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
         // Leave by the end of the lair wall, then turn behind the
         // outer rampart. The escort reaches the archers without aggro.
         p.moveThrottle = 1;
-        for (const [dx, dy] of [[-335, -92], [-345, 181], [-162, 272]]) {
+        for (const [dx, dy] of [[-386, -92], [-372, 181], [-162, 274]]) {
           const x = tower.x + (team ? dy : dx), y = tower.y + (team ? dx : dy);
           const gap = () => Math.hypot(x - p.x, y - p.y);
           for (let i = 0; i < 180 && gap() > 8; i++) {
@@ -702,19 +702,19 @@ test('[slow] sidestepping saves the tower by a sliver and clearing the wave save
     if (style === 'idle') assert.equal(home.hp, 0);
     else {
       assert.equal(w.minions.length, 0);
-      if (style === 'dodge') assert.equal(home.hp, 33);
-      else assert.equal(home.hp, hz === 24 ? 378 : 404);
+      if (style === 'dodge') assert.equal(home.hp, 3);
+      else assert.equal(home.hp, 479);
     }
   }
 });
 
-test('the unescorted training wave leaves just 33 health on the damaged tower and grants no free tower experience', () => {
+test('the unescorted training wave leaves just 3 health on the damaged tower and grants no free tower experience', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     const w = createPracticeWorld({ heroIdx: 6, team, coreMod: 0, scene: 'siege' });
     const tower = getTeamTurret(w, 1 - team);
     advance(w, 60 * 20);
     assert.equal(tower.maxHp, 3000);
-    assert.equal(tower.hp, 33);
+    assert.equal(tower.hp, 3);
     assert.equal(tower.destroyed, false);
     assert.equal(w.minions.length, 0);
     assert.equal(w.getLocalMech().powerLen, 5);

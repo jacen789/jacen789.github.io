@@ -1,4 +1,4 @@
-import { COMBAT_DEPTH_CONFIG, MATCH_DAY_SECONDS, SKILL_CONFIG, WORLD_H, WORLD_W, riverBend, riverWidth } from './constants.js';
+import { ARENA_OBSTACLES, COMBAT_DEPTH_CONFIG, MATCH_DAY_SECONDS, SKILL_CONFIG, WORLD_H, WORLD_W, riverBend, riverWidth } from './constants.js';
 import { clamp } from './math.js';
 
 // Rain wets the ground locally. Night changes takeoff, never the
@@ -12,7 +12,7 @@ export function isRaining(sky) {
 }
 
 export function snowCover(sky) {
-  return sky?.condition === 'snow' ? sky.strength ?? 0 : 0;
+  return sky?.condition === 'snow' ? sky.pack ?? sky.strength ?? 0 : 0;
 }
 
 // Reeds, the grass slope and their sounds all go quiet together.
@@ -63,7 +63,11 @@ const stages = [
 // The rain stops before the water retreats. No wall-clock or random input.
 export function updateWeather(sky, elapsed, pace = 1) {
   const t = (elapsed / pace + (sky.wetStart ? 10 : 0)) % 32;
-  sky.rain = ramp(t, 4, 6) - ramp(t, 13, 15);
+  // The pulse of rain reaches the river before it reaches the plains.
+  // A lighter shower softens the push without drying the riverbed.
+  const shower = ramp(t, 6, 7.2) * ramp(t, 9.45, 7.5);
+  const interval = ramp(t, 11.55, 11.97) * ramp(t, 12.56, 12.1);
+  sky.rain = (ramp(t, 4, 6) - ramp(t, 13, 15)) * (1 - .52 * shower - .57 * interval);
   sky.night = ramp(t, 6, 15) - ramp(t, 23, 31);
   sky.dawn = ramp(t, 23, 28) - ramp(t, 28, 32);
   sky.level = ramp(t, 5, 9) - ramp(t, 17, 22);
@@ -95,7 +99,11 @@ const skies = [
   [132, 147, 'mist'], [169, 179, 'storm'], [216, 227, 'wind'],
 ];
 
+// A front builds up, breaks, gathers again and finally passes.
+// Sample absolute host time. Visiting a sky or skipping frames gives
+// exactly the same field as playing through it.
 function matchSky(sky, t) {
+  sky.pack = 0;
   sky.condition = null;
   sky.strength = sky.conditionLeft = sky.conditionAge = 0;
   for (let i = 0; i <= skies.length; i++) {
@@ -109,10 +117,42 @@ function matchSky(sky, t) {
       sky.condition = key;
       sky.conditionLeft = end - t;
       sky.conditionAge = t - start;
-      sky.strength = ramp(t, start, start + 2) * ramp(t, end, end - 2);
+      const p = (t - start) / (end - start);
+      const envelope = ramp(p, 0, .24) * ramp(p, 1, .83);
+      const lull = ramp(p, .48, .58) * ramp(p, .70, .61);
+      const tail = key === 'storm' ? 0 : key === 'wind' ? .19 : .27;
+      sky.strength = envelope * (1 - .61 * lull - tail * ramp(p, .69, .8));
+      // A lull in snowfall does not melt the blanket underfoot.
+      if (key === 'snow') sky.pack = ramp(p, 0, .32) * ramp(p, 1, .85);
     }
   }
   return sky;
+}
+
+// Only the high, permanent spines reach above the wind. Project
+// once onto the two valley axes. Their shoulders feather the shadow
+// across the wind and taller spines shelter a longer lee.
+const spines = ARENA_OBSTACLES.filter(w => w.height > 100).map(w => {
+  const u = (w.x1 + w.y1 - WORLD_W) * Math.SQRT1_2;
+  const v = (w.y1 - w.x1) * Math.SQRT1_2;
+  const du = (w.x2 + w.y2 - w.x1 - w.y1) * Math.SQRT1_2;
+  const dv = (w.y2 - w.x2 - w.y1 + w.x1) * Math.SQRT1_2;
+  return { u, v, du, dv, radius: w.r, depth: w.r + .84 * w.height };
+});
+
+function exposure(u, v) {
+  let open = 1;
+  for (let i = 0; i < spines.length; i++) {
+    const b = spines[i];
+    const k = b.du ? clamp((u - b.u) / b.du, 0, 1) : 0;
+    const across = Math.abs(u - b.u - k * b.du);
+    if (across > b.radius * 1.4) continue;
+    const behind = (b.v + k * b.dv - v) * Math.sign(v);
+    if (behind < 0 || behind >= b.depth) continue;
+    const shadow = ramp(across, b.radius * 1.4, b.radius * .55) * ramp(behind, b.depth, b.radius + 28);
+    open = Math.min(open, 1 - .93 * shadow);
+  }
+  return open;
 }
 
 // Sign in the (x - y) direction. The two banks slope down toward
@@ -120,8 +160,10 @@ function matchSky(sky, t) {
 export function valleyWind(sky, x, y) {
   if (sky?.condition !== 'wind') return 0;
   const u = (x + y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
-  const v = (y - x) * Math.SQRT1_2 - riverBend(u);
-  return Math.sign(v) * sky.strength * ramp(Math.abs(v) - riverWidth(u), 144, 340);
+  const v = (y - x) * Math.SQRT1_2;
+  const bank = Math.abs(v - riverBend(u)) - riverWidth(u);
+  if (bank <= 144) return 0;
+  return Math.sign(v) * sky.strength * ramp(bank, 144, 340) * exposure(u, v);
 }
 
 // The cross-valley component is symmetric under a half turn. A loose

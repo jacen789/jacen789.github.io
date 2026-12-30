@@ -22,7 +22,7 @@ const LOOKAHEAD = 195;
 const WALL_BUFFER = HEAD_R + 10;
 const SOFT_EDGE = 28;
 
-export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats, penOut, walls = ARENA_OBSTACLES) {
+export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats, penOut, walls = ARENA_OBSTACLES, alongEdge = false) {
   let score = 0;
   let dangerHits = 0;
   const wallMargin = 44 + stepIdx * 8;
@@ -33,7 +33,7 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
   }
 
   const distEdge = Math.min(px, worldW - px, py, worldH - py);
-  if (distEdge < 120) {
+  if (!alongEdge && distEdge < 120) {
     score -= (120 - distEdge) * (stepIdx === 0 ? 16 : 8);
   }
 
@@ -293,6 +293,9 @@ export function pickBestAngle(
   }
   if (heading !== desiredAngle) anglesScratch.push(heading);
 
+  const p = threats.waypoint;
+  const edgeLeg = p && !threats.strafing && Math.min(hx, hy, worldW - hx, worldH - hy,
+    p.x, p.y, worldW - p.x, worldH - p.y) < 140 && Math.cos(desiredAngle - p.angle) > .997;
   for (let i = 0; i < anglesScratch.length; i++) {
     const ang = normalizeAngle(anglesScratch[i]);
     const ca = Math.cos(ang);
@@ -308,7 +311,11 @@ export function pickBestAngle(
     // Once the spring is reached the pilot stops. Scoring the rest of
     // the ray would mistake the map edge behind it for an obstacle.
     const home = threats.home;
-    let travel = LOOKAHEAD;
+    // A surveyed leg can run between a cliff and the boundary. The
+    // usual preference for open ground would turn us back at its mouth.
+    // Stop looking at the bend. Hard edges, bodies and fire still count.
+    const alongEdge = i === 0 && edgeLeg;
+    let travel = alongEdge ? Math.min(LOOKAHEAD, Math.hypot(p.x - hx, p.y - hy)) : LOOKAHEAD;
     if (home) {
       const dx = home.x - hx, dy = home.y - hy;
       const cross = dx * sa - dy * ca;
@@ -325,24 +332,24 @@ export function pickBestAngle(
       hx, hy, firstX, firstY, walls, HEAD_R - .01
     ) ? NO_WALLS : walls;
 
-    evalPointPenalty(firstX, firstY, 0, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
+    evalPointPenalty(firstX, firstY, 0, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls, alongEdge);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
     const midStep = Math.min(118, travel);
-    evalPointPenalty(hx + ca * midStep, hy + sa * midStep, 1, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
+    evalPointPenalty(hx + ca * midStep, hy + sa * midStep, 1, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls, alongEdge);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
     const endX = hx + ca * travel;
     const endY = hy + sa * travel;
     if (home) score -= Math.max(0, Math.hypot(home.x - endX, home.y - endY) - home.r) * 1.2;
-    evalPointPenalty(endX, endY, 2, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
+    evalPointPenalty(endX, endY, 2, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls, alongEdge);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
     const endCenterClear = Math.min(endX, worldW - endX, endY, worldH - endY);
-    if (endCenterClear < 140) score -= (140 - endCenterClear) * 4;
+    if (!alongEdge && endCenterClear < 140) score -= (140 - endCenterClear) * 4;
 
     // A small bend into a stream must actually save travel along a
     // clear leg. One wet point cannot lure a bot off the direct line.

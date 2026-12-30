@@ -178,10 +178,10 @@ test('one footprint stays put and can be dodged, intercepted, or absorbed withou
 });
 
 test('storm conduction still requires water, and a guest can finish a mark as the storm clears', () => {
-  for (const team of [0, 1]) for (const mode of ['clear', 'storm', 'far', 'dam', 'late']) {
+  for (const team of [0, 1]) for (const mode of ['clear', 'storm', 'lull', 'far', 'dam', 'late']) {
     const { w, back, beat, place, surface } = crossing(team);
     w.duelMode = true;
-    w.weather = updateMatchWeather({}, mode === 'clear' ? 29 : 48);
+    w.weather = updateMatchWeather({}, mode === 'clear' ? 29 : mode === 'lull' ? 48 : 45);
     place(back, mode === 'far' ? 491 : 490);
     const hp = back.hp;
     surface('flood', 330, 190);

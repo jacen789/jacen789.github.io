@@ -26,7 +26,7 @@ import {
 import { clamp, lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { findNavNextWaypoint } from '../core/nav-graph.js';
-import { collectLocalThreats, createThreatScratch } from './ai-perception.js';
+import { collectLocalThreats, createThreatScratch, shelterAhead } from './ai-perception.js';
 import {
   computePredictiveAim,
   evalPointPenalty,
@@ -56,6 +56,17 @@ export function planCrossing(world, mech, target, nearestOppDist = Infinity) {
   if (lineBlockedByWalls(mech.x, mech.y, entry.x, entry.y, world.obstacles || ARENA_OBSTACLES, HEAD_R)) return;
   // Do not reserve a gate. Recheck the crossing before stepping through.
   return { angle: Math.atan2(entry.y - mech.y, entry.x - mech.x) };
+}
+
+function turningIntoFire(world, unit) {
+  const x = unit.x + 28 * Math.cos(unit.angle), y = unit.y + 28 * Math.sin(unit.angle);
+  for (const s of world.structures || []) {
+    if (s.destroyed || s.team === unit.team) continue;
+    const r2 = s.attackRange ** 2;
+    if ((s.x - x) ** 2 + (s.y - y) ** 2 <= r2 &&
+        (s.x - unit.x) ** 2 + (s.y - unit.y) ** 2 > r2) return true;
+  }
+  return false;
 }
 
 function inLineOfFire({ x, y }, threats, trading = false) {
@@ -281,6 +292,7 @@ export class ArenaAI {
     const retreat = strat.target?.kind === 'fountain' || strat.target?.kind === 'withdraw';
     threats.escaping = retreat && nearLiveGun(mech.x, mech.y, threats);
     threats.strafing = strat.kiting || (strat.target?.kind === 'intercept' && !currentBasicAttack(mech).melee);
+    threats.waypoint = strat.waypoint;
     threats.home = retreat && strat.target.dist < 490 ? strat.target : null;
     if (retreat) {
       const rest = restPlan(world, mech, strat, threats);
@@ -288,13 +300,14 @@ export class ArenaAI {
     }
     // A screen on a safe retreat line can break pursuit. Never replace
     // the destination or steer a wounded beast back into a firing line.
-    const veil = threats.cover;
+    const breakingAway = retreat && !strat.target.home && strat.nearestOppDist < 560;
+    const veil = threats.cover || (breakingAway && shelterAhead(world, mech, threats.enemies, strat.desiredAngle));
     if (retreat && veil && !strat.target.home && !warned(veil, threats, false)) {
       const dx = veil.x - mech.x, dy = veil.y - mech.y;
       const bearing = Math.atan2(dy, dx);
-      if (dx * dx + dy * dy <= veil.radius ** 2) strat.silent = true;
+      if (dx * dx + dy * dy <= (veil.radius ?? veil.r) ** 2) strat.silent = true;
       else if (Math.cos(bearing - strat.desiredAngle) > .57 &&
-               (threats.escaping || !nearLiveGun(veil.x, veil.y, threats))) {
+               ((veil.kind === 'steam' && threats.escaping) || !nearLiveGun(veil.x, veil.y, threats))) {
         strat.desiredAngle = bearing;
         strat.silent = true;
       }
@@ -421,7 +434,8 @@ export class ArenaAI {
       : null;
     const rangedTarget = skills.siegeAim || focus || primaryTarget;
     const skillAim1 = skills.wantsS1 && (skills.siegeAim || skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
-      ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, canFlyOverWall(world, mech, skills.sk0), obstacles)
+      ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760,
+        skills.sk0.loft > 0 || canFlyOverWall(world, mech, skills.sk0), obstacles)
       : null;
     let skillDistance2 = null;
     let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
@@ -516,11 +530,14 @@ export class ArenaAI {
         !strat.kiting && !threats.bossAoes.length && !threats.sniperRays.length) {
       wait = { angle: attackAim ?? mech.angle, throttle: 0 };
     }
-    // Bots move along the actual turn, so brake on a sharp bend before
-    // taking the next safe segment. Player controls never wait to turn.
-    if (!wait && !isHuman && uncontested && strat.target?.rejoining && !crossing &&
-        Math.cos(steerInfo.angle - mech.angle) < .95) {
-      wait = { angle: steerInfo.angle, throttle: 0 };
+    // A bot walks along its current heading while turning. Take a gentle
+    // curve at speed, but pivot before reversing into another tower ring.
+    // Use the final footing, including a step away from the first gun.
+    if (!isHuman && uncontested && !crossing && (strat.target?.rejoining || wait?.throttle > 0)) {
+      const angle = wait?.angle ?? steerInfo.angle;
+      if (Math.cos(angle - mech.angle) < .55 && (strat.target?.rejoining || turningIntoFire(world, mech))) {
+        wait = { angle, throttle: 0 };
+      }
     }
     if (retreat) {
       // Keep the route when striking a pursuer. Do not dash back into

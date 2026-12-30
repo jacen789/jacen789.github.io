@@ -1,6 +1,6 @@
-import { nightInsects } from '../core/river-weather.js';
+import { nightInsects, snowCover, valleyWind } from '../core/river-weather.js';
 import { freshFire } from '../core/world-reactions.js';
-import { stubbleAt } from '../core/reeds.js';
+import { reedsAt, stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { drawRiverShoals, drawValleyLife } from './phenology.js';
 import { drawChannels, drawCurrents } from './river-current.js';
@@ -9,7 +9,7 @@ import { lineBlockedByWalls } from '../core/math.js';
 import { alertRadius } from '../core/wild-strike.js';
 import { hashCoords } from '../../../../shared/rng.js';
 import { lanePoint, laneProjection } from '../core/lanes.js';
-import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
+import { ARENA_TURRETS, LANES, LANE_PATHS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, hasWaterPath, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawPasses } from './mountain-passes.js';
 import { drawGardenBase, drawGardenRow, drawProp, drawRootStage, terrainSheet, passSheet } from './sprites.js';
@@ -79,12 +79,16 @@ function drawCascade(ctx, time, outlet) {
 function drawSurvey(ctx, world) {
   ctx.fillStyle = '#315951';
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-  ctx.lineWidth = 220;
   ctx.strokeStyle = '#81928a';
-  ctx.beginPath();
-  ctx.moveTo(190, WORLD_H - 190);
-  ctx.lineTo(WORLD_W - 190, 190);
-  ctx.stroke();
+  ctx.lineJoin = 'round';
+  for (const lane of LANES) {
+    const path = LANE_PATHS[lane];
+    ctx.lineWidth = 2 * laneHalfWidth(lane, path[0]);
+    ctx.beginPath();
+    ctx.moveTo(path[0].x, path[0].y);
+    for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+    ctx.stroke();
+  }
   ctx.beginPath();
   for (const p of RIVER_BANKS) ctx.lineTo(p.x, p.y);
   ctx.fillStyle = '#238993';
@@ -297,20 +301,23 @@ function drawLowReeds(ctx, b, patch, time, view) {
   ctx.restore();
 }
 
-function bankEdge(ctx, patch, local, distance, brush) {
+function bankEdge(ctx, patch, local, distance, field) {
+  const brush = !!field;
   const { x, y, r } = patch;
   const near = 1 - Math.abs(distance - r) / (brush ? 36 : 66);
   if (!(near > 0) || !local || local.dead) return;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(Math.atan2(local.y - y, local.x - x));
+  const facing = Math.atan2(local.y - y, local.x - x);
+  ctx.rotate(facing);
   ctx.globalAlpha *= Math.min(1, near * 2);
   // The two tips land exactly on the collision edge. The pigment and
   // the split end of each leaf stay on the inner bank.
   for (const side of [-1, 1]) {
+    const angle = side * Math.min(1.04, (brush ? 67 : 78) / r);
+    if (brush && reedsAt(field, x + r * Math.cos(facing + angle), y + r * Math.sin(facing + angle), patch)) continue;
     ctx.save();
-    // Leave room for a fully spread wing between the tips.
-    ctx.rotate(side * Math.min(1.04, (brush ? 67 : 78) / r));
+    ctx.rotate(angle);
     ctx.scale(1, side);
     if (brush) polygon(ctx, [r, 0, r - 3, 15, r - 18, 24, r - 13, 8],
       '#ddff9d', '#224731', 2.5);
@@ -326,38 +333,59 @@ function bankEdge(ctx, patch, local, distance, brush) {
 function drawFronds(ctx, row) {
   ctx.save();
   stand(ctx, row.x, row.y);
-  ctx.scale(row.size, row.size);
-  if (row.breeze) ctx.transform(1, 0, row.breeze, 1, 0, 0);
+  if (row.breeze) ctx.transform(1, 0, -row.breeze, 1, 0, 0);
+  ctx.scale(row.width, row.height);
   ctx.globalAlpha *= row.alpha;
-  drawGardenRow(ctx, row.palette, row.index);
+  drawGardenRow(ctx, row.palette, row.index, row.pack);
   ctx.restore();
 }
 
-function drawReeds(ctx, b, view, sky, bodies) {
+function drawReeds(ctx, b, view, field, bodies) {
+  const sky = field.weather;
   const { local, time, reduced } = view;
   const distance = local && !local.dead ? Math.hypot(local.x - b.x, local.y - b.y) : Infinity;
   const size = b.r / 90;
-  const palette = b.id % 2;
+  // The same patch looks the same when the camera returns. Adjacent
+  // roots vary independently without moving the shared cover edge.
+  const palette = hashCoords(b.x, b.y, 5) > .5 ? 1 : 0;
   const light = 1 - (sky?.night || 0) * .26;
-  const gust = sky?.condition === 'wind' ? sky.strength * .043 * Math.sin(time * 3.6 + b.x * .006) : 0;
+  const gust = valleyWind(sky, b.x, b.y) * (.083 + .037 * Math.sin(time * 3.6 + b.x * .006));
   const breeze = !reduced && time ? Math.sin(b.y + time * 1.75) * .022 + gust : 0;
   ctx.save();
   halo(ctx, b.x, b.y, b.r * 1.3, b.r * 1.3, '#09251d', .76);
   stand(ctx, b.x, b.y);
   ctx.globalAlpha *= light;
   if (bodies && drawGardenBase(ctx, palette, size)) {
+    const rows = view.layers?.fronds;
+    const pack = snowCover(sky);
+    const across = Math.max(0, Math.abs((local?.x ?? Infinity) - b.x) - b.r * .6);
     for (let index = 0; index < 7; index++) {
       const y = b.y + (index - 3) * 30 * size;
       // A stalk can lean over the next row. Soften only the neighbours
       // of our own feet. Hidden opponents cannot disturb these leaves.
-      const across = Math.max(0, Math.abs((local?.x ?? Infinity) - b.x) - b.r * .6);
       const near = distance < b.r + 90 ? Math.hypot(across, local.y - y) : Infinity;
       const alpha = light * (1 - .68 * Math.max(0, Math.min(1, (87 - near) / 62)));
-      bodies.push({ depth: y, draw: drawFronds, body: { x: b.x, y, size, palette, index, alpha, breeze } });
+      const key = b.id * 7 + index;
+      let layer = rows?.[key];
+      if (!layer) {
+        layer = { depth: y, draw: drawFronds, body: { index } };
+        if (rows) rows[key] = layer;
+      }
+      layer.depth = y;
+      const row = layer.body;
+      row.x = b.x;
+      row.y = y;
+      row.palette = palette;
+      row.width = hashCoords(b.x, b.y, 37 + index) > .5 ? -size : size;
+      row.height = size * (1 - .09 * pack) * (.82 + .29 * hashCoords(b.x, b.y, 52 + index));
+      row.pack = pack;
+      row.alpha = alpha;
+      row.breeze = breeze;
+      bodies.push(layer);
     }
   } else {
     // Keep a complete silhouette while either sheet is still loading.
-    if (breeze) ctx.transform(1, 0, breeze, 1, 0, 0);
+    if (breeze) ctx.transform(1, 0, -breeze, 1, 0, 0);
     ctx.globalAlpha *= 1 - .50 * Math.max(0, Math.min(1, (b.r + 20 - distance) / 42));
     if (!drawProp(ctx, palette, size)) {
       ctx.scale(b.r / 88, b.r * GROUND_SCALE / 88);
@@ -372,7 +400,7 @@ function drawReeds(ctx, b, view, sky, bodies) {
   }
   ctx.restore();
 
-  bankEdge(ctx, b, local, distance, true);
+  bankEdge(ctx, b, local, distance, field);
 
   // Fireflies emerge around the clump when the rain lets up. Their
   // places depend only on its roots, never on who's in cover.
@@ -508,7 +536,7 @@ export function drawFieldObjects(ctx, w, view, bodies) {
     if (!inView(b.x, b.y, 180)) continue;
     const patch = stubbleAt(w, b);
     if (patch) drawLowReeds(ctx, b, patch, time, view);
-    else drawReeds(ctx, b, view, w.weather, bodies);
+    else drawReeds(ctx, b, view, w, bodies);
   }
   for (const f of w.fountains) {
     if (inView(f.x, f.y, f.r + 110)) drawSpring(ctx, f, view);

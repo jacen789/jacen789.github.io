@@ -1,3 +1,4 @@
+import { snowCover } from '../core/river-weather.js';
 import { isAirborne } from '../core/beast-motion.js';
 import { isOnWater } from '../core/valley.js';
 
@@ -169,7 +170,7 @@ export function drawSnowTracks(ctx, view) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(Math.atan2(p.dy, p.dx));
-    ctx.globalAlpha *= sky.strength * (view.crowded ? .49 : .84) * (1 - age * age);
+    ctx.globalAlpha *= snowCover(sky) * (view.crowded ? .49 : .84) * (1 - age * age);
     drawPrint(ctx, p.shape, true);
     ctx.restore();
   }

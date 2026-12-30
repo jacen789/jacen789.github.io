@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HERO_ROSTER, MATCH_DAY_SECONDS, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { LANDMARKS, RANGE_NAMES, landmarkAt } from '../js/core/landmarks.js';
+import { FORD } from '../js/core/stone-ford.js';
 import { distToSegment } from '../js/core/math.js';
 import { occupant } from '../js/core/footing.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
@@ -24,7 +25,7 @@ test('all twenty animals land on free ground and the six sites keep their place 
     // the thunder beast faces the upstream stone joint from the bank.
     const dancer = hero.skill === 'dance';
     const site = dancer ? { x: 2050, y: 521 }
-      : hero.skill === 'pulse' ? { x: 306, y: 260 } : LANDMARKS[key];
+      : hero.skill === 'pulse' ? { x: FORD.x - 143, y: FORD.y - 118 } : LANDMARKS[key];
     if (hero.skill === 'pulse') assert.equal(key, 'mulberry');
     if (dancer) {
       assert.equal(key, 'grove');

@@ -1,5 +1,5 @@
 import { BEAST_SPACING, HEAD_R, currentBasicAttack } from '../core/constants.js';
-import { findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
+import { findNavNextWaypoint, GATE_ROUTE_MARGIN, siegeObstacles } from '../core/nav-graph.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { canTradeOutside, canTargetStructure, provokesTower, retreatBearing, towerCover, waitForCover } from '../core/siege.js';
@@ -22,20 +22,28 @@ export function routePastGate(world, unit, goal, state, threats) {
     gate = s;
     nearest = Math.hypot(dx, dy) - r;
   }
-  if (!gate) return;
-  if (nearest < HEAD_R + 5 || (state.exiting === gate && nearest < 42)) {
+  if (!gate) {
+    state.exiting = null;
+    return;
+  }
+  // After dodging a ground warning, a retreat needs room for a full
+  // turn before following the next tangent. Otherwise the next step
+  // can alternate between the gun's rim and the opposite side of it.
+  const margin = retreat ? BEAST_SPACING : BEAST_SPACING / 2;
+  const now = world.simTime || 0;
+  const corner = state.aroundGate;
+  const tangent = corner && corner.until > now &&
+    Math.hypot(corner.x - goal.x, corner.y - goal.y) <= 82;
+  if (nearest < (tangent ? GATE_ROUTE_MARGIN : margin / 2) || (state.exiting === gate && nearest < margin)) {
     state.exiting = gate;
     const away = Math.atan2(unit.y - gate.y, unit.x - gate.x);
-    return { angle: retreatBearing(world, gate, unit, away), throttle: 1 };
+    return { angle: retreatBearing(world, gate, unit, away, margin + 6), throttle: 1 };
   }
   state.exiting = null;
   const walls = siegeObstacles(world, unit, goal);
-  const corner = state.aroundGate;
-  const now = world.simTime || 0;
   let point = corner?.point;
-  if (!point || corner.walls !== walls || corner.until <= now ||
+  if (!tangent || corner.walls !== walls ||
       Math.hypot(point.x - unit.x, point.y - unit.y) < 21 ||
-      Math.hypot(corner.x - goal.x, corner.y - goal.y) > 82 ||
       lineBlockedByWalls(unit.x, unit.y, point.x, point.y, walls, HEAD_R - .01)) {
     point = findNavNextWaypoint(unit.x, unit.y, goal.x, goal.y, walls);
     if (point.blockedByWall && (!point.viaGraph ||

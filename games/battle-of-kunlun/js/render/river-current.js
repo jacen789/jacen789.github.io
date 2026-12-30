@@ -1,3 +1,4 @@
+import { hashCoords } from '../../../../shared/rng.js';
 import { WORLD_W, WORLD_H } from '../core/config.js';
 import { WATERCOURSES, flowingLength, flowStrength } from '../core/river-current.js';
 import { waterSealed } from '../core/water-surface.js';
@@ -98,18 +99,52 @@ export function drawChannels(ctx, w, view) {
 const foot = { x: 0, y: 0 };
 const blade = [-11, 0, -5, -4, 1, -5, 8, -1, 4, 2, -3, 3];
 const vein = [-10, 0, 5, -1, 1, -4];
+// A broken seam of foam marks the submerged lip. No spray crosses
+// a dam and only the travelling leaves indicate the way downstream.
+function whitewater(ctx, w, c, view, flow) {
+  const t = view.reduced ? 0 : view.time;
+  const intensity = Math.abs(flow);
+  const sign = flow < 0 ? -1 : 1;
+  ctx.save();
+  const opacity = ctx.globalAlpha;
+  for (const s of c.segments) {
+    if (s.drop < .55 || !view.inView(s.x, s.y, 100)) continue;
+    ctx.beginPath();
+    for (let i = 0; i < 13; i++) {
+      const seed = hashCoords(i, s.from, 8);
+      const f = (t * (1.1 + seed * .6) + hashCoords(i, s.from, 23)) % 1;
+      const v = (i - 6 + seed - .5) * s.width * .134;
+      const u = (.44 + sign * (f - .39) * .65 + .31 * (seed - .5)) * s.length;
+      foot.x = s.x + s.dx * u - s.dy * v;
+      foot.y = s.y + s.dy * u + s.dx * v;
+      if (waterSealed(w, foot)) continue;
+      const r = (1 + seed * seed * 6) * (1 - Math.abs(2 * f - 1));
+      const along = r * (.36 + seed * .6) * sign;
+      ctx.moveTo(foot.x - s.dy * r, foot.y + s.dx * r);
+      ctx.lineTo(foot.x + s.dx * along, foot.y + s.dy * along);
+      if (seed > .64) ctx.lineTo(foot.x + s.dy * r * .67, foot.y - s.dx * r * .67);
+    }
+    ctx.globalAlpha = opacity * (.18 + intensity * .64) * s.drop;
+    stroke(ctx, 6, '#a9eee53a');
+    stroke(ctx, 1.55, '#dbffffc7');
+  }
+  ctx.restore();
+}
+
 function crests(ctx, w, c, wet, flow, view, chart) {
   const sign = Math.sign(flow);
   const gap = chart ? 216 : 179;
   const t = chart || view.reduced ? 0 : view.time;
   const first = ((t * sign * 68 + gap * (c.bit ? .81 : .37)) % gap + gap) % gap;
   let index = 0;
-  for (let d = first; d < wet; d += gap) {
-    while (index < c.segments.length - 1 && c.points[index + 1].distance < d) index++;
+  for (let elapsed = first; elapsed < c.travel; elapsed += gap) {
+    while (index + 1 < c.segments.length && c.segments[index + 1].start < elapsed) index++;
     const s = c.segments[index];
-    const u = d - s.from;
+    const u = (elapsed - s.start) * s.pace;
+    const d = s.from + u;
+    if (d >= wet) break;
     const dx = sign * s.dx, dy = sign * s.dy;
-    const across = chart ? 0 : Math.sin(d * .013) * c.radius * .31;
+    const across = chart ? 0 : Math.sin(d * .013) * s.width * .31;
     foot.x = s.x + s.dx * u - s.dy * across;
     foot.y = s.y + s.dy * u + s.dx * across;
     if (!chart && (!view.inView(foot.x, foot.y, 42) || waterSealed(w, foot))) continue;
@@ -153,6 +188,7 @@ export function drawCurrents(ctx, w, view, chart = false) {
       trace(ctx, c, wet);
       stroke(ctx, c.radius * 2, '#5ac7c4');
     }
+    if (view && c.main) whitewater(ctx, w, c, view, flow);
     if (flow && (view || chart)) crests(ctx, w, c, wet, flow, view, chart);
   }
   ctx.restore();

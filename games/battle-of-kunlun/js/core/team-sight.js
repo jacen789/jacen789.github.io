@@ -1,10 +1,10 @@
 import { hiddenFrom } from './observations.js';
 import { isNight } from './river-weather.js';
 import { coverAt, litGround, lightRadius } from './world-reactions.js';
-import { isOnWater } from './water-surface.js';
+import { isOnWater, mistDepth } from './water-surface.js';
 import { SKILL_CONFIG } from './config.js';
 import { inBloomLight } from './landmarks.js';
-import { lineBlockedByWalls } from './math.js';
+import { sightBlocked } from './math.js';
 
 export { hiddenFrom };
 
@@ -45,6 +45,7 @@ export function pilotSight(sky, subject, world, team) {
   }
   const reach = landSight(sky);
   if (!hero || !world || !sky.strength || (sky.condition !== 'storm' && sky.condition !== 'mist')) return reach;
+  if (sky.condition === 'mist') return reach - (reach - waterSight(sky)) * mistDepth(world, subject);
   return isOnWater(world, subject) ? waterSight(sky) : reach;
 }
 
@@ -53,7 +54,7 @@ export function pilotSight(sky, subject, world, team) {
 function clearRay(observer, radius, world, point) {
   const dx = point.x - observer.x, dy = point.y - observer.y;
   return dx * dx + dy * dy <= radius * radius &&
-    !lineBlockedByWalls(observer.x, observer.y, point.x, point.y, world.obstacles);
+    !sightBlocked(observer.x, observer.y, point.x, point.y, world.obstacles);
 }
 
 export function visitObservers(world, team, visit, subject) {
@@ -103,13 +104,13 @@ export function nearbyScout(world, body, cover, team) {
     if (team < 0 ? !scout.alive : scout.dead || scout.team !== team) continue;
     if (((scout.x - cover.x) ** 2 + (scout.y - cover.y) ** 2 <= radius * radius ||
         (scout.x - body.x) ** 2 + (scout.y - body.y) ** 2 <= 180 ** 2) &&
-        !lineBlockedByWalls(scout.x, scout.y, body.x, body.y, world.obstacles)) return true;
+        !sightBlocked(scout.x, scout.y, body.x, body.y, world.obstacles)) return true;
   }
   if (cover.kind === 'steam' && team >= 0) {
     for (let i = 0; i < world.minions?.length; i++) {
       const u = world.minions[i];
       if (u.team === team && u.alive && (u.x - body.x) ** 2 + (u.y - body.y) ** 2 <= 180 ** 2 &&
-          !lineBlockedByWalls(u.x, u.y, body.x, body.y, world.obstacles)) return true;
+          !sightBlocked(u.x, u.y, body.x, body.y, world.obstacles)) return true;
     }
   }
   return false;

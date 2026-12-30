@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_TURRETS, ARENA_BUSHES, HERO_ROSTER, HEAD_R, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
+import { ARENA_TURRETS, ARENA_BUSHES, HERO_ROSTER, HEAD_R, WORLD_W, WORLD_H, isInRiver,
+  bedHeight, groundHeight, riverWidth, RIVER_STEPS } from '../js/core/constants.js';
+import { fieldMix } from '../js/audio/valley-sound.js';
 import { WATERCOURSES, flowingLength } from '../js/core/river-current.js';
 import { updateMatchWeather } from '../js/core/river-weather.js';
 import { currentStride, isOnWater } from '../js/core/water-surface.js';
@@ -55,6 +57,44 @@ test('four wet bends stay outside gate fire, four shorter outlets cross a seam a
     }
     assert.equal(underFire, !!c.bit);
   }
+});
+
+test('both rivers have narrow, loud drops, slack shoulders and a slower broad pool', () => {
+  const w = { weather: at(45), zones: [] };
+  const races = WATERCOURSES.filter(c => c.main);
+  const top = (c, faster) => c.segments.reduce((a, b) => (a.pace > b.pace) === faster ? a : b);
+  const atStep = (s, across = 0) => ({
+    x: s.x + s.length * s.dx * .5 - s.dy * across,
+    y: s.y + s.length * s.dy * .5 + s.dx * across,
+  });
+  const speed = (s, p = atStep(s)) => currentStride(w, p, s.dx, s.dy);
+  assert.equal(races.length, RIVER_STEPS.length * 2);
+  for (const c of races) {
+    const drop = top(c, true);
+    assert.ok(drop.drop > .75 && speed(drop) > 1.33);
+    const near = atStep(drop, drop.width * .84);
+    const far = atStep(drop, drop.width + 8);
+    assert.ok(isOnWater(w, near) && isOnWater(w, far));
+    assert.ok(speed(drop, near) > 1 && speed(drop, near) < speed(drop));
+    assert.equal(speed(drop, far), 1);
+    const p = atStep(drop);
+    w.zones.push({ kind: 'bank', ...p, radius: 42, delay: 0, life: 4 });
+    assert.equal(speed(drop, p), 1);
+    w.zones.length = 0;
+    const peak = speed(drop);
+    w.weather = at(48);
+    assert.ok(speed(drop) < peak && speed(drop) > 1.1);
+    w.weather = at(45);
+    if (c.length < 500) continue;
+    const pool = top(c, false);
+    assert.ok(pool.width > drop.width && speed(pool) + .07 < speed(drop));
+    assert.ok(fieldMix(w, atStep(drop)).river > fieldMix(w, atStep(pool)).river);
+  }
+  for (const u of RIVER_STEPS) {
+    assert.ok(bedHeight(u + 100) > bedHeight(u - 100) + 25);
+    assert.ok(riverWidth(u) < riverWidth(975) * .6);
+  }
+  assert.ok(groundHeight(327, 3093) > groundHeight(838, 1835) + 120);
 });
 
 test('the same breach transmits water and thunder in either direction until a bank, repair or ebb', () => {
@@ -158,7 +198,7 @@ test('a bot can lean into a faster bend, but not into fire, across a visible dam
   for (const team of [0, 1]) {
     const w = new SimulationWorld();
     const u = w.startSolo({ heroIdx: 6, team });
-    Object.assign(u, teamPoint(490, 1330, team));
+    Object.assign(u, teamPoint(514, 1341, team));
     w.mechs = [u];
     w.weather = at(45);
     const desired = team ? 0 : Math.PI;

@@ -6,7 +6,7 @@ import { isNight } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
-import { ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, BOSS_ROAM_RADIUS, HEAD_R, SKILL_CONFIG, SKILL_TYPES, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN } from './constants.js';
+import { ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, BOSS_ROAM_RADIUS, HEAD_R, SKILL_CONFIG, SKILL_TYPES, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN } from './constants.js';
 import { clamp, closestPointOnSegment, lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
 import { getMechTier } from './roster.js';
 
@@ -296,21 +296,7 @@ export function dashEnd(world, unit, angle, range, skill, preview = false) {
   return end;
 }
 
-// Projectiles remain on their real ground ray. The sprite and its
-// cast shadow use this altitude, including on a remote player's screen.
-export function projectileHeight(shot) {
-  if (Number.isFinite(shot.height)) return shot.height;
-  const t = clamp((shot.dist || 0) / Math.max(1, shot.maxRange || 500), 0, 1);
-  if (shot.ownerIdx === STONE_SOURCE) {
-    // Throw from the raised hand. A short skip starts and ends on
-    // the surface and has a lower apex under the same gravity.
-    const release = shot.skipped ? 7 : 39;
-    const seconds = (shot.maxRange || 0) / (shot.speed || (shot.skipped ? STONE_SKIP_SPEED : STONE_SPEED));
-    return release * (1 - t) + 7 * t + 960 * seconds * seconds * t * (1 - t);
-  }
-  const rise = shot.style === 'fireball' ? 98 : shot.wallPierce ? 46 : shot.style === 'claw' ? 5 : 16;
-  return 24 + rise * 4 * t * (1 - t);
-}
+export { projectileHeight } from './flight.js';
 
 // Taps have no distance. A drag has a world-space length, even when
 // crossing a river changes the maximum between preview and release.

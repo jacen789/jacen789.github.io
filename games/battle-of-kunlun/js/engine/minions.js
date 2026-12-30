@@ -8,11 +8,11 @@ import { shareExperience } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
 import {
   MATCH_DAY_SECONDS, COMBAT_DEPTH_CONFIG, STONE_SOURCE, STONE_SPEED, ARENA_OBSTACLES, ARENA_TURRETS,
-  HEAD_R, laneHalfWidth, LANES, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, MINION_STRIKE_SECONDS,
+  HEAD_R, LANES, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, MINION_STRIKE_SECONDS,
   TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W,
 } from '../core/constants.js';
-import { canMarchFast, canSiegeFrom, lanePoint, laneProjection, MARCH_SPEED, openRoadSpeed } from '../core/lanes.js';
-import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, solveBallisticIntercept } from '../core/math.js';
+import { canMarchFast, canSiegeFrom, lanePoint, laneProjection, MARCH_SPEED, onLane, openRoadSpeed } from '../core/lanes.js';
+import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, sightBlocked, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getFrostRadius, holdsGround } from '../core/valley.js';
 
@@ -92,7 +92,9 @@ function skirtSolidBodies(world, unit, moveDirX = 0, moveDirY = 0) {
     const minD = br + rad;
     const dx = unit.x - bx, dy = unit.y - by;
     const d2 = dx * dx + dy * dy;
-    if (d2 >= minD * minD) return false;
+    // The sweep already placed a knocked soldier exactly on contact.
+    // Roundoff here must not turn one team's impact into a sidestep.
+    if (d2 >= minD * minD - 1e-6) return false;
     const d = Math.sqrt(d2);
     let nx, ny;
     if (d > 1e-4) {
@@ -266,6 +268,17 @@ export function nearestMinion(world, caster, range) {
 
 const heroReach = unit => unit.ranged ? 234 : 84;
 
+const throwProbe = { ownerIdx: STONE_SOURCE, maxRange: 0 };
+function blockedStrike(world, unit, x, y) {
+  if (!lineBlockedByWalls(unit.x, unit.y, x, y, world.obstacles)) return false;
+  if (!unit.ranged || sightBlocked(unit.x, unit.y, x, y, world.obstacles)) return true;
+  const angle = Math.atan2(y - unit.y, x - unit.x);
+  const d = Math.hypot(x - unit.x, y - unit.y);
+  if (d > heroReach(unit)) return true;
+  throwProbe.maxRange = windReach(world.weather, unit, angle, d);
+  return raycastWallHit(unit.x, unit.y, angle, throwProbe.maxRange, world.obstacles, 7 * .45, null, throwProbe).hit;
+}
+
 // A recent attack on this file or a nearby ally takes priority over a
 // routine clash. Limit an intercept from its origin, not a moving leash.
 function findIntruder(world, unit, occupied) {
@@ -283,7 +296,7 @@ function findIntruder(world, unit, occupied) {
     if (occupied && !hostile) continue;
     const score = d2 - (hostile ? 400 ** 2 : 0);
     if (score >= best || world.isMechStealthedFrom?.(hero, unit.team) ||
-        lineBlockedByWalls(unit.x, unit.y, hero.x, hero.y, world.obstacles)) continue;
+        blockedStrike(world, unit, hero.x, hero.y)) continue;
     if (d2 > reach * reach) {
       if (unit.regroupUntil > world.simTime || unit.pushTime > 0) continue;
       const limit = reach + (hostile ? MINION_INTERCEPT_LIMIT - 3 : 72);
@@ -292,9 +305,8 @@ function findIntruder(world, unit, occupied) {
       const end = { x: unit.x + dx * fraction, y: unit.y + dy * fraction };
       // The wider paving at a tower is for rounding the pad. A
       // challenge from the jungle must leave both feet on the road.
-      const curb = laneHalfWidth(unit.lane, end) - unit.r;
       if ((end.x - from.x) ** 2 + (end.y - from.y) ** 2 > MINION_INTERCEPT_LIMIT ** 2 + 1e-6 ||
-          laneProjection(end, unit.lane).offsetSq > curb * curb ||
+          !onLane(unit.lane, end, -unit.r) ||
           lineBlockedByWalls(unit.x, unit.y, end.x, end.y, world.obstacles, unit.r)) continue;
     }
     best = score;
@@ -348,7 +360,7 @@ function throwLaneStone(world, unit, target) {
     const pace = Math.min(250, target.lastSpeed);
     const aim = solveBallisticIntercept(unit.x, unit.y, target.x, target.y,
       target.dirX * pace, target.dirY * pace, speed, .38);
-    if (!lineBlockedByWalls(unit.x, unit.y, aim.x, aim.y, world.obstacles)) {
+    if (!blockedStrike(world, unit, aim.x, aim.y)) {
       unit.hitX = clamp(aim.x, 0, WORLD_W);
       unit.hitY = clamp(aim.y, 0, WORLD_H);
     }

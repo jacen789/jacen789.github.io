@@ -15,6 +15,21 @@ export function stubbleAt(world, root, viewer) {
   return null;
 }
 
+// Overlapping leaves are one continuous edge, but the roots recover
+// independently. Use the nearest live root to test local discovery.
+export function reedsAt(world, x, y, except = null) {
+  const bushes = world.bushes || ARENA_BUSHES;
+  let nearest = Infinity, cover = false;
+  for (let i = 0; i < bushes.length; i++) {
+    const b = bushes[i];
+    const d = (x - b.x) ** 2 + (y - b.y) ** 2;
+    if (d > b.r * b.r || d >= nearest || b === except || stubbleAt(world, b)) continue;
+    nearest = d;
+    cover = b;
+  }
+  return cover;
+}
+
 // Burn the clump containing the foot of the fire. Splash damage on
 // the fringe cannot ignite a second clump, or fire across a mountain.
 export function dryReeds(world, foot, viewer) {

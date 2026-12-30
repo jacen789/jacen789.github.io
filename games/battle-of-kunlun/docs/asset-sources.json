@@ -7,10 +7,13 @@
     }
   },
   "kunlun-relief": {
-    "source": "原创山体和树木模型的深度投影，含八处开山断面，投影程序与原网格收录在山体遮挡工程包中",
+    "source": "原创山石树木模型与八道开口的可见深度。使用同一相机在局部地表上投影。",
     "review": "核对原始网格、两种山墙状态与发布数据摘要",
     "files": {
-      "games/battle-of-kunlun/art/relief.json": "39247512b873c4cda3a58fcf019de0f0f020ffdb0c99844810474cfe4f2dd5df"
+      "games/battle-of-kunlun/art/relief.json": "42e6160290e7b409cfe597db2a90ed80db97a6f5d1288e0f3aec8ac96490b982"
+    },
+    "reference": {
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
     }
   },
   "kunlun-valley-models": {
@@ -128,10 +131,10 @@
     "source": "地图预览 · 来自战场谷地",
     "review": "已对照构图，保留缩放与压缩记录",
     "reference": {
-      "art/valley.webp": "56e37e5a0d4f5b3b15ade9ce9ed0da527c0d756bd1f8f6c27b87fb04a268baad"
+      "art/valley.webp": "73ac45dbf58e6b03f97668834c7680e50f7b70917af039807171e095256552ab"
     },
     "files": {
-      "portal/images/valley.webp": "d045b41bd5cad3b0a20745725f9d3056619335aff7065b3b8742ebaed9e6d0fd"
+      "portal/images/valley.webp": "db7738d84bf4a340357ea8a5a25a1d10d8936e2fd492968bdd46032623267eec"
     }
   },
   "portrait-art": {
@@ -207,20 +210,21 @@
   },
   "field-sound": {
     "source": "按水面、振动、碎石、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。程序合成与混音代码为自有，风、雷和踏雪拟音另列。",
-    "review": "保留算法与种子，核对项目代码的发布授权。跟随镜头只改变听点和混音，不增加外部声源。",
+    "review": "水声随高度差、水位与听点改变，背风面收弱谷风。核对发布授权，未增加外部声源。",
     "files": {
       "games/battle-of-kunlun/js/audio/field-samples.js": "4bc0e66ec155444bd7e1cdf2b3d1c12532bf304745eb4c815131a60b09f526b6",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "adafeda2cad4f517d1714b55309d4246fa70ee0dedd78edec737fd388a91cd13"
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "e98482dd5f4c07632165093e4e4be6542ac6167f94abf7ec2ca4d9c571d49c81"
     }
   },
   "kunlun-regions": {
-    "source": "谷地石脉、草木、祭山遗迹与扶桑。在昆仑建模工程上按本作地图和古籍意象重新生成。",
+    "source": "原创 Blender 地形、阶地与河床，含崖道、招摇林径、石脉、林冠、祭山遗迹与扶桑。延续本作山谷建模工程。",
     "review": "保留三维脚本、输入地图、实际导出和前景遮挡投影。镜头与碰撞使用同一套世界坐标。",
     "reference": {
-      "kunlun-regions.zip": "c9e6e4a70f019ddce34f3953cf39f242af0a4177f0c04e0ce58a73a7923c65d0"
+      "kunlun-regions.zip": "c9e6e4a70f019ddce34f3953cf39f242af0a4177f0c04e0ce58a73a7923c65d0",
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
     },
     "files": {
-      "games/battle-of-kunlun/art/valley.webp": "56e37e5a0d4f5b3b15ade9ce9ed0da527c0d756bd1f8f6c27b87fb04a268baad"
+      "games/battle-of-kunlun/art/valley.webp": "73ac45dbf58e6b03f97668834c7680e50f7b70917af039807171e095256552ab"
     }
   },
   "mountain-recordings": {
@@ -255,23 +259,25 @@
     }
   },
   "kunlun-passes": {
-    "source": "沿用本作昆仑场景的原始几何和材质，用 Blender 为八处山脊分别建造含矿石的断面与通行后的两端。",
+    "source": "以本作新山势和壁厚为准，为八条石脉建造可切换的完整面和矿石断面。",
     "review": "保留模型源码、输入、全图与轮廓提取脚本。贴图用同一正交相机渲染，半径与通行逻辑另作验证。",
     "reference": {
-      "kunlun-passes.zip": "bf600b063b630ca948a4f360fd5a1ef07481af8eb976af3cf133301beae65b9e"
+      "kunlun-passes.zip": "bf600b063b630ca948a4f360fd5a1ef07481af8eb976af3cf133301beae65b9e",
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
     },
     "files": {
-      "games/battle-of-kunlun/art/passes.webp": "7456f7959b9396f662413bec67b0815e80002c04c5217f515aa8dc8c816ad220"
+      "games/battle-of-kunlun/art/passes.webp": "dff1b0620f3c24d5ab35e64ecf0e5ae3a4b27e73f67575b4a7141ad3b019cdcc"
     }
   },
   "kunlun-snowpack": {
-    "source": "依据本作山谷和八处石脉的两种建模状态，使用 Blender Cycles 从原始网格的坡度、高度和材质生成透明雪盖。",
+    "source": "依据重建山谷的地势、材质、坡度、树冠和山口两种状态，使用 Blender Cycles 生成透明雪盖。",
     "review": "保留三维建模源文件、两次正交投影和打包脚本。核对林冠、石壁、水面及可通行的缺口。",
     "reference": {
-      "kunlun-snowpack.zip": "9391f507ab4d26759ef1719becaabe0d2799eb0597169ab8e02508092d024212"
+      "kunlun-snowpack.zip": "9391f507ab4d26759ef1719becaabe0d2799eb0597169ab8e02508092d024212",
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
     },
     "files": {
-      "games/battle-of-kunlun/art/frost.webp": "972db8fb5dd10ca8971fe4246c2115623c45b23fc9d1272b791b8ad2d64a4714"
+      "games/battle-of-kunlun/art/frost.webp": "91e708eac5c8077bb62f5f9682f624a705f9cc74ce65f6e9148cb97856dbeeb2"
     }
   },
   "kunlun-weather": {

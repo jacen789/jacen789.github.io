@@ -10,6 +10,7 @@ import {
   HERO_ROSTER,
   HEAD_R,
   SKILL_CONFIG,
+  STONE_SOURCE,
   MECH_BASE_SPEED,
   TEAM_BLUE,
   WORLD_H,
@@ -109,7 +110,8 @@ export function shotOrigin(caster, angle, basic = false) {
 export function shotEnd(world, start, angle, range, radius, wallPierce, margin = 12, casterTeam = null) {
   const ray = clampRayEnd(start.x, start.y, angle, range, WORLD_W, WORLD_H, margin);
   const solid = wallPierce ? null : world.obstacles || ARENA_OBSTACLES;
-  const path = raycastWallHit(start.x, start.y, angle, ray.len, solid, radius * .45);
+  const flight = start.loft || start.ownerIdx === STONE_SOURCE ? start : null;
+  const path = raycastWallHit(start.x, start.y, angle, ray.len, solid, radius * .45, null, flight);
   // Basic shots and the fish’s fan stop on opposing buildings.
   if (casterTeam == null || !world.structures?.length) return path;
   const buildings = world.structures.filter(s => !s.destroyed && s.team !== casterTeam);
@@ -124,7 +126,7 @@ export function volleyPath(world, caster, skill, angle, index, count, range) {
   if (!skill.focus) {
     const bearing = normalizeAngle(angle + offset * (skill.spread || SKILL_CONFIG.barrageSpread));
     return {
-      ...shotOrigin(caster, angle, skill.basic), angle: bearing,
+      ...shotOrigin(caster, angle, skill.basic), angle: bearing, loft: skill.loft,
       range: skill.windborne ? windReach(world.weather, caster, bearing, range) : range,
     };
   }

@@ -1,7 +1,7 @@
 import { passSide } from '../core/mountain-passes.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { windReach } from '../core/river-weather.js';
-import { canFlyOverWall, planCast } from '../core/skill-targeting.js';
+import { canFlyOverWall, planCast, shotEnd, volleyPath } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, needsTowerShield, provokesTower, towerCover } from '../core/siege.js';
 import { planArt } from '../core/art-targets.js';
 import { chooseOpening } from './duel-tactics.js';
@@ -11,6 +11,7 @@ import {
   ARENA_OBSTACLES,
   BEAST_SPACING,
   DEFAULT_HERO_IDX,
+  HEAD_R,
   HERO_KITS,
   HERO_ROSTER,
   TEAM_BLUE,
@@ -179,6 +180,20 @@ export function pressureAngle(world, self, focus, threats, skill, aim, distance)
   return option;
 }
 
+// Only a visible opponent reaches this check. An arc that clears a
+// stone near its apex may hit the very same stone at point-blank range.
+function clearsCrest(world, unit, skill, aim, distance) {
+  if (!skill.loft) return false;
+  const range = Math.round(skill.range * getMechTier(unit).scale);
+  const count = skill.count || 1;
+  for (let i = 0; i < count; i++) {
+    const p = volleyPath(world, unit, skill, aim, i, count, range);
+    const end = shotEnd(world, p, p.angle, p.range, skill.radius, false);
+    if (!end.hit || end.dist >= distance - HEAD_R) return true;
+  }
+  return false;
+}
+
 export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle, stance = 'balanced') {
   const cds = self.skillCooldowns || [0, 0, 0];
   const cd0 = cds[0] ?? 99;
@@ -244,7 +259,7 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
           return true;
         }
         if (!nearestOpp || nearestOpp.intangible) return false;
-        if (!pierces && oppBlocked) return false;
+        if (!pierces && oppBlocked && !clearsCrest(world, self, sk, oppAngle, nearestOppDist)) return false;
         const reach = sk.windborne ? windReach(world.weather, self, oppAngle, sk.range) : sk.range;
         const maxR = (reach || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
         const coneTol = Math.max(0.24, (sk.spread || 0.2) * 0.95 + 0.22);

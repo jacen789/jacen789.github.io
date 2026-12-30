@@ -1,4 +1,4 @@
-import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_PATHS, TEAM_RED, laneHalfWidth } from './constants.js';
+import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_HALF_LIMIT, LANE_PATHS, TEAM_RED, middleHalfWidth } from './constants.js';
 import { clamp } from './math.js';
 
 export const MARCH_SPEED = 148;
@@ -37,7 +37,11 @@ function segments(path) {
     const divisor = 1 + a.dx * b.dx + a.dy * b.dy;
     return { x: -(a.dy + b.dy) / divisor, y: (a.dx + b.dx) / divisor };
   });
-  return edges.map((edge, i) => ({ ...edge, start: normals[i], end: normals[i + 1] }));
+  return edges.map((edge, i) => {
+    const start = normals[i], end = normals[i + 1];
+    const tangent = n => n.x * edge.dx + n.y * edge.dy;
+    return { ...edge, start, end, entry: tangent(start), exit: tangent(end) };
+  });
 }
 const paths = Object.fromEntries(LANES.map(id => [id, segments(LANE_PATHS[id])]));
 
@@ -50,7 +54,9 @@ export function laneLength(lane) {
 export function lanePoint(lane, team, along, across = 0) {
   const distance = clamp(team === TEAM_RED ? laneLength(lane) - along : along, 0, laneLength(lane));
   const edges = paths[lane];
-  const seg = edges.find(e => distance <= e.b.distance) || edges[edges.length - 1];
+  let i = 0;
+  while (i < edges.length - 1 && distance > edges[i].b.distance) i++;
+  const seg = edges[i];
   const offset = team === TEAM_RED ? -across : across;
   const d = distance - seg.a.distance;
   const t = d / seg.length;
@@ -74,19 +80,35 @@ export function laneProjection(point, lane, team) {
   return { along: team === TEAM_RED ? laneLength(lane) - distance : distance, offsetSq };
 }
 
-// A foot touching the curb is on the road. Fields that change water
-// and shots that pass through walls do not change the road underneath.
-export function onTowerRoad(target, origin) {
-  const lane = (target.worldActor ?? target).lane;
-  if (!origin || !paths[lane]) return false;
-  const point = origin.worldActor ?? origin;
-  const reach = laneHalfWidth(lane, point) + HEAD_R;
-  return laneProjection(point, lane).offsetSq <= reach * reach + 1e-8;
+// Reverse lanePoint's mitred offset. At an outside corner the nearest
+// centreline point is the vertex, even for a foot still on the paving.
+// Measure between the same two cross sections as the marching files.
+export function onLane(lane, point, pad = 0) {
+  const limit = LANE_HALF_LIMIT[lane] + 1e-8;
+  for (const seg of paths[lane]) {
+    const x = point.x - seg.a.x, y = point.y - seg.a.y;
+    const across = y * seg.dx - x * seg.dy;
+    const edge = Math.abs(across) - pad;
+    if (edge > limit) continue;
+    const d = x * seg.dx + y * seg.dy - seg.entry * across;
+    const run = seg.length + (seg.exit - seg.entry) * across;
+    if (d < -1e-8 || d > run + 1e-8 || run <= 0) continue;
+    if (lane !== 'mid') return true;
+    const along = seg.length * d / run;
+    if (edge <= middleHalfWidth(seg.a.x + along * seg.dx, seg.a.y + along * seg.dy) + 1e-8) return true;
+  }
+  return false;
 }
 
-// Each tower sits on a straight stretch of its road. Find the two
-// crossings on the firing circle using the same curb as a real shot.
-// Hosts and rotated views share the unrotated, immutable geometry.
+// A foot touching the curb is on the road. Opening the adjacent
+// mountain does not give an attacker a new firing platform.
+export function onTowerRoad(target, origin) {
+  const lane = (target.worldActor ?? target).lane;
+  return !!(origin && paths[lane] && onLane(lane, origin.worldActor ?? origin, HEAD_R));
+}
+
+// Follow both approaches around the actual bends to find the two
+// firing arcs. Hosts and rotated views use the same world coordinates.
 const entrances = new WeakMap();
 export function towerRoadArcs(tower) {
   const s = tower.worldActor ?? tower;
@@ -97,8 +119,7 @@ export function towerRoadArcs(tower) {
     const r = s.attackRange;
     function curb(axis, sign) {
       let lo = 0, hi = Math.PI / 2;
-      // At the outer side towers, the 65° approach clears the curb
-      // by less than .01 world units. Resolve even that narrow edge.
+      // Resolve the narrow sliver where a foot touches both edges.
       for (let i = 0; i < 22; i++) {
         const mid = (lo + hi) / 2;
         const a = axis + mid * sign;

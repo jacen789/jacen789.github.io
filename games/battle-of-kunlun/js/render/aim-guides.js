@@ -15,7 +15,7 @@ import {
   currentEnd, fireSteps, getSkillAimSpec, isMechIntangible,
   launchEchoes, planCast, shotEnd, steerEcho, volleyPath,
 } from '../core/skill-targeting.js';
-import { dashEnd, hasLandingImpact, isOnWater, predictKnockback, pulseStrength } from '../core/valley.js';
+import { GROUND_SCALE, RISE_SCALE, projectileHeight, dashEnd, hasLandingImpact, isOnWater, predictKnockback, pulseStrength } from '../core/valley.js';
 import { ALLY, enemyColor, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, stand } from './space.js';
 
 // A protected tower can lie between the archer and a valid target.
@@ -35,6 +35,28 @@ function markTowerGuard(ctx, world, pilot, start, end, skill, radius) {
     beam(ctx, -10, -1, 10, -1, '#ffc59c', 5, 1);
     ctx.restore();
   }
+}
+
+// The faint line is the footprint. Project the clipped parabola above it;
+// the world transform is inverted for the team looking the other way.
+const ARC_DASH = [7, 6];
+function loftGuide(ctx, start, end, color, team) {
+  const scale = (team === TEAM_RED ? -1 : 1) * RISE_SCALE / GROUND_SCALE;
+  const a = projectileHeight(start, 0);
+  const b = projectileHeight(start, end.dist);
+  const control = 2 * projectileHeight(start, end.dist * .5) - (a + b) * .5;
+  beam(ctx, start.x, start.y, end.x, end.y, color, 3, .42);
+  ctx.save();
+  ctx.setLineDash(ARC_DASH);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y - a * scale);
+  ctx.quadraticCurveTo((start.x + end.x) / 2, (start.y + end.y) / 2 - control * scale,
+    end.x, end.y - b * scale);
+  ctx.lineTo(end.x, end.y);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function volley(ctx, world, pilot, spec, sk, angle, view) {
@@ -57,6 +79,7 @@ function volley(ctx, world, pilot, spec, sk, angle, view) {
     if (sk.focus && i === Math.floor(count / 2)) focusVisible = end.dist >= sk.focus;
     const width = sk.basic ? 6 : count === 1 ? 14 : sk.focus ? 5 : 7;
     if (hunting) swoopTracks(ctx, start, end, radius, SELF);
+    else if (sk.loft) loftGuide(ctx, start, end, spec.color, pilot.team);
     else beam(ctx, start.x, start.y, end.x, end.y, spec.color, width, sk.basic ? .6 : .8);
     // Show one guard mark even when several feathers strike the same tower.
     const centre = i === Math.floor(count / 2);

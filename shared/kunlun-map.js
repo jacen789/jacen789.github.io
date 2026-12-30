@@ -6,12 +6,57 @@ export const TEAM_RED = 1;
 
 // u follows the river NW -> SE, v is across it. Odd bends and even widths
 // keep the two approaches identical under a half turn.
-export function riverBend(u) {
+// The stone crossing sits upstream of the fish pool. Carry its bank
+// profile around the bend, easing into both the lair and the cascade.
+function channel(u) {
+  const d = Math.abs(u);
+  if (d < 1200 || d > 2490) return u;
+  const t = Math.min(1, (d - 1200) / 415, (2490 - d) / 468);
+  return u + Math.sign(u) * 85 * t * t * (3 - 2 * t);
+}
+
+export function riverBend(along) {
+  const u = channel(along);
   return 65 * Math.sin(u / 205) + 24 * Math.sin(u / 91);
 }
 
-export function riverWidth(u) {
-  return 138 + 28 * Math.cos(u / 146) + 16 * Math.cos(u / 53);
+// The two pools have a broad shelf. Water then squeezes between the
+// rock teeth at the lip. The renderer and the current use the same section.
+function shoulder(v) {
+  const t = Math.max(0, 1 - Math.abs(v));
+  return t * t * (3 - 2 * t);
+}
+
+export function riverWidth(along) {
+  const u = channel(along), d = Math.abs(along);
+  const bank = 138 + 28 * Math.cos(u / 146) + 16 * Math.cos(u / 53);
+  return bank + 27 * shoulder((d - 982) / 176) + 17 * shoulder((d - 1685) / 195)
+    - 14 * shoulder((d - 1394) / 98);
+}
+
+function rise(n, from, to) {
+  const t = Math.min(1, Math.max(0, (n - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+// Both headwaters drain toward the central ford. Height is measured
+// above the middle pool. A half turn exchanges the two watersheds.
+export const RIVER_STEPS = Object.freeze([494, 1394, 2110]);
+
+export function bedHeight(u) {
+  const d = Math.abs(u);
+  let h = d * .012;
+  for (const lip of RIVER_STEPS) h += 27 * rise(d, lip - 85, lip + 85);
+  return h;
+}
+
+export function groundHeight(x, y) {
+  const u = (x + y - WORLD_W) * Math.SQRT1_2;
+  const v = (y - x) * Math.SQRT1_2;
+  const bank = Math.abs(v - riverBend(u)) - riverWidth(u);
+  const slope = Math.abs(v);
+  return bedHeight(u) + 16 * rise(bank, 0, 72) + 38 * rise(slope, 261, 446)
+    + 59 * rise(slope, 584, 837) + 77 * rise(slope, 980, 1280) + 72 * rise(slope, 1440, 1690);
 }
 
 export function riverPoint(u, offset = 0, out = {}) {
@@ -91,14 +136,43 @@ export function laneName(lane, team) {
   return ({ top: '上路', mid: '中路', bottom: '下路' })[viewLane(lane, team)] || '';
 }
 
-const sideRoad = 210;
-const home = ARENA_BASES[0].y;
-const upper = [[286, home], [sideRoad, home - 76], [sideRoad, 412], [270, 270], [412, sideRoad], [home - 76, sideRoad], [home, 286]];
-const lower = upper.map(([x, y]) => [WORLD_W - x, WORLD_H - y]).reverse();
+// Each side road joins two different approaches at the stone ford.
+// A half-turn exchanges the teams and the lanes, keeping each wing intact.
+const jade = [
+  [286, 3223], [222, 3140], [214, 2540, 'high'], [310, 2260],
+  [410, 2040], [426, 1770, 'inner'], [382, 1490], [240, 1156],
+  [183, 936, 'outer'], [234, 688], [306, 534],
+];
+const grove = [
+  [3223, 286], [3140, 210], [2840, 168], [2550, 226, 'high'],
+  [2210, 352], [1808, 184, 'inner'], [1450, 218], [1160, 252],
+  [940, 190, 'outer'], [675, 252], [544, 313],
+];
+const spine = [
+  [790, 2810, 'high'], [1251, 2550, 'inner'], [1484, 2084, 'outer'], [1610, 1990],
+];
+
+function turn(steps) {
+  return steps.map(([x, y, role]) => [WORLD_W - x, WORLD_H - y, role]);
+}
+const upper = [...jade, [405, 400], ...grove.slice().reverse()];
+const roads = {
+  mid: [...spine, ...turn(spine).reverse()],
+  top: upper,
+  bottom: turn(upper).reverse(),
+};
 
 function road(steps) {
   return measurePath([ARENA_BASES[0], ...steps.map(([x, y]) => ({ x, y })), ARENA_BASES[1]]);
 }
+
+// Worn tracks between the outer and high gates. The diagram and
+// visibility graph share these corners. They carry neither wave nor
+// siege rights, and the travel cost is still the actual ground distance.
+const cliff = [[324, 1360], [155, 1435], [81, 1516], [79, 2014], [253, 2118], [360, 2150]];
+const woods = [[1354, 230], [1354, 611], [1560, 571], [1740, 607], [1911, 752], [2013, 592], [2096, 310]];
+export const RIDGE_TRAILS = Object.freeze([cliff, woods, turn(cliff), turn(woods)]
+  .map(steps => measurePath(steps.map(([x, y]) => ({ x, y })))));
 
 function measurePath(points) {
   let distance = 0;
@@ -108,7 +182,7 @@ function measurePath(points) {
   }));
 }
 
-export const LANE_PATHS = Object.freeze({ mid: road([]), top: road(upper), bottom: road(lower) });
+export const LANE_PATHS = Object.freeze(Object.fromEntries(LANES.map(lane => [lane, road(roads[lane])])));
 
 // Front to back, in pairs related by a half-turn. Snapshots, the portal
 // and objective selection use this same order.
@@ -131,67 +205,68 @@ function towers(lane, role, px, py) {
   });
 }
 
-// Leave a break in each successive firing line. Spacing along the
-// outer roads lets either team flank between the steps of the siege.
-const fronts = [
-  ['outer', 1551, 932],
-  ['inner', 1178, 1743],
-  ['high', 805, 2572],
-];
+// Each gate is a station on its road. Traversal order from the
+// defending tree is the reverse of the stable wire order.
 export const ARENA_TURRETS = Object.freeze(LANES.flatMap(lane =>
-  fronts.flatMap(([role, mid, side]) => {
-    if (lane === 'mid') return towers(lane, role, mid, WORLD_H - mid);
-    if (lane === 'top') return towers(lane, role, sideRoad, side);
-    return towers(lane, role, WORLD_W - side, WORLD_H - sideRoad);
-  })
+  roads[lane].filter(p => p[2]).slice(0, 3).reverse()
+    .flatMap(([x, y, role]) => towers(lane, role, x, y))
 ));
 
 // The stone verge is part of the road. Only the central road widens
 // around its tower platforms. The terrain bake samples this profile.
 const plazas = ARENA_TURRETS.filter(t => t.team === TEAM_BLUE && t.lane === 'mid')
   .map(t => Math.abs(t.x - t.y) * Math.SQRT1_2);
+export const LANE_HALF_LIMIT = Object.freeze({ mid: 160, top: 96, bottom: 96 });
+
 export function laneHalfWidth(lane, point) {
-  if (lane !== 'mid') return 96;
-  const along = Math.abs(point.x - point.y) * Math.SQRT1_2;
-  let gap = Infinity;
-  for (const position of plazas) gap = Math.min(gap, Math.abs(along - position));
-  return 130 + Math.max(0, 30 - gap * .2);
+  return lane === 'mid' ? middleHalfWidth(point.x, point.y) : LANE_HALF_LIMIT[lane];
 }
 
-function walls(segments) {
+export function middleHalfWidth(x, y) {
+  const along = Math.abs(x - y) * Math.SQRT1_2;
+  let gap = Infinity;
+  for (const position of plazas) gap = Math.min(gap, Math.abs(along - position));
+  return Math.max(130, LANE_HALF_LIMIT.mid - gap * .2);
+}
+
+// Each row describes a pair of different features on the north-west
+// half of the map, first Qingqiu, then Zhaoyao. Keep the slot order of
+// the eight independent seams when rotating the two approaches.
+export const EYE_HEIGHT = 48;
+
+function walls(rows) {
   const result = [];
-  function wall(x1, y1, x2, y2, r) {
+  function wall(x1, y1, x2, y2, r, height = 80) {
     result.push(Object.freeze({
-      id: result.length, kind: 'wall', r, x1, y1, x2, y2,
+      id: result.length, kind: 'wall', r, height, x1, y1, x2, y2,
       x: (x1 + x2) / 2, y: (y1 + y2) / 2,
     }));
   }
-  function pair(x1, y1, x2, y2, r) {
-    wall(x1, y1, x2, y2, r);
-    wall(WORLD_W - x1, WORLD_H - y1, WORLD_W - x2, WORLD_H - y2, r);
-  }
-  for (const [x1, y1, x2, y2, r] of segments) {
-    pair(x1, y1, x2, y2, r);
-    pair(WORLD_W - y1, WORLD_H - x1, WORLD_W - y2, WORLD_H - x2, r);
+  const opposite = ([x, y, u, v, r, h]) => wall(WORLD_W - x, WORLD_H - y, WORLD_W - u, WORLD_H - v, r, h);
+  for (const [a, b] of rows) {
+    wall(...a);
+    opposite(a);
+    opposite(b);
+    wall(...b);
   }
   return Object.freeze(result);
 }
 
-// Each row defines one feature on the upper blue approach. Repeat it
-// across mid, and rotate both halves for the opposing team.
 export const ARENA_OBSTACLES = walls([
-  [410, 2848, 518, 2810, 34],  // between the upper approach and the jade
-  [484, 852, 496, 1200, 34],  // outer road, leave room to leave the tower ring
-  [486, 1582, 468, 1930, 34],  // inner road
-  [790, 1260, 752, 1468, 32],  // recessed ambush at the first bend
-  [1226, 2027, 1382, 1871, 32],  // behind the central outer tower
-  [689, 689, 890, 713, 32],  // shelter behind the river guardian
-  [752, 1468, 860, 1360, 30],  // turn toward the river gate
-  [480, 2330, 484, 2572, 34],  // high ground, with an exit on each end
-  [742, 1995, 704, 2175, 32],  // second recessed passage into camp
-  [825, 2428, 1010, 2243, 32],  // inner approach to the middle road
-  [921, 1849, 1024, 1746, 32],  // between the jungle and the central ramp
-  [1226, 1632, 1336, 1522, 30],  // the river gate opens to either bank
+  [[392, 2890, 502, 2814, 34], [2848, 410, 2810, 518, 34]],  // walls on the way out
+  [[484, 852, 496, 1200, 34], [852, 484, 1200, 496, 34]],   // river seams
+  [[685, 1560, 668, 1822, 23, 38], [1477, 496, 1720, 450, 34]], // banks of the two family dens
+  [[832, 1260, 789, 1392, 35], [1210, 795, 1390, 834, 32]],
+  [[1078, 2015, 1236, 1814, 47, 136], [1898, 1112, 2006, 1186, 23, 38]], // middle ramparts
+  [[639, 730, 710, 850, 40, 136], [817, 700, 933, 719, 22, 38]], // two jaws of the lair
+  [[789, 1392, 936, 1337, 33], [1390, 834, 1470, 986, 30]],
+  [[480, 2410, 466, 2632, 34], [2450, 506, 2626, 544, 34]], // high ground
+  [[654, 2160, 780, 2280, 42, 136], [2054, 980, 1898, 1112, 40, 136]], // scree and woods
+  [[780, 2280, 1026, 2386, 32], [2159, 578, 2287, 815, 32]], // inland seams
+  [[1061, 1693, 1082, 1477, 43, 136], [1690, 1062, 1615, 945, 32]],
+  [[1226, 1632, 1336, 1522, 21, 38], [1632, 1226, 1522, 1336, 21, 38]],
+  [[170, 1544, 164, 1966, 38, 136], [1842, 554, 1720, 450, 33]], // cliff path and grove hook
+  [[123, 415, 152, 259, 38, 136], [325, 114, 480, 105, 21, 38]],    // outside of the ford
 ]);
 
 // Slots follow the mountain relief sheet. A cut across an outer ridge
@@ -228,55 +303,58 @@ export const RIVER_BRANCHES = branches([
   [704, 1100], [647, 1055], [566, 1036], [490, 1026], [417, 1040], [355, 1011],
 ]);
 
-// A narrower race down the existing river leaves the shallows still.
-// Keep the central ford and both lairs calm, even at full flood.
-export const RIVER_RACES = Object.freeze([1, -1].map(side => Object.freeze({
-  points: measurePath(Array.from({ length: 19 }, (_, i) => riverPoint(side * (1090 - 46 * i)))),
-  radius: 72,
-})));
-
-export const ARENA_BUSHES = Object.freeze([
-  Object.freeze({ id: 0, x: 1562, y: 1674, r: 85 }),
-  Object.freeze({ id: 1, x: 2038, y: 1926, r: 85 }),
-  Object.freeze({ id: 2, x: 260, y: 1390, r: 76 }),
-  Object.freeze({ id: 3, x: 3340, y: 2210, r: 76 }),
-  Object.freeze({ id: 4, x: 1390, y: 260, r: 76 }),
-  Object.freeze({ id: 5, x: 2210, y: 3340, r: 76 }),
-  Object.freeze({ id: 6, x: 679, y: 1838, r: 78 }),
-  Object.freeze({ id: 7, x: 2921, y: 1762, r: 78 }),
-  Object.freeze({ id: 8, x: 1762, y: 2921, r: 78 }),
-  Object.freeze({ id: 9, x: 1838, y: 679, r: 78 }),
-  Object.freeze({ id: 10, x: 315, y: 315, r: 82 }),
-  Object.freeze({ id: 11, x: 3285, y: 3285, r: 82 }),
-  Object.freeze({ id: 12, x: 260, y: 2150, r: 90 }),
-  Object.freeze({ id: 13, x: 3340, y: 1450, r: 90 }),
-  Object.freeze({ id: 14, x: 2150, y: 260, r: 90 }),
-  Object.freeze({ id: 15, x: 1450, y: 3340, r: 90 }),
-  Object.freeze({ id: 16, x: 359, y: 1248, r: 51 }),
-  Object.freeze({ id: 17, x: 3241, y: 2352, r: 51 }),
-  Object.freeze({ id: 18, x: 1248, y: 359, r: 51 }),
-  Object.freeze({ id: 19, x: 2352, y: 3241, r: 51 }),
+// Leave the ford and both lairs calm. Narrow headraces only run
+// between the shoulders of the rock. Their round ends stay in water.
+function race(lip, radius, count, step) {
+  return [1, -1].map(side => Object.freeze({
+    points: measurePath(Array.from({ length: count }, (_, i) => riverPoint(side * (lip - step * i)))),
+    radius,
+  }));
+}
+export const RIVER_RACES = Object.freeze([
+  ...race(1090, 72, 19, 46),
+  ...race(RIVER_STEPS[1] + 24, 36, 6, 30),
+  ...race(RIVER_STEPS[2] + 36, 42, 6, 31),
 ]);
+
+// A stand of reeds can have multiple overlapping roots. Burning one
+// removes that patch of cover only. The remaining roots stay in place.
+const reeds = [
+  [1562, 1674, 85], [260, 1390, 76],
+  [1390, 260, 76], [710, 1962, 78],
+  [1750, 2828, 78], [380, 372, 82],
+  [422, 2221, 90], [2176, 284, 90],
+  [359, 1248, 51], [1248, 359, 51],
+  [511, 2142, 74], [578, 2056, 61],
+  [648, 2014, 66], [1956, 703, 72],
+  [2005, 598, 70], [2064, 493, 70],
+  [157, 1424, 58], [1304, 301, 54],
+];
+
+export const ARENA_BUSHES = Object.freeze(reeds.flatMap(([x, y, r], i) => [
+  Object.freeze({ id: i * 2, x, y, r }),
+  Object.freeze({ id: i * 2 + 1, x: WORLD_W - x, y: WORLD_H - y, r }),
+]));
 
 const bankCamps = Object.freeze([
   Object.freeze({
     id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 704, y: 1660, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
+    x: 865, y: 1630, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 2896, y: 1940, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
+    x: 2735, y: 1970, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1940, y: 2896, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
+    x: 2030, y: 2896, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({
     id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1660, y: 704, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
+    x: 1570, y: 704, r: 26, maxHp: 196, firstSpawn: 0, respawnCd: 36, experience: 4, hasYoung: true,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({
@@ -314,7 +392,7 @@ function shoalCenter(along) {
   return { x: Math.round(x), y: Math.round(y) };
 }
 
-const shoals = [-1780, -755, 755, 1780].map((along, index) => Object.freeze({
+const shoals = [-1695, -755, 755, 1695].map((along, index) => Object.freeze({
   id: 'heluo_' + index, kind: 'heluo', isBoss: false, name: '何罗鱼',
   ...shoalCenter(along), r: 23, maxHp: 168, firstSpawn: 0, respawnCd: 36, experience: 4,
   atkDmg: 12, atkRange: 126, atkInterval: 1.92, leashDist: 226,
@@ -330,7 +408,7 @@ function youngAtNest(parent, index) {
   const bird = parent.kind === 'blue_buff';
   if (!parent.hasYoung) return [];
   const sign = parent.id.endsWith('_1') ? -1 : 1;
-  const perches = bird ? [[-109, 38], [28, -87]] : [[-73, 53], [73, -53]];
+  const perches = bird ? [[-105, 30], [11, -88]] : [[-73, 53], [73, -53]];
   return perches.map(([dx, dy], slot) => Object.freeze({
     id: parent.id + '_young_' + slot, parentId: parent.id, parentIndex: index,
     kind: bird ? 'fledgling' : 'young_ape', name: '小' + parent.name, isBoss: false,

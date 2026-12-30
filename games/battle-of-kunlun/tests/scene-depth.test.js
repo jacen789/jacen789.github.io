@@ -139,7 +139,17 @@ for (const team of [0, 1]) {
     };
     assert.equal(canopy().length, 0);
     patch.life = 0;
-    assert.equal(canopy().length, 7);
+    const dry = canopy();
+    assert.equal(dry.length, 7);
+    // Snow remains on each row in the lull, independent of gusts or a
+    // hidden body. The tops bend down but the roots never move.
+    world.weather = { condition: 'snow', strength: .39, pack: 1 };
+    const heavy = canopy();
+    assert.deepEqual(heavy.map(layer => layer.depth), dry.map(layer => layer.depth));
+    assert.ok(heavy.every((layer, i) => layer.body.pack === 1 && layer.body.height < dry[i].body.height));
+    world.weather.strength = .12;
+    world.weather.pack = .2;
+    assert.ok(canopy().every((layer, i) => layer.body.height > heavy[i].body.height));
   });
 
   test(`seat ${team} sees the correct ridge, breach and repair on the far side`, () => {
@@ -282,7 +292,8 @@ for (const team of [0, 1]) {
 test('a bend has both arms and a stone on the far shoulder cannot cover someone already inside the breach', () => {
   const { world } = prepare();
   const view = fieldView(world);
-  for (const [x, y] of [[2762, 2148], [2174, 2736]]) {
+  // Real elbows on either side of the downstream lair.
+  for (const { x1: x, y1: y } of [world.obstacles[25], world.obstacles[26]]) {
     const corner = ridgeCover(x, y, view);
     assert.ok(corner.behind.contains(x, y - 25));
     assert.ok(corner.clear.contains(x, y - 120));
@@ -322,8 +333,10 @@ test('river fish and glints run below both arms of the bend, independently of a 
     assert.ok(fish.length && glints.length);
     const floor = fish[0];
     assert.ok([...fish, ...glints].every(mask => mask === floor));
-    assert.equal(floor.contains(2830, 2870), false);
-    assert.equal(floor.contains(2745, 2825), false);
+    for (const id of [13, 25, 14, 26, 21, 22]) {
+      const rock = world.obstacles[id];
+      assert.equal(floor.contains(rock.x, rock.y), false, 'stone ' + id);
+    }
     assert.equal(floor.contains(2450, 2450), true);
     assert.equal(floor.contains(gap.x, gap.y), open);
     assert.equal(floor.contains(3110, 2508), false);

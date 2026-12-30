@@ -58,11 +58,11 @@ test('long jump feedback survives the first frame, until another visible attack 
   for (const team of [0, 1]) {
     const { pilot, trial, walk } = drill(team, 'barrage');
     // From the new dry bank, glide west towards the blue bird's nest.
-    walk(55, 22, 52, 3);
+    walk(55, 22, 52, 2.9);
     assert.ok(trial.cast(1, null));
     assert.equal(walk(68), '借水长跃');
     assert.equal(walk(94), '借水长跃');
-    assert.equal(walk(134), '灌灌 · 横移躲羽');
+    assert.equal(walk(134), '小灌灌 · 横移躲羽');
     assert.equal(pilot.hp, pilot.maxHp);
   }
 });

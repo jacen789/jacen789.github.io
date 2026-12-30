@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W, riverPoint } from '../js/core/constants.js';
-import { WEATHER_PERIOD, updateMatchWeather, updateWeather, windStride } from '../js/core/river-weather.js';
+import { ARENA_OBSTACLES, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W, riverPoint } from '../js/core/constants.js';
+import { WEATHER_PERIOD, updateMatchWeather, updateWeather, windStride, valleyWind, windReach, snowCover } from '../js/core/river-weather.js';
 import { enterCombat, hiddenFrom, pilotSight, teamSees } from '../js/core/team-sight.js';
 import { dailyActivity, habitText } from '../js/core/wild-habits.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
@@ -31,6 +31,50 @@ test('the second morning differs, every forecast is reproducible and the short l
     }
   }
   assert.deepEqual([...all], ['wind', 'storm', 'mist', 'snow']);
+});
+
+test('gusts, thunder, fog and snow ebb within a front, without resetting water or tracks', () => {
+  for (const [a, b, c] of [[11, 16, 20], [45, 48, 50], [73, 78, 81], [100, 104, 107]]) {
+    const peak = at(a), lull = at(b), tail = at(c);
+    assert.equal(peak.condition, lull.condition);
+    assert.equal(peak.condition, tail.condition);
+    assert.ok(peak.strength > tail.strength - .01 && tail.strength > lull.strength + .2);
+  }
+  assert.equal(at(45).level, at(48).level);
+  assert.ok(at(45).rain > at(48).rain && at(48).rain > .25);
+  assert.equal(snowCover(at(104)), snowCover(at(100)));
+  assert.equal(dailyActivity('red_buff', at(100)), 'shelter');
+  assert.equal(dailyActivity('red_buff', at(104)), 'seek');
+  assert.equal(dailyActivity('red_buff', at(107)), 'shelter');
+});
+
+test('two slopes facing the same gust differ in its lee, for feet and projectiles on both banks', () => {
+  const sky = at(11);
+  for (const id of [32, 33, 48, 49]) {
+    const rock = ARENA_OBSTACLES[id], k = Math.sign(rock.y - rock.x);
+    const angle = k > 0 ? -Math.PI / 4 : .75 * Math.PI;
+    const lee = { x: rock.x + k * 56, y: rock.y - k * 56 };
+    const hill = { x: rock.x - k * 56, y: rock.y + k * 56 };
+    const flow = valleyWind(sky, lee.x, lee.y);
+    assert.ok(Math.abs(flow) < .18 && Math.sign(flow) === k);
+    assert.ok(windStride(sky, hill, angle) - windStride(sky, lee, angle) > .08);
+    assert.ok(windReach(sky, hill, angle, 500) - windReach(sky, lee, angle, 500) > 25);
+    assert.ok(Math.abs(valleyWind(sky, WORLD_W - lee.x, WORLD_H - lee.y) + flow) < 1e-8);
+  }
+});
+
+test('low banks catch thin fog, high plateaus and dry footprints remain clear', () => {
+  const sky = at(73), w = { weather: sky, zones: [] };
+  for (const sign of [1, -1]) {
+    const point = across => ({ ...riverPoint(0, sign * across), heroIdx: 1, team: sign < 0 ? 0 : 1 });
+    const reach = across => pilotSight(sky, point(across), w);
+    assert.ok(reach(0) < reach(240) && reach(240) < reach(390));
+    assert.ok(reach(390) < reach(880));
+    assert.equal(reach(880), pilotSight(sky));
+    w.zones.push({ ...point(240), kind: 'dry', radius: 50, delay: 0, life: 3 });
+    assert.equal(reach(240), reach(880));
+    w.zones.length = 0;
+  }
 });
 
 test('wind follows the actual step on each bank and the guest moves the same distance', () => {

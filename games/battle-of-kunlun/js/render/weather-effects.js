@@ -4,7 +4,8 @@ import { VALLEY_MARGIN, WORLD_W, WORLD_H } from '../core/constants.js';
 import { MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { SpriteSheet, sheetReady } from './sprite-sheet.js';
 import { hashCoords } from '../../../../shared/rng.js';
-import { valleyWind } from '../core/river-weather.js';
+import { snowCover, valleyWind } from '../core/river-weather.js';
+import { mistDepth } from '../core/water-surface.js';
 import { GROUND_SCALE, isOnWater } from '../core/valley.js';
 import { halo, polygon } from './space.js';
 
@@ -117,15 +118,19 @@ function plume(dense) {
   return plumes[key] = stamp;
 }
 
+const fogSample = { x: 0, y: 0 };
 function mistBanks(ctx, world, view, t) {
   // Pools, tributaries and diverted water are also sources. Wind
   // sweeps loose layers past one another at different heights.
   scatter(view, 98, 231, (x, y, seed, weight) => {
-    if (!isOnWater(world, { x, y })) return;
+    fogSample.x = x;
+    fogSample.y = y;
+    const depth = mistDepth(world, fogSample);
+    if (!depth) return;
     const a = seed * 111 + t * (.37 + .17 * weight);
     const h = 38 + weight * 57;
     const width = 102 + seed * 93;
-    const layer = (.68 + .18 * Math.sin(a)) * world.weather.strength;
+    const layer = (.68 + .18 * Math.sin(a)) * world.weather.strength * depth;
     ctx.save();
     ctx.translate(x + Math.sin(a) * 54, y + Math.cos(a * .81) * 19 - 17);
     ctx.rotate(.26 * Math.sin(seed * 27 + .15 * t));
@@ -162,7 +167,7 @@ function veil(ctx, world, view, t) {
   ctx.drawImage(canvas, 0, 0, cols, rows, left * step, top * step, cols * step, rows * step);
 }
 
-const frost = new SpriteSheet(new URL('../../art/frost.webp?v=246', import.meta.url), { deferred: true });
+const frost = new SpriteSheet(new URL('../../art/frost.webp?v=312', import.meta.url), { deferred: true });
 const sideX = WORLD_W + 2 * VALLEY_MARGIN, sideY = WORLD_H + 2 * VALLEY_MARGIN;
 const texelX = sideX / 2048, texelY = sideY / 1761;
 // The coverage channel comes from the terrain normals and heights.
@@ -211,7 +216,7 @@ function snowpack(ctx, world, view, density) {
 
 function flurries(ctx, world, view, t) {
   const density = world.weather.strength;
-  snowpack(ctx, world, view, density);
+  snowpack(ctx, world, view, snowCover(world.weather));
   ctx.fillStyle = '#f2fbff';
   scatter(view, 78, 132, (x, y, seed, weight) => {
     const f = (seed + t * (.32 + .31 * weight)) % 1;

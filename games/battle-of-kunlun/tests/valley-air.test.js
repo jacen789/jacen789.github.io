@@ -5,12 +5,13 @@ import { getSkillAimSpec, volleyPath } from '../js/core/skill-targeting.js';
 import { hiddenFrom, pilotSight } from '../js/core/team-sight.js';
 import { valleyWind, windReach } from '../js/core/river-weather.js';
 import { heroFiringRange } from '../js/engine/team-play.js';
-import { atRiskFromWind, coverAt, heatContact, kindle, litGround, strikeLight } from '../js/core/world-reactions.js';
+import { atRiskFromWind, brushAt, coverAt, heatContact, kindle, litGround, strikeLight } from '../js/core/world-reactions.js';
 import { stubbleAt } from '../js/core/reeds.js';
 import { basicAttackPlan, performBasicAttack } from '../js/engine/basic-attack.js';
 import { dropBlazeMine, stepBlazeZones } from '../js/engine/hazards.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
+import { shelterAhead } from '../js/engine/ai-perception.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { encodeWorldSnapshot } from '../js/net/sync.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
@@ -58,6 +59,7 @@ test('a plume is displaced by the same wind on opposite banks but stops at a reb
 test('two real reed roots catch across the same clear slope, unless a wall, rain or water stops the spark', () => {
   for (const team of [0, 1]) for (const barrier of ['none', 'wall', 'rain', 'water']) {
     const { w, root, next, run } = valley(team);
+    w.bushes = [root, next]; // isolate a single airborne crossing, without intermediate fuel
     let spread = 0;
     w.onFieldEvent = event => { if (event.kind === 'spread') spread++; };
     kindle(w, { x: root.x, y: root.y, r: 45 });
@@ -81,6 +83,41 @@ test('two real reed roots catch across the same clear slope, unless a wall, rain
     assert.equal(!!stubbleAt(w, next), barrier === 'none', team + ' ' + barrier);
     assert.equal(spread, Number(barrier === 'none'));
     if (barrier === 'water' || barrier === 'rain') assert.ok(w.zones.some(z => z.kind === 'steam'));
+  }
+});
+
+test('one long reed bed conceals continuously, spreads across roots and can be cut by water', () => {
+  for (const team of [0, 1]) for (const cut of ['dry', 'wet', 'calm']) {
+    const { w, pilot, root, next, run } = valley(team);
+    const belt = [12, 20, 22, 24, 6].map(i => w.bushes[i + team]);
+    for (let i = 1; i < belt.length; i++) {
+      const a = belt[i - 1], b = belt[i];
+      for (let t = 0; t <= 1; t += .05) {
+        assert.ok(brushAt(w, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }));
+      }
+    }
+    const middle = belt[2];
+    const order = [];
+    w.onFieldEvent = e => {
+      if (e.kind === 'spread') order.push(belt.findIndex(b => b.x === e.x && b.y === e.y));
+    };
+    if (cut === 'wet') w.zones.push({ x: middle.x, y: middle.y, radius: 102, team: -1, delay: 0, life: 8, kind: 'marsh' });
+    if (cut === 'calm') w.weather.condition = null;
+    const start = cut === 'calm' ? middle : root;
+    kindle(w, { x: start.x, y: start.y, r: 45 });
+    run(120);
+    assert.deepEqual(order, cut === 'dry' ? [1, 2, 3, 4] : cut === 'wet' ? [1] : []);
+    assert.equal(!!brushAt(w, middle), cut === 'wet');
+    assert.equal(!!brushAt(w, next), cut !== 'dry');
+    if (cut === 'calm') {
+      assert.ok(brushAt(w, root));
+      const angle = Math.atan2(next.y - root.y, next.x - root.x);
+      w.hasSight = () => true;
+      assert.equal(shelterAhead(w, pilot, [], angle), belt[1]);
+      assert.equal(shelterAhead(w, pilot, [middle], angle), null);
+      w.hasSight = () => false;
+      assert.equal(shelterAhead(w, pilot, [], angle), null);
+    }
   }
 });
 
@@ -111,6 +148,7 @@ test('a gust can light its own dry clump, but only the next clump is a spread', 
     const { w, pilot, root, next, run } = valley(team);
     w.mechs = [pilot];
     w.minions = [];
+    w.bushes = [root, next];
     dropBlazeMine(w, root, pilot.id, 96, 6, 0, 5);
     const kinds = [];
     w.onFieldEvent = e => {

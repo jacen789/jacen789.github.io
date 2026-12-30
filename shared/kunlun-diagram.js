@@ -1,6 +1,7 @@
 import {
-  ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, RIVER_BRANCHES, RIVER_RACES, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=16';
+  ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS,
+  EYE_HEIGHT, LANES, LANE_PATHS, laneName, RIDGE_TRAILS, RIVER_BANKS, RIVER_BRANCHES, RIVER_RACES, VALLEY_MARGIN, WORLD_W, WORLD_H,
+} from './kunlun-map.js?v=17';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -53,14 +54,24 @@ function markCover(parts) {
   const walls = ARENA_OBSTACLES.map(({ id, x1, y1, x2, y2, r }) =>
     svgEl('line', { x1, y1, x2, y2, 'stroke-width': r * 2, 'data-wall': id }));
   parts.push(svgEl('g', { stroke: '#344d5a', 'stroke-linecap': 'round' }, ...walls),
-    svgEl('g', { stroke: '#bad7d9', 'stroke-linecap': 'round' }, ...ARENA_OBSTACLES.map(
-      ({ x1, y1, x2, y2, r }) => svgEl('line', { x1, x2, y1: y1 - r * .2, y2: y2 - r * .2, 'stroke-width': r * 1.3 }))));
+    svgEl('g', { 'stroke-linecap': 'round' }, ...ARENA_OBSTACLES.map(
+      ({ x1, y1, x2, y2, r, height }) => svgEl('line', {
+        x1, x2, y1: y1 - r * .2, y2: y2 - r * .2, 'stroke-width': r * 1.3,
+        stroke: height < EYE_HEIGHT ? '#ffedb8' : '#86a8b1',
+      }))));
 
-  for (const bush of ARENA_BUSHES) {
-    parts.push(svgEl('g', { transform: 'translate(' + bush.x + ' ' + bush.y + ')', 'data-bush': bush.id },
-      svgEl('title', { text: '草丛' }),
-      svgEl('circle', { r: bush.r, fill: '#0d3a2c', stroke: '#c4ffac', 'stroke-width': 22 }),
-      svgEl('path', { d: 'M-42 -9Q-14 3 -8 42Q-6 -23 -25 -48Q12 -31 17 10Q30 -15 53 -15Q31 3 27 47H-29Z', fill: '#c4ffac' })));
+  // Draw the margin of the entire stand, not rings around its roots.
+  const grass = ARENA_BUSHES;
+  parts.push(svgEl('g', { fill: '#b6eca1' },
+    ...grass.map(b => svgEl('circle', { cx: b.x, cy: b.y, r: b.r + 11 }))));
+  for (const b of grass) {
+    parts.push(svgEl('circle', { cx: b.x, cy: b.y, r: b.r, fill: '#195237', 'data-bush': b.id },
+      svgEl('title', { text: '草丛' })));
+  }
+  for (const b of grass) {
+    if (grass.some(a => a.id < b.id && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (a.r + b.r) ** 2)) continue;
+    parts.push(svgEl('path', { transform: 'translate(' + b.x + ' ' + b.y + ')',
+      d: 'M-42 -9Q-14 3 -8 42Q-6 -23 -25 -48Q12 -31 17 10Q30 -15 53 -15Q31 3 27 47H-29Z', fill: '#c4ffac' }));
   }
 }
 
@@ -107,6 +118,10 @@ export function drawKunlunDiagram(view, overlay) {
       parts.push(svgEl('polyline', { points: points(LANE_PATHS[lane]), fill: 'none',
         stroke: gold, 'stroke-width': 24, 'stroke-dasharray': '40 42' }));
     }
+    for (const trail of RIDGE_TRAILS) {
+      parts.push(svgEl('path', { d: 'M' + points(trail), fill: 'none', stroke: '#98ffe1',
+        'stroke-width': 24, 'stroke-linecap': 'round', 'stroke-dasharray': '28 49', 'data-trail': '' }));
+    }
     for (const node of ARENA_TURRETS) {
       const shape = node.role === 'high' ? svgEl('path', { d: 'M0 -96L92 68H-92Z', 'stroke-linejoin': 'round' })
         : node.role === 'inner' ? svgEl('rect', { x: -72, y: -72, width: 144, height: 144, rx: 10 })
@@ -119,7 +134,7 @@ export function drawKunlunDiagram(view, overlay) {
     for (const base of ARENA_BASES) parts.push(label(base, '木禾', teams[base.team]));
     for (const lane of LANES) {
       const path = LANE_PATHS[lane];
-      const center = path.length > 2 ? path[Math.floor(path.length / 2)] : { x: WORLD_W / 2, y: WORLD_H / 2 };
+      const center = lane === 'mid' ? { x: WORLD_W / 2, y: WORLD_H / 2 } : path[Math.floor(path.length / 2)];
       parts.push(label(center, laneName(lane), gold));
     }
   } else if (view === 'brush') {
@@ -141,7 +156,7 @@ export function drawKunlunDiagram(view, overlay) {
         if (Math.abs(camp.x - WORLD_W / 2) > 1000) parts.push(label(camp, camp.name, camp.accent, -290 * sign));
         continue;
       }
-      const dx = camp.kind === 'earth_boar' ? 350 : camp.kind === 'flood_ape' ? -545 : 0;
+      const dx = camp.isBoss ? 165 : camp.kind === 'earth_boar' ? 350 : camp.kind === 'flood_ape' ? -545 : 0;
       const dy = camp.kind === 'blue_buff' ? 357 : -350;
       const x = camp.x + sign * dx, y = camp.y + sign * dy;
       const mark = camp.isBoss

@@ -43,7 +43,7 @@ export function dailyActivity(kind, sky) {
   const rain = isRaining(sky);
   switch (kind) {
     case 'blue_buff': return night ? 'sleep' : rain ? 'shelter' : 'seek';
-    case 'red_buff': return !night ? 'sleep' : rain || sky.condition === 'snow' ? 'shelter' : 'seek';
+    case 'red_buff': return !night ? 'sleep' : rain || (sky.condition === 'snow' && (sky.strength ?? 1) >= .48) ? 'shelter' : 'seek';
     case 'flood_ape': return rain ? 'seek' : night ? 'sleep' : 'home';
     case 'earth_boar': return rain ? 'shelter' : night ? 'sleep' : 'seek';
     case 'tyrant': return night ? 'vigil' : 'prowl';

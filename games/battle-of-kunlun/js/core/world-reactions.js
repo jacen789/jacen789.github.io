@@ -1,7 +1,7 @@
-import { ARENA_BUSHES, WORLD_H, WORLD_W } from './config.js';
+import { WORLD_H, WORLD_W } from './config.js';
 import { lineBlockedByWalls } from './math.js';
 import { publishField } from './field-events.js';
-import { stubbleAt, dryReeds, STUBBLE } from './reeds.js';
+import { reedsAt, dryReeds, STUBBLE } from './reeds.js';
 import { isNight, isRaining, valleyWind } from './river-weather.js';
 import { isOnWater, zoneContains, submergedEmber } from './water-surface.js';
 
@@ -42,13 +42,7 @@ function addAir(world, kind, at) {
 // Physical reeds and airborne cover share a sight rule. Only rooted
 // cover changes the ground, burns, rustles, or has a map landmark.
 export function brushAt(world, body) {
-  if (!body) return false;
-  const bushes = world.bushes || ARENA_BUSHES;
-  for (let i = 0; i < bushes.length; i++) {
-    const b = bushes[i];
-    if ((body.x - b.x) ** 2 + (body.y - b.y) ** 2 <= b.r ** 2 && !stubbleAt(world, b)) return b;
-  }
-  return false;
+  return !!body && reedsAt(world, body.x, body.y);
 }
 
 export function hasSteam(world) {

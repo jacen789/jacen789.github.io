@@ -99,7 +99,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
         blastRadius: Math.round((sk.blastRadius || 96) * tier.scale),
         hitCdRefund: sk.hitCdRefund || 0,
         refundSlot: sk.slot,
-        style: sk.style || 'arrow',
+        style: sk.style || 'arrow', loft: sk.loft,
         pierceDecoy: evo >= 3,
         owner: ownerId,
         ownerIdx,

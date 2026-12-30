@@ -1,11 +1,16 @@
+import { atRiskFromWind } from '../core/world-reactions.js';
+import { stubbleAt } from '../core/reeds.js';
 import { sealsWater } from '../core/water-surface.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { alertRadius, waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
+import { protectsJade } from '../core/battle-guide.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround, submergedEmber } from '../core/valley.js';
 import {
   STONE_SOURCE,
   ARENA_FOUNTAINS,
+  BEAST_SPACING,
+  MECH_BASE_SPEED,
   HEAD_R,
   SKILL_CONFIG,
 } from '../core/constants.js';
@@ -30,6 +35,29 @@ function hookReach(world, enemy, x, y, dist) {
 
 export function isAllyTeam(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
+}
+
+// Read a few strides of visible ground along the existing route.
+// Don't turn back or approach known pursuers to reach a stand of reeds.
+export function shelterAhead(world, unit, enemies, bearing) {
+  if (!world.bushes?.length) return null;
+  const ux = Math.cos(bearing), uy = Math.sin(bearing);
+  let best = null, farthest = 0;
+  for (const b of world.bushes) {
+    const dx = b.x - unit.x, dy = b.y - unit.y;
+    const along = dx * ux + dy * uy;
+    if (along < 34 || along > 208 || along <= farthest ||
+        Math.abs(dy * ux - dx * uy) > Math.min(b.r + 18, along * .72)) continue;
+    if (world.hasSight?.(unit.team, b) === false || stubbleAt(world, b) ||
+        lineBlockedByWalls(unit.x, unit.y, b.x, b.y, world.obstacles, HEAD_R) ||
+        atRiskFromWind(world, b, unit.team)) continue;
+    let open = true;
+    for (const e of enemies) {
+      if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 < 185 ** 2) { open = false; break; }
+    }
+    if (open) { best = b; farthest = along; }
+  }
+  return best;
 }
 
 export function createThreatScratch() {
@@ -209,7 +237,11 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       const heatDanger = lockedSelf && (lockHeat(st) >= 1 || hpRatio < 0.58);
       // During an escape a ground warning can force another sidestep.
       // Treat the tower as live on both sides of the lock boundary.
-      laserDanger = heatDanger || (!allyTanking && hpRatio < 0.48) ||
+      // A bend behind a high gate can lead past the tree before the
+      // last gate has fallen. There is no reason to volunteer a hit there.
+      const protectedTree = st.kind === 'base' && (hx - st.x) ** 2 + (hy - st.y) ** 2 < (st.attackRange + 220) ** 2 &&
+        protectsJade(structs, st.team);
+      laserDanger = heatDanger || (!allyTanking && (hpRatio < 0.48 || protectedTree)) ||
         (self.returningToSpring && st.kind === 'turret');
     }
     structureHazards.push({
@@ -256,9 +288,16 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     }
     const warning = zone.delay > 0 && zone.delay <= .55;
     const heat = zone.kind === 'dry' && zone.sk?.id === 'drought' && zone.beats < 2;
-    if ((warning || heat) && Math.hypot(zone.x - hx, zone.y - hy) < zone.radius + 185) {
+    if (!warning && !heat) continue;
+    const gap = Math.hypot(zone.x - hx, zone.y - hy) - zone.radius;
+    if (gap < 185) {
       const path = expert && warning && (zone.artId === 'venom' || zone.artId === 'flood') &&
         !zone.seen?.has(selfId) && snapshot.hasSight?.(selfTeam, zone) !== false;
+      // Don't trade a live tower lock for an impossible dodge. A deep
+      // pulse still matters as soon as a step could clear its footprint.
+      const left = heat ? (zone.beats + 1) * zone.sk.step - zone.elapsed : zone.delay;
+      if (self.returningToSpring && gap + Math.max(MECH_BASE_SPEED, self.lastSpeed || 0) * left < 0 &&
+          structureHazards.some(g => g.laserR && (hx - g.x) ** 2 + (hy - g.y) ** 2 < (g.laserR + BEAST_SPACING) ** 2)) continue;
       bossAoes.push({ x: zone.x, y: zone.y, r: zone.radius, tell: path ? zone : null });
     }
   }

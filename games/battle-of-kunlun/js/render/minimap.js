@@ -7,6 +7,7 @@ import { portalAt, canTravel } from '../core/battle-guide.js';
 import { teamPalette } from '../core/roster.js';
 import {
   BOSS_WARNING_SECONDS,
+  EYE_HEIGHT,
   RIVER_BANKS,
   LANE_PATHS,
   ARENA_BASES,
@@ -43,7 +44,7 @@ function drawCover(ctx, world, sx, sy, detail) {
     ctx.lineTo(x2, y2);
     ctx.stroke();
     if (detail) {
-      ctx.strokeStyle = '#829fa9';
+      ctx.strokeStyle = wall.height < EYE_HEIGHT ? '#f0d89a' : '#829fa9';
       ctx.lineWidth = r * 1.3;
       ctx.beginPath();
       ctx.moveTo(x1, y1 - r * .2);

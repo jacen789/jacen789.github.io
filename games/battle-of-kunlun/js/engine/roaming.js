@@ -3,6 +3,7 @@ import { stepNeutrals } from './neutrals.js';
 import { HERO_ROSTER, MATCH_DAY_SECONDS, TEAM_BLUE } from '../core/constants.js';
 import { acrossPass, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { LANDMARKS } from '../core/landmarks.js';
+import { FORD } from '../core/stone-ford.js';
 import { teamPoint } from '../core/valley.js';
 import { WEATHER_PERIOD, updateMatchWeather } from '../core/river-weather.js';
 import { restoreAt } from './death-respawn.js';
@@ -24,7 +25,7 @@ function entrance(key, heroIdx) {
   if (key === 'grove' && skill === 'dance') return { x: 2050, y: 521, bearing: 2.5 };
   // The outer left ember lands on the reeds, the other two on water.
   if (key === 'ford' && skill === 'blaze') return { ...LANDMARKS.ford, bearing: -Math.PI / 2 };
-  if (key === 'mulberry' && skill === 'pulse') return { x: 306, y: 260, bearing: Math.atan2(118, 143) };
+  if (key === 'mulberry' && skill === 'pulse') return { x: FORD.x - 143, y: FORD.y - 118, bearing: Math.atan2(118, 143) };
   // Each ground shaper can visit the head of the pass or its dry inland twin.
   if ((key === 'crag' || key === 'jade') && ['pulse', 'flood', 'stone'].includes(skill)) {
     const pass = MOUNTAIN_PASSES[key === 'jade' ? 0 : 4];

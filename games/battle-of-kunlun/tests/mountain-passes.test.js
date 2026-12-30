@@ -143,8 +143,8 @@ test('all eight reversible cuts preserve both ends, physical clearance, sight an
     assert.ok(ray().hit && route().blockedByWall);
   }
   for (let i = 0; i < 256; i++) assert.equal(mirrorPasses(mirrorPasses(i)), i);
-  assert.equal(passObstacles(255).length, 56);
-  assert.equal(ARENA_OBSTACLES.length, 48);
+  assert.equal(passObstacles(255).length, ARENA_OBSTACLES.length + MOUNTAIN_PASSES.length);
+  assert.equal(ARENA_OBSTACLES.length, 56);
 });
 
 test('slow and fast snapshots replace the entire ridge pattern, including missed edits and a full repair', () => {
@@ -386,7 +386,7 @@ test('a retreating bird closes behind a visible pursuer but leaves a way back fo
   }
 });
 
-test('[slow] a teammate already rotating to mid re-routes after a player breaks the actual wall', () => {
+test('[slow] a teammate already rotating to the mid high gate re-routes after a player breaks the actual wall', () => {
   for (const pass of MOUNTAIN_PASSES.slice(4)) for (const open of [false, true]) {
     const team = pass.slot % 2;
     const w = new SimulationWorld({ random: createMulberry32(73) });
@@ -394,13 +394,17 @@ test('[slow] a teammate already rotating to mid re-routes after a player breaks 
     const pilot = w.getLocalMech();
     const ally = w.mechs.find(b => b.kind === 'bot' && b.team === team && b.role === 'mage');
     const mid = w.structures.filter(b => b.team === team && b.lane === 'mid');
-    const gate = mid.find(b => b.role === 'inner');
+    // The two inland seams lead to the high gate. Both forward gates
+    // have fallen and a real enemy file is already on the high road.
+    const gate = mid.find(b => b.role === 'high');
     const side = -Math.sign(passSide(pass, gate));
     const angle = Math.atan2(-side * pass.dx, side * pass.dy);
     const ready = { angle, targetAngle: angle, abilityCooldown: 0, spawnProtectTimer: 0 };
     Object.assign(pilot, ready, acrossPass(pass, side * 206, pass.slot < 6 ? 105 : -105), { skillCooldowns: [0, 0, 0] });
-    Object.assign(ally, ready, acrossPass(pass, side * 185), { skillCooldowns: [0, 0, 0] });
-    Object.assign(mid.find(b => b.role === 'outer'), { hp: 0, destroyed: true, combatDelay: 1 });
+    Object.assign(ally, ready, acrossPass(pass, side * 150, -80), { skillCooldowns: [0, 0, 0] });
+    assert.ok(!lineBlockedByWalls(ally.x, ally.y, ally.x, ally.y, w.obstacles, HEAD_R));
+    assert.ok(lineBlockedByWalls(ally.x, ally.y, gate.x, gate.y, w.obstacles, HEAD_R));
+    for (const entry of mid) if (entry !== gate) Object.assign(entry, { hp: 0, destroyed: true, combatDelay: 1 });
     Object.assign(w, { simTime: 41, nextWave: 51, wave: 3 });
     updateMatchWeather(w.weather, w.simTime);
     updateStructureCue(gate, true);
@@ -408,7 +412,7 @@ test('[slow] a teammate already rotating to mid re-routes after a player breaks 
     assert.equal(w.ai.decideForMech(w, ally).target.kind, 'defend_tower');
     if (open) assert.ok(activateHeroSkill(w, pilot, 2, Math.atan2(pass.y - pilot.y, pass.x - pilot.x)));
     let nearest = Infinity;
-    for (let frame = 0; frame < 112; frame++) {
+    for (let frame = 0; frame < 230; frame++) {
       later(w, 1);
       nearest = Math.min(nearest, Math.hypot(ally.x - pass.x, ally.y - pass.y));
     }

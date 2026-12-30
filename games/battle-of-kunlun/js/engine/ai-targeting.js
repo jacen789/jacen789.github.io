@@ -622,6 +622,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     desiredAngle: roleDesiredAngle === null && !ghostActive
       ? bearingPastStructures(self, routed, snapshot.structures, best.structObj)
       : routed.angle,
+    waypoint: routed.viaGraph || (!routed.blockedByWall && Number.isFinite(routed.x)) ? routed : null,
     blockedByWall: routed.blockedByWall,
     wallDist: routed.wallDist,
     nearestOpp,

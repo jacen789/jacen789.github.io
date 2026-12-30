@@ -1,4 +1,4 @@
-import { RIVER_BRANCHES, RIVER_RACES } from './config.js';
+import { RIVER_BRANCHES, RIVER_RACES, WORLD_W, groundHeight, riverWidth } from './config.js';
 import { clamp } from './math.js';
 
 // Distance starts at the lair. A tributary cannot fill before its
@@ -6,12 +6,23 @@ import { clamp } from './math.js';
 function survey(path, main) {
   const { points, radius } = path;
   const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  // Survey once, not for every footstep. A narrow throat concentrates
+  // the current while the banks remain wet. Pace also drives the leaves.
+  let travel = 0;
   const segments = points.slice(1).map((end, i) => {
     const a = points[i], length = end.distance - a.distance;
-    return { x: a.x, y: a.y, from: a.distance, length,
+    const u = ((a.x + end.x + a.y + end.y) / 2 - WORLD_W) * Math.SQRT1_2;
+    const pinch = main ? clamp((202 - riverWidth(u)) / 110, 0, 1) : 1 - radius / 80;
+    const slope = Math.abs(groundHeight(a.x, a.y) - groundHeight(end.x, end.y)) / length;
+    const drop = Math.min(1, slope * 4);
+    const pace = .86 + .19 * pinch + .17 * drop;
+    const width = radius * (1 - .25 * pinch - .09 * drop);
+    const start = travel;
+    travel += length / pace;
+    return { x: a.x, y: a.y, from: a.distance, length, start, pace, width, drop,
       dx: (end.x - a.x) / length, dy: (end.y - a.y) / length };
   });
-  return { ...path, main, segments, length: points[points.length - 1].distance,
+  return { ...path, main, segments, travel, length: points[points.length - 1].distance,
     x1: Math.min(...xs) - radius, x2: Math.max(...xs) + radius,
     y1: Math.min(...ys) - radius, y2: Math.max(...ys) + radius };
 }
@@ -32,7 +43,10 @@ export function flowingLength(course, sky, passes) {
 // Signed against the surveyed banks. The trough falls still briefly
 // as the rain stops. No client-side ticker starts or reverses a current.
 export function flowStrength(sky) {
-  return sky?.level > 0 ? Math.min(1, sky.level * 2) * clamp(((sky.rain || 0) - .25) * 4, -1, 1) : 0;
+  if (!(sky?.level > 0)) return 0;
+  const rain = sky.rain || 0;
+  const pressure = clamp((rain - .25) * 4, -1, 1);
+  return Math.min(1, sky.level * 2) * pressure * (pressure > 0 ? .68 + .32 * rain : 1);
 }
 
 // Nearest point on a wet centreline, including its rounded leading
@@ -59,13 +73,14 @@ function sample(sky, passes, x, y, dx, dy, ground) {
       if (ground) return 1;
       // A half turn changes the rounding of an exact joint. Either
       // tangent is valid there, including on the reversed bank.
-      const along = s.dx * dx + s.dy * dy;
+      const shoulder = Math.min(1, 1.5 * (1 - gap / (s.width * s.width)));
+      const along = (s.dx * dx + s.dy * dy) * s.pace * Math.max(0, shoulder);
       dot = nearest - gap < 1e-8 ? Math.max(dot, along) : along;
       nearest = gap;
     }
     if (dot > best) best = dot;
   }
-  return Math.min(1, best);
+  return best;
 }
 
 export function inBranch(sky, passes, x, y) {

@@ -83,7 +83,7 @@ export class GameRenderer {
     this._skillAim = null;
     this._facing = new WeakMap();
     this._march = new Map();
-    this._layers = { visible: [], heroes: [], bodies: [], strikes: [], behindGate: [] };
+    this._layers = { visible: [], heroes: [], bodies: [], fronds: [], strikes: [], behindGate: [] };
     this._passMotion = { times: [] };
     this._plateCover = new WeakMap();
     this._popupTracks = new WeakMap();

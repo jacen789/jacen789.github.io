@@ -1,7 +1,9 @@
 import {
+  ARENA_BASES,
   ARENA_OBSTACLES,
   ARENA_NEUTRAL_CAMPS,
   ARENA_PORTALS,
+  RIDGE_TRAILS,
   ARENA_FOUNTAINS,
   BEAST_SPACING,
   HEAD_R,
@@ -14,6 +16,8 @@ import {
   normalizeAngle,
   pointToSegmentDistSq,
 } from './math.js';
+import { lanePoint } from './lanes.js';
+import { MOUNTAIN_PASSES, acrossPass } from './mountain-passes.js';
 import { holdsGround } from './valley.js';
 
 // The static graph ends each leg at the next visible corner. Skirt the
@@ -51,6 +55,8 @@ export function approachAngle(world, unit, target, rejoining = false) {
 // Only cross-lane travel treats enemy fire as an obstruction. Cache
 // each side's graph until another building falls or a pass changes. Geometry never depends
 // on a moving soldier or on the identity of the next locked target.
+const ROUTE_PAD = HEAD_R + 6;
+export const GATE_ROUTE_MARGIN = 9;
 const siegeRoutes = new WeakMap();
 function staticRings(world, team, attackingJade) {
   const structures = world.structures;
@@ -67,7 +73,7 @@ function staticRings(world, team, attackingJade) {
   for (const t of structures) {
     // The graph adds the body radius again when sweeping each edge.
     if (attackingJade && t.kind === 'base') continue;
-    if (t.team !== team && !t.destroyed) walls.push({ x: t.x, y: t.y, r: t.attackRange - HEAD_R + 3 });
+    if (t.team !== team && !t.destroyed) walls.push({ x: t.x, y: t.y, r: t.attackRange - ROUTE_PAD + GATE_ROUTE_MARGIN });
   }
   walls.push(ARENA_FOUNTAINS[1 - team]);
   cache[slot] = { walls, count, terrain };
@@ -84,12 +90,15 @@ export function siegeObstacles(world, unit, target) {
   let rings = staticRings(world, unit.team, attackingJade);
   for (const ally of world.mechs || []) {
     if (ally === unit || ally.team !== unit.team || ally.lastSpeed !== 0 || !holdsGround(ally)) continue;
-    if ((ally.x - target.x) ** 2 + (ally.y - target.y) ** 2 > (BEAST_SPACING * 2.5) ** 2) continue;
+    // A turn can hide the goal from an ally blocking our very first step.
+    if ((ally.x - target.x) ** 2 + (ally.y - target.y) ** 2 > (BEAST_SPACING * 2.5) ** 2 &&
+        (ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 > (BEAST_SPACING * 2) ** 2) continue;
     const past = occupied.get(ally);
     if (past?.rings === rings && past.x === ally.x && past.y === ally.y) {
       rings = past.walls;
     } else {
-      const walls = [...rings, { x: ally.x, y: ally.y, r: BEAST_SPACING - HEAD_R }];
+      // Subtract the full sweep pad so two touching allies can part.
+      const walls = [...rings, { x: ally.x, y: ally.y, r: BEAST_SPACING - ROUTE_PAD - .01 }];
       occupied.set(ally, { rings, x: ally.x, y: ally.y, walls });
       rings = walls;
     }
@@ -102,10 +111,15 @@ const _singleObsScratch = [null];
 const GRAPH_CACHE = new WeakMap();
 const TACTICAL_ANCHORS = [
   [WORLD_W / 2, WORLD_H / 2],
+  // Either side of the home fork is a useful last turn after the
+  // mountain shortcut. A single central node misses the two shoulders.
+  ...ARENA_BASES.flatMap(base => [-1, 1].map(side => {
+    const p = lanePoint('mid', base.team, base.attackRange, side * BEAST_SPACING);
+    return [p.x, p.y];
+  })),
   ...ARENA_NEUTRAL_CAMPS.filter(p => p.kind !== 'heluo').map(p => [p.x, p.y]),
   ...ARENA_PORTALS.map(p => [p.x, p.y]),
-  [400, WORLD_H / 2], [WORLD_W - 400, WORLD_H / 2],
-  [WORLD_W / 2, 400], [WORLD_W / 2, WORLD_H - 400],
+  ...RIDGE_TRAILS.flatMap(path => path.slice(1, -1).map(p => [p.x, p.y])),
 ];
 
 function isNodeClear(x, y, obstacles, minPad) {
@@ -125,6 +139,17 @@ function buildNavGraph(obstacles) {
   const obsList = Array.isArray(obstacles) ? obstacles : [];
   const candidates = [];
   const minClearPad = HEAD_R + 12;
+
+  // An open throat has a turn at either end. Sampling wall ends alone
+  // can miss both turns, making a clear passage look like a dead end.
+  for (const cut of MOUNTAIN_PASSES) {
+    if (obsList[cut.wall.id] !== cut.ends[0]) continue;
+    candidates.push([cut.x, cut.y]);
+    for (const side of [-1, 1]) {
+      const p = acrossPass(cut, side * (cut.wall.r + HEAD_R + 31));
+      candidates.push([p.x, p.y]);
+    }
+  }
 
   for (let i = 0; i < obsList.length; i++) {
     const obs = obsList[i];
@@ -346,7 +371,7 @@ export function findNavNextWaypoint(
   tx,
   ty,
   obstacles = ARENA_OBSTACLES,
-  pad = HEAD_R + 6
+  pad = ROUTE_PAD
 ) {
   const directAngle = Math.atan2(ty - hy, tx - hx);
   const obsList = Array.isArray(obstacles) ? obstacles : ARENA_OBSTACLES;

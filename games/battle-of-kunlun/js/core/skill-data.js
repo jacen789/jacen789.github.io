@@ -371,9 +371,9 @@ export const HERO_KITS = Object.freeze({
   blaze: Object.freeze([
     Object.freeze({
       slot: 0, key: 'Q', id: 'blaze_q', name: '流火双翎', icon: '☄️', cd: 5.8, color: '#f97316',
-      kind: 'volley', count: 2, spread: 0.14, speed: 810, range: 585, radius: 14, dmg: 27, stripSegs: 1, slowDur: 0.40, woundDur: 2.2, explosive: true, blastRadius: 104, wallPierce: true, style: 'fireball',
-      tag: '越墙爆炎',
-      summary: '扔出两颗可越过山壁的火球。每颗直击造成 27 点伤害，爆炸波及附近敌人并削弱治疗。擦过自己的足火会提前点燃。',
+      kind: 'volley', count: 2, spread: 0.14, speed: 810, range: 585, radius: 14, dmg: 27, stripSegs: 1, slowDur: 0.40, woundDur: 2.2, explosive: true, blastRadius: 104, loft: 98, style: 'fireball',
+      tag: '高抛爆炎',
+      summary: '高抛双火越墙。贴墙或遇峭壁会提前炸开。每颗直击造成 27 点伤害，爆炸波及附近敌人并削弱治疗。擦过自己的足火会提前点燃。',
     }),
     Object.freeze({
       slot: 1, key: 'E', id: 'blaze_e', name: '独足布火', icon: '🔥', cd: 10.5, color: '#fb923c',
