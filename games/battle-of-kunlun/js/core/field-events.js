@@ -19,11 +19,12 @@ export function resetFieldEvents(world) {
   })) });
 }
 
-export function publishField(world, kind, at, strength = 1, subject = null) {
+export function publishField(world, kind, at, strength = 1, subject = null, turn = kind) {
   const log = records.get(world);
   if (!log) return;
   const event = log.entries[log.cursor++ % log.entries.length];
   event.kind = kind;
+  event.turn = turn;
   event.time = world.simTime;
   event.x = at.x;
   event.y = at.y;
@@ -44,14 +45,16 @@ export function witnessesAt(world, at) {
 
 // A single, short imprint, never a pointer to the moving subject. In a
 // crowd, drop decorative strokes before displacing a real attack or heal.
-export function leaveCue(world, kind, from, to, sides = 3) {
+export function leaveCue(world, kind, from, to, sides = 3, turn = kind) {
   const witnesses = sides & witnessesAt(world, from) & witnessesAt(world, to);
   const arcs = world.vfxArcs;
   if (!arcs || arcs.length >= 26) return witnesses;
   let n = 0;
   for (const a of arcs) if (a.witnesses != null && ++n >= CUE_LIMIT) return witnesses;
   if (witnesses || (world.cinema && world.aiEnabled && !world.duelMode && !world.practice)) {
-    appendCue(arcs, kind, from.x, from.y, to.x, to.y, witnesses);
+    // The local editor can retain the cause without sending new data to
+    // a room. A guest only needs the same visible stroke, never the tag.
+    appendCue(arcs, kind, from.x, from.y, to.x, to.y, witnesses).turn = turn;
   }
   return witnesses;
 }

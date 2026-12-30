@@ -1,8 +1,35 @@
-import { BEAST_SPACING, HEAD_R, currentBasicAttack } from '../core/constants.js';
+import { BEAST_SPACING, HEAD_R, MECH_BASE_SPEED, SKILL_CONFIG, currentBasicAttack } from '../core/constants.js';
 import { findNavNextWaypoint, GATE_ROUTE_MARGIN, siegeObstacles } from '../core/nav-graph.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { canTradeOutside, canTargetStructure, provokesTower, retreatBearing, towerCover, waitForCover } from '../core/siege.js';
+
+// Look for a shorter way out of a visible lock before the next shot.
+// Don't read masked scouts or force cloak: the gate tests sight again
+// after motion and the dry exit is still safer in a close race.
+export function veilStep(world, unit, cloud, threats) {
+  if (!cloud || cloud.kind !== 'steam' || unit.id == null || unit.recallTimer > 0 ||
+      world.hasSight?.(unit.team, cloud) === false || unit.dashTimer > 0 || unit.pulsePushTime > 0) return;
+  const gate = world.structures?.find(g => !g.destroyed && g.team !== unit.team && g.lockedTargetId === unit.id);
+  if (!gate || !(gate.atkCd > .045) || world.hasSight?.(unit.team, gate) === false) return;
+  const wait = (unit.combatDelay || 0) - (SKILL_CONFIG.outOfCombatDelay - SKILL_CONFIG.revealSeconds);
+  const timeLeft = Math.min(gate.atkCd, cloud.life) - .04;
+  if (wait >= timeLeft || unit.voltStunTimer > 0) return;
+  const dx = cloud.x - unit.x, dy = cloud.y - unit.y, d = Math.hypot(dx, dy);
+  const step = Math.max(0, d - cloud.radius + 9);
+  const outward = Math.hypot(unit.x - gate.x, unit.y - gate.y);
+  if (step > MECH_BASE_SPEED * timeLeft || step >= gate.attackRange - outward ||
+      (step && (dx * (unit.x - gate.x) + dy * (unit.y - gate.y) < -d * outward * .12))) return;
+  const x = unit.x + dx * (step / (d || 1)), y = unit.y + dy * (step / (d || 1));
+  if (lineBlockedByWalls(unit.x, unit.y, x, y, world.obstacles, HEAD_R) ||
+      threats.blockers.some(m => (m.x - x) ** 2 + (m.y - y) ** 2 < BEAST_SPACING ** 2)) return;
+  for (const m of world.minions || []) {
+    if (m.team !== unit.team && m.alive && (m.x - x) ** 2 + (m.y - y) ** 2 <= 180 ** 2 &&
+        world.hasSight?.(unit.team, m) !== false) return;
+  }
+  return { angle: step ? Math.atan2(dy, dx) : unit.angle, throttle: step ? 1 : 0,
+    attack: false, skill1: false, skill2: false, phase: false, reason: '借雾断锁' };
+}
 
 // A retreat can begin behind the enemy gate. The gun drops its lock on
 // the first step out, but the direct line home still crosses the ring.

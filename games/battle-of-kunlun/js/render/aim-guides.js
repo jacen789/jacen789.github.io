@@ -1,3 +1,4 @@
+import { forecastSpread } from '../core/world-reactions.js';
 import { dryReeds } from '../core/reeds.js';
 import { seamAt } from '../core/mountain-passes.js';
 import { jointAt } from '../core/riverbed.js';
@@ -282,8 +283,18 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
     if (sk.kind === 'mine_cluster') {
       const steps = fireSteps(world, pilot, sk, angle);
       const r = Math.round(sk.radius * getMechTier(pilot).scale);
-      const dry = steps.filter(p => !isOnWater(world, p));
+      const dry = steps.filter(p => !isOnWater(world, p, null, pilot.team));
       if (dry.length) outlineEchoes(ctx, dry, r, '#ffb450');
+      // One dotted downwind seam, not three competing range markers.
+      if (world.weather?.condition === 'wind') for (const p of dry) {
+        const next = forecastSpread(world, p, r, pilot.team, SKILL_CONFIG.blazeArmTime);
+        if (!next) continue;
+        ctx.save();
+        ctx.setLineDash([9, 12]);
+        arrow(ctx, p, next, '#ffce76', 4);
+        ctx.restore();
+        break;
+      }
       for (const p of dry) {
         const root = dryReeds(world, p, pilot.team);
         if (!root) continue;

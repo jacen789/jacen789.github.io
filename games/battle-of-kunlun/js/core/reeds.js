@@ -76,10 +76,10 @@ export function trampleSite(world, path, at, viewer = null) {
 
 // Burn the clump containing the foot of the fire. Splash damage on
 // the fringe cannot ignite a second clump, or fire across a mountain.
-export function dryReeds(world, foot, viewer) {
+export function dryReeds(world, foot, viewer, touch = 0, except = null) {
   if (isRaining(world.weather, foot)) return null;
   for (const b of world.bushes || ARENA_BUSHES) {
-    if ((foot.x - b.x) ** 2 + (foot.y - b.y) ** 2 > b.r ** 2) continue;
+    if (b === except || (foot.x - b.x) ** 2 + (foot.y - b.y) ** 2 > (b.r + touch) ** 2) continue;
     if ((viewer != null && world.hasSight?.(viewer, b) === false) || leafCover(world, b) < THICKET ||
         isRaining(world.weather, b) || moisture(world.weather, b.x, b.y, depositAt(world.weather, b.x, b.y)?.sand) > .58 ||
         isOnWater(world, foot, null, viewer) || isOnWater(world, b, null, viewer) ||

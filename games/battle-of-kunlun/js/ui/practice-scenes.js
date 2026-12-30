@@ -126,6 +126,7 @@ export function changeTide(ground) {
 }
 
 const studyLabels = {
+  lostLock: ['有雾', '无雾'],
   slide: ['湿泥', '干岸'], sink: ['松沙', '湿沙'],
   transfer: ['前后站', '错开站'], trample: ['冲草口', '绕草口'],
 };
@@ -190,7 +191,9 @@ export function prepareScene(ground, manual) {
     ground.tide.textContent = labels[settings.bank ? 0 : 1];
     ground.tide.title = '归位并切换到' + ground.tide.textContent;
     ground.title.textContent = labels[settings.bank ? 1 : 0];
-    ground.help.textContent = ground.hint = keyLabel('Q 夔鼓震地');
+    const shelter = settings.subject === 'lostLock';
+    if (shelter) ground.running = 0;
+    ground.help.textContent = ground.hint = shelter ? '向左退 · 先别出手' : keyLabel('Q 夔鼓震地');
     document.getElementById('practice-scene').textContent = '回河道';
     document.getElementById('practice-rule').textContent = '';
   }
@@ -213,6 +216,16 @@ export function prepareScene(ground, manual) {
 
 export function sceneFeedback(ground, pilot) {
   const { practice, mechs, vfxArcs } = ground.world;
+  if (practice.study === 'lostLock') {
+    const gate = ground.world.structures[0];
+    const locked = gate.lockedTargetId === pilot.id;
+    if (!practice.brokeLock && vfxArcs.some(a => a.style === 'lostLock')) practice.brokeLock = true;
+    const hint = pilot.hp < practice.openingHp ? '追光命中' : practice.brokeLock
+      ? locked ? '重新锁定' : '借雾断锁'
+      : locked ? '向左退 · 先别出手' : '走出射程';
+    if (hint !== ground.hint) ground.help.textContent = ground.hint = hint;
+    return true;
+  }
   if (practice.study) {
     const target = mechs[1];
     if (target.impulse) practice.push = target.impulse;

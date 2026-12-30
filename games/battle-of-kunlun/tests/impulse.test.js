@@ -265,3 +265,28 @@ test('only automatic spectating gives the impact a camera nudge and the actual t
     else assert.equal(film.caption, '');
   }
 });
+
+test('a turn belongs to the body carrying the impulse, not two coincident impacts', () => {
+  for (const team of [0, 1]) {
+    const { w, a, b, source, push, advance, at } = line(team);
+    w.mechs = [source, a, b];
+    const film = w.cinema = new Director(source, true);
+    w.aiEnabled = true;
+    const wall = { ...at(220), r: 28 };
+    Object.assign(w, { obstacles: [wall], camX: b.x, camY: b.y, camZoom: 1 });
+    assert.ok(push(a));
+    advance(a);
+    assert.equal(film.caption, '');
+    publishField(w, 'wall', a, 240, a);
+    assert.equal(film.caption, '', 'same place is not the same impulse');
+    advance(b);
+    assert.ok(b.voltStunTimer > 0);
+    assert.ok(w.vfxArcs.some(arc => arc.style === 'transfer' && arc.turn === 'ram'));
+    assert.match(film.caption, /硬壁/);
+    assert.equal(film.slow, 0);
+    const here = film.caption;
+    publishField(w, 'spread', b);
+    assert.equal(film.caption, here);
+    assert.ok(film.stayUntil > film.clock && film.nextTurn > film.stayUntil);
+  }
+});

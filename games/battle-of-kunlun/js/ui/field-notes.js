@@ -42,7 +42,7 @@ const moments = {
   slide: ['湿泥多送了一程', '这一推滑过了硬地上的落点。背靠山墙时，横走一步离开泥滩。'],
   sink: ['松沙截短了击退', '沙在脚前堆住了。下次守窄口，站到干沙上试试。'],
   trample: ['落地压开了草口', '伏在这里会露出身形。往旁边的浓叶退。'],
-  transfer: ['撞击传到了后排', '前排被击退，连身后的同伴也被撞开。试着错开半个身位。'],
+  transfer: ['撞击传到了后排', '前面的身影退过来，连你也被撞开。下次试着错开一个身位。'],
   lostLock: ['热雾截断了开明门追光', '火落水上起雾。先停手，等追光断开再回身。'],
   reversal: ['借雾藏身后拿下击杀', '先停手，让白汽藏住自己。等追兵靠近再出手。'],
   retaliation: ['惊巢后挨了野兽一击', '兽群就近反击。把对手推向巢口后，自己先退一步。'],
@@ -216,7 +216,8 @@ export function renderFieldNotes(list, count, log, local, review) {
 export function practiceForNote(note, local) {
   const heroIdx = note.actor ?? local.heroIdx;
   const drill = (scene, label, options) => ({ scene, heroIdx, label: keyLabel(label), ...options });
-  if (note.target === 'lostLock' || note.target === 'reversal') {
+  if (note.target === 'lostLock') return drill('river', '试断锁', { subject: 'lostLock' });
+  if (note.target === 'reversal') {
     return drill('river', '毕方 · 试火雾', { heroIdx: HERO_ROSTER.findIndex(h => h.skill === 'blaze') });
   }
   if (note.target === 'retaliation') return drill('jungle', '试引兽', { campKind: 'flood_ape' });

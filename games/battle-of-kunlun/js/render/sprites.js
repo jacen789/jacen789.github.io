@@ -4,13 +4,20 @@ import { SpriteSheet, sheetReady as ready } from './sprite-sheet.js';
 
 export { artRevision } from './sprite-sheet.js';
 
-const grove = new SpriteSheet(new URL('../../art/wild-habits.webp?v=220', import.meta.url), { shared: true, deferred: true });
+const shortEdge = typeof window === 'undefined' ? 0 :
+  Math.min(window.innerHeight, window.innerWidth) * (window.devicePixelRatio || 1);
+function smallScreenSize(resizeWidth, resizeHeight) {
+  if (shortEdge > 0 && shortEdge <= 510) return { resizeWidth, resizeHeight, resizeQuality: 'low' };
+}
+
+const grove = new SpriteSheet(new URL('../../art/wild-habits.webp?v=220', import.meta.url),
+  { shared: 'guide', deferred: true, decodeSize: smallScreenSize(1280, 1800) });
 // The shoal sheet packs 5 × 10 coloured views, followed by five rows
 // of half-size shadows for both directions of the fixed sun.
-const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=227', import.meta.url), { shared: true, deferred: true });
+const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=227', import.meta.url), { shared: 'guide', deferred: true });
 const SHOAL_ROW = 10 * 5;
 const SHOAL_POSES = 10;
-const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url), { shared: true, deferred: true });
+const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url), { shared: 'guide', deferred: true });
 const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=303', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
@@ -117,8 +124,8 @@ const figureUrls = [
 ];
 const figures = new Map();
 const wilds = {
-  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=224', import.meta.url), { shared: true, deferred: true }),
-  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=224', import.meta.url), { shared: true, deferred: true }),
+  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=224', import.meta.url), { shared: 'guide', deferred: true }),
+  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=224', import.meta.url), { shared: 'guide', deferred: true }),
 };
 
 function dropFigure(id) {
@@ -152,8 +159,8 @@ function loadFigure(id) {
     if (figures.size >= 10) dropFigure(figures.keys().next().value);
     const [base, turns] = figureUrls[id];
     sheet = {
-      base: new SpriteSheet(new URL(base, import.meta.url), { deferred: true }),
-      turns: new SpriteSheet(new URL(turns, import.meta.url), { deferred: true }),
+      base: new SpriteSheet(new URL(base, import.meta.url), { deferred: true, decodeSize: strideSize }),
+      turns: new SpriteSheet(new URL(turns, import.meta.url), { deferred: true, decodeSize: turnSize }),
     };
     figures.set(id, sheet);
   }
@@ -173,16 +180,15 @@ export function prepareFigures(mechs, local) {
 // createImageBitmap returns a promise. Decode directly from the compressed
 // bytes at the largest useful size for this screen. A temporary dip in
 // frame rate must never start a second full-valley resize during a fight.
-function valleySize() {
-  if (typeof window === 'undefined') return;
-  const height = Math.min(window.innerHeight, window.innerWidth) * (window.devicePixelRatio || 1);
-  if (!(height > 0 && height <= 510)) return;
-  return { resizeWidth: 2944, resizeHeight: 2532, resizeQuality: 'low' };
-}
-const valleySizeHint = valleySize();
+// Nine colour rows and two rows of shadows at a third of the cell
+// pitch. Keep both headings on the exact same integral grid. A 3x
+// phone keeps the original atlases even when frame quality drops.
+const strideSize = smallScreenSize(12 * 96, 11 * 96);
+const turnSize = smallScreenSize(18 * 96, 11 * 96);
+const valleySizeHint = smallScreenSize(2944, 2532);
 const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=312', import.meta.url),
-  { shared: !valleySizeHint, decodeSize: valleySizeHint, deferred: true });
-const passes = new SpriteSheet(new URL('../../art/passes.webp?v=312', import.meta.url), { shared: true, deferred: true });
+  { shared: valleySizeHint ? false : 'guide', decodeSize: valleySizeHint, deferred: true });
+const passes = new SpriteSheet(new URL('../../art/passes.webp?v=312', import.meta.url), { deferred: true });
 // Do not spend the first half of a short demonstration drawing
 // silhouettes. A missing atlas still leaves the fallback playable.
 export function prepareLessonArt(mechs) {
@@ -424,10 +430,12 @@ export class SpriteAtlas {
 
 // Terrain embellishments and units have the same camera and foot pivot as
 // the arena. One row of large props sits above the six small figures.
-const props = new SpriteSheet(new URL('../../art/shrines.webp?v=196', import.meta.url), { shared: true, deferred: true });
+const props = new SpriteSheet(new URL('../../art/shrines.webp?v=196', import.meta.url),
+  { shared: 'guide', deferred: true, decodeSize: smallScreenSize(960, 2320) });
 // Two root beds, the portal's plinth and arch. Fourteen half-height
 // cells hold the complete plants sorted by their actual root depth.
-const garden = new SpriteSheet(new URL('../../art/garden.webp?v=262', import.meta.url), { deferred: true });
+const garden = new SpriteSheet(new URL('../../art/garden.webp?v=262', import.meta.url),
+  { deferred: true, decodeSize: smallScreenSize(896, 672) });
 export function drawGardenBase(ctx, index, size = 1) {
   if (!ready(garden)) return false;
   const tile = garden.width / 4;

@@ -284,3 +284,64 @@ test('edge warnings and the tactical map share one reduced atlas with the same t
   assert.equal(stamps.at(-1)[0], original);
   assert.equal(native.length, 1);
 });
+
+test('a short screen decodes the stride, turn and stem grids once, preserving integer shadow cells and 2x detail', async t => {
+  browser(t);
+  install(t, 'window', { innerWidth: 844, innerHeight: 390, devicePixelRatio: 1 });
+  const jobs = [];
+  install(t, 'createImageBitmap', async (path, size) => {
+    jobs.push([path.split('/').slice(-2).join('/'), size?.resizeWidth, size?.resizeHeight]);
+    return { width: size?.resizeWidth ?? (path.includes('/turns/') ? 2160 : 1584) };
+  });
+  for (const dpr of [1, 2]) {
+    window.devicePixelRatio = dpr;
+    const scene = await import('../js/render/sprites.js?cell=' + dpr);
+    const pilot = { heroIdx: 0 };
+    scene.prepareFigures([pilot], pilot);
+    scene.drawGardenBase({}, 1);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(jobs.splice(0), [
+      ['art/scarlet-bird.webp', dpr === 1 ? 1152 : undefined, dpr === 1 ? 1056 : undefined],
+      ['turns/scarlet-bird.webp', dpr === 1 ? 1728 : undefined, dpr === 1 ? 1056 : undefined],
+      ['art/garden.webp', dpr === 1 ? 896 : undefined, dpr === 1 ? 672 : undefined],
+    ]);
+    const grid = [];
+    const ctx = { globalAlpha: 1, drawImage(sheet, ...rect) { grid.push(rect.slice(0, 4)); } };
+    for (const turn of [-1, 0, 1]) scene.drawSunShadow(ctx, 0, .81, 6, 1, 4, turn);
+    assert.equal(grid.length, 3);
+    assert.ok(grid.flat().every(Number.isInteger));
+    assert.deepEqual(grid.map(r => r[2]), dpr === 1 ? [32, 32, 32] : [40, 44, 40]);
+    assert.equal(jobs.length, 0);
+  }
+});
+
+test('fresh camp atlases decode compressed bytes once while previously displayed guide cells reuse the exact image URL', async t => {
+  const { native, requests } = browser(t);
+  const seen = new Map(), jobs = [];
+  install(t, 'window', { innerWidth: 844, innerHeight: 390, devicePixelRatio: 1,
+    performance: { getEntriesByName: (name, type) => type === 'resource' && seen.has(name) ? [seen.get(name)] : [] } });
+  install(t, 'createImageBitmap', async (path, size) => {
+    jobs.push([path.split('/').at(-1), size?.resizeWidth, size?.resizeHeight]);
+    return { width: size?.resizeWidth, height: size?.resizeHeight };
+  });
+  const scene = await import('../js/render/sprites.js?shaded');
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.length, 0);
+  const load = batch => {
+    batch.drawSmallFigure({}, { row: 0, pose: 0 });
+    batch.drawSmallFigure({}, { daily: { col: 0, row: 0 } });
+  };
+  seen.set(new URL('../art/shrines.webp?v=old', import.meta.url).href, { initiatorType: 'css' });
+  load(scene);
+  load(scene);
+  await settle();
+  assert.deepEqual(jobs, [['shrines.webp', 960, 2320], ['wild-habits.webp', 1280, 1800]]);
+  for (const [key, initiatorType] of [['shrines.webp?v=196', 'css'], ['wild-habits.webp?v=220', 'img']]) {
+    seen.set(new URL('../art/' + key, import.meta.url).href, { initiatorType });
+  }
+  const warm = await import('../js/render/sprites.js?from-guide');
+  load(warm);
+  await settle();
+  assert.equal(requests.length, 2);
+  assert.equal(native.filter(s => /\/(shrines|wild-habits)\.webp/.test(s)).length, 2);
+});

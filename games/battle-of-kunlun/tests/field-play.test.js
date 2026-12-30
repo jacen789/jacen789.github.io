@@ -9,6 +9,8 @@ import { rainfall } from '../js/core/river-weather.js';
 import { currentStride, soilSlip } from '../js/core/water-surface.js';
 import { inBranch, flowStrength } from '../js/core/river-current.js';
 import { litGround } from '../js/core/world-reactions.js';
+import { observedField } from '../js/render/scouting.js';
+import { MatchReel, memoryScene, projectMemory } from '../js/render/match-reel.js';
 import { CUE_LIMIT, isFieldCue } from '../js/core/field-cues.js';
 import { Director, inShot } from '../js/core/director.js';
 import { SimulationWorld } from '../js/engine/world.js';
@@ -79,11 +81,13 @@ function watchMatch(seed) {
   const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0,
     canopy: 0, forage: 0, sand: 0, mud: 0, lee: 0, ridge: 0, reeds: 0, screened: 0, cliff: 0, grove: 0 };
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
-  const strokes = { count: 0, peak: 0, inFrame: 0, watched: {}, onRecord: {} };
+  const reel = new MatchReel(pilot.team);
+  const strokes = { chains: {}, count: 0, peak: 0, inFrame: 0, watched: {}, onRecord: {} };
   const traced = new WeakSet(), filmed = new WeakSet();
   const framed = {}, firstInFrame = {}, chapters = [];
   world.onFieldEvent = event => {
     counts[event.kind] = (counts[event.kind] || 0) + 1;
+    if (event.kind !== event.turn) strokes.chains[event.turn] = (strokes.chains[event.turn] || 0) + 1;
     if (event.kind === 'browse') {
       const plot = event.y * 4096 + event.x;
       if (meals.has(event.subject) && meals.get(event.subject) !== plot) routes.forage++;
@@ -106,6 +110,7 @@ function watchMatch(seed) {
       lastTurn = film.nextTurn;
     }
     if (++frames % 3 === 0) {
+      reel.sample(observedField(world, pilot.team));
       let active = 0;
       for (const arc of world.vfxArcs) {
         if (!isFieldCue(arc)) continue;
@@ -117,7 +122,8 @@ function watchMatch(seed) {
         if (!film.intro && !filmed.has(arc) && inShot(world, { x: arc.x2, y: arc.y2 })) {
           filmed.add(arc);
           strokes.inFrame++;
-          strokes.watched[arc.style] = (strokes.watched[arc.style] || 0) + 1;
+          const event = arc.turn || arc.style;
+          strokes.watched[event] = (strokes.watched[event] || 0) + 1;
         }
       }
       strokes.peak = Math.max(strokes.peak, active);
@@ -164,7 +170,18 @@ function watchMatch(seed) {
       strokes.onRecord[row.target] = row.at;
     }
   }
-  return { seed, strokes, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
+  if (reel.best.turn) {
+    const scene = memoryScene(reel);
+    scene.simTime = reel.times[reel.peak];
+    projectMemory(scene, 0, false);
+    const { x, y, dx, dy } = reel.best;
+    const proof = scene.vfxArcs.some(a => isFieldCue(a) && inShot(scene, { x: a.x2, y: a.y2 }) &&
+      Math.hypot(a.x1 - x + dx / 2, a.y1 - y + dy / 2) < 1 &&
+      Math.hypot(a.x2 - x - dx / 2, a.y2 - y - dy / 2) < 1);
+    assert.ok(proof, 'the winning clip shows its turning point');
+  }
+  const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
+  return { seed, clip, strokes, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
     roster: world.mechs.map(m => m.heroIdx), clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
@@ -198,6 +215,7 @@ if (isMainThread) {
       assert.ok(games.some(g => g.routes[route]), 'expected an unaided run: ' + route);
     }
     assert.ok(games.some(g => g.routes.grove || g.routes.cliff), 'ordinary play uses a side trail');
+    assert.ok(games.some(g => g.clip.turn), 'at least one unaided match produces a visible environmental highlight');
     assert.ok(games.some(g => g.strokes.inFrame > 0), 'actual visible contacts survive into a shot');
     assert.ok(games.some(g => g.framed.transfer || g.framed.reversal || g.framed.retaliation),
       'at least one impact or turn should be inside the actual lens');

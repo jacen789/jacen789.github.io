@@ -2892,6 +2892,25 @@ def check_hillsides(browser, base):
         assert distances[0] > distances[1] + 25, distances
         press(page, '#practice-close', True)
         page.locator('#go-note-try').wait_for()
+        # Same leftward escape with or without steam. The lock must be
+        # live, the pilot still inside range and the contact unforced.
+        page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, w = app.world, m = w.getLocalMech();
+            w.battleLogs[m.team].push({kind: 'note', at: 6, team: m.team, actor: m.heroIdx, target: 'lostLock'});
+            app.hud.showGameOver(w);
+        }""")
+        press(page, '#go-note-try', True)
+        page.wait_for_function(APP + '?.practice?.world?.practice?.study === "lostLock"')
+        for expected in ['借雾断锁', '追光命中']:
+            assert page.evaluate(APP + '.world.structures[0].lockedTargetId === ' + APP + '.world.localMechId')
+            page.keyboard.down('a')
+            advance_practice(page, 'app.world.simTime > .5')
+            page.keyboard.up('a')
+            assert expected in page.locator('#practice-help').inner_text()
+            if expected == '借雾断锁':
+                press(page, '#practice-tide', True)
+        press(page, '#practice-close', True)
+        page.locator('#go-note-try').wait_for()
         assert not errors, errors
     finally:
         page.close()
@@ -3042,10 +3061,13 @@ def check_cinema(browser, base):
                         a.attackAnimTimer = .16;
                         a.attackAimAngle = 0;
                         w.addShockwave(b.x, b.y, 112, '#aafffc', 'frost');
+                        w.vfxArcs.push({style: 'transfer', turn: 'ram', maxLife: .82, life: .81,
+                            witnesses: 1 << a.team, x1: a.x, y1: a.y, x2: b.x, y2: b.y});
                     }
                     app.renderWorld();
+                    if (i === 8) w.vfxArcs.pop();
                 }
-                return app.theater.reel.ready;
+                return app.theater.reel.ready && app.theater.reel.best.turn === 'ram';
             }""")
 
         def replay_clash(key):
@@ -3055,19 +3077,29 @@ def check_cinema(browser, base):
             page.locator('#theater[data-projection="memory"]').wait_for()
             assert not page.locator('#overlay-gameover').is_visible()
             assert count_visible_screen_controls(page) == 1
-            assert page.evaluate("""() => {
+            clip = page.evaluate("""() => {
                 const app = window.__BATTLE_OF_KUNLUN__, shot = app.theater.projection;
-                shot.scene.simTime = shot.scene.reel.times[shot.scene.reel.peak];
-                app.theater.advanceView(0);
-                return app.world !== shot.scene && app.world.state === 'gameover' &&
-                    shot.scene.mechs.length >= 2 && app.sound._submerged && shot.scene.slow;
+                const peak = shot.scene.reel.times[shot.scene.reel.peak];
+                const beat = offset => {
+                    shot.scene.simTime = peak + offset;
+                    app.theater.advanceView(0);
+                    return document.querySelector('#chapter[data-line]')?.textContent || '';
+                };
+                const lead = beat(-1), contact = beat(0);
+                const isolated = app.world !== shot.scene && app.world.state === 'gameover';
+                const active = shot.scene.mechs.length >= 2 && app.sound._submerged && shot.scene.slow;
+                const strokes = shot.scene.vfxArcs.map(a => a.style);
+                return {peak, lead, contact, isolated, active, strokes, result: beat(.42), best: shot.scene.reel.best};
             }""")
+            assert clip['active'] and clip['isolated'] and 'transfer' in clip['strokes'], clip
+            assert clip['lead'] and not clip['contact'] and '壁' in clip['result'] and clip['lead'] != clip['result'], clip
             if key:
                 page.keyboard.press('r')
             else:
                 page.touchscreen.tap(367, 177)
             page.locator('#overlay-gameover.visible').wait_for()
             assert page.evaluate(APP + '.world.state === "gameover" && !' + APP + '.sound._submerged')
+            assert not page.locator('#chapter[data-line]').count()
             assert report == page.evaluate("[window.__BATTLE_OF_KUNLUN__.world.simTime, JSON.stringify(localStorage)]")
 
         def end_match(watch_curtain=False):

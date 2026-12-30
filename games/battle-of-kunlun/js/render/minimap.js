@@ -492,14 +492,18 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
     } else rendererState.board = null;
   } else if (!tactical) rendererState.board = null;
 
-  // Use a fixed map coordinate system. A 3x phone should draw the
-  // same size markers as a desktop, regardless of canvas resolution.
-  if (typeof document !== 'undefined' && document.createElement && !rendererState.minimapCanvas) {
-    const mc = document.createElement('canvas');
-    mc.width = mc.height = RADAR * 2;
-    rendererState.minimapCanvas = mc;
-    rendererState.minimapLastMs = -1;
+  // Only the terrain buffer follows the real output size. Keep
+  // contacts, camera frame, picking and the tactical board in the
+  // same coordinates. Never reuse a cleared buffer for even one tick.
+  const density = mmSize * rendererState.pixelScale <= RADAR * .8 && !highContrast ? 1 : 2;
+  if (!rendererState.minimapCanvas && typeof document !== 'undefined' && document.createElement) {
+    const mc = rendererState.minimapCanvas = document.createElement('canvas');
     rendererState.minimapCtx = mc.getContext('2d');
+  }
+  if (rendererState.minimapCanvas && rendererState.density !== density) {
+    rendererState.density = density;
+    rendererState.minimapCanvas.width = rendererState.minimapCanvas.height = RADAR * density;
+    rendererState.minimapLastMs = -1;
   }
   ctx.save();
   ctx.translate(mx, my);
@@ -511,7 +515,7 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
       rendererState.visibility = visibility;
       rendererState.minimapLastMs = now;
       rendererState.lastPeek = peek;
-      mctx.setTransform(2, 0, 0, 2, 0, 0);
+      mctx.setTransform(density, 0, 0, density, 0, 0);
       mctx.clearRect(0, 0, RADAR, RADAR);
       paintMinimap(mctx, world, myTeam, RADAR, false, highContrast);
     }

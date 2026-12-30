@@ -594,3 +594,22 @@ test('the joystick exclusion follows a floating origin and resets without moving
   assert.equal(stickBounds(layout, null), stick);
   assert.equal(stick.x, 10);
 });
+
+test('the radar base can shrink on a phone without resizing the touch target or keeping a cleared frame', () => {
+  const world = new SimulationWorld();
+  world.startSolo({ heroIdx: 1, team: 0 });
+  world.elapsed = 1;
+  const stub = new Proxy({}, { get: (target, key) => target[key] ?? (() => {}) });
+  const state = { minimapRect: {}, minimapCtx: stub, minimapCanvas: {}, minimapLastMs: Infinity };
+  const slot = { x: 8, y: 10, w: 180 };
+  for (const [pixels, contrast, width] of [[.53, false, 176], [1.1, false, 352], [.53, false, 176], [.53, true, 352]]) {
+    state.pixelScale = pixels;
+    state.highContrast = contrast;
+    state.minimapLastMs = Infinity;
+    drawMinimap(stub, state, observedField(world, 0), 0, 0, 0, 1280, 720, 16, 1280, 1, slot);
+    assert.equal(state.minimapCanvas.width, width);
+    assert.equal(state.minimapCanvas.height, width);
+    assert.ok(Number.isFinite(state.minimapLastMs));
+    assert.deepEqual(state.minimapRect, { ...slot, h: slot.w });
+  }
+});

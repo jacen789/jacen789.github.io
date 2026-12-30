@@ -1,3 +1,4 @@
+import { TURNS } from './field-cues.js';
 import { currentStride, soilSlip } from './water-surface.js';
 import { GROUND_SCALE } from './valley.js';
 import { CANVAS_H, CANVAS_W, HERO_ROSTER, WORLD_H, WORLD_W } from './constants.js';
@@ -148,20 +149,19 @@ export class Director {
     if (!this.pure || !this.automatic || this.intro) return;
     // Small precursors help choose a subject. Save captions for an
     // actual turn of fortune; they never compete with the battle HUD.
-    if (event.kind === 'conceal' || event.kind === 'awaken' || event.kind === 'trample' ||
-        (event.kind === 'transfer' && event.strength >= 60)) {
-      this.mark(event, '', event.kind === 'transfer' ? 24 : 16);
+    const kind = event.turn ?? event.kind;
+    const turn = TURNS[kind];
+    if (!turn?.line) {
+      if (kind === 'conceal' || kind === 'awaken' || kind === 'trample' || kind === 'cinder' ||
+          kind === 'slide' || (kind === 'transfer' && event.strength >= 60)) {
+        this.mark(event, '', kind === 'transfer' || kind === 'awaken' ? 26 : 16);
+      }
       return;
     }
     if (this.clock < this.nextTurn) return;
-    const line = event.kind === 'spread' ? '飞星渡岭 · 风起燎原'
-      : event.kind === 'unbrace' ? '阵脚一散 · 门前无援'
-      : event.kind === 'retaliation' ? '惊巢回击 · 百兽争途'
-      : event.kind === 'lostLock' ? '白汽漫门 · 追光已断'
-      : event.kind === 'reversal' ? '烟开雾散 · 回身一击' : '';
-    if (!line) return;
-    const highlight = event.kind === 'reversal';
-    const weight = highlight ? 41 : 39;
+    const { line } = turn;
+    const highlight = kind === 'reversal' || kind === 'ram' || kind === 'unbrace';
+    const weight = turn.weight >= 85 ? 41 : 39;
     if (this.event?.weight > weight) return;
     this.mark(event, '', weight);
     // Copy the position. The physics ring can be reused before the
@@ -179,7 +179,10 @@ export class Director {
     }
     if (!inShot(world, turn) || (this.caption && this.priority > turn.weight && this.ends - this.clock >= 1)) return;
     this.turn = null;
-    this.nextTurn = this.clock + 9;
+    // Let the reaction finish. A remote clash must not pull the
+    // camera away while the field is still showing what changed.
+    this.stayUntil = this.clock + 1.6;
+    this.nextTurn = this.clock + 12;
     this.mark(turn, turn.line, turn.weight, turn.highlight && turn.until - this.clock >= 1.2);
   }
 
@@ -221,7 +224,7 @@ export class Director {
     for (const m of world.mechs) {
       if (!m.dead) rateClash(world, m, nearby(m, current, 580) ? here : there, this);
     }
-    if (this.held >= HOLD && there.score > 0 &&
+    if (this.held >= HOLD && !(this.clock < this.stayUntil) && there.score > 0 &&
         (here.score < 0 || there.score > here.score * 1.18 + 5)) {
       // A moving subject can lead the actual lens by a few strides.
       // A cut must start at the last frame, not at the subject's feet.

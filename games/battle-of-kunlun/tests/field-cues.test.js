@@ -131,3 +131,64 @@ test('physical foley is audible once, only for witnessed contacts within the act
   assert.deepEqual(clips.map(c => c[0]), ['wash', 'drum']);
   assert.ok(clips[0][1] < 0 && clips[1][1] > 0);
 });
+
+test('step back from a real lock on either side: steam hides a quiet pilot, attacking or bare ground cannot', () => {
+  for (const team of [0, 1]) for (const trial of ['quiet', 'attack', 'open']) {
+    const drill = practiceForNote({ target: 'lostLock' }, { heroIdx: 0 });
+    assert.equal(drill.subject, 'lostLock');
+    const w = createPracticeWorld({ ...drill, team, bank: trial === 'open' });
+    const pilot = w.getLocalMech(), gate = w.structures[0], before = pilot.hp;
+    assert.equal(gate.lockedTargetId, pilot.id);
+    assert.equal(w.zones.some(z => z.kind === 'steam'), trial !== 'open');
+    const events = [];
+    w.onFieldEvent = e => events.push(e.kind);
+    if (trial === 'attack') assert.ok(castPracticeSkill(w, -1, team ? Math.PI : 0));
+    pilot.targetAngle = team ? 0 : Math.PI;
+    pilot.moveThrottle = 1;
+    for (let i = 0; i < 32; i++) w.advanceFrame(1 / 60);
+    assert.ok(Math.hypot(pilot.x - gate.x, pilot.y - gate.y) < gate.attackRange);
+    assert.equal(events.filter(k => k === 'lostLock').length, trial === 'quiet' ? 1 : 0);
+    assert.equal(gate.lockedTargetId, trial === 'quiet' ? null : pilot.id);
+    assert.equal(pilot.hp === before, trial === 'quiet');
+    const arc = w.vfxArcs.find(a => a.style === 'lostLock');
+    if (trial === 'quiet') assert.equal(arc.witnesses, 1 << team);
+    else assert.ok(!arc);
+  }
+});
+
+test('a bot can reach real cover before the first beam, without changing the first lock or exposure rules', () => {
+  for (const team of [0, 1]) {
+    const w = createPracticeWorld({ heroIdx: 5, team, scene: 'river', subject: 'lostLock' });
+    const pilot = w.getLocalMech(), gate = w.structures[0];
+    w.practice = null;
+    w.aiEnabled = true;
+    pilot.skillCooldowns.fill(4);
+    assert.equal(gate.lockedTargetId, pilot.id);
+    assert.equal(w.ai.decideForMech(w, pilot).reason, '借雾断锁');
+    let lockBreaks = 0;
+    w.onFieldEvent = event => { if (event.kind === 'lostLock') lockBreaks++; };
+    for (let i = 0; i < 17; i++) w.advanceFrame(1 / 60);
+    assert.equal(lockBreaks, 1);
+    assert.equal(pilot.hp, pilot.maxHp);
+  }
+});
+
+test('memory gives the selected contact one clean beat even beside a newer slide', () => {
+  const engine = new SoundEngine(), clips = [];
+  engine.recordings = { strike: (name, ...args) => clips.push([name, args.at(-1).side]) };
+  const renderer = { logicalW: 900, logicalH: 500, camera: { camX: 500, camY: 500, camZoom: 1, team: 0 } };
+  const slide = { x1: 500, y1: 500, x2: 400, y2: 500, style: 'slide', maxLife: .82, life: .8 };
+  const shot = { presentation: 'memory', simTime: .5, index: 0, vfxArcs: [slide],
+    reel: { best: { turn: 'ram' }, peak: 1, times: [.5, 1] } };
+  engine._playContact(shot, renderer, true);
+  assert.equal(clips.length, 0);
+  shot.vfxArcs.unshift({ ...slide, style: 'transfer', x2: 620, life: .61 });
+  shot.index = 1;
+  for (let i = 0; i < 6; i++) {
+    shot.simTime = 1 + i / 60;
+    engine._playContact(shot, renderer, true);
+  }
+  assert.equal(clips.length, 1);
+  assert.equal(clips[0][0], 'drum');
+  assert.ok(clips[0][1] > 0);
+});

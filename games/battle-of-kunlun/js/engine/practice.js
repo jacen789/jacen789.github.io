@@ -14,7 +14,8 @@ import { performBasicAttack } from './basic-attack.js';
 import { deployFormation, stepLane } from './minions.js';
 import { damageMech } from './damage.js';
 import { wildFootprint } from './wild-hunt.js';
-import { damageStructure, getTeamTurret, initArenaNeutrals, initArenaStructures } from './objectives.js';
+import { heatContact } from '../core/world-reactions.js';
+import { damageStructure, getTeamTurret, initArenaNeutrals, initArenaStructures, stepStructuresAndNeutrals } from './objectives.js';
 import { fireBarrageSalvo } from './projectiles.js';
 import { syncMechMaxHp } from './progression.js';
 import { activateHeroSkill } from './skills.js';
@@ -69,6 +70,22 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     const skill = HERO_ROSTER[heroIdx].skill === primary ? alternative : primary;
     return HERO_ROSTER.findIndex(hero => hero.skill === skill);
   };
+  if (scene === 'river' && subject === 'lostLock') {
+    // Same gate, same retreat and same rain. Let the actual targeting
+    // code acquire the pilot. The warning freezes until the first input.
+    const gate = getTeamTurret(world, 1 - team);
+    const p = teamPoint(gate.x, gate.y, team);
+    const pilot = addUnit(heroIdx, false, p.x - 144, p.y, Math.PI);
+    world.practice.study = subject;
+    world.practice.openingHp = pilot.hp;
+    world.practice.liveCooldowns = true;
+    world.structures = [gate];
+    world.neutrals = [];
+    world.weather = updateMatchWeather({}, 45);
+    if (!bank) heatContact(world, { x: pilot.x + (flip ? 124 : -124), y: pilot.y });
+    stepStructuresAndNeutrals(world, 1 / 60);
+    return world;
+  }
   // Return from a report to two arrangements of the same strike.
   // The button changes only the hour or the initial spacing. Every
   // contact, including a miss after dragging, goes through real combat.

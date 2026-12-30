@@ -17,13 +17,25 @@ function readImage(url) {
   });
 }
 
+// If the guide has already displayed this exact revision, reuse
+// the browser's decoded image. A cold atlas is better decoded from
+// the compressed bytes: cropping an HTML image can synchronously
+// decode the whole sheet inside transferToImageBitmap.
+function shareImage(sheet) {
+  if (sheet.shared !== 'guide') return sheet.shared;
+  const timing = globalThis.window?.performance;
+  if (!timing?.getEntriesByName) return true;
+  return timing.getEntriesByName(sheet.url.href, 'resource').some(e =>
+    e.initiatorType === 'css' || e.initiatorType === 'img');
+}
+
 async function readSheet(sheet) {
-  if (!sheet.shared && typeof createImageBitmap === 'function' && typeof fetch === 'function') {
+  if (!shareImage(sheet) && typeof createImageBitmap === 'function' && typeof fetch === 'function') {
     // Let the browser decode the compressed file outside the drawing
     // loop. Atlases also used in HTML or CSS share the browser's image
     // cache via readImage, even when fetch has a separate cache.
     try {
-      const response = await fetch(sheet.url, { signal: sheet.abort.signal });
+      const response = await fetch(sheet.url, { signal: sheet.abort.signal, cache: sheet.shared ? 'force-cache' : 'default' });
       if (response.ok) {
         const blob = await response.blob();
         if (!sheet.abort.signal.aborted) return await createImageBitmap(blob, sheet.decodeSize);

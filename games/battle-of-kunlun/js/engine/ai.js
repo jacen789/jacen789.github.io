@@ -1,12 +1,12 @@
 import { readCounter } from './expert-counter.js';
 import { drawPursuit } from './counterplay.js';
 import { openShortcut, closeBehind } from './pass-tactics.js';
-import { drumReach, escapeGlide, pressureAngle, riskyLanding, waveCast } from './ai-skills.js';
+import { drumReach, escapeGlide, fanFire, pressureAngle, riskyLanding, waveCast } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall, inHomeSpring } from './recall.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
-import { routePastGate, towerFooting } from './tower-footing.js';
+import { routePastGate, towerFooting, veilStep } from './tower-footing.js';
 import { heroFiringRange } from './team-play.js';
 import { nearestMinion } from './minions.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
@@ -314,6 +314,10 @@ export class ArenaAI {
     }
     const counter = threats.expert && readCounter(world, mech, threats, botState, warned);
     if (counter?.reason) return { ...counter, target: strat.target };
+    if (threats.cover && !world.practice && !warned(mech, threats, false) && !warned(threats.cover, threats, false)) {
+      const escape = veilStep(world, mech, threats.cover, threats);
+      if (escape) { escape.target = strat.target; return escape; }
+    }
     const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
     const shortcut = !counter && !crossing && openShortcut(world, mech, strat, threats);
     if (shortcut) return shortcut;
@@ -582,6 +586,9 @@ export class ArenaAI {
       !riskyLanding(world, mech, 0, skills.sk0, qAim, qDistance);
     const second = counter?.reserve !== 1 && !hold && skills.wantsS2 && !(casual && first) &&
       !riskyLanding(world, mech, 1, skills.sk1, eAim, skillDistance2);
+    if (second && !warning && !world.practice && world.weather?.condition === 'wind' && skills.sk1?.kind === 'mine_cluster') {
+      eAim = fanFire(world, mech, world.getMechById?.(focus?.id) ?? focus, skills.sk1, eAim) ?? eAim;
+    }
     return {
       angle: wait?.angle ?? steerInfo.angle,
       throttle: wait?.throttle ?? skills.throttle ?? 1,

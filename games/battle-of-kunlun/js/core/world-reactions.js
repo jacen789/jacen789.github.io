@@ -9,7 +9,7 @@ import { isOnWater, zoneContains, submergedEmber } from './water-surface.js';
 // The host and the wire validator share the same dimensions and limits.
 export const AIR = Object.freeze({
   steam: { radius: 102, duration: 3.6, limit: 6 },
-  cinder: { radius: 13, duration: 1.5, limit: 6 },
+  cinder: { radius: 13, duration: 1.5, limit: 6, liftDelay: .26 },
   light: { radius: 144, duration: 1.2, limit: 4 },
   flare: { radius: 114, duration: .85, limit: 4 },
   dust: { radius: 46, duration: .34, limit: 6 },
@@ -145,22 +145,37 @@ export function atRiskFromWind(world, root, team) {
     if (z.kind !== 'cinder' || z.life <= 0 || world.hasSight?.(team, z) === false) continue;
     const flow = valleyWind(world.weather, z.x, z.y);
     const x = root.x - z.x, y = root.y - z.y;
+    const reach = root.r + AIR.cinder.radius;
     const along = (x - y) * Math.SQRT1_2 * Math.sign(flow);
-    if (along <= 0 || along > z.life * SPARK_SPEED * Math.abs(flow) + root.r ||
-        Math.abs(x + y) * Math.SQRT1_2 > root.r) continue;
+    if (along <= 0 || along > z.life * SPARK_SPEED * Math.abs(flow) + reach ||
+        Math.abs(x + y) * Math.SQRT1_2 > reach) continue;
     if (dryReeds(world, root, team) &&
         !lineBlockedByWalls(z.x, z.y, root.x, root.y, world.obstacles, 3)) return true;
   }
   return false;
 }
 
-// A dry pool of fire need not wait for its final explosion to meet
-// a gust. One lift per footprint, whether it ignites now or much later.
+// A prediction traces the same two edges at today's wind, using only
+// the viewer's ground. Never reserve a destination: the next shower,
+// an opening in the ridge or a changing gust can still stop a spark.
+const forecast = { kind: 'cinder', x: 0, y: 0, life: 0 };
+export function forecastSpread(world, at, width, team, delay = 0) {
+  if (world.weather?.condition !== 'wind' || (team !== 0 && team !== 1) ||
+      world.hasSight?.(team, at) === false) return;
+  // At ignition the first root will already be bare. Cast from its
+  // rim after the brief lift, ignoring only that root in the dry sweep.
+  const root = dryReeds(world, at, team);
+  return castCinders(world, root || at, root?.r ?? width, team, root, delay);
+}
+
 export function liftCinders(world, at, width) {
-  if (at.lofted || world.weather?.condition !== 'wind' || !world.zones) return;
+  if (!at.lofted && world.weather?.condition === 'wind' && world.zones) castCinders(world, at, width, null);
+}
+
+function castCinders(world, at, width, viewer, root = null, delay = 0) {
   const flow = valleyWind(world.weather, at.x, at.y);
-  if (Math.abs(flow) < .24 || isRaining(world.weather, at) || isOnWater(world, at)) return;
-  at.lofted = true;
+  if (Math.abs(flow) < .18 || isRaining(world.weather, at) || isOnWater(world, at, null, viewer)) return;
+  if (viewer == null) at.lofted = true;
   // Fly from opposite edges of a clump, always with the air. No target
   // lookup or homing. Either path can be stopped by a different obstacle.
   for (let side = -1; side <= 1; side += 2) {
@@ -168,7 +183,17 @@ export function liftCinders(world, at, width) {
     probe.x = at.x + offset;
     probe.y = at.y + offset;
     if (probe.x < 0 || probe.x > WORLD_W || probe.y < 0 || probe.y > WORLD_H ||
-        lineBlockedByWalls(at.x, at.y, probe.x, probe.y, world.obstacles, 3) || isOnWater(world, probe)) continue;
+        lineBlockedByWalls(at.x, at.y, probe.x, probe.y, world.obstacles, 3) || isOnWater(world, probe, null, viewer)) continue;
+    if (viewer != null) {
+      forecast.x = probe.x;
+      forecast.y = probe.y;
+      const launch = delay + (root ? AIR.cinder.liftDelay : 0);
+      const wind = world.weather.conditionLeft ?? Infinity;
+      forecast.life = Math.min(AIR.cinder.duration, wind - launch);
+      const plant = drift(world, forecast, forecast.life, viewer, root);
+      if (plant && (plant.x - at.x) ** 2 + (plant.y - at.y) ** 2 > plant.r ** 2) return plant;
+      continue;
+    }
     const spark = addAir(world, 'cinder', probe);
     if (spark) {
       spark.originX = at.x;
@@ -189,10 +214,10 @@ export function kindle(world, fire) {
   }
 }
 
-function drift(world, z, dt) {
+function drift(world, z, dt, viewer = null, spent = null) {
   const ember = z.kind === 'cinder';
-  if (ember && (isRaining(world.weather, z) || isOnWater(world, z))) {
-    heatContact(world, z);
+  if (ember && (isRaining(world.weather, z) || isOnWater(world, z, null, viewer))) {
+    if (viewer == null) heatContact(world, z);
     z.life = 0;
     return;
   }
@@ -221,12 +246,15 @@ function drift(world, z, dt) {
         z.travel = (z.travel || 0) + Math.abs(advance);
         if (z.travel >= 10) publishField(world, 'drift', z);
       }
-    } else if (isRaining(world.weather, z) || isOnWater(world, z)) {
-      heatContact(world, z);
+    } else if (isRaining(world.weather, z) || isOnWater(world, z, null, viewer)) {
+      if (viewer == null) heatContact(world, z);
       z.life = 0;
       return;
     } else {
-      const root = dryReeds(world, z);
+      // Use the glowing core, never the much larger light halo or
+      // the spell's blast radius. Touching the fringe is enough.
+      const root = dryReeds(world, z, viewer, AIR.cinder.radius, spent);
+      if (root && viewer != null) return root;
       if (root) {
         z.life = 0;
         // A gust can ignite the clump under an armed flame before
@@ -246,7 +274,7 @@ export function stepAir(world, zone, dt) {
   if (zone.kind === 'steam' || zone.kind === 'cinder') drift(world, zone, dt);
   else if (zone.artId === STUBBLE.id && zone.life > STUBBLE.duration - 2) {
     heatContact(world, zone);
-    if (!zone.steamed && !zone.lofted && zone.life <= STUBBLE.duration - .26 &&
+    if (!zone.steamed && !zone.lofted && zone.life <= STUBBLE.duration - AIR.cinder.liftDelay &&
         world.weather?.condition === 'wind') {
       liftCinders(world, zone, zone.radius);
     }

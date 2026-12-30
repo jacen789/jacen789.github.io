@@ -5,7 +5,7 @@ import { lineBlockedByWalls } from '../js/core/math.js';
 import { retreatBearing } from '../js/core/siege.js';
 import { collectLocalThreats, createThreatScratch } from '../js/engine/ai-perception.js';
 import { nearLiveGun, pickBestAngle } from '../js/engine/ai-steering.js';
-import { towerFooting } from '../js/engine/tower-footing.js';
+import { towerFooting, veilStep } from '../js/engine/tower-footing.js';
 
 function approach(obstacles = []) {
   const gun = { kind: 'turret', lane: 'mid', id: 'gate', x: 1000, y: 1000, attackRange: 270, r: 52, team: 1 };
@@ -154,4 +154,32 @@ test('nearby cover still tests the gate behind it without raycasting waves at un
   gate.waveActive = true;
   sense();
   assert.ok(!nearLiveGun(unit.x + 310, unit.y, threats));
+});
+
+test('before the first beam a quiet bot may duck into visible steam, never through a witness or an active reveal', () => {
+  const { gun, world, unit } = approach();
+  Object.assign(unit, { y: 820, angle: -Math.PI / 2 });
+  Object.assign(gun, { lockedTargetId: unit.id, atkCd: .4 });
+  const cloud = { x: 1000, y: 689, radius: 102, life: 2.6, team: -1, kind: 'steam' };
+  const threats = { blockers: [] };
+  world.hasSight = () => true;
+  const read = () => veilStep(world, unit, cloud, threats);
+  const plan = read();
+  assert.equal(plan.angle, -Math.PI / 2);
+  assert.equal(plan.throttle, 1);
+  assert.ok(!plan.attack && !plan.skill1 && !plan.skill2);
+  unit.combatDelay = 2.6;
+  assert.ok(!read());
+  unit.combatDelay = 0;
+  world.minions = [{ x: 1000, y: 715, alive: true, team: gun.team }];
+  assert.ok(!read());
+  world.hasSight = (_, p) => p !== world.minions[0];
+  assert.ok(read(), 'an unobserved scout should not give away the ambush');
+  world.hasSight = (_, p) => p !== cloud;
+  assert.ok(!read());
+  world.hasSight = () => true;
+  world.minions = [];
+  gun.atkCd = .12;
+  assert.ok(!read());
+  assert.equal(unit.combatDelay, 0);
 });

@@ -1,7 +1,8 @@
+import { forecastSpread } from '../core/world-reactions.js';
 import { passSide } from '../core/mountain-passes.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { windReach } from '../core/river-weather.js';
-import { canFlyOverWall, planCast, shotEnd, volleyPath } from '../core/skill-targeting.js';
+import { canFlyOverWall, fireSteps, planCast, shotEnd, volleyPath } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, needsTowerShield, provokesTower, towerCover } from '../core/siege.js';
 import { planArt } from '../core/art-targets.js';
 import { chooseOpening } from './duel-tactics.js';
@@ -14,6 +15,7 @@ import {
   HEAD_R,
   HERO_KITS,
   HERO_ROSTER,
+  SKILL_CONFIG,
   TEAM_BLUE,
   TEAM_RED,
   WORLD_H,
@@ -144,7 +146,10 @@ function pressure(world, self, foe, launch, landing, nests) {
   if (landing.transfer) {
     const next = landing.blocker;
     if (next.team === self.team) return -5;
-    if (next.team === foe.team) score += next.recallTimer > 0 || next.abilityWindup > 0 ? 5 : 3;
+    if (next.team === foe.team) {
+      score += next.recallTimer > 0 || next.abilityWindup > 0 ? 5 : 3;
+      if (landing.transfer.wall || landing.transfer.tramples) score += 2;
+    }
   }
   for (const nest of nests) {
     const r2 = nest.awake ** 2;
@@ -156,9 +161,42 @@ function pressure(world, self, foe, launch, landing, nests) {
   return score;
 }
 
+// Turn a flank toward a visible exit only if the original shot
+// reaches just as many times. The flame may still be put out in flight.
+export function fanFire(world, unit, foe, skill, aim) {
+  if (world.weather?.condition !== 'wind' || skill?.kind !== 'mine_cluster' ||
+      !foe || foe.intangible || hiddenFrom(world, foe, unit.team) || unit.skillCooldowns?.[1] > 0) return;
+  const radius = Math.round(skill.radius * getMechTier(unit).scale);
+  const initial = aim ?? unit.angle;
+  const toward = Math.atan2(foe.y - unit.y, foe.x - unit.x);
+  let hits = 0, nearest = Infinity, best = 0, angle;
+  // Only on a committed cast, never during general steering.
+  for (const offset of [null, 0, -.48, .48, -.94, .94]) {
+    const bearing = offset == null ? initial : toward + offset;
+    const steps = fireSteps(world, unit, skill, bearing);
+    let inside = 0, gap = Infinity;
+    for (const p of steps) {
+      const d = Math.hypot(p.x - foe.x, p.y - foe.y);
+      gap = Math.min(gap, d);
+      if (d < radius + HEAD_R && !isOnWater(world, p, null, unit.team)) inside++;
+    }
+    if (offset == null) { hits = inside; nearest = gap; }
+    if (inside < hits || gap > nearest + 22) continue;
+    for (const p of steps) {
+      const root = forecastSpread(world, p, radius, unit.team, SKILL_CONFIG.blazeArmTime);
+      if (!root) continue;
+      const value = root.r + 230 - Math.hypot(root.x - foe.x, root.y - foe.y);
+      if (value <= best || world.mechs.some(m => !m.dead && m.team === unit.team &&
+          (m.x - root.x) ** 2 + (m.y - root.y) ** 2 <= root.r ** 2)) continue;
+      best = value;
+      angle = bearing;
+    }
+  }
+  return angle;
+}
+
 // Compare the original landing with three launch angles around the
-// visible opponent. This is a cast decision, never a per-frame search.
-// Use exactly the pilot's sweep and keep the original aim on every tie.
+// visible opponent. Use the pilot's sweep and keep the aim on every tie.
 export function pressureAngle(world, self, focus, threats, skill, aim, distance) {
   if (!focus || focus.intangible || focus.shield || !(skill?.push > 0) ||
       !hasLandingImpact(skill) || !skill.dashDist || skill.aim === 'rescue' || skill.stoneReach) return;

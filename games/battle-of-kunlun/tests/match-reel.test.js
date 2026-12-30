@@ -134,3 +134,68 @@ test('the reel keeps the visible crop phase at the shot, never the live undergro
   projectMemory(scene, .11, true);
   assert.deepEqual(phases(), [255, 255, 255, 255, 255]);
 });
+
+test('a witnessed turn keeps its stroke, setup and aftermath over a later skirmish without retaining world references', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, rival, tape, save } = pair(team);
+    const mark = { style: 'transfer', turn: 'ram', x1: pilot.x, y1: pilot.y, x2: rival.x, y2: rival.y,
+      maxLife: .82, life: .8, witnesses: 1 << team };
+    for (let i = 0; i <= 140; i++) {
+      if (i === 60) w.vfxArcs.push(mark, ...Array.from({ length: 4 }, () => ({
+        style: 'pebble', x1: pilot.x, y1: pilot.y, x2: rival.x, y2: rival.y, life: .4, maxLife: .4,
+      })));
+      if (i === 61) w.vfxArcs.length = 0;
+      if (i === 68) {
+        pilot.x = rival.x = 800;
+        w.neutrals.push({ x: 2120, y: 2110, hp: 100, alive: true, obscured: true });
+        w.zones = [{ x: 2150, y: 2140, radius: 96, kind: 'steam', team: -1, life: 2 }];
+        w.hasSight = () => true;
+      }
+      if (i === 110) pilot.kills++;
+      save(i / 10);
+    }
+    assert.equal(tape.best.turn, 'ram');
+    assert.equal(tape.length, 101);
+    assert.ok(Math.abs(tape.times[tape.peak] - 6) < .02);
+    mark.x1 = 0;
+    w.vfxArcs.length = w.zones.length = w.mechs.length = 0;
+    for (const reduced of [true, false]) {
+      const scene = memoryScene(tape);
+      scene.simTime = 4.2;
+      projectMemory(scene, 0, reduced);
+      assert.ok(scene.caption);
+      const startX = scene.camX;
+      scene.simTime = 6;
+      projectMemory(scene, 0, reduced);
+      assert.equal(scene.caption, '');
+      assert.equal(scene.vfxArcs.length, 3);
+      assert.equal(scene.vfxArcs[0].style, 'transfer');
+      assert.equal(scene.vfxArcs[0].x1, 2050);
+      assert.equal(scene.slow, !reduced);
+      scene.simTime = 7.1;
+      projectMemory(scene, 0, reduced);
+      assert.ok(scene.caption);
+      assert.ok(scene.zones.some(z => z.kind === 'steam'));
+      assert.ok(!scene.neutrals.some(n => n.obscured));
+      if (reduced) assert.equal(scene.camX, startX);
+      else assert.ok(scene.camX > startX);
+      scene.simTime = 9;
+      projectMemory(scene, 0, reduced);
+      assert.equal(scene.caption, '');
+    }
+  }
+});
+
+test('the editor ignores unseen evidence even when its two ends later enter the frame', () => {
+  const { w, tape, save } = pair(0);
+  w.hasSight = () => true;
+  w.vfxArcs.push({ style: 'lostLock', witnesses: 2, life: .81, maxLife: .82,
+    x1: 2050, y1: 2070, x2: 2180, y2: 2130 });
+  for (let i = 0; i < 50; i++) save(i / 10);
+  assert.ok(tape.ready);
+  assert.ok(!tape.best.turn);
+  const scene = memoryScene(tape);
+  projectMemory(scene, 0, false);
+  assert.equal(scene.vfxArcs.length, 0);
+  assert.ok(!scene.caption);
+});

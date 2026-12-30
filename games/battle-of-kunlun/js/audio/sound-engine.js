@@ -350,9 +350,16 @@ export class SoundEngine extends Synth {
     if (!world?.vfxArcs?.length || !renderer?.camera || !(renderer.logicalW > 0 && renderer.logicalH > 0)) return;
     const memory = !world.duelMode && world.presentation === 'memory';
     const side = renderer.camera.team;
-    for (let i = world.vfxArcs.length - 1; i >= 0; i--) {
+    // The editor reserves the first stroke of the winning frame.
+    // Leave a beat of space for it instead of spending the foley
+    // cooldown on an earlier slide or an incidental second contact.
+    const reel = memory && world.reel;
+    const turn = reel?.best?.turn;
+    const impact = turn && world.index === reel.peak;
+    if (turn && world.index < reel.peak && reel.times[reel.peak] - world.simTime < 1) return;
+    for (let i = impact ? 0 : world.vfxArcs.length - 1; i >= 0; i--) {
       const arc = world.vfxArcs[i];
-      if (!isFieldCue(arc) || arc.maxLife - arc.life > .2) continue;
+      if (!isFieldCue(arc) || arc.maxLife - arc.life > (impact ? .25 : .2)) continue;
       if (!memory && this._heardBeats.has(arc)) continue;
       if (!memory) this._heardBeats.add(arc);
       if (!effects || !memory && !audience(world) && !visibleCue(world, side, arc)) continue;

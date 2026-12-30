@@ -4,12 +4,15 @@ import { RIPE, THICKET, regrowthRate, stubbleAt, trampleSite } from '../core/ree
 import { valleyWind } from '../core/river-weather.js';
 import { soilSlip, zoneContains } from '../core/water-surface.js';
 
-export function flattenUnderfoot(world, body, path) {
+export function flattenUnderfoot(world, body, path, footing) {
   const plant = trampleSite(world, path, body);
   if (!plant) return;
   world.foliage[plant.id] = 28;
-  publishField(world, 'trample', plant, 1, body);
-  const seen = leaveCue(world, 'trample', body, plant);
+  // A slide must have passed its dry landing, or the body must have
+  // really inherited an impulse. Nearby impacts are not a chain.
+  const turn = path.depth || footing === 'slide' ? 'opening' : 'trample';
+  publishField(world, 'trample', plant, 1, body, turn);
+  const seen = leaveCue(world, 'trample', body, plant, turn === 'opening' ? path.witnesses : 3, turn);
   if (seen & (1 << body.team)) recordNote(world, body, 'trample');
 }
 

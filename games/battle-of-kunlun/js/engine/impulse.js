@@ -118,7 +118,7 @@ function disturbNests(world, unit, other) {
 // Compare the settled distance to the same push on firm ground. A
 // body, a wall or the centre of a pull can erase the difference.
 function showFooting(world, unit, path) {
-  if (path.witnesses == null) return;
+  if (path.witnesses == null || !path.soil) return;
   const distance = Math.hypot(unit.x - path.startX, unit.y - path.startY);
   if (distance <= 24) return;
   const slide = path.soil > 0;
@@ -128,20 +128,23 @@ function showFooting(world, unit, path) {
   publishField(world, kind, unit, Math.abs(path.soil), unit);
   leaveCue(world, kind, { x: path.startX, y: path.startY }, unit, path.witnesses);
   recordNote(world, unit, kind);
+  return kind;
 }
 
 export function finishImpulse(world, unit) {
   const path = unit.impulse;
   unit.impulse = null;
   if (!world || !path || !holdsGround(unit) || unit.alive === false) return;
-  showFooting(world, unit, path);
+  const footing = showFooting(world, unit, path);
   if (!path.strong) return;
   // Only a real landing can flatten a stand. Crossing it on foot,
   // previewing a shove, or stopping short against a wall leaves it alone.
-  flattenUnderfoot(world, unit, path);
+  flattenUnderfoot(world, unit, path, footing);
   const gate = path.covered;
   if (gate && !gate.destroyed && !inTowerFire(gate, unit, world.obstacles) && !towerCover(world, gate)) {
     publishField(world, 'unbrace', gate, path.force, unit);
+    leaveCue(world, 'transfer', { x: path.startX, y: path.startY }, unit,
+      path.witnesses & witnessesAt(world, gate), 'unbrace');
   }
   const other = meetsBody(world, unit, path.blocker) ? path.blocker : null;
   disturbNests(world, unit, other);
@@ -150,6 +153,7 @@ export function finishImpulse(world, unit) {
     if (next && startImpulse(world, other, next)) {
       publishField(world, 'transfer', other, next.force, other);
       const seen = leaveCue(world, 'transfer', unit, other);
+      next.witnesses = seen;
       if (seen & (1 << other.team)) recordNote(world, other, 'transfer');
     }
   } else if (meetsWall(world, unit, path.wall)) {
@@ -165,7 +169,10 @@ export function finishImpulse(world, unit) {
       unit.atkCd = Math.max(unit.atkCd || 0, .14);
     }
     scatterDust(world, unit, witnessesAt(world, unit));
-    publishField(world, 'wall', unit, path.force, unit);
+    publishField(world, 'wall', unit, path.force, unit, path.depth ? 'ram' : 'wall');
+    if (path.depth) {
+      leaveCue(world, 'transfer', { x: path.startX, y: path.startY }, unit, path.witnesses, 'ram');
+    }
     const seam = impactSeam(world, path, unit, unit.r || HEAD_R);
     if (seam) strikeRidge(world, seam);
   }

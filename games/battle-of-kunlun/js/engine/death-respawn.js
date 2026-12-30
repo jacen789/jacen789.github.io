@@ -135,9 +135,12 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
 
   const badge = shutdownBounty > 0 ? 'shutdown' : isFirstBlood ? 'first'
     : ['', '', 'double', 'triple', 'quad', 'penta'][Math.min(5, activeCombo)] || '';
-  if (recentField(world, 'conceal', victim, 570, 3, killer)) {
+  const cover = recentField(world, 'conceal', victim, 570, 3, killer);
+  if (cover) {
+    // The killer may already have moved. Take the two observed points
+    // before publishing into the same short, reusable event ring.
+    const seen = leaveCue(world, 'reversal', cover, victim, 1 << killer.team);
     publishField(world, 'reversal', victim, 1, killer);
-    const seen = leaveCue(world, 'reversal', killer, victim, 1 << killer.team);
     if (seen & (1 << killer.team)) recordNote(world, killer, 'reversal');
   }
   world.cinema?.defeat(killer, victim, badge);

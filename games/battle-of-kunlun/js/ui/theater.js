@@ -145,7 +145,12 @@ export class Theater {
     if (!shot || document.hidden) return;
     const { renderer, sound } = this.app;
     if (shot.advance(shot.scene, dt, renderer._reducedMotion) === false) return this.stopView();
-    if (shot.scene.presentation === 'memory') this.stage.toggleAttribute('data-moment', shot.scene.slow);
+    if (shot.scene.presentation === 'memory') {
+      this.stage.toggleAttribute('data-moment', shot.scene.slow);
+      const line = shot.scene.caption || '';
+      if (line && line !== this.chapter.textContent) this.chapter.textContent = line;
+      this.chapter.toggleAttribute('data-line', Boolean(line));
+    }
     shot.age += dt;
     if (shot.age >= 3 && shot.age - dt < 3) this.stage.dataset.idle = '';
     renderer.render(shot.scene, { projection: true });
@@ -157,6 +162,8 @@ export class Theater {
     if (!shot) return;
     this.projection = null;
     delete this.shell.dataset.film;
+    this.chapter.removeAttribute('data-line');
+    this.chapter.textContent = '';
     delete this.stage.dataset.projection;
     delete this.stage.dataset.moment;
     delete this.stage.dataset.idle;

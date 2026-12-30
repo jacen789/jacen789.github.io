@@ -3,7 +3,8 @@ import { ARENA_BASES, ARENA_BUSHES, ARENA_FOUNTAINS, ARENA_PORTALS, ARENA_TURRET
 import { getMechLength } from '../core/roster.js';
 import { visibleCastTime } from '../core/beast-motion.js';
 import { THICKET, FLOWER, RIPE } from '../core/reeds.js';
-import { rateClash } from '../core/director.js';
+import { CUE_STYLES, TURNS, isFieldCue } from '../core/field-cues.js';
+import { ease, rateClash } from '../core/director.js';
 import { passObstacles } from '../core/mountain-passes.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { projectileHeight } from '../core/valley.js';
@@ -83,6 +84,57 @@ function quantize(u, column, index, palette) {
   return palette.length < 192 ? palette.push(value) - 1 : missing;
 }
 
+// Spend one of the existing three stroke slots on the actual contact.
+// Array order is not importance: a cosmetic arc may have been added last.
+function leadStroke(units, focus) {
+  let found = -1, rank = 0;
+  for (let i = 0; i < units?.length; i++) {
+    const u = units[i];
+    if (!isFieldCue(u) || (u.x2 - focus.x) ** 2 + (u.y2 - focus.y) ** 2 > 620 ** 2) continue;
+    const kind = u.turn || u.style;
+    // Two impacts of the same type can happen at opposite ends of the
+    // skirmish. Protect the selected coordinates even if the list grew.
+    if (kind === focus.turn && Math.abs(u.x2 - focus.x - focus.dx * .5) < 1 &&
+        Math.abs(u.y2 - focus.y - focus.dy * .5) < 1) return i;
+    const value = TURNS[kind].weight;
+    if (value > rank) { found = i; rank = value; }
+  }
+  return found;
+}
+
+// A small trace in a quiet corner cannot beat a duel. For a genuine
+// reversal, score witnesses and peril around the impact itself, never
+// borrow a kill or a crowd from a separate fight on the far bank.
+function frameTurn(field, focus) {
+  const battleX = focus.x, battleY = focus.y;
+  for (const arc of field.vfxArcs || []) {
+    if (!isFieldCue(arc) || arc.maxLife - arc.life > .23) continue;
+    const kind = arc.turn || arc.style, turn = TURNS[kind];
+    const { x1, y1, x2, y2 } = arc;
+    let bodies = 0, sides = 0, active = 0, peril = false;
+    for (const m of field.mechs) {
+      if (m.dead || (m.x - x2) ** 2 + (m.y - y2) ** 2 > 440 ** 2) continue;
+      bodies++;
+      sides |= 1 << m.team;
+      if (m.combatDelay > 0 || m.castAnimTimer > 0) active++;
+      if (m.hp < m.maxHp * .32) peril = true;
+    }
+    const local = focus.battle > 4 && (battleX - x2) ** 2 + (battleY - y2) ** 2 < 330 ** 2;
+    if (!bodies || (!turn.line && (!local || !active || sides !== 3))) continue;
+    const tension = (peril ? 19 : 0) + Math.min(4, active) * 5 + (sides === 3 ? 12 : 0);
+    const score = turn.line ? turn.weight * 2 + tension
+      : focus.battle + turn.weight + (peril ? 6 : 0);
+    if (score <= focus.score) continue;
+    focus.score = score;
+    focus.turn = kind;
+    focus.x = (x1 + x2) * .5;
+    focus.y = (y1 + y2) * .5;
+    focus.dx = x2 - x1;
+    focus.dy = y2 - y1;
+    focus.zoom = bodies > 4 ? .86 : bodies > 2 ? .98 : 1.1;
+  }
+}
+
 function writeFrame(tape, frame, world, focus) {
   const { data, palette } = tape;
   const start = words * frame;
@@ -100,8 +152,13 @@ function writeFrame(tape, frame, world, focus) {
   }
   for (const { key, base, width, limit, columns } of groups) {
     const units = key === 'beams' ? world.structures : world[key];
+    const first = key === 'vfxArcs' ? leadStroke(units, focus) : -1;
     let count = 0;
-    for (let i = (units?.length || 0) - 1; i >= 0 && count < limit; i--) {
+    // Save the chosen stroke first, then the newest remaining ones.
+    const newest = first < 0 ? (units?.length || 0) - 1 : units.length;
+    for (let cursor = newest; cursor >= 0 && count < limit; cursor--) {
+      if (cursor === first) continue;
+      const i = cursor === units.length ? first : cursor;
       const u = units[i];
       if (u.dead || u.obscured || u.alive === false) continue;
       if (key === 'beams' && !(u.laserBeamTimer > 0)) continue;
@@ -118,7 +175,7 @@ export class MatchReel {
     this.team = team;
     this.data = new Int16Array((CLIP + LEAD) * words);
     this.times = new Float32Array(CLIP + LEAD);
-    this.palette = [];
+    this.palette = CUE_STYLES.slice();
     this.previous = new Int32Array(HERO_ROSTER.length * 2);
     this.lastSeen = new Int32Array(this.previous.length);
     this.best = { score: 0 };
@@ -133,6 +190,8 @@ export class MatchReel {
     this.next = Math.max(this.next + .1, field.simTime + .05);
     const { focus, best, recorded } = this;
     focus.score = -1;
+    focus.turn = null;
+    focus.dx = focus.dy = 0;
     for (const m of field.mechs) {
       if (m.dead) continue;
       const id = beastKey(m);
@@ -150,6 +209,8 @@ export class MatchReel {
       focus.x = best.x;
       focus.y = best.y;
     }
+    focus.battle = focus.score;
+    if (field.vfxArcs?.length) frameTurn(field, focus);
     const head = recorded % LEAD;
     if (focus.score > best.score && focus.score > 4) {
       Object.assign(best, focus);
@@ -157,7 +218,13 @@ export class MatchReel {
       for (let i = 0; i < this.peak; i++) this.copy(CLIP + (recorded - this.peak + i) % LEAD, i);
     }
     writeFrame(this, CLIP + head, field, focus);
-    if (best.score && this.length <= this.peak + LEAD) this.copy(CLIP + head, this.length++);
+    if (best.score && this.length <= this.peak + LEAD) {
+      // If a larger fight starts elsewhere, keep local props in the
+      // winning tail without overwriting the next candidate's lead.
+      if (best.turn && (focus.x - best.x) ** 2 + (focus.y - best.y) ** 2 > 390 ** 2) {
+        writeFrame(this, this.length++, field, best);
+      } else this.copy(CLIP + head, this.length++);
+    }
     this.recorded++;
   }
 
@@ -294,6 +361,19 @@ export function projectMemory(scene, dt, reduced) {
     x += m.x * influence;
     y += m.y * influence;
     weight += influence;
+  }
+  const story = TURNS[best.turn];
+  if (story) {
+    const age = scene.simTime - times[peak];
+    // No subtitle on contact. Give the image and its sound a clean
+    // beat, then let the second line recede before returning to play.
+    scene.caption = age > -2.8 && age < -.67 ? story.lead :
+      age >= .18 && age < 1.88 ? story.result : '';
+    const pan = (ease(clamp((age + 1.42) / 2.2, 0, 1)) - .5) * .56;
+    const hold = 4 * clamp((3.4 - Math.abs(age)) / 1.8, 0, 1);
+    x += (best.x + pan * best.dx) * hold;
+    y += (best.y + pan * best.dy) * hold;
+    weight += hold;
   }
   const blend = reduced ? 0 : dt ? 1 - Math.exp(-dt * 4) : 1;
   scene.camX += (x / weight - scene.camX) * blend;

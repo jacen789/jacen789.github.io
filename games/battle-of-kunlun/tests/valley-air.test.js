@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_BUSHES, HERO_ROSTER } from '../js/core/constants.js';
-import { getSkillAimSpec, volleyPath } from '../js/core/skill-targeting.js';
+import { ARENA_BUSHES, HERO_ROSTER, SKILL_CONFIG, getHeroKit } from '../js/core/constants.js';
+import { fanFire } from '../js/engine/ai-skills.js';
+import { fireSteps, getSkillAimSpec, volleyPath } from '../js/core/skill-targeting.js';
 import { hiddenFrom, pilotSight } from '../js/core/team-sight.js';
 import { valleyWind, windReach } from '../js/core/river-weather.js';
 import { heroFiringRange } from '../js/engine/team-play.js';
-import { atRiskFromWind, brushAt, coverAt, heatContact, kindle, litGround, strikeLight } from '../js/core/world-reactions.js';
+import { forecastSpread, atRiskFromWind, brushAt, coverAt, heatContact, kindle, litGround, strikeLight } from '../js/core/world-reactions.js';
 import { stubbleAt } from '../js/core/reeds.js';
 import { basicAttackPlan, performBasicAttack } from '../js/engine/basic-attack.js';
 import { dropBlazeMine, stepBlazeZones } from '../js/engine/hazards.js';
@@ -67,11 +68,17 @@ test('two real reed roots catch across the same clear slope, unless a wall, rain
     run(28);
     assert.ok(w.zones.some(z => z.kind === 'cinder'));
     if (barrier === 'none') {
-      run(32);
+      // At frame 55 the bright edge has not yet brushed the second
+      // clump. At 60 it has made contact and the threat has resolved.
+      run(27);
       const sight = w.hasSight;
       w.hasSight = () => true;
       assert.ok(atRiskFromWind(w, next, team));
       w.hasSight = () => false;
+      assert.ok(!atRiskFromWind(w, next, team));
+      run(5);
+      assert.ok(stubbleAt(w, next));
+      w.hasSight = () => true;
       assert.ok(!atRiskFromWind(w, next, team));
       w.hasSight = sight;
     }
@@ -249,5 +256,81 @@ test('fast and full packets preserve visible sparks and flashes, never their pro
     assert.ok(frame.areas.some(z => z.kind === 'cinder'));
     assert.ok(frame.areas.some(z => z.kind === 'light'));
     assert.ok(frame.areas.every(z => z.lofted === undefined && z.travel === undefined));
+  }
+});
+
+test('a dry sweep on both slopes follows the real wind, without sampling hidden plants or setting fire', () => {
+  for (const team of [0, 1]) {
+    const { w, root, next, run } = valley(team);
+    w.bushes = [root, next];
+    w.weather.conditionLeft = 3;
+    const fire = { x: root.x, y: root.y, r: 45 };
+    const before = w.zones.length;
+    const preview = () => forecastSpread(w, fire, fire.r, team, SKILL_CONFIG.blazeArmTime);
+    w.hasSight = () => true;
+    assert.equal(preview(), next);
+    assert.equal(preview(), next);
+    w.hasSight = (_, p) => p.x !== next.x;
+    assert.ok(!preview());
+    w.hasSight = (_, p) => p.x !== root.x;
+    assert.ok(!preview());
+    w.hasSight = () => true;
+    const x = (root.x + next.x) / 2, y = (root.y + next.y) / 2;
+    w.obstacles = w.obstacles.concat({ x1: x, y1: y - 200, x2: x, y2: y + 200, r: 16 });
+    assert.ok(!preview());
+    w.obstacles.pop();
+    w.zones.push({ x, y, radius: 112, life: 5, team: -1, delay: 0, kind: 'marsh' });
+    assert.ok(!preview());
+    w.zones.pop();
+    w.weather.rain = 1;
+    assert.ok(!preview());
+    w.weather.rain = 0;
+    w.weather.conditionLeft = .36;
+    assert.ok(!preview());
+    w.weather.conditionLeft = 3;
+    assert.equal(w.zones.length, before);
+    assert.equal(fire.lofted, undefined);
+    assert.ok(!stubbleAt(w, root));
+    const expected = preview();
+    kindle(w, fire);
+    run(62);
+    assert.ok(stubbleAt(w, expected));
+  }
+});
+
+test('a visible flank lets an actual fire cast catch a reed belt without giving up contact or burning allied cover', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, root } = valley(team, 'blaze');
+    const foe = w.mechs.find(m => m.team !== team), sign = team ? -1 : 1;
+    w.mechs = [pilot, foe];
+    w.weather.conditionLeft = 6;
+    Object.assign(pilot, { x: root.x - 200 * sign, y: root.y - 200 * sign });
+    Object.assign(foe, { x: pilot.x + 76 * sign, y: pilot.y + 160 * sign, combatDelay: 1.8, spawnProtectTimer: 0 });
+    const skill = getHeroKit(pilot.heroIdx)[1], aim = Math.atan2(foe.y - pilot.y, foe.x - pilot.x);
+    const preview = angle => fireSteps(w, pilot, skill, angle).map(p => forecastSpread(w, p, skill.radius, team, SKILL_CONFIG.blazeArmTime));
+    assert.ok(!preview(aim).some(Boolean));
+    const plan = () => fanFire(w, pilot, foe, skill, aim);
+    const angle = plan();
+    assert.ok(Number.isFinite(angle) && angle !== aim);
+    assert.ok(preview(angle).includes(root));
+    const closest = a => Math.min(...fireSteps(w, pilot, skill, a).map(p => Math.hypot(p.x - foe.x, p.y - foe.y)));
+    assert.ok(closest(angle) <= closest(aim) + 22);
+    const sight = w.hasSight;
+    w.hasSight = (_, p) => p !== root && p !== foe;
+    assert.equal(plan(), undefined);
+    w.hasSight = sight;
+    w.mechs.push({ x: root.x, y: root.y, team });
+    assert.equal(plan(), undefined);
+    w.mechs.pop();
+    const ignited = [];
+    w.onFieldEvent = e => { if (e.kind === 'spread') ignited.push([e.x, e.y]); };
+    assert.ok(activateHeroSkill(w, pilot, 1, angle));
+    for (let i = 0; i < 150; i++) {
+      w.simTime += 1 / 60;
+      stepBlazeZones(w, 1 / 60);
+      stepBeastSkills(w, 1 / 60);
+    }
+    assert.deepEqual(ignited[0], [root.x, root.y]);
+    assert.ok(ignited.length > 1 && new Set(ignited.map(p => p.join(','))).size === ignited.length);
   }
 });

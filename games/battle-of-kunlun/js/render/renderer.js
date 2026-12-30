@@ -41,7 +41,9 @@ import {
 export class GameRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    // Every battle starts with an opaque sky fill. Offscreen sprites
+    // keep alpha, but the finished canvas never needs page blending.
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.physW = 0;
     this.physH = 0;
     this.logicalW = CANVAS_W;
@@ -333,6 +335,7 @@ export class GameRenderer {
     const aim = this._skillAim || (basic ? { slot: -1, basic: viewState.basicAim } : null);
     const plan = planAim(world, local, aim);
     this._minimapState.highContrast = this.highContrast;
+    this._minimapState.pixelScale = this.scaleX;
     const view = {
       clean, cinema: !!(film?.pure || projection), detail: this.qualityScale === 1, highContrast: this.highContrast,
       light: Math.max(field.weather?.night || 0, (field.weather?.rain || 0) * .74,
