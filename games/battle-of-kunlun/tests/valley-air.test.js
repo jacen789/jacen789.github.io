@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ARENA_BUSHES, HERO_ROSTER } from '../js/core/constants.js';
+import { getSkillAimSpec, volleyPath } from '../js/core/skill-targeting.js';
+import { hiddenFrom, pilotSight } from '../js/core/team-sight.js';
+import { valleyWind, windReach } from '../js/core/river-weather.js';
+import { heroFiringRange } from '../js/engine/team-play.js';
+import { atRiskFromWind, coverAt, heatContact, kindle, litGround, strikeLight } from '../js/core/world-reactions.js';
+import { stubbleAt } from '../js/core/reeds.js';
+import { basicAttackPlan, performBasicAttack } from '../js/engine/basic-attack.js';
+import { activateHeroSkill } from '../js/engine/skills.js';
+import { stepBeastSkills } from '../js/engine/beast-skills.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { encodeWorldSnapshot } from '../js/net/sync.js';
+import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
+
+function valley(team = 0, skill = 'barrage') {
+  const w = new SimulationWorld();
+  const heroIdx = HERO_ROSTER.findIndex(h => h.skill === skill);
+  const pilot = w.startSolo({ heroIdx, team, rosterSeed: 123 });
+  Object.assign(w.weather, { condition: 'wind', strength: 1, night: 0, rain: 0 });
+  const root = ARENA_BUSHES[12 + team];
+  Object.assign(pilot, { x: root.x, y: root.y, spawnProtectTimer: 0, combatDelay: 0 });
+  function run(frames, dt = 1 / 60) {
+    for (let i = 0; i < frames; i++) {
+      w.simTime += dt;
+      stepBeastSkills(w, dt);
+    }
+  }
+  return { w, pilot, root, next: ARENA_BUSHES[6 + team], run };
+}
+
+test('a plume is displaced by the same wind on opposite banks but stops at a rebuilt wall and in the valley', () => {
+  for (const team of [0, 1]) {
+    const { w, root, run } = valley(team);
+    const sign = team ? -1 : 1;
+    w.obstacles = [];
+    w.weather.rain = 1;
+    const events = [];
+    w.onFieldEvent = e => events.push(e.kind);
+    heatContact(w, { x: root.x, y: root.y });
+    heatContact(w, { x: 1800, y: 1800 });
+    const [plume, calm] = w.zones;
+    run(30);
+    assert.ok((plume.x - root.x) * sign > 15 && (root.y - plume.y) * sign > 15);
+    assert.deepEqual([calm.x, calm.y], [1800, 1800]);
+    const x = plume.x + sign * 11;
+    w.obstacles.push({ x1: x, x2: x, y1: plume.y - 200, y2: plume.y + 200, r: 5 });
+    run(60);
+    assert.ok((plume.x - x) * sign < 0);
+    assert.deepEqual(events, ['steam', 'steam', 'drift']);
+    run(150);
+    assert.equal(coverAt(w, plume), null);
+  }
+});
+
+test('two real reed roots catch across the same clear slope, unless a wall, rain or water stops the spark', () => {
+  for (const team of [0, 1]) for (const barrier of ['none', 'wall', 'rain', 'water']) {
+    const { w, root, next, run } = valley(team);
+    let spread = 0;
+    w.onFieldEvent = event => { if (event.kind === 'spread') spread++; };
+    kindle(w, { x: root.x, y: root.y, r: 45 });
+    assert.ok(stubbleAt(w, root));
+    run(28);
+    assert.ok(w.zones.some(z => z.kind === 'cinder'));
+    if (barrier === 'none') {
+      run(32);
+      const sight = w.hasSight;
+      w.hasSight = () => true;
+      assert.ok(atRiskFromWind(w, next, team));
+      w.hasSight = () => false;
+      assert.ok(!atRiskFromWind(w, next, team));
+      w.hasSight = sight;
+    }
+    const x = (root.x + next.x) / 2, y = (root.y + next.y) / 2;
+    if (barrier === 'wall') w.obstacles = w.obstacles.concat({ x1: x, x2: x, y1: y - 210, y2: y + 210, r: 16 });
+    if (barrier === 'rain') w.weather.rain = 1;
+    if (barrier === 'water') w.zones.push({ x, y, radius: 113, team: -1, delay: 0, life: 5, kind: 'marsh' });
+    run(8, .2);
+    assert.equal(!!stubbleAt(w, next), barrier === 'none', team + ' ' + barrier);
+    assert.equal(spread, Number(barrier === 'none'));
+    if (barrier === 'water' || barrier === 'rain') assert.ok(w.zones.some(z => z.kind === 'steam'));
+  }
+});
+
+test('one launch range for each guided feather and basic shot, including mirrored input, independent of later weather', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, root } = valley(team);
+    const bearing = team ? Math.PI * .75 : -Math.PI / 4;
+    assert.equal(valleyWind(w.weather, root.x, root.y), team ? -1 : 1);
+    assert.ok(windReach(w.weather, pilot, bearing, 500) > 530);
+    assert.ok(windReach(w.weather, pilot, bearing + Math.PI, 500) < 470);
+    assert.equal(windReach(w.weather, { x: 1800, y: 1800 }, bearing, 500), 500);
+    const plan = basicAttackPlan(w, pilot, bearing);
+    assert.ok(plan.maxRange > plan.range);
+    const target = { x: root.x + Math.cos(bearing) * 420, y: root.y + Math.sin(bearing) * 420 };
+    assert.ok(Math.abs(heroFiringRange(pilot, plan.cfg, w.weather, target) - .98 * plan.maxRange) < .01);
+    assert.ok(performBasicAttack(w, pilot, bearing));
+    assert.equal(w.barrageArrows.pop().maxRange, plan.maxRange);
+    const sk = HERO_ROSTER[pilot.heroIdx].skills[0], spec = getSkillAimSpec(pilot, 0, w);
+    assert.ok(activateHeroSkill(w, pilot, 0, bearing));
+    assert.equal(w.barrageArrows.length, 3);
+    for (const [i, shot] of w.barrageArrows.entries()) {
+      const guide = volleyPath(w, pilot, sk, bearing, i, 3, spec.range);
+      assert.deepEqual([shot.x, shot.y, shot.angle, shot.maxRange], [guide.x, guide.y, guide.angle, guide.range]);
+    }
+    w.weather.condition = null;
+    assert.ok(w.barrageArrows[1].maxRange > spec.range);
+    w.weather.condition = 'wind';
+    const { pilot: mage } = valley(team, 'frost');
+    const orb = basicAttackPlan(w, mage, bearing);
+    assert.equal(orb.maxRange, orb.range);
+  }
+});
+
+test('light restores day sight only on the subject and cannot shine through reeds, screens or a wall', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, run } = valley(team);
+    const foe = w.mechs.find(m => m.team !== team);
+    Object.assign(w, { mechs: [pilot, foe], obstacles: [], structures: [], fountains: [], bushes: [] });
+    Object.assign(w.weather, { night: 1, condition: null });
+    const point = (x, y = 0) => ({ x: 950 + x, y: 2100 + y });
+    Object.assign(pilot, point(0));
+    Object.assign(foe, point(534), { combatDelay: 0 });
+    assert.equal(pilotSight(w.weather, foe, w), 480);
+    strikeLight(w, pilot);
+    assert.ok(hiddenFrom(w, foe, team));
+    assert.ok(!hiddenFrom(w, pilot, foe.team));
+    strikeLight(w, point(498));
+    assert.ok(!hiddenFrom(w, foe, team));
+    Object.assign(foe, point(562));
+    assert.ok(hiddenFrom(w, foe, team));
+    Object.assign(foe, point(534));
+    w.bushes.push({ ...point(530), r: 95 });
+    assert.ok(hiddenFrom(w, foe, team));
+    w.bushes.length = 0;
+    w.weather.rain = 1;
+    heatContact(w, point(534));
+    assert.ok(hiddenFrom(w, foe, team));
+    run(240);
+    w.weather.rain = 0;
+    assert.ok(!litGround(w, foe));
+    w.blazeZones.push({ ...point(501, 98), fuse: .6, lit: true });
+    assert.ok(!hiddenFrom(w, foe, team));
+    w.obstacles.push({ x1: 1210, y1: 2128, x2: 1210, y2: 2230, r: 5 });
+    assert.ok(hiddenFrom(w, foe, team));
+    assert.equal(litGround(w, foe, team), false);
+    w.obstacles = [{ x1: 1430, y1: 2153, x2: 1530, y2: 2153, r: 7 }];
+    assert.equal(litGround(w, foe), false);
+  }
+});
+
+test('fast and full packets preserve visible sparks and flashes, never their propagation state', () => {
+  const { w, root, run } = valley();
+  w.startMultiplayer({ players: [{ id: 0, team: 0, heroIdx: 2 }, { id: 1, team: 1, heroIdx: 4 }] });
+  Object.assign(w.weather, { night: 1, condition: 'wind', strength: 1, rain: 0 });
+  Object.assign(w.getHumanMech(1), { x: root.x, y: root.y });
+  kindle(w, { x: root.x, y: root.y });
+  strikeLight(w, root);
+  run(20);
+  for (const includeSlow of [false, true]) {
+    const world = encodeWorldSnapshot(w, { includeSlow }, 1);
+    const snap = encodeStateBin({ meta: { round: 1, tick: 20, simTime: 320 }, world }, { includeSlow });
+    const frame = decodeStateBin(snap).world;
+    assert.ok(validWorld(frame));
+    assert.ok(frame.areas.some(z => z.kind === 'cinder'));
+    assert.ok(frame.areas.some(z => z.kind === 'light'));
+    assert.ok(frame.areas.every(z => z.lofted === undefined && z.travel === undefined));
+  }
+});

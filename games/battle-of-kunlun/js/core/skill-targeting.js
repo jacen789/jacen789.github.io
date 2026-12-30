@@ -1,3 +1,4 @@
+import { windReach } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
 import { evolvedArt } from './beast-arts.js';
 import {
@@ -118,19 +119,20 @@ export function shotEnd(world, start, angle, range, radius, wallPierce, margin =
 
 // The five blades begin on either side of the beast. Clip the fan at
 // nearby walls before converging. Never launch a blade beyond cover.
-export function volleyPath(world, caster, skill, angle, index, count) {
+export function volleyPath(world, caster, skill, angle, index, count, range) {
   const offset = index - (count - 1) / 2;
   if (!skill.focus) {
+    const bearing = normalizeAngle(angle + offset * (skill.spread || SKILL_CONFIG.barrageSpread));
     return {
-      ...shotOrigin(caster, angle, skill.basic),
-      angle: normalizeAngle(angle + offset * (skill.spread || SKILL_CONFIG.barrageSpread)),
+      ...shotOrigin(caster, angle, skill.basic), angle: bearing,
+      range: skill.windborne ? windReach(world.weather, caster, bearing, range) : range,
     };
   }
   const start = traceDisplacement(world, caster, angle + Math.sign(offset) * Math.PI / 2,
     Math.abs(offset) * skill.span * 2 / (count - 1));
   const dx = caster.x + skill.focus * Math.cos(angle) - start.x;
   const dy = caster.y + skill.focus * Math.sin(angle) - start.y;
-  return { ...start, angle: Math.atan2(dy, dx) };
+  return { ...start, angle: Math.atan2(dy, dx), range };
 }
 
 export function currentEnd(world, caster, angle, range) {
@@ -409,7 +411,8 @@ export function salvoTarget(world, caster, range, sniper) {
       const angle = Math.atan2(dy, dx);
       const start = shotOrigin(caster, angle);
       const radius = SKILL_CONFIG.barrageRadius;
-      const end = shotEnd(world, start, angle, range, radius, false, 12, team);
+      const reach = windReach(world.weather, caster, angle, range);
+      const end = shotEnd(world, start, angle, reach, radius, false, 12, team);
       if (end.dist + HEAD_R + radius < Math.hypot(unit.x - start.x, unit.y - start.y)) continue;
     }
     best = unit;

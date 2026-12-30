@@ -123,10 +123,21 @@ export function valleyWind(sky, x, y) {
   return Math.sign(v) * sky.strength * ramp(Math.abs(v) - riverWidth(u), 144, 340);
 }
 
+// The cross-valley component is symmetric under a half turn. A loose
+// feather or stone samples it once, a walker at each step.
+function alongWind(sky, origin, bearing) {
+  const along = (Math.cos(bearing) - Math.sin(bearing)) * Math.SQRT1_2;
+  return along * valleyWind(sky, origin.x, origin.y);
+}
+
+export function windReach(sky, origin, bearing, range) {
+  if (sky?.condition !== 'wind') return range;
+  return range * (1 + .065 * alongWind(sky, origin, bearing));
+}
+
 export function windStride(sky, actor, bearing) {
   if (sky?.condition !== 'wind' || actor.pulsePushTime > 0 || actor.dashTimer > 0) return 1;
-  const along = (Math.cos(bearing) - Math.sin(bearing)) * Math.SQRT1_2;
-  return 1 + .1 * Math.max(0, along * valleyWind(sky, actor.x, actor.y));
+  return 1 + .1 * Math.max(0, alongWind(sky, actor, bearing));
 }
 
 export function waterEchoReach(sky) {

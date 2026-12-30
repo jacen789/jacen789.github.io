@@ -1,3 +1,4 @@
+import { windReach } from '../core/river-weather.js';
 import { heatContact } from '../core/world-reactions.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { recordNote } from '../core/battle-log.js';
@@ -56,7 +57,7 @@ export function fireBarrageSalvo(world, caster) {
       dirY: Math.sin(ang),
       angle: ang,
       dist: 0,
-      maxRange,
+      maxRange: windReach(world.weather, caster, ang, maxRange),
       speed: SKILL_CONFIG.barrageSpeed || 740,
       radius: SKILL_CONFIG.barrageRadius || 11,
       dmg: SKILL_CONFIG.barrageDmg || 14,
@@ -103,11 +104,13 @@ export function stepBarrageArrows(world, dt) {
     // ray. It carries no stolen effects, homing, splash or second bounce.
     if (target.ownSkill === 'shield' && !ar.pierce && !ar.explosive && ar.style !== 'scute') {
       returns ??= [];
+      const angle = Math.atan2(-ar.dirY, -ar.dirX);
       returns.push({
         origin: { x: target.x, y: target.y },
-        x: ar.x, y: ar.y, dirX: -ar.dirX, dirY: -ar.dirY, angle: Math.atan2(-ar.dirY, -ar.dirX),
+        x: ar.x, y: ar.y, dirX: -ar.dirX, dirY: -ar.dirY, angle,
         owner: target.id, ownerIdx: target.playerId >= 0 ? target.playerId : 15, ownerTeam: target.team,
-        style: 'scute', color: '#ffc969', dist: 0, speed: 680, radius: 10, maxRange: 520,
+        style: 'scute', color: '#ffc969', dist: 0, speed: 680, radius: 10,
+        maxRange: windReach(world.weather, target, angle, 520),
         stripSegs: 0, slowDur: 0, dmg: Math.min(16, arDmgBase),
       });
       ar.reflected = true;

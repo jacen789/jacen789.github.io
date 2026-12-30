@@ -1,3 +1,4 @@
+import { windReach } from '../core/river-weather.js';
 import { enterCombat, hiddenInAir } from '../core/team-sight.js';
 import { recordNote } from '../core/battle-log.js';
 import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
@@ -443,7 +444,7 @@ function throwLaneStone(world, unit, target) {
     owner: unit.id, ownerIdx: STONE_SOURCE, ownerTeam: unit.team, lane: unit.lane, origin: { x: unit.x, y: unit.y },
     x: unit.x, y: unit.y, angle, dirX: Math.cos(angle), dirY: Math.sin(angle),
     style: 'stone', color: teamPalette(unit.team, world.getLocalMech?.()?.team).color,
-    speed, dist: 0, maxRange: Math.min(heroReach(unit), Math.hypot(dx, dy)), radius: 7,
+    speed, dist: 0, maxRange: windReach(world.weather, unit, angle, Math.min(heroReach(unit), Math.hypot(dx, dy))), radius: 7,
     dmg: 5, empowered: ledByFang(unit, world.mechs),
   });
 }

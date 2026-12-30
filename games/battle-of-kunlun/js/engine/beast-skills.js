@@ -1,6 +1,6 @@
 import { erodeRidge, mendRidge } from './mountain-work.js';
 import { eroded, mendRiverbed, settleRiverbed, touchRiverbed, washAway } from './sediment.js';
-import { heatContact } from '../core/world-reactions.js';
+import { heatContact, stepAir } from '../core/world-reactions.js';
 import { STUBBLE, regrowthRate } from '../core/reeds.js';
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { startCastMotion } from '../core/beast-motion.js';
@@ -158,7 +158,7 @@ export function stepBeastSkills(world, dt) {
     if (z.team === -1) {
       if (z.life > 0 && (z.artId === 'notch' ||
           (world.practice?.roam && (z.artId === 'causeway' || z.artId === 'breach')))) continue;
-      if (z.artId === STUBBLE.id && z.life > STUBBLE.duration - 2) heatContact(world, z);
+      stepAir(world, z, active);
       z.life -= z.artId === STUBBLE.id ? active * regrowthRate(world, z) : active;
       if (z.life <= 1e-8 || eroded(world, z)) zones.splice(i, 1);
       continue;

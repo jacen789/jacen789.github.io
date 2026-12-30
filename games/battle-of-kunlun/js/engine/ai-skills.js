@@ -1,3 +1,4 @@
+import { windReach } from '../core/river-weather.js';
 import { canFlyOverWall, planCast } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, needsTowerShield, provokesTower, towerCover } from '../core/siege.js';
 import { planArt } from '../core/art-targets.js';
@@ -188,7 +189,8 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
         }
         if (!nearestOpp || nearestOpp.intangible) return false;
         if (!pierces && oppBlocked) return false;
-        const maxR = (sk.range || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
+        const reach = sk.windborne ? windReach(world.weather, self, oppAngle, sk.range) : sk.range;
+        const maxR = (reach || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
         const coneTol = Math.max(0.24, (sk.spread || 0.2) * 0.95 + 0.22);
         return nearestOppDist <= maxR && oppAimDiff <= coneTol;
       }

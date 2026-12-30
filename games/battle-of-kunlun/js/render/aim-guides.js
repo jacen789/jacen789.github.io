@@ -44,7 +44,7 @@ function volley(ctx, world, pilot, spec, sk, angle, view) {
   const count = fish ? tier.barrageCount || SKILL_CONFIG.barrageCount : sk.count || 1;
   let focusVisible = false;
   for (let i = 0; i < count; i++) {
-    const start = volleyPath(world, pilot, sk, angle, i, count);
+    const start = volleyPath(world, pilot, sk, angle, i, count, spec.range);
     const radius = spec.radius || sk.radius || SKILL_CONFIG.barrageRadius;
     // Protected towers cannot stop a hunting shadow. Never shorten the
     // preview based on a concealed enemy or an unseen decoy.
@@ -52,7 +52,7 @@ function volley(ctx, world, pilot, spec, sk, angle, view) {
       structures: world.structures?.filter(b => b.team !== pilot.team && !b.destroyed &&
         canTargetStructure(world, b, pilot, 'sniper')),
     } : world;
-    const end = shotEnd(path, start, start.angle, spec.range, radius,
+    const end = shotEnd(path, start, start.angle, start.range, radius,
       spec.wallPierce, hunting ? 16 : 12, sk.basic || fish || hunting ? pilot.team : null);
     if (sk.focus && i === Math.floor(count / 2)) focusVisible = end.dist >= sk.focus;
     const width = sk.basic ? 6 : count === 1 ? 14 : sk.focus ? 5 : 7;

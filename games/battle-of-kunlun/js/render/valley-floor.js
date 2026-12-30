@@ -1,4 +1,5 @@
 import { nightInsects } from '../core/river-weather.js';
+import { freshFire } from '../core/world-reactions.js';
 import { stubbleAt } from '../core/reeds.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { drawRiverShoals, drawValleyLife } from './phenology.js';
@@ -259,7 +260,7 @@ export function drawRiverSurface(ctx, w, view) {
 }
 
 // No canopy, cover ring or fireflies until the reeds have grown back.
-function drawLowReeds(ctx, b, patch, time, reduced) {
+function drawLowReeds(ctx, b, patch, time, view) {
   const growth = 1 - patch.life / patch.maxLife;
   ctx.save();
   halo(ctx, b.x, b.y, b.r * 1.28, b.r * 1.28, '#201c21', .76);
@@ -275,8 +276,9 @@ function drawLowReeds(ctx, b, patch, time, reduced) {
     }
   }
   ctx.restore();
-  // Sparks fall over the blackened roots, never beyond their footprint.
-  if (reduced || patch.maxLife - patch.life > 2) return;
+  if (!freshFire(view.world, patch)) return;
+  halo(ctx, b.x, b.y, 144, 136, '#ffa842', .23 + .24 * view.light);
+  if (view.reduced) return;
   const age = patch.maxLife - patch.life;
   ctx.save();
   ctx.globalAlpha = .86 * (1 - age / 2);
@@ -499,7 +501,7 @@ export function drawFieldObjects(ctx, w, view, bodies) {
   for (const b of w.bushes) {
     if (!inView(b.x, b.y, 180)) continue;
     const patch = stubbleAt(w, b);
-    if (patch) drawLowReeds(ctx, b, patch, time, view.reduced);
+    if (patch) drawLowReeds(ctx, b, patch, time, view);
     else drawReeds(ctx, b, view, w.weather, bodies);
   }
   for (const f of w.fountains) {

@@ -6,8 +6,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { heatContact } from '../core/world-reactions.js';
-import { STUBBLE, dryReeds } from '../core/reeds.js';
+import { heatContact, kindle } from '../core/world-reactions.js';
 import { submergedEmber } from '../core/valley.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import { resetPositionTrail } from './unit-motion.js';
@@ -151,12 +150,7 @@ export function dropBlazeMine(
 export function detonateBlazeMine(world, z) {
   if (!world || !z) return;
   const zTeam = Number.isInteger(z.ownerTeam) ? z.ownerTeam : world.getOwnerTeam(z.owner);
-  heatContact(world, z, z.r);
-  const root = world.zones && dryReeds(world, z);
-  if (root) world.zones.push({
-    artId: STUBBLE.id, kind: STUBBLE.field, x: root.x, y: root.y, radius: root.r,
-    life: STUBBLE.duration, maxLife: STUBBLE.duration, team: -1, delay: 0,
-  });
+  kindle(world, z);
   if (typeof world.addShockwave === 'function') {
     world.addShockwave(z.x, z.y, z.r, '#f97316', 'blaze', { team: zTeam, radius: 16, alpha: 0.96, decay: 1.9, speed: 12 });
   } else {

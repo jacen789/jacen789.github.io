@@ -1,3 +1,4 @@
+import { strikeLight } from '../core/world-reactions.js';
 import { waterEchoReach } from '../core/river-weather.js';
 import { recordNote } from '../core/battle-log.js';
 import { SKILL_CONFIG } from '../core/constants.js';
@@ -42,7 +43,9 @@ function traceFirstBeat(world, beat) {
 // normal damage but cannot flood the same crossing with warnings.
 export function startThunder(world, owner, team, x, y, radius) {
   if (world.groundMarks?.some(mark => mark.owner === owner)) return null;
-  return { owner, team, x, y, radius, sources: [], struck: new Set() };
+  const beat = { owner, team, x, y, radius, sources: [], struck: new Set() };
+  strikeLight(world, beat);
+  return beat;
 }
 
 export function recordThunderHit(world, beat, target, result) {
@@ -104,6 +107,7 @@ export function advanceThunder(world, mark, dt) {
 }
 
 export function landThunder(world, mark) {
+  strikeLight(world, mark);
   const { owner, team, x, y, radius, struck } = mark;
   let nearest = Infinity, target;
   for (const unit of world.mechs) {

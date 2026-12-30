@@ -1,5 +1,6 @@
 // Persistent ground changes paint first, then strike warnings, then bodies.
 // Overlapping stepping stones and waves share one edge, including on a guest.
+import { valleyWind } from '../core/river-weather.js';
 import { AIR } from '../core/world-reactions.js';
 import { fangs } from './serpent.js';
 import { RIVERBED } from '../core/riverbed.js';
@@ -242,6 +243,23 @@ function paintTile(ctx, group, index, view) {
 // A low band of warm vapour lies behind bodies, incoming strokes and
 // health bars. Its edge breaks up as it dissipates, without a targeting ring.
 function drawAir(ctx, z, view) {
+  if (z.kind === 'light' || z.kind === 'flare') {
+    const warm = z.kind === 'flare';
+    const opacity = .49 * Math.min(1, z.life * 2.6);
+    halo(ctx, z.x, z.y, z.radius, z.radius, warm ? '#ffc27e' : '#bafaff', opacity);
+    halo(ctx, z.x, z.y, 50, 36, '#fff5cb', opacity * .65);
+    return;
+  }
+  if (z.kind === 'cinder') {
+    const sign = Math.sign(valleyWind(view.world.weather, z.x, z.y));
+    const dx = sign * (view.reduced ? 2.2 : 5);
+    for (let i = 4; i >= 0; i--) {
+      const x = z.x - dx * i, y = z.y + dx * i - 7;
+      halo(ctx, x, y, 21 - i, 18 - i, '#ff803d', .76 - i * .14);
+      disk(ctx, x, y, 4 - i * .83, i ? '#ff9433' : '#fff4a2');
+    }
+    return;
+  }
   const age = z.maxLife - z.life;
   const opacity = Math.min(1, .5 + age * 3, .25 + z.life * 1.3);
   const phase = view.reduced ? 0 : age;
@@ -270,7 +288,7 @@ export function drawChangedGround(ctx, zones, view) {
     for (let i = 0; i < group.length; i++) paintTile(ctx, group, i, view);
   }
   for (const z of zones) {
-    if (z.kind === 'steam' && view.inView(z.x, z.y, z.radius * 1.4)) drawAir(ctx, z, view);
+    if (AIR[z.kind] && view.inView(z.x, z.y, z.radius * 1.4)) drawAir(ctx, z, view);
   }
 }
 

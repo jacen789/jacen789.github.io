@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { createMulberry32 } from '../../../shared/rng.js';
 import { HERO_ROSTER } from '../js/core/constants.js';
+import { litGround } from '../js/core/world-reactions.js';
 import { Director } from '../js/core/director.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { projectShot } from '../js/engine/world-camera.js';
@@ -17,6 +18,7 @@ function watchMatch(seed) {
   const pilot = world.startSolo({ heroIdx, team: seed & 1, aiEnabled: true });
   const film = world.cinema = new Director(pilot, false);
   const counts = {};
+  const lit = new Set();
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
   world.onFieldEvent = event => {
     counts[event.kind] = (counts[event.kind] || 0) + 1;
@@ -34,6 +36,15 @@ function watchMatch(seed) {
       let live = 0;
       for (const z of world.zones) if (z.kind === 'steam') live++;
       clouds = Math.max(clouds, live);
+      // Count entry into an illuminated footprint once. No light is
+      // injected and the observer never modifies an actor or its sight.
+      for (const m of world.mechs) {
+        if (m.dead || !litGround(world, m)) lit.delete(m);
+        else if (!lit.has(m)) {
+          lit.add(m);
+          counts.illuminated = (counts.illuminated || 0) + 1;
+        }
+      }
     }
   }
   return { seed, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
@@ -57,9 +68,12 @@ if (isMainThread) {
       assert.ok(row.won === 0 || row.won === 1, 'finish a real match, seed ' + row.seed);
       assert.equal(row.roster.length, 10);
       assert.ok(row.clouds <= 6);
+      assert.ok((row.counts.steam || 0) < row.seconds * .68, 'leave room for open-ground fights');
       assert.ok(row.captions <= 1 + row.seconds / 9);
     }
-    assert.ok(games.some(g => g.counts.steam), 'heat and water must meet in open play');
+    for (const key of ['steam', 'conceal', 'drift', 'illuminated']) {
+      assert.ok(games.some(g => g.counts[key]), 'expected natural ' + key);
+    }
   });
 } else {
   parentPort.postMessage(watchMatch(workerData));

@@ -1,4 +1,6 @@
 import { onMark, respondToSignal, signalFor } from './team-signals.js';
+import { atRiskFromWind } from '../core/world-reactions.js';
+import { valleyWind } from '../core/river-weather.js';
 import { stubbleAt } from '../core/reeds.js';
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { clearStructureShot, hasSiegeWave, inTowerFire, isTankingTower, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
@@ -512,7 +514,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     for (let i = 0; i < bushes.length; i++) {
       const b = bushes[i];
       const db = Math.hypot(b.x - hx, b.y - hy);
-      if (db < bestBushDist && !stubbleAt(snapshot, b, self.team)) {
+      if (db < bestBushDist && !stubbleAt(snapshot, b, self.team) && !atRiskFromWind(snapshot, b, self.team)) {
         const enemyNearBush = nearestOpp && Math.hypot(nearestOpp.x - b.x, nearestOpp.y - b.y) < b.r + 140;
         if (!enemyNearBush) {
           bestBushDist = db;
@@ -531,7 +533,6 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   if (nearestOpp && best?.kind !== 'withdraw' && best?.kind !== 'drop' && best?.kind !== 'defend_base' && best?.kind !== 'fountain') {
     const toOppAngle = Math.atan2(nearestOpp.y - hy, nearestOpp.x - hx);
     const oppDist = nearestOpp.dist;
-    const strafeDir = ((String(self.id || '').charCodeAt(0) || 1) & 1) === 0 ? 1 : -1;
     const ultActive =
       (self.frenzyTimer || 0) > 0 || (self.barrageTimer || 0) > 0 || (self.sniperTimer || 0) > 0 ||
       (self.shieldTimer || 0) > 0 || (self.pulseTimer || 0) > 0 || (self.ghostTimer || 0) > 0 ||
@@ -544,7 +545,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     if (ghostPhasing && oppDist < 540) {
       roleDesiredAngle = phaseThroughAngle(self, nearestOpp);
       roleLabel = '幽影穿墙强袭';
-    } else if (isRanged && (role === 'marksman' || role === 'mage') && oppDist <= heroFiringRange(self, aaCfg) &&
+    } else if (isRanged && (role === 'marksman' || role === 'mage') && oppDist <= heroFiringRange(self, aaCfg, snapshot.weather, nearestOpp) &&
         hasOppLoS && (ultActive || best?.kind === 'intercept')) {
       // A pursuer has to close a real gap before another retreat. Keep
       // creating room through the turn, then settle into the firing lane.
@@ -552,6 +553,12 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       kiting = oppDist < kiteDist + (pressed ? 28 : -8);
       const offset = kiting ? kiteDist + 46 - oppDist : kiteDist - oppDist;
       const turn = Math.PI / 2 + clamp(offset / 48, -.52, Math.PI / 2);
+      // Only settle a choice of two strafes. Cover, tower fire and
+      // incoming attacks still take precedence in the steering pass.
+      const gust = aaCfg.windborne ? valleyWind(snapshot.weather, hx, hy) : 0;
+      const cross = gust * (Math.cos(toOppAngle) + Math.sin(toOppAngle));
+      const fallback = ((String(self.id || '').charCodeAt(0) || 1) & 1) === 0 ? 1 : -1;
+      const strafeDir = Math.abs(cross) > .32 ? Math.sign(cross) : fallback;
       roleDesiredAngle = normalizeAngle(toOppAngle + strafeDir * turn);
       roleLabel = role === 'marksman' ? (kiting ? '保持射程' : '边走边射') : (kiting ? '拉开距离' : '游走施法');
     } else if (isRanged && !allyInCrisis && oppDist < kiteDist && (hasOppLoS || oppDist < 145)) {

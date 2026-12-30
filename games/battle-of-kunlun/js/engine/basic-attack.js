@@ -1,3 +1,4 @@
+import { windReach } from '../core/river-weather.js';
 import { recordCast } from './cast-history.js';
 import { nestKeeper } from '../core/wild-strike.js';
 import { enterCombat, hiddenFrom } from '../core/team-sight.js';
@@ -130,8 +131,9 @@ export function basicAttackPlan(world, caster, aimAngle = null) {
   const bonus = COMBAT_DEPTH_CONFIG.spellbladeRoleBonus;
   const mult = hasSpellblade && role === 'marksman' ? bonus.marksmanRangeMult : 1;
   const radius = basicShotRadius(caster, cfg);
+  const reach = Math.round(range * mult);
   return { hero, role, cfg, empowered, hasSpellblade, range, angle, wallPierce, radius,
-    maxRange: Math.round(range * mult) };
+    maxRange: cfg.windborne ? windReach(world.weather, caster, angle, reach) : reach };
 }
 
 export function performBasicAttack(world, caster, aimAngle = null) {

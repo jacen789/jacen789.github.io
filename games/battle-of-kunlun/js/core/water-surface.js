@@ -48,3 +48,10 @@ export function isOnWater(world, target, except = null) {
   }
   return false;
 }
+
+// A footprint can rekindle as the water recedes. A fireball that
+// actually touched this ember supplies the heat even on flooded ground.
+// A guest knows the surface at the original, unrounded point.
+export function submergedEmber(world, spot) {
+  return spot.submerged ?? (!spot.lit && isOnWater(world, spot));
+}

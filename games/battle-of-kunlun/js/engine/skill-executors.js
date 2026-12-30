@@ -76,7 +76,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
 
     const origin = { x: caster.x, y: caster.y };
     for (let k = 0; k < count; k++) {
-      const { x: ox, y: oy, angle: ang } = volleyPath(world, caster, sk, baseAngle, k, count);
+      const { x: ox, y: oy, angle: ang, range } = volleyPath(world, caster, sk, baseAngle, k, count, maxRange);
       world.barrageArrows.push({
         volley, salvo, origin, skillId: sk.id,
         x: ox,
@@ -85,7 +85,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null, aimDist
         dirY: Math.sin(ang),
         angle: ang,
         dist: 0,
-        maxRange,
+        maxRange: range,
         speed: sk.speed || SKILL_CONFIG.barrageSpeed || 740,
         radius: sk.radius || SKILL_CONFIG.barrageRadius || 11,
         dmg: sk.dmg || SKILL_CONFIG.barrageDmg || 14,

@@ -1,14 +1,17 @@
 import { ARENA_BUSHES, WORLD_H, WORLD_W } from './config.js';
 import { lineBlockedByWalls } from './math.js';
 import { publishField } from './field-events.js';
-import { stubbleAt } from './reeds.js';
-import { isRaining } from './river-weather.js';
-import { isOnWater, zoneContains } from './water-surface.js';
+import { stubbleAt, dryReeds, STUBBLE } from './reeds.js';
+import { isNight, isRaining, valleyWind } from './river-weather.js';
+import { isOnWater, zoneContains, submergedEmber } from './water-surface.js';
 
 // These neutral footprints have no owner, victim set, damage or team bonus.
 // The host and the wire validator share the same dimensions and limits.
 export const AIR = Object.freeze({
   steam: { radius: 102, duration: 3.6, limit: 6 },
+  cinder: { radius: 13, duration: 1.5, limit: 6 },
+  light: { radius: 144, duration: 1.2, limit: 4 },
+  flare: { radius: 114, duration: .85, limit: 4 },
 });
 
 function addAir(world, kind, at) {
@@ -79,4 +82,155 @@ export function heatContact(world, at, radius = 0) {
   if (!contact) return;
   at.steamed = true;
   addAir(world, 'steam', contact);
+}
+
+// The current reaches opposite banks in opposite directions. Only
+// actual emitters restore daylight, never an animation or an aim line.
+export function strikeLight(world, at) {
+  publishField(world, 'shock', at);
+  if (world.zones && isNight(world.weather)) addAir(world, 'light', at);
+}
+
+export function freshFire(world, z) {
+  return z.artId === STUBBLE.id && z.life > STUBBLE.duration - 2 &&
+    !z.steamed && !isRaining(world.weather) && !isOnWater(world, z);
+}
+
+export function lightRadius(world, spot) {
+  if (spot.kind === 'light' || spot.kind === 'flare') return spot.life > 0 ? spot.radius : 0;
+  if (spot.kind === 'cinder') return spot.life > 0 ? 58 : 0;
+  if (spot.fuse > 0 && !submergedEmber(world, spot)) return 124;
+  return freshFire(world, spot) ? 144 : 0;
+}
+
+export function litGround(world, point, team) {
+  if (!isNight(world.weather)) return false;
+  for (let list = 0; list < 2; list++) {
+    const sources = list ? world.blazeZones : world.zones;
+    for (let i = 0; i < sources?.length; i++) {
+      const z = sources[i];
+      const d = (point.x - z.x) ** 2 + (point.y - z.y) ** 2;
+      if (d > 144 ** 2) continue;
+      const r = lightRadius(world, z);
+      if (r && d <= r * r && !lineBlockedByWalls(point.x, point.y, z.x, z.y, world.obstacles) &&
+          (team == null || world.hasSight?.(team, z) !== false)) return true;
+    }
+  }
+  return false;
+}
+
+function ignite(world, root, spread) {
+  const scar = {
+    artId: STUBBLE.id, kind: STUBBLE.field, x: root.x, y: root.y, radius: root.r,
+    life: STUBBLE.duration, maxLife: STUBBLE.duration, team: -1, delay: 0,
+  };
+  world.zones.push(scar);
+  publishField(world, spread ? 'spread' : 'burn', root);
+}
+
+const SPARK_SPEED = 420;
+
+// Forecast the visible part of a spark's path from its current wind.
+// This is only a risk estimate. Future changes to the ground remain unknown.
+export function atRiskFromWind(world, root, team) {
+  if (world.weather?.condition !== 'wind' || isRaining(world.weather)) return false;
+  for (let i = 0; i < world.zones?.length; i++) {
+    const z = world.zones[i];
+    if (z.kind !== 'cinder' || z.life <= 0 || world.hasSight?.(team, z) === false) continue;
+    const flow = valleyWind(world.weather, z.x, z.y);
+    const x = root.x - z.x, y = root.y - z.y;
+    const along = (x - y) * Math.SQRT1_2 * Math.sign(flow);
+    if (along <= 0 || along > z.life * SPARK_SPEED * Math.abs(flow) + root.r ||
+        Math.abs(x + y) * Math.SQRT1_2 > root.r) continue;
+    if (dryReeds(world, root, team) &&
+        !lineBlockedByWalls(z.x, z.y, root.x, root.y, world.obstacles, 3)) return true;
+  }
+  return false;
+}
+
+function liftCinders(world, at, width) {
+  const flow = valleyWind(world.weather, at.x, at.y);
+  if (Math.abs(flow) < .24 || isRaining(world.weather) || isOnWater(world, at)) return;
+  // Fly from opposite edges of a clump, always with the air. No target
+  // lookup or homing. Either path can be stopped by a different obstacle.
+  for (let side = -1; side <= 1; side += 2) {
+    const offset = side * Math.sign(flow) * width * .55 * Math.SQRT1_2;
+    probe.x = at.x + offset;
+    probe.y = at.y + offset;
+    if (probe.x < 0 || probe.x > WORLD_W || probe.y < 0 || probe.y > WORLD_H ||
+        lineBlockedByWalls(at.x, at.y, probe.x, probe.y, world.obstacles, 3) || isOnWater(world, probe)) continue;
+    addAir(world, 'cinder', probe);
+  }
+}
+
+export function kindle(world, fire) {
+  if (!world.zones) return;
+  heatContact(world, fire, fire.r);
+  const root = dryReeds(world, fire);
+  if (root) ignite(world, root, false);
+  else {
+    liftCinders(world, fire, fire.r || 0);
+    if (isNight(world.weather) && !submergedEmber(world, fire)) addAir(world, 'flare', fire);
+  }
+}
+
+function drift(world, z, dt) {
+  const ember = z.kind === 'cinder';
+  if (ember && (isRaining(world.weather) || isOnWater(world, z))) {
+    heatContact(world, z);
+    z.life = 0;
+    return;
+  }
+  // Always sweep the air. A coarse step cannot skip a reed clump or
+  // pierce a thin bank, and the same gust slows near the channel.
+  let left = Math.min(z.life, dt);
+  while (left > 1e-8) {
+    const flow = valleyWind(world.weather, z.x, z.y);
+    if (Math.abs(flow) < .01) {
+      if (ember) z.life = 0;
+      return;
+    }
+    const step = Math.min(left, ember ? .025 : .1);
+    left -= step;
+    const advance = flow * step * (ember ? SPARK_SPEED : 46);
+    const x = z.x + advance * Math.SQRT1_2, y = z.y - advance * Math.SQRT1_2;
+    if (x < 0 || x > WORLD_W || y < 0 || y > WORLD_H ||
+        lineBlockedByWalls(z.x, z.y, x, y, world.obstacles, 3)) {
+      if (ember) z.life = 0;
+      return;
+    }
+    z.x = x;
+    z.y = y;
+    if (!ember) {
+      if (!(z.travel >= 10)) {
+        z.travel = (z.travel || 0) + Math.abs(advance);
+        if (z.travel >= 10) publishField(world, 'drift', z);
+      }
+    } else if (isOnWater(world, z)) {
+      heatContact(world, z);
+      z.life = 0;
+      return;
+    } else {
+      const root = dryReeds(world, z);
+      if (root) {
+        z.life = 0;
+        ignite(world, root, true);
+        return;
+      }
+    }
+  }
+}
+
+// Regrowth owns the lifetime. A scorched root has only one chance
+// to emit sparks. Moisture can extinguish it before that instant.
+export function stepAir(world, zone, dt) {
+  if (zone.kind === 'steam' || zone.kind === 'cinder') drift(world, zone, dt);
+  else if (zone.artId === STUBBLE.id && zone.life > STUBBLE.duration - 2) {
+    heatContact(world, zone);
+    if (!zone.steamed && !zone.lofted && zone.life <= STUBBLE.duration - .26 &&
+        world.weather?.condition === 'wind') {
+      zone.lofted = true;
+      liftCinders(world, zone, zone.radius);
+    }
+  }
 }

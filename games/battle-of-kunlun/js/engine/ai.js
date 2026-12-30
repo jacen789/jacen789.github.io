@@ -351,8 +351,7 @@ export class ArenaAI {
 
     const aaCfg = currentBasicAttack(mech);
     const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
-    const heroReach = heroFiringRange(mech, aaCfg);
-    const canReach = en => en && !en.intangible && en.dist <= heroReach &&
+    const canReach = en => en && !en.intangible && en.dist <= heroFiringRange(mech, aaCfg, world.weather, en) &&
       (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, en.x, en.y, obstacles));
     let focus = strat.target?.foe || strat.nearestOpp;
     if (opponentLevel === 'expert' && !retreat) {
@@ -483,6 +482,7 @@ export class ArenaAI {
     // before stopping. A narrow change of range can't toggle our feet.
     const shooter = !aaCfg.melee && (role === 'marksman' || role === 'mage');
     const holding = shooter && botState.firingAt != null && botState.firingAt === opponent?.id;
+    const heroReach = heroFiringRange(mech, aaCfg, world.weather, opponent);
     const settled = shooter ? primaryTarget === opponent && opponent?.dist <= heroReach - (holding ? 4 : 46)
       : goal?.inPosition || opponent?.dist < heroReach - 18;
     botState.firingAt = null;

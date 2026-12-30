@@ -18,6 +18,7 @@ export function attackColor(hero, empowered, spellblade) {
 export const ROLE_BASIC_ATTACK = Object.freeze({
   marksman: Object.freeze({
     name: '灵羽连射',
+    windborne: true,
     icon: '🎯',
     melee: false,
     range: 440,

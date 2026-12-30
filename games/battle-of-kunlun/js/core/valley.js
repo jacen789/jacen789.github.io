@@ -1,5 +1,5 @@
 import { isOnWater, sealsWater, zoneContains } from './water-surface.js';
-export { getFrostRadius, isOnWater, naturalWater, zoneContains } from './water-surface.js';
+export { submergedEmber, getFrostRadius, isOnWater, naturalWater, zoneContains } from './water-surface.js';
 import { cutsFord } from './stone-ford.js';
 import { isNight } from './river-weather.js';
 import { hiddenFrom } from './team-sight.js';
@@ -90,13 +90,6 @@ export function getFountainSpawnPoint(team, slotIndex = 0, occupants = []) {
     if (vacant((fountain.r - HEAD_R) * Math.cos(angle), (fountain.r - HEAD_R) * Math.sin(angle))) break;
   }
   return point;
-}
-
-// A footprint can rekindle as the water recedes. A fireball that
-// actually touched this ember supplies the heat even on flooded ground.
-// A guest knows the surface at the original, unrounded point.
-export function submergedEmber(world, spot) {
-  return spot.submerged ?? (!spot.lit && isOnWater(world, spot));
 }
 
 // Test any active water source, not just the spell that started a wave.

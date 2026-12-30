@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getHeroKit, WORLD_W, WORLD_H } from '../js/core/constants.js';
-import { updateMatchWeather, RAIN_POOL } from '../js/core/river-weather.js';
+import { isNight, updateMatchWeather, RAIN_POOL } from '../js/core/river-weather.js';
 import { isOnWater, submergedEmber, dashRange, glideSource, teamPoint, dashEnd } from '../js/core/valley.js';
 import { getSkillAimSpec, planCast, canFlyOverWall } from '../js/core/skill-targeting.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
@@ -97,9 +97,13 @@ test('only a combined drum landing in rain makes one shared pool, even across th
     [0, true, true, true], [2, true, true, false], [1, true, false, true], [2, true, false, true],
   ]) {
     const { w, pilot, start } = drum(team, sky, charged, turn, hz);
-    assert.equal(w.zones.length, Number(expected));
+    const pools = w.zones.filter(z => z.kind !== 'light');
+    const lights = w.zones.filter(z => z.kind === 'light');
+    assert.equal(lights.length, Number(isNight(w.weather)));
+    if (lights.length) assert.ok(dist(lights[0], pilot) < .01 && lights[0].team === -1);
+    assert.equal(pools.length, Number(expected));
     if (!expected) continue;
-    const [pool] = w.zones;
+    const [pool] = pools;
     assert.ok(dist(pool, pilot) < .01 && !isOnWater(w, start));
     assert.equal(pool.artId, 'pulse_e');
     for (const side of [0, 1]) {

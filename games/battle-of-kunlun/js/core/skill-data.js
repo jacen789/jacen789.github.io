@@ -223,6 +223,7 @@ export const SKILL_TYPES = Object.freeze({
     roleIcon: '🏹',
     heroName: '文鳐鱼',
     name: '飞鳞如雨',
+    windborne: true,
     icon: '🏹',
     color: '#84cc16',
     glow: 'rgba(132, 204, 22, 0.78)',
@@ -280,6 +281,7 @@ function _ultSlot(ultId) {
     color: m.color,
     duration: m.duration,
     kind: 'ult',
+    windborne: m.windborne,
     tag: ULT_TAG[ultId],
     summary: m.summary,
     perLevel: m.perLevel,
@@ -308,7 +310,7 @@ export const HERO_KITS = Object.freeze({
   sniper: Object.freeze([
     Object.freeze({
       slot: 0, key: 'Q', id: 'sniper_q', name: '掠水翎', icon: '☄️', cd: 6.0, color: '#3b82f6',
-      kind: 'volley', count: 1, spread: 0, speed: 925, range: 598, radius: 13, dmg: 30, stripSegs: 2, slowDur: .95, pierce: true, waterPierce: true, hitCdRefund: 1.5, style: 'javelin',
+      kind: 'volley', count: 1, spread: 0, speed: 925, range: 598, radius: 13, dmg: 30, stripSegs: 2, slowDur: .95, pierce: true, waterPierce: true, hitCdRefund: 1.5, style: 'javelin', windborne: true,
       tag: '借水越墙',
       summary: '甩出长翎贯穿敌人。站在水中起手可越墙。命中造成 30 点伤害、削去 2 点经验并减速。首次伤到神兽时此招冷却缩短 1.5 秒。攻门仍要跟兵进圈。',
     }),
@@ -413,7 +415,7 @@ export const HERO_KITS = Object.freeze({
   barrage: Object.freeze([
     Object.freeze({
       slot: 0, key: 'Q', id: 'barrage_q', name: '展翼飞鳞', icon: '🏹', cd: 5.5, color: '#84cc16',
-      kind: 'volley', count: 3, spread: 0.24, speed: 915, range: 540, radius: 14, dmg: 18, stripSegs: 1, slowDur: 0.45, wallPierce: false, style: 'arrow',
+      kind: 'volley', count: 3, spread: 0.24, speed: 915, range: 540, radius: 14, dmg: 18, stripSegs: 1, slowDur: 0.45, wallPierce: false, style: 'arrow', windborne: true,
       tag: '贴身散射',
       summary: '扇形射出三支飞箭，每支造成 18 点伤害并减速。随成长最多可同时射出七支，山壁会挡住飞箭。',
     }),

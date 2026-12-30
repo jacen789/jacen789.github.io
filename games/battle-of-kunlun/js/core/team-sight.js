@@ -1,4 +1,5 @@
-import { coverAt } from './world-reactions.js';
+import { isNight } from './river-weather.js';
+import { coverAt, litGround, lightRadius } from './world-reactions.js';
 import { isOnWater } from './water-surface.js';
 import { SKILL_CONFIG } from './config.js';
 import { inBloomLight } from './landmarks.js';
@@ -28,17 +29,24 @@ export function waterSight(sky) {
 
 // Exposure belongs to the subject. A lit lookout cannot see farther
 // into the dark. Camp combat timers and spell effects are not heroes.
-export function pilotSight(sky, subject, world) {
+export function pilotSight(sky, subject, world, team) {
   if (!sky?.night && sky?.condition !== 'mist') return DAY_SIGHT;
   const hero = Number.isInteger(subject?.heroIdx);
   if (hero && (isBrushExposed(subject) || inBloomLight(subject))) return DAY_SIGHT;
+  // A light is a visible source, not a second observer. Resolve sight
+  // to that source without asking for light on the source itself.
+  if (world && subject && isNight(sky)) {
+    if (hero || subject.alive) {
+      if (litGround(world, subject, team)) return DAY_SIGHT;
+    } else if (lightRadius(world, subject)) return DAY_SIGHT;
+  }
   const reach = landSight(sky);
   if (!hero || !world || !sky.strength || (sky.condition !== 'storm' && sky.condition !== 'mist')) return reach;
   return isOnWater(world, subject) ? waterSight(sky) : reach;
 }
 
 export function visitObservers(world, team, visit, subject) {
-  const reach = pilotSight(world.weather, subject, world);
+  const reach = pilotSight(world.weather, subject, world, team);
   for (const m of world.mechs || []) {
     if (!m.dead && m.team === team && visit(m, reach)) return true;
   }

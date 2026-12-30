@@ -1,3 +1,4 @@
+import { windReach } from '../core/river-weather.js';
 import { currentBasicAttack, HEAD_R, meleeReach, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, nextBasicRange } from '../core/constants.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls } from '../core/math.js';
@@ -147,8 +148,11 @@ export function supportShooter(world, self, allies, consider) {
 
 // Aim, spacing and a decision to leave a wave must agree about whether
 // the next basic attack can reach a moving opponent.
-export function heroFiringRange(self, attack) {
-  return attack.melee ? meleeReach(nextBasicRange(self, attack)) : attack.range * .98;
+export function heroFiringRange(self, attack, sky, target) {
+  if (attack.melee) return meleeReach(nextBasicRange(self, attack));
+  const range = attack.range * .98;
+  return target && attack.windborne && sky?.condition === 'wind'
+    ? windReach(sky, self, Math.atan2(target.y - self.y, target.x - self.x), range) : range;
 }
 
 // Pursuit must leave room to stop outside an uncovered tower. A wounded
@@ -182,7 +186,7 @@ export function contestLane(world, self, threats, attack, consider, plan) {
     // A glimpse past a stone does not open a route wide enough to
     // walk into range. Keep clearing the file until a real shot opens.
     if (clearing && !melee && !aid && !protect && !finish) {
-      if (!clear || (foe.dist > heroFiringRange(self, attack) &&
+      if (!clear || (foe.dist > heroFiringRange(self, attack, world.weather, foe) &&
           lineBlockedByWalls(self.x, self.y, x, y, world.obstacles || [], HEAD_R + 6))) continue;
     }
     const score = 1370 + bias * .45 + (protect ? 190 : back ? 135 : aid ? 70 : 0)
