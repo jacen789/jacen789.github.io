@@ -1,4 +1,4 @@
-import { enterCombat } from '../core/team-sight.js';
+import { enterCombat, hiddenInAir } from '../core/team-sight.js';
 import { recordNote } from '../core/battle-log.js';
 import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
@@ -309,6 +309,7 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
   if (!unit.alive || unit.team === team || !(amount > 0)) return 0;
   const dmg = Math.min(unit.hp, Math.max(1, Math.round(amount)));
   unit.hp -= dmg;
+  enterCombat(unit);
   if (attacker && attacker.team !== unit.team && !attacker.dead) {
     enterCombat(attacker);
     for (const ally of world.minions) {
@@ -340,6 +341,7 @@ export function nearestMinion(world, caster, range) {
     if (!unit.alive || unit.team === caster.team) continue;
     const gap = (unit.x - caster.x) ** 2 + (unit.y - caster.y) ** 2;
     if (gap > best + 1e-8 || lineBlockedByWalls(caster.x, caster.y, unit.x, unit.y, world.obstacles || [])) continue;
+    if (hiddenInAir(world, unit, caster.team)) continue;
     nearest = unit;
     best = gap;
   }
@@ -459,6 +461,7 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     if (Number.isFinite(unit.anchorX) && (Math.abs(unit.x - unit.anchorX) > 1e-4 || Math.abs(unit.y - unit.anchorY) > 1e-4)) {
       syncAnchor(world, unit);
     }
+    if (unit.combatDelay > 0) unit.combatDelay = Math.max(0, unit.combatDelay - dt);
     if ((unit.slowTimer || 0) > 0) unit.slowTimer = Math.max(0, unit.slowTimer - dt);
     if ((unit.pushTime || 0) > 0) {
       const frac = Math.min(1, dt / unit.pushTime);
@@ -496,6 +499,7 @@ export function stepLane(world, dt, damageMech, damageStructure) {
       marching.push(unit);
     } else if (unit.cooldown <= 0 && !(unit.pushTime > 0)) {
       unit.cooldown = Math.max(0, (unit.ranged ? 1.25 : .95) + nextAttack);
+      enterCombat(unit);
       unit.flash = MINION_STRIKE_SECONDS;
       unit.hitX = target.x;
       unit.hitY = target.y;

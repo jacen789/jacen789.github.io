@@ -1,3 +1,4 @@
+import { heatContact } from '../core/world-reactions.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { recordNote } from '../core/battle-log.js';
 import { advanceLaneStone } from './lane-stones.js';
@@ -144,6 +145,7 @@ export function stepBarrageArrows(world, dt) {
     const splashR2 = splashR * splashR;
     const element = ar.aaHero || 'frost';
     const hot = element === 'blaze' || element === 'drought';
+    if (hot) heatContact(world, ar, splashR);
     const fxCol = element === 'blaze' ? '#f97316' : element === 'venom' ? '#4adbb0'
       : element === 'drought' ? '#ffb943' : '#38bdf8';
     world.addShockwave?.(ar.x, ar.y, splashR, fxCol, element, { radius: 10, alpha: 0.72, decay: 3.1 });

@@ -37,7 +37,8 @@ test('one tap on either shore puts one foot of fire on the reeds, two in water, 
     assert.equal(stubbleAt(w, root), null);
     run(132);
     const scar = stubbleAt(w, root);
-    assert.deepEqual(w.zones, [scar]);
+    assert.deepEqual(w.zones.map(z => z.kind), ['steam', 'steam', 'stubble']);
+    assert.ok(w.zones.filter(z => z.kind === 'steam').every(z => isOnWater(w, z)));
     assert.equal(scar.team, -1);
     assert.equal(scar.caster, undefined);
     assert.equal(scar.radius, root.r);

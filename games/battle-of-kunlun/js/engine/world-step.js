@@ -4,12 +4,12 @@ import { stepRoamSky } from './roaming.js';
 import { stepWeatherTrial } from './weather-trial.js';
 import { wallAttacker } from './hero-combat.js';
 import { stepRecall } from './recall.js';
-import { stubbleAt } from '../core/reeds.js';
-import { isBrushExposed } from '../core/team-sight.js';
+import { brushAt, coverAt, hasSteam } from '../core/world-reactions.js';
+import { publishField } from '../core/field-events.js';
+import { isBrushExposed, nearbyScout } from '../core/team-sight.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { stepBeastSkills } from './beast-skills.js';
 import {
-  ARENA_BUSHES,
   CONTROL_TUNING,
   HERO_ROSTER,
   MOBA_BUFF_CONFIG,
@@ -79,30 +79,17 @@ function playQueuedSkills(world, mech, input) {
 }
 
 export function isWorldMechInBush(world, mech) {
-  if (!mech) return false;
-  for (const b of world.bushes || ARENA_BUSHES) {
-    const dx = mech.x - b.x;
-    const dy = mech.y - b.y;
-    if (dx * dx + dy * dy <= b.r * b.r && !stubbleAt(world, b)) return b;
-  }
-  return false;
+  return brushAt(world, mech);
 }
 
 export function isWorldMechStealthedFrom(world, mech, viewerTeam) {
   if (!mech || mech.dead || (mech.team ?? TEAM_RED) === viewerTeam) return false;
-  const bush = world.isMechInBush(mech);
-  if (!bush) return false;
+  if (mech.masked) return true;
   if (isBrushExposed(mech)) return false;
-  const revealR2 = (bush.r + 75) * (bush.r + 75);
-  for (const s of world.mechs) {
-    if (!s || s.dead || (s.team ?? TEAM_RED) !== viewerTeam) continue;
-    const bdx = s.x - bush.x;
-    const bdy = s.y - bush.y;
-    const sdx = s.x - mech.x;
-    const sdy = s.y - mech.y;
-    if ((bdx * bdx + bdy * bdy <= revealR2 || sdx * sdx + sdy * sdy <= 32400) &&
-        !lineBlockedByWalls(s.x, s.y, mech.x, mech.y, world.obstacles)) return false;
-  }
+  const air = coverAt(world, mech);
+  const cover = air || world.isMechInBush(mech);
+  if (!cover || nearbyScout(world, mech, cover, viewerTeam)) return false;
+  if (air) return true;
   for (const s of world.structures || []) {
     if (s.team !== viewerTeam || s.destroyed) continue;
     if ((s.x - mech.x) ** 2 + (s.y - mech.y) ** 2 <= s.attackRange ** 2 &&
@@ -426,6 +413,18 @@ export function simulateWorldStep(world, dt, orders = null) {
     if (world.state !== 'playing') return;
   }
 
+  // Record a change once, never from a renderer, sight query or AI probe.
+  const steam = hasSteam(world);
+  if (steam || world.hadCover) {
+    world.hadCover = false;
+    for (const unit of world.mechs) {
+      const air = steam && !unit.dead && !isBrushExposed(unit) && coverAt(world, unit);
+      const concealed = air && !nearbyScout(world, unit, air, 1 - unit.team);
+      if (concealed && !unit.underCover) publishField(world, 'conceal', unit, 1, unit);
+      unit.underCover = !!concealed;
+      if (concealed) world.hadCover = true;
+    }
+  }
   stepStructuresAndNeutrals(world, dt);
   if (world.state !== 'playing') return;
 

@@ -1,5 +1,6 @@
 import { erodeRidge, mendRidge } from './mountain-work.js';
 import { eroded, mendRiverbed, settleRiverbed, touchRiverbed, washAway } from './sediment.js';
+import { heatContact } from '../core/world-reactions.js';
 import { STUBBLE, regrowthRate } from '../core/reeds.js';
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { startCastMotion } from '../core/beast-motion.js';
@@ -149,10 +150,15 @@ export function stepBeastSkills(world, dt) {
       if (wash && washAway(world, z, wash)) prune = true;
       if (world.state !== 'playing') return;
     }
+    if (kind === 'dry' && !z.steamed && !((z.nextProbe || 0) > world.simTime)) {
+      heatContact(world, z, z.radius);
+      z.nextProbe = world.simTime + .2;
+    }
     // A neutral print has no caster, delayed proc or hit ledger.
     if (z.team === -1) {
       if (z.life > 0 && (z.artId === 'notch' ||
           (world.practice?.roam && (z.artId === 'causeway' || z.artId === 'breach')))) continue;
+      if (z.artId === STUBBLE.id && z.life > STUBBLE.duration - 2) heatContact(world, z);
       z.life -= z.artId === STUBBLE.id ? active * regrowthRate(world, z) : active;
       if (z.life <= 1e-8 || eroded(world, z)) zones.splice(i, 1);
       continue;

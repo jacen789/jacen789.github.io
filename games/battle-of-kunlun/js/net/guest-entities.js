@@ -245,7 +245,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   if (w.od && !world.overdrivePhaseActive && hadLocal) announceClosingPhase(world);
   world.overdrivePhaseActive = Boolean(w.od);
   world.minions = (w.minions || []).map((unit) => ({
-    ...unit, kind: 'minion', alive: true, maxHp: minionHealth(unit.ranged),
+    ...unit, kind: 'minion', alive: true, masked: false, maxHp: minionHealth(unit.ranged),
     r: unit.ranged ? 15 : 19, flash: (unit.strike || 0) * MINION_STRIKE_SECONDS / 15,
   }));
   if (world.duelStats?.[localId]) {
@@ -313,6 +313,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   if ((hostMech.hitFlashTimer || 0) > 0) hostMech.hitFlashTimer = Math.max(0, hostMech.hitFlashTimer - decayDt);
   applyTimers(hostMech, h.t);
   applyMotion(hostMech, h.motion);
+  hostMech.masked = Boolean(h.masked);
   hostMech.brushExposed = Boolean(h.ex);
   const hostHst = world.getHeroStat?.(hostMech.team, hostHeroIdx) || world.heroStats?.[hostHeroIdx];
   if (hostHst) {
@@ -382,6 +383,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     en.voltStunTimer = e.st || 0;
     applyTimers(en, e.t);
     applyMotion(en, e.motion);
+    en.masked = Boolean(e.masked);
     en.brushExposed = Boolean(e.ex);
     const enHst = world.getHeroStat?.(en.team, hIdx) || world.heroStats?.[hIdx];
     if (enHst) {
@@ -578,6 +580,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       camp.dropTime = !camp.alive && status > 1 ? (status - 1) / 10 : 0;
       const nextX = Array.isArray(w.nuP) && i * 2 + 1 < w.nuP.length ? w.nuP[i * 2] : (camp.homeX ?? camp.x);
       const nextY = Array.isArray(w.nuP) && i * 2 + 1 < w.nuP.length ? w.nuP[i * 2 + 1] : (camp.homeY ?? camp.y);
+      camp.masked = nextX === 0 && nextY === 0;
       if (camp.x !== nextX || camp.y !== nextY) {
         camp.x = nextX;
         camp.y = nextY;

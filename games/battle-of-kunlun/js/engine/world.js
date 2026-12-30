@@ -1,3 +1,4 @@
+import { resetFieldEvents } from '../core/field-events.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { teamSees } from '../core/team-sight.js';
 import { createFieldScore } from '../core/match-score.js';
@@ -394,6 +395,8 @@ export class SimulationWorld {
     }
     this.streams = [];
     this.groundMarks = [];
+    resetFieldEvents(this);
+    this.hadCover = false;
     this.zones = [];
     this.blazeZones = [];
     this.decoys = [];

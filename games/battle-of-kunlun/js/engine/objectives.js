@@ -1,7 +1,8 @@
 import { getTeamBase } from '../core/match-score.js';
 export { getTeamBase, remainingJadeHp } from '../core/match-score.js';
 import { creditDamage } from './contribution.js';
-import { enterCombat } from '../core/team-sight.js';
+import { publishField } from '../core/field-events.js';
+import { enterCombat, hiddenInAir } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { defenseDamage, hasSiegeWave, siegeBonus, towerCover, isTankingTower, provokesTower } from '../core/siege.js';
@@ -370,6 +371,10 @@ export function stepStructuresAndNeutrals(world, dt) {
         // Shared sight can reveal a flanker, but the gun still needs a clear shot.
         if (lineBlockedByWalls(s.x, s.y, e.x, e.y, world.obstacles)) continue;
 
+        if (hiddenInAir(world, e, s.team)) {
+          if (s.lockedTargetId === e.id) publishField(world, 'lostLock', e, 1, e);
+          continue;
+        }
         const isDivingAlly = provokesTower(world, s, e);
 
         const aggroMult = isDivingAlly ? 0.12 : (e.id === s.lastTargetId ? 0.62 : 1.0);

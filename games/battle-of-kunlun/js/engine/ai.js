@@ -286,6 +286,19 @@ export class ArenaAI {
       const rest = restPlan(world, mech, strat, threats);
       if (rest) return rest;
     }
+    // A screen on a safe retreat line can break pursuit. Never replace
+    // the destination or steer a wounded beast back into a firing line.
+    const veil = threats.cover;
+    if (retreat && veil && !strat.target.home && !warned(veil, threats, false)) {
+      const dx = veil.x - mech.x, dy = veil.y - mech.y;
+      const bearing = Math.atan2(dy, dx);
+      if (dx * dx + dy * dy <= veil.radius ** 2) strat.silent = true;
+      else if (Math.cos(bearing - strat.desiredAngle) > .57 &&
+               (threats.escaping || !nearLiveGun(veil.x, veil.y, threats))) {
+        strat.desiredAngle = bearing;
+        strat.silent = true;
+      }
+    }
     const counter = threats.expert && readCounter(world, mech, threats, botState, warned);
     if (counter?.reason) return { ...counter, target: strat.target };
     const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
@@ -509,7 +522,7 @@ export class ArenaAI {
       // Keep the route when striking a pursuer. Do not dash back into
       // a camp, spend a spell on a tower or stop to wait for an escort.
       const rear = opponent || strat.passingShot;
-      const attack = !hidingLowHp && !!rear;
+      const attack = !strat.silent && !hidingLowHp && !!rear;
       const angle = wait?.angle ?? steerInfo.angle;
       const hunter = mech.ownSkill === 'hunt' && !hidingLowHp;
       const guard = hunter && skills.wantsS2 && threats.arrows.some(a => a.blockable);

@@ -244,7 +244,7 @@ export function encodeStateBin(m, opts = {}) {
     const stride = clamp(snk?._stride || 1, 1, 4);
     const deltaI8 = canDeltaI8(b);
     const isDead = Boolean(snk?.dead);
-    const sFlags = (snk?.ex ? 1 : 0) | (snk?.bo ? 2 : 0) | (deltaI8 ? 4 : 0) | (((stride - 1) & 3) << 3) | ((snk?.tm ? 1 : 0) << 5) | ((snk?.ai ? 1 : 0) << 6) | (isDead ? 128 : 0);
+    const sFlags = (snk?.ex ? 1 : 0) | (snk?.masked ? 2 : 0) | (deltaI8 ? 4 : 0) | (((stride - 1) & 3) << 3) | ((snk?.tm ? 1 : 0) << 5) | ((snk?.ai ? 1 : 0) << 6) | (isDead ? 128 : 0);
     i16(snk?.x);
     i16(snk?.y);
     i16(normalizeAngle(snk?.a || 0) * 10000);
@@ -303,7 +303,7 @@ export function encodeStateBin(m, opts = {}) {
     const hasAc = (e.ac || 0) > 0;
     const hasSt = (e.st || 0) > 0;
     const eFlags =
-      (e.bo ? 1 : 0) | (e.ex ? 2 : 0) |
+      (e.masked ? 1 : 0) | (e.ex ? 2 : 0) |
       (hasW ? 4 : 0) |
       (hasAc ? 8 : 0) |
       (hasSt ? 32 : 0) |

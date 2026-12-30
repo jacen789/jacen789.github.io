@@ -1,5 +1,6 @@
 import { canSiegeFrom, inTowerRing, lanePoint, laneProjection, onTowerRoad } from './lanes.js';
 import { ARENA_OBSTACLES, BEAST_SPACING, COMBAT_DEPTH_CONFIG, HEAD_R, TURRET_HEAT_CONFIG, WORLD_H, WORLD_W } from './constants.js';
+import { hiddenInAir } from './team-sight.js';
 import { holdsGround } from './valley.js';
 import { clamp, lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 import { basicShotRadius, isMechIntangible, shotEnd, shotOrigin } from './skill-targeting.js';
@@ -23,7 +24,7 @@ export function bracedSiege(world, target, stone) {
   const { lane, ownerTeam } = stone;
   if (!world.overdrivePhaseActive || !lane || (target.lane && target.lane !== lane)) return false;
   return world.minions?.some(u => u.alive && !u.ranged && u.lane === lane &&
-    u.team === ownerTeam && u.team !== target.team && inTowerFire(target, u, world.obstacles)) ?? false;
+    u.team === ownerTeam && u.team !== target.team && inTowerFire(target, u, world.obstacles) && !hiddenInAir(world, u, target.team)) ?? false;
 }
 
 // Striking a protected defender overrides a soldier lock. The same
@@ -42,7 +43,7 @@ export function hasSiegeWave(world, tower) {
   // Guests draw interpolated, rounded soldiers. A fraction at the rim
   // can change the armour state, so use the host's decision if present.
   if (tower.waveActive != null) return tower.waveActive;
-  return world.minions?.some(u => u.alive && u.team !== tower.team && inTowerFire(tower, u, world.obstacles)) ?? false;
+  return world.minions?.some(u => u.alive && u.team !== tower.team && inTowerFire(tower, u, world.obstacles) && !hiddenInAir(world, u, tower.team)) ?? false;
 }
 
 // A warning line is not a hit. The host tracks the beast which actually
@@ -52,7 +53,7 @@ export function isTankingTower(world, tower) {
   if (tower.tankActive != null) return tower.tankActive;
   if (tower.tankId == null) return false;
   const tank = world.mechs?.find(m => m.id === tower.tankId);
-  return !isMechIntangible(tank, true) && tank.hp > 0 && tank.team !== tower.team && inTowerFire(tower, tank, world.obstacles);
+  return !isMechIntangible(tank, true) && tank.hp > 0 && tank.team !== tower.team && inTowerFire(tower, tank, world.obstacles) && !hiddenInAir(world, tank, tower.team);
 }
 
 export function towerCover(world, tower) {

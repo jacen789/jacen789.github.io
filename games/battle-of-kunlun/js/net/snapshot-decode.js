@@ -1,3 +1,4 @@
+import { AIR } from '../core/world-reactions.js';
 import { STUBBLE } from '../core/reeds.js';
 import { FORD } from '../core/stone-ford.js';
 import { RIVERBED } from '../core/riverbed.js';
@@ -55,11 +56,12 @@ export const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 // Five bits identify the cast or wild strike. The next two hold
 // blue, red, or neutral. Only the exposed offering can set the top bit.
 const wildFields = Object.keys(WILD_STRIKES).filter(id => WILD_STRIKES[id].field);
-export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED), STUBBLE.id];
-const fieldKind = id => id === STUBBLE.id ? STUBBLE.field : id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
+export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED), STUBBLE.id, ...Object.keys(AIR)];
+const fieldKind = id => AIR[id] ? id : id === STUBBLE.id ? STUBBLE.field : id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
 // Nine jaws, one poison pool and one settled pool per caster, plus
 // one notch per natural crossing and at most one scar per clump.
 export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 + ARENA_BUSHES.length +
+  Object.values(AIR).reduce((n, spec) => n + spec.limit, 0) +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer', 'coilRest'];
 
@@ -148,6 +150,9 @@ function validArea(a) {
       !inArena(a.x, a.y) || !num(a.radius) || a.radius <= 0 || a.radius > 400 ||
       !num(a.delay) || a.delay < 0 || a.delay > 2 || !num(a.life) || a.life <= 0 ||
       !num(a.maxLife) || a.maxLife < a.life) return false;
+  const air = AIR[a.artId];
+  if (air) return a.team === -1 && a.delay === 0 && a.radius === air.radius &&
+    a.maxLife === air.duration && a.twig === undefined;
   if (a.artId === STUBBLE.id) return a.team === -1 && a.delay === 0 && a.maxLife === STUBBLE.duration &&
     a.twig === undefined && ARENA_BUSHES.some(b => a.x === b.x && a.y === b.y && a.radius === b.r);
   if (a.artId === 'notch' && !((a.x === FORD.x && a.y === FORD.y) ||
@@ -166,9 +171,14 @@ function validArea(a) {
 }
 function validAreas(areas) {
   let notches = 0;
-  let roots;
+  let roots, air;
   for (const area of areas) {
     if (!validArea(area)) return false;
+    if (AIR[area.kind]) {
+      air ??= {};
+      air[area.kind] = (air[area.kind] || 0) + 1;
+      if (air[area.kind] > AIR[area.kind].limit) return false;
+    }
     if (area.artId === STUBBLE.id) {
       roots ??= new Set();
       const key = area.y * WORLD_W + area.x;
@@ -282,7 +292,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       return {
         x, y, a, b, t, hp,
         ex: (sFlags & 1) !== 0,
-        bo: (sFlags & 2) !== 0,
+        masked: (sFlags & 2) !== 0,
         tm, ai, dead, rt, d,
         len: origLen, xpRemainder,
         cd, cd1, cd2, rc, k, st, cb,
@@ -350,7 +360,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         obj.dead = true;
         obj.rt = rt;
       }
-      if (eFlags & 1) obj.bo = 1;
+      if (eFlags & 1) obj.masked = 1;
       obj.ex = (eFlags & 2) !== 0;
       if (w > 0) obj.w = w;
       if (ac > 0) obj.ac = ac;

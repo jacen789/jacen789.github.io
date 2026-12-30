@@ -90,7 +90,7 @@ export class Director {
     this.reduced = reduced;
     this.caption = this.title = '';
     this.scenery = this.waking = this.accent = null;
-    this.nextView = 0;
+    this.nextView = this.nextTurn = 0;
     this.flight = SHOT;
     this.casts = new Map();
     this.current = shot(pilot.x, pilot.y);
@@ -124,6 +124,20 @@ export class Director {
     if (!cast || !damage || cast.victims.size >= 3) return;
     cast.victims.add(enemy.id);
     if (cast.victims.size === 3) this.mark(enemy, '', 36, true);
+  }
+
+  observe(event) {
+    if (!this.pure || !this.automatic || this.intro) return;
+    if (event.kind === 'conceal') {
+      this.mark(event, '', 14);
+      return;
+    }
+    if (this.clock < this.nextTurn) return;
+    const line = event.kind === 'lostLock' ? '白汽漫门 · 追光已断'
+      : event.kind === 'reversal' ? '烟开雾散 · 回身一击' : '';
+    if (!line) return;
+    this.nextTurn = this.clock + 9;
+    this.mark(event, line, 39, event.kind === 'reversal');
   }
 
   defeat(killer, victim, badge) {

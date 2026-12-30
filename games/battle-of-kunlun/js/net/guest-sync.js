@@ -147,7 +147,7 @@ export class GuestSyncState {
     const scratch = this._lerpScratch;
 
     const interpMech = (p, q, outFlat) => {
-      if (!p || !q) return q;
+      if (!p || !q || p.masked || q.masked) return q;
       const dx = q.x - p.x;
       const dy = q.y - p.y;
       if (dx * dx + dy * dy >= 32400) return { ...q, _spd: 0 };

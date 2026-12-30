@@ -1,3 +1,4 @@
+import { publishField, recentField } from '../core/field-events.js';
 import { newDamageRecord, deathRecap } from '../core/death-recap.js';
 import { recordDefeat } from '../core/battle-log.js';
 import {
@@ -134,6 +135,9 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
 
   const badge = shutdownBounty > 0 ? 'shutdown' : isFirstBlood ? 'first'
     : ['', '', 'double', 'triple', 'quad', 'penta'][Math.min(5, activeCombo)] || '';
+  if (recentField(world, 'conceal', victim, 570, 3, killer)) {
+    publishField(world, 'reversal', victim, 1, killer);
+  }
   world.cinema?.defeat(killer, victim, badge);
   recordDefeat(world, victim, killer, {}, badge);
   world.pushKillFeed?.({

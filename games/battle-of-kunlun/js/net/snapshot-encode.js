@@ -11,7 +11,8 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { isBrushExposed, seesOffering } from '../core/team-sight.js';
+import { hasSteam } from '../core/world-reactions.js';
+import { isBrushExposed, seesOffering, hiddenInAir } from '../core/team-sight.js';
 import { hasSiegeWave, isTankingTower, lockHeat, towerShotDue } from '../core/siege.js';
 import { clamp } from '../core/math.js';
 import { projectileHeight } from '../core/valley.js';
@@ -55,8 +56,9 @@ function displayedHp(unit) {
   return Math.max(0, Math.ceil(unit.hp ?? unit.maxHp ?? 0));
 }
 
-function encodeMinions(world) {
-  return (world.minions || []).filter(u => u.alive).map(u => ({
+function encodeMinions(world, viewer) {
+  return (world.minions || []).filter(u => u.alive &&
+    (!viewer || viewer.team === u.team || !hiddenInAir(world, u, viewer.team))).map(u => ({
     serial: u.serial, team: u.team, ranged: u.ranged, hp: u.hp, x: rnd(u.x), y: rnd(u.y),
     moving: u.lastSpeed > 0,
     ...(u.flash > 0 ? { hitX: rnd(u.hitX), hitY: rnd(u.hitY),
@@ -227,6 +229,31 @@ function motionOf(m) {
   if (m.attackAnimTimer > 0) return { action: 'attack', time: Math.max(.01, r2(m.attackAnimTimer)), aim: r4(m.attackAimAngle) };
 }
 
+// A screen can hide a body while its centre is outside a guest's sight.
+// Never let interpolation or a rounded zone edge reveal that position.
+function maskBody(data) {
+  data.masked = true;
+  data.x = data.y = data.a = 0;
+  data.b = [];
+  data.motion = undefined;
+}
+
+function maskCamps(world, team, out) {
+  let copied = false;
+  for (let i = 0; i < world.neutrals?.length; i++) {
+    const n = world.neutrals[i];
+    if (!n.alive || !hiddenInAir(world, n, team)) continue;
+    // Make the first edit on private copies, never on shared broadcast data.
+    if (!copied) {
+      out.nuP = out.nuP ? out.nuP.slice() : world.neutrals.flatMap(c => [rnd(c.x), rnd(c.y)]);
+      out.hunts = out.hunts.slice();
+      copied = true;
+    }
+    out.nuP[2 * i] = out.nuP[2 * i + 1] = 0;
+    out.hunts[i] = null;
+  }
+}
+
 export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   const shared = opts.sharedCtx && opts.sharedCtx.stride === (opts.allowStride ? Math.max(1, opts.stride || 1) : 1)
     && opts.sharedCtx.includeSlow === (opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true)
@@ -234,6 +261,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     : null;
   const hostMech = world.getHumanMech(0) || world.getLocalMech();
   const rival = world.getHumanMech(targetPlayerId);
+  const screened = rival && hasSteam(world);
   const ownerCode = (ownerId) => {
     if (hostMech && ownerId === hostMech.id) return 'h';
     if (rival && ownerId === rival.id) return 'r';
@@ -303,7 +331,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       t: shared ? shared.getTimers(s) : timersOf(s),
       hp: displayedHp(s),
       ex: isBrushExposed(s),
-      bo: false,
+      masked: false,
       d: s.deaths || 0,
       cd: r2(s.skillCooldowns?.[2] || 0),
       cd1: r2(s.skillCooldowns?.[0] || 0),
@@ -325,6 +353,8 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   const rObj = encodeHuman(rival, rb, rOrig, rStride, true);
   if (hostMech) hObj.motion = motionOf(hostMech);
   if (rival) rObj.motion = motionOf(rival);
+  if (screened && hostMech && !hostMech.dead && hostMech.team !== rival.team &&
+      hiddenInAir(world, hostMech, rival.team)) maskBody(hObj);
 
   const others = world.mechs.filter((s) => s !== hostMech && s !== rival);
   const stTable = [];
@@ -370,6 +400,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     if (s.abilityWindup > 0) item.w = r2(s.abilityWindup);
     if (s.abilityCooldown > 0) item.ac = r2(s.abilityCooldown);
     if (s.voltStunTimer > 0) item.st = r2(s.voltStunTimer);
+    if (screened && !s.dead && s.team !== rival.team && hiddenInAir(world, s, rival.team)) maskBody(item);
     return item;
   });
 
@@ -471,7 +502,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     pe: pending,
     po: portals,
     st: stTable,
-    minions: shared ? shared.minions : encodeMinions(world),
+    minions: shared && !screened ? shared.minions : encodeMinions(world, screened && rival),
     openPasses: world.openPasses ?? 0,
     stH: shared ? shared.stH : (world.structures || []).map(displayedHp),
     stM: shared ? shared.stM : encodeStructMeta(world),
@@ -481,6 +512,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   };
   const nuP = shared ? shared.nuP : encodeCampPositions(world);
   if (nuP) out.nuP = nuP;
+  if (screened) maskCamps(world, rival.team, out);
   if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
   return out;
 }

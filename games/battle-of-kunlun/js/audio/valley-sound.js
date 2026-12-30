@@ -61,9 +61,19 @@ export function fieldMix(world, me) {
       insects = Math.max(insects, 1 - Math.max(0, gap) / 244);
     }
   }
+  // Let a close plume open the high, airy part of the water bed. A
+  // hidden source must never alter the mix, even when just across a wall.
+  let vapour = 0;
+  for (const z of world.zones || []) {
+    if (z.kind !== 'steam') continue;
+    const falloff = 1 - Math.hypot(z.x - me.x, z.y - me.y) / 280;
+    if (falloff > 0 && (me.full || world.hasSight?.(me.team, z) === true)) {
+      vapour = Math.max(vapour, falloff * Math.min(1, z.life / 1.8));
+    }
+  }
   const quiet = me.combatDelay > 0 || me.hp <= me.maxHp * .32 ? .33 : 1;
   return {
-    rain: rain * .083 * quiet,
+    rain: (rain * .083 + vapour * .11) * quiet,
     river: clamp(1 - Math.max(0, shore) / 300, 0, 1) * .138 * quiet * (1 - snow * .3),
     reeds: insects * air * .09 * quiet,
     wind: gust * .066 * quiet,

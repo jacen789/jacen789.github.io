@@ -1,5 +1,6 @@
 // Persistent ground changes paint first, then strike warnings, then bodies.
 // Overlapping stepping stones and waves share one edge, including on a guest.
+import { AIR } from '../core/world-reactions.js';
 import { fangs } from './serpent.js';
 import { RIVERBED } from '../core/riverbed.js';
 import { paintCrossing, paintRiverbed } from './riverbed.js';
@@ -238,6 +239,22 @@ function paintTile(ctx, group, index, view) {
   ctx.restore();
 }
 
+// A low band of warm vapour lies behind bodies, incoming strokes and
+// health bars. Its edge breaks up as it dissipates, without a targeting ring.
+function drawAir(ctx, z, view) {
+  const age = z.maxLife - z.life;
+  const opacity = Math.min(1, .5 + age * 3, .25 + z.life * 1.3);
+  const phase = view.reduced ? 0 : age;
+  const r = z.radius;
+  halo(ctx, z.x, z.y, r * 1.21, r, '#acdcdc', .45 * opacity);
+  for (let i = 0; i < 7; i++) {
+    const t = (i * .37 + phase * .53) % 1;
+    const x = z.x + (i - 3) * r * .26 + Math.sin(i * 4 + phase * 2) * 9;
+    const y = z.y + Math.cos(i * 2) * r * .39 - t * 45;
+    halo(ctx, x, y, r * (.48 + t * .24), 28 + 25 * t, '#f5fff9', opacity * (.18 + .43 * Math.sin(t * Math.PI)));
+  }
+}
+
 export function drawChangedGround(ctx, zones, view) {
   // A dry cast covers a wet cast no matter which arrived first.
   const stones = [];
@@ -251,6 +268,9 @@ export function drawChangedGround(ctx, zones, view) {
     }
     if (kind === 'bank' && stones.length) paintCrossing(ctx, stones, view, branch);
     for (let i = 0; i < group.length; i++) paintTile(ctx, group, i, view);
+  }
+  for (const z of zones) {
+    if (z.kind === 'steam' && view.inView(z.x, z.y, z.radius * 1.4)) drawAir(ctx, z, view);
   }
 }
 
@@ -518,7 +538,7 @@ export function drawFieldWarnings(ctx, zones, view) {
   // after impact, so the last segment keeps the direction of travel.
   const fronts = new Map();
   for (const z of zones) {
-    if (z.artId === 'notch' || z.artId === 'stubble') continue;
+    if (z.artId === 'notch' || z.artId === 'stubble' || AIR[z.kind]) continue;
     if (z.artId === 'flood') {
       const flow = fronts.get(z.team);
       if (flow) flow.heading = Math.atan2(z.y - flow.start.y, z.x - flow.start.x);

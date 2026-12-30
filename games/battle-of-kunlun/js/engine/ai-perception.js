@@ -8,7 +8,7 @@ import {
   HEAD_R,
   SKILL_CONFIG,
 } from '../core/constants.js';
-import { clamp, pointToSegmentDistSq } from '../core/math.js';
+import { clamp, lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { blastWarning, getSkillAimSpec, isMechIntangible, shotEnd, swoopProgress } from '../core/skill-targeting.js';
 import { getMechLength, getMechTier } from './unit.js';
 
@@ -33,6 +33,7 @@ export function isAllyTeam(aTeam, bTeam) {
 
 export function createThreatScratch() {
   return {
+    cover: null,
     enemies: [],
     allies: [],
     blockers: [],
@@ -53,6 +54,7 @@ export function createThreatScratch() {
 
 export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, expert = false) {
   out.expert = expert;
+  out.cover = null;
   const selfTeam = self.team;
   const selfId = self.id;
   const enemies = out.enemies; enemies.length = 0;
@@ -225,6 +227,22 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
   }
   for (const zone of snapshot.zones || []) {
     if (zone.team === selfTeam) continue;
+    if (zone.kind === 'steam') {
+      const d = Math.hypot(zone.x - hx, zone.y - hy);
+      if (d >= 320 || zone.life < .35 + Math.max(0, d - zone.radius) / 185 ||
+          snapshot.hasSight?.(selfTeam, zone) === false ||
+          lineBlockedByWalls(hx, hy, zone.x, zone.y, snapshot.obstacles, HEAD_R)) continue;
+      let occupied = false;
+      for (let i = 0; i < enemies.length; i++) {
+        if ((enemies[i].x - zone.x) ** 2 + (enemies[i].y - zone.y) ** 2 < (zone.radius + 100) ** 2) {
+          occupied = true;
+          break;
+        }
+      }
+      if (occupied) continue;
+      if (!out.cover || d < Math.hypot(out.cover.x - hx, out.cover.y - hy)) out.cover = zone;
+      continue;
+    }
     const warning = zone.delay > 0 && zone.delay <= .55;
     const heat = zone.kind === 'dry' && zone.sk?.id === 'drought' && zone.beats < 2;
     if ((warning || heat) && Math.hypot(zone.x - hx, zone.y - hy) < zone.radius + 185) {

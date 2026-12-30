@@ -1,7 +1,7 @@
 import { ARENA_BUSHES } from './constants.js';
 import { lineBlockedByWalls } from './math.js';
 import { isRaining } from './river-weather.js';
-import { isOnWater } from './valley.js';
+import { isOnWater } from './water-surface.js';
 
 export const STUBBLE = Object.freeze({ id: 'stubble', field: 'stubble', duration: 36 });
 

@@ -25,10 +25,11 @@ export function sealsWater(zone) {
 
 // Temporary banks and drought take precedence over every source. A
 // natural ledge can still be flooded by either team.
-export function isOnWater(world, target) {
+// A drying patch probes the surface beneath itself when new water arrives.
+export function isOnWater(world, target, except = null) {
   let flooded = false;
   for (const zone of world?.zones || []) {
-    if (!zoneContains(zone, target)) continue;
+    if (zone === except || !zoneContains(zone, target)) continue;
     if (sealsWater(zone)) return false;
     if (zone.kind === 'flood' || zone.kind === 'marsh') flooded = true;
   }

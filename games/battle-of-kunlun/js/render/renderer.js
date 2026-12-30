@@ -6,6 +6,7 @@ import { drawForeground } from './weather-effects.js';
 import { observedField } from './scouting.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
+import { coverAt } from '../core/world-reactions.js';
 import { sceneForTeam } from './team-view.js';
 import { drawObjectiveCue, planThumbAlerts, stickBounds } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
@@ -338,7 +339,7 @@ export class GameRenderer {
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       plateCover: this._plateCover, popupTracks: this._popupTracks, passMotion: this._passMotion,
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
-      world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),
+      world: field, local: observer, localInBrush: Boolean(local && (world.isMechInBush?.(local) || coverAt(world, local))),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.min(1.45, .94 / cssScale),
       hudBounds, thumbAlerts,

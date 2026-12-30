@@ -1,3 +1,4 @@
+import { coverAt } from './world-reactions.js';
 import { isOnWater } from './water-surface.js';
 import { SKILL_CONFIG } from './config.js';
 import { inBloomLight } from './landmarks.js';
@@ -55,6 +56,8 @@ export function visitObservers(world, team, visit, subject) {
 
 export function teamSees(world, team, point) {
   if (world.practice?.scene === 'river') return true;
+  if (point.masked) return false;
+  if (point.alive && point.team !== team && hiddenInAir(world, point, team)) return false;
   const { x, y } = point;
   return visitObservers(world, team, (observer, radius) => {
     const dx = x - observer.x, dy = y - observer.y;
@@ -74,8 +77,40 @@ export function isBrushExposed(unit) {
   return unit.brushExposed ?? (unit.combatDelay > SKILL_CONFIG.outOfCombatDelay - SKILL_CONFIG.revealSeconds + 1e-8);
 }
 
-// Brush concealment is distinct from distance. Only actual brush can
-// grant an ambush. A scout on the far side of a wall lends sight, not aim.
+// Contact is a geometric test. Neither a camera nor a distant structure
+// can resolve a moving screen. A committed attack still exposes its source.
+export function nearbyScout(world, body, cover, team) {
+  if (team < 0 && cover.kind !== 'steam') return false;
+  const radius = (cover.r ?? cover.radius) + 75;
+  const scouts = team < 0 ? world.neutrals : world.mechs;
+  for (let i = 0; i < scouts?.length; i++) {
+    const scout = scouts[i];
+    if (!scout) continue;
+    if (team < 0 ? !scout.alive : scout.dead || scout.team !== team) continue;
+    if (((scout.x - cover.x) ** 2 + (scout.y - cover.y) ** 2 <= radius * radius ||
+        (scout.x - body.x) ** 2 + (scout.y - body.y) ** 2 <= 180 ** 2) &&
+        !lineBlockedByWalls(scout.x, scout.y, body.x, body.y, world.obstacles)) return true;
+  }
+  if (cover.kind === 'steam' && team >= 0) {
+    for (let i = 0; i < world.minions?.length; i++) {
+      const u = world.minions[i];
+      if (u.team === team && u.alive && (u.x - body.x) ** 2 + (u.y - body.y) ** 2 <= 180 ** 2 &&
+          !lineBlockedByWalls(u.x, u.y, body.x, body.y, world.obstacles)) return true;
+    }
+  }
+  return false;
+}
+
+export function hiddenInAir(world, body, team) {
+  if (body.masked != null) return body.masked;
+  if (isBrushExposed(body) || body.flash > 0 || body.cooldown > 0 || body.strike ||
+      body.aoeWindup > 0 || body.aoeFlashTimer > 0) return false;
+  const cover = coverAt(world, body);
+  return !!cover && !nearbyScout(world, body, cover, team);
+}
+
+// Concealment and distance are independent. A scout on the far side
+// of a wall can lend sight, but it cannot see inside the screen.
 export function hiddenFrom(world, unit, team) {
   return unit.team !== team && (world.isMechStealthedFrom?.(unit, team) ||
     world.hasSight?.(team, unit) === false);

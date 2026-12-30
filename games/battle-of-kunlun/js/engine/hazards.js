@@ -6,6 +6,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { heatContact } from '../core/world-reactions.js';
 import { STUBBLE, dryReeds } from '../core/reeds.js';
 import { submergedEmber } from '../core/valley.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
@@ -150,6 +151,7 @@ export function dropBlazeMine(
 export function detonateBlazeMine(world, z) {
   if (!world || !z) return;
   const zTeam = Number.isInteger(z.ownerTeam) ? z.ownerTeam : world.getOwnerTeam(z.owner);
+  heatContact(world, z, z.r);
   const root = world.zones && dryReeds(world, z);
   if (root) world.zones.push({
     artId: STUBBLE.id, kind: STUBBLE.field, x: root.x, y: root.y, radius: root.r,
@@ -291,6 +293,7 @@ export function stepBlazeZones(world, dt) {
     const proxR = z.proxR || defaultProxR;
     z.fuse -= dt;
     z.life = z.fuse;
+    heatContact(world, z);
     if (submergedEmber(world, z)) {
       if (z.fuse <= 1e-8) world.blazeZones.splice(i, 1);
       continue;

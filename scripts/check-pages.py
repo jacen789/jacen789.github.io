@@ -2822,6 +2822,14 @@ def check_tour(browser, base):
         assert not page.evaluate(APP + '.theater.projection')
         assert not page.evaluate(anchor + '.moveThrottle')
         assert page.evaluate('[{0}.x, {0}.y]'.format(anchor)) == point
+
+        # One un-aimed cast on the natural shore. The renderer gets the
+        # hot footprint and two independent screens without a UI overlay.
+        page.goto(base + GAME + '?roam=毕方')
+        page.wait_for_function(APP + '?.world?.practice?.roam && ' + APP + '.world.simTime > .2')
+        assert page.evaluate(APP + '.practice.cast(1)')
+        page.wait_for_function(APP + '.world.zones.some(z => z.kind === "stubble")')
+        assert page.evaluate(APP + '.world.zones.filter(z => z.kind === "steam").length') == 2
     finally:
         page.close()
         assert not errors, errors
