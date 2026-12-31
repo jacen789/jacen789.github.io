@@ -5,6 +5,8 @@ import { laneLength, lanePoint, laneWaypoint } from '../js/core/lanes.js';
 import { canTradeOutside } from '../js/core/siege.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
+import { scoutLairs } from '../js/engine/farming.js';
+import { ARENA_NEUTRAL_CAMPS, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { assistPilot } from '../js/engine/solo-assist.js';
 import { contestLane, leaveLastHit } from '../js/engine/team-play.js';
 
@@ -77,6 +79,62 @@ test('opening hunters scout their own camp and never track an unseen animal leav
     for (const ally of w.mechs.filter(m => m.team === team && m !== pilot)) {
       assert.ok(!w.ai.decideForMech(w, ally).target.kind.startsWith('neutral'));
     }
+  }
+});
+
+test('opposite banks remember every observed lair and break equal-distance ties the same way', () => {
+  const banks = ARENA_NEUTRAL_CAMPS.filter(c => c.kind === 'earth_boar' || c.kind === 'flood_ape');
+  function probe(team, x, y, visible) {
+    const state = {}, self = { team, x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y };
+    const world = { simTime: 60, neutrals: banks, hasSight: (_, home) => home.kind === visible };
+    let pick;
+    scoutLairs(world, self, state, target => { pick = target.label; });
+    return { pick, seen: Array.from(state.checked.keys(), home => home.kind) };
+  }
+  const tie = probe(0, 1800, 1800);
+  assert.ok(tie.pick);
+  assert.deepEqual(probe(1, 1800, 1800), tie);
+  for (const team of [0, 1]) {
+    const visit = probe(team, 1360, 1650, 'earth_boar');
+    assert.deepEqual(visit.seen, ['earth_boar']);
+    assert.equal(visit.pick, '探查长右');
+  }
+});
+
+test('hunters leave occupied mid for public homes, remember an empty nest and still help defend', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const hunter = w.startSolo({ team, heroIdx: 3, rosterSeed: 564, aiEnabled: true });
+    const mage = w.mechs.find(m => m.role === 'mage' && m.team === team);
+    const nest = w.neutrals.find(c => c.id === openingHunt(hunter).id);
+    const soldier = { x: 1800, y: 1800, lane: 'mid', alive: true, team: 1 - team, hp: 20, r: 16 };
+    Object.assign(w, { simTime: 63, mechs: [hunter, mage], neutrals: [nest], obstacles: [], wave: 2, minions: [soldier] });
+    Object.assign(hunter, { x: 1800, y: 1750 });
+    Object.assign(mage, { x: 1720, y: 1800 });
+    const plan = () => w.ai.decideForMech(w, hunter);
+    const patrol = () => {
+      const { target, attack } = plan();
+      assert.equal(target.kind, 'neutral_buff');
+      assert.deepEqual([target.x, target.y], [nest.homeX, nest.homeY]);
+      assert.ok(!target.campObj && !attack);
+    };
+    patrol();
+    nest.alive = false;
+    nest.respawnTimer = 27;
+    patrol(); // A death outside team sight cannot redirect the hunter.
+    w.hasSight = () => true;
+    assert.notEqual(plan().target.kind, 'neutral_buff');
+    w.hasSight = () => false;
+    assert.notEqual(plan().target.kind, 'neutral_buff');
+    w.simTime += nest.respawnCd;
+    patrol();
+    w.hasSight = () => true;
+    mage.dead = true;
+    assert.ok(plan().attack, 'catch the unattended file');
+    mage.dead = false;
+    const gate = getTeamTurret(w, team, 'mid');
+    for (const [m, d] of [[soldier, 100], [hunter, 162], [mage, 210]]) Object.assign(m, { x: gate.x, y: gate.y + d });
+    assert.ok(plan().attack, 'defend the gate together even when the laner is present');
   }
 });
 

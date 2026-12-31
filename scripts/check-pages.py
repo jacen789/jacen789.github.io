@@ -595,6 +595,15 @@ def check_trials(page, touch):
                 advance_practice(page, family + '.some(n => n.strike?.remaining > 0)')
                 assert page.evaluate(family + '.every(n => n.alive && n.hp === n.maxHp)')
             assert page.evaluate(camp + '.hp === ' + camp + '.maxHp')
+            if key in ('flood_ape', 'earth_boar'):
+                assert page.evaluate("""() => {
+                    const p = window.__BATTLE_OF_KUNLUN__.practice, m = p.world.getLocalMech();
+                    p.camp.hp = 1;
+                    return p.cast(-1, Math.atan2(p.camp.y - m.y, p.camp.x - m.x));
+                }""")
+                advance_practice(page, "!app.practice.camp.alive")
+                expected_patch = '水洼' if key == 'flood_ape' else '土坡'
+                assert expected_patch + '多留 3 秒' in page.locator('#practice-help').inner_text()
             press(page, '#practice-reset', touch)
             assert page.evaluate(camp + '.kind') == key
             if key == 'heluo':
@@ -3112,6 +3121,30 @@ def check_cinema(browser, base):
         press(page, '#film-play', True)
         page.wait_for_function(APP + '.world.state === "paused"')
         pause_at = page.evaluate(APP + '.world.simTime')
+        # Read one actual wide shot. The dark matte and missing combat
+        # HUD must not hide either side at one HP. Restore before following.
+        assert page.evaluate("""() => {
+            const a = window.__BATTLE_OF_KUNLUN__, w = a.world, ctx = a.renderer.ctx;
+            const pair = [0, 1].map(t => w.mechs.find(m => m.team === t));
+            const old = pair.map(({ x, y, hp }) => ({ x, y, hp }));
+            const labels = new Set(), text = ctx.fillText;
+            const camera = { camX: w.camX, camY: w.camY, camZoom: w.camZoom };
+            try {
+                Object.assign(w, { camX: 1800, camY: 1800, camZoom: .82 });
+                pair.forEach((m, i) => Object.assign(m, { x: 1660 + 280 * i, y: 1800, hp: 1 }));
+                ctx.fillText = function(s, ...params) {
+                    labels.add(s);
+                    return text.call(this, s, ...params);
+                };
+                a.renderWorld();
+                return labels.has('蓝') && labels.has('红');
+            } finally {
+                ctx.fillText = text;
+                Object.assign(w, camera);
+                pair.forEach((m, i) => Object.assign(m, old[i]));
+                a.renderWorld();
+            }
+        }""")
         press(page, '#film-choose', True)
         check_hits(page, [f'#film-cast [data-hero="{idx}"]' for idx in first], minimum=44)
         rival = page.locator('#film-cast button').nth(5)
@@ -3214,20 +3247,30 @@ def check_cinema(browser, base):
         assert not page.evaluate(APP + '.world.cinema')
 
         def record_clash():
-            # Draw actual surveyed frames, without simulating a full match.
-            assert page.evaluate("""() => {
+            # A busy worker can reach an actual fight before the handoff.
+            # Stage a fresh, witnessed duel between living seats. Advancing
+            # only the render clock cannot age an unrelated, earlier cue.
+            shot = page.evaluate("""() => {
                 const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
-                const a = w.getLocalMech(), b = w.mechs.find(m => m.team !== a.team);
+                const local = w.getLocalMech(), reel = app.theater.reel;
+                const a = local.dead ? w.mechs.find(m => m.team === local.team && !m.dead) : local;
+                const b = w.mechs.find(m => m.team !== local.team && !m.dead);
+                const before = { at: w.simTime, state: w.state, score: reel.best.score };
+                if (!a || !b) return {before, missing: true};
                 const x = (w.structures[0].x + w.structures[1].x) / 2;
                 const y = (w.structures[0].y + w.structures[1].y) / 2;
-                Object.assign(a, {x: x-135, y, angle: 0, lastSpeed: 150});
-                Object.assign(b, {x: x+135, y, angle: Math.PI, lastSpeed: 130});
+                Object.assign(a, {x: x-135, y, angle: 0, lastSpeed: 150, combatDelay: 1});
+                Object.assign(b, {x: x+135, y, angle: Math.PI, lastSpeed: 130, combatDelay: 1,
+                    hp: Math.round(b.maxHp * .25) + 43});
+                w.vfxArcs.length = 0;
+                let visible, contact;
                 for (let i = 0; i < 15; i++) {
                     w.simTime += .23;
                     a.x += 6;
                     b.x -= 7;
                     if (i === 8) {
                         b.hp -= 43;
+                        visible = w.hasSight(a.team, a) && w.hasSight(a.team, b);
                         a.attackAnimTimer = .16;
                         a.attackAimAngle = 0;
                         w.addShockwave(b.x, b.y, 112, '#aafffc', 'frost');
@@ -3235,10 +3278,15 @@ def check_cinema(browser, base):
                             witnesses: 1 << a.team, x1: a.x, y1: a.y, x2: b.x, y2: b.y});
                     }
                     app.renderWorld();
-                    if (i === 8) w.vfxArcs.pop();
+                    if (i === 8) {
+                        contact = reel.focus.turn;
+                        w.vfxArcs.pop();
+                    }
                 }
-                return app.theater.reel.ready && app.theater.reel.best.turn === 'ram';
+                return {before, visible, contact, ready: reel.ready, turn: reel.best.turn, score: reel.best.score};
             }""")
+            assert shot.get('visible') and shot['contact'] == 'ram', shot
+            assert shot['ready'] and shot['turn'] == 'ram', shot
 
         def replay_clash(key):
             report = page.evaluate("[window.__BATTLE_OF_KUNLUN__.world.simTime, JSON.stringify(localStorage)]")

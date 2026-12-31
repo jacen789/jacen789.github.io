@@ -4,7 +4,7 @@ import { ARENA_NEUTRAL_CAMPS, ARENA_WILDLIFE, WORLD_H, WORLD_W } from '../js/cor
 import { planArt } from '../js/core/art-targets.js';
 import { validBattleEntry } from '../js/core/battle-log.js';
 import { hasWaterPath, isOnWater } from '../js/core/valley.js';
-import { WILD_STRIKES } from '../js/core/wild-strike.js';
+import { WILD_GROUND_BONUS_SECONDS, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
 import { damageNeutral } from '../js/engine/objectives.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
@@ -65,11 +65,47 @@ test('both river ambushes change the missed point, never the escaping hero or it
       assert.ok(!hasWaterPath(w, before, after));
       w.mechs[0].frostTimer = 0;
     }
+    const left = land.life;
     damageNeutral(w, animal, 999, w.mechs[0].id);
+    assert.equal(land.life, left + 3);
+    assert.equal(land.maxLife, 6.8);
+    assert.equal(land.team, -1);
+    assert.deepEqual({ x: land.x, y: land.y }, point);
     assert.equal(isOnWater(w, point), water);
     for (let i = 0; i < 229; i++) stepBeastSkills(w, 1 / 60);
+    assert.equal(isOnWater(w, point), water);
+    assert.equal(hasWaterPath(w, before, after), water);
+    for (let i = 0; i < 180; i++) stepBeastSkills(w, 1 / 60);
     assert.equal(isOnWater(w, point), !water);
     assert.equal(w.zones.length, 0);
+  }
+});
+
+test('a kill preserves only the living patch of its own den, even mid-windup, without restoring dried water', () => {
+  for (const kind of banks) {
+    const { w, bird, animal, evade } = bait(0, kind);
+    const ground = evade();
+    const twin = { ...ground, originCamp: kind + '_1', x: ground.x + 380 };
+    const cover = { ...ground, kind: 'bank', team: 1, originCamp: null, artId: 'stone_q' };
+    w.zones.push(twin, cover);
+    const old = twin.life;
+    ground.life = .1;
+    animal.strike = { x: animal.x, y: animal.y, remaining: .06 };
+    assert.ok(damageNeutral(w, animal, 999, bird.id).killed);
+    assert.equal(animal.strike, null);
+    assert.equal(ground.life, 3.1);
+    assert.equal(twin.life, old);
+    assert.equal(cover.life, old);
+    assert.equal(w.zones.length, 3);
+    assert.ok(!isOnWater(w, ground));
+    damageNeutral(w, animal, 999, bird.id);
+    assert.equal(ground.life, 3.1);
+    w.zones.pop();
+    assert.equal(isOnWater(w, ground), kind === 'flood_ape');
+    const expired = bait(1, kind);
+    expired.evade().life = 0;
+    damageNeutral(expired.w, expired.animal, 999, expired.bird.id);
+    assert.ok(!expired.w.zones.some(z => z.life > 0));
   }
 });
 
@@ -174,12 +210,17 @@ test('both packets carry fourteen active camps and four unowned fields, with mir
     camp.strike = { x: camp.x, y: camp.y, remaining: .01 };
     if (banks.includes(camp.kind)) advanceStrike(w, camp, .03);
   }
+  for (const kind of banks) damageNeutral(w, w.neutrals.find(c => c.kind === kind), 999, w.getLocalMech().id);
   w.hasSight = () => true;
   for (const includeSlow of [true, false]) {
     const sharedCtx = prepareBroadcastContext(w, { includeSlow });
     const world = encodeWorldSnapshot(w, { includeSlow, sharedCtx }, 1);
     assert.ok(validWorld(world));
     assert.equal(world.areas.length, 4);
+    const kept = world.areas.filter(z => z.maxLife === WILD_STRIKES[z.artId].duration + WILD_GROUND_BONUS_SECONDS);
+    assert.deepEqual(new Set(kept.map(z => z.artId)), new Set(banks));
+    assert.equal(kept.length, 2);
+    assert.ok(kept.every(z => z.life === 6.8));
     const bytes = encodeStateBin({ meta: { round: 1, tick: 3 }, world }, { includeSlow });
     const decoded = decodeStateBin(bytes).world;
     assert.ok(validWorld(decoded));
@@ -195,7 +236,7 @@ test('both packets carry fourteen active camps and four unowned fields, with mir
       assert.equal(red.zones[i].y, WORLD_H - z.y);
       assert.equal(isOnWater(guest, z), z.kind === 'flood');
       for (const bad of [{ team: 0 }, { delay: .1 }, { radius: z.radius + 1 },
-        { maxLife: 4 }, { twig: true }, { artId: 'stone_q' }]) {
+        { maxLife: 4 }, { life: 6.81, maxLife: 6.8 }, { maxLife: 9.8 }, { twig: true }, { artId: 'stone_q' }]) {
         assert.equal(validWorld({ ...world, areas: [{ ...z, ...bad }] }), false);
       }
     }

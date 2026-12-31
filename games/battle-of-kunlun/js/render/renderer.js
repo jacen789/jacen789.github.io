@@ -34,7 +34,7 @@ import {
   drawEdgeRadar,
   drawMinimap,
   drawMultiplayerCanvasOverlay,
-  drawCurtain, drawScreenVignette,
+  drawCurtain, drawDirectorHealth, drawScreenVignette,
   drawInscription, drawThumbZoneAlerts,
 } from './overlay.js';
 
@@ -401,6 +401,7 @@ export class GameRenderer {
         if (world.finale.wide) drawInscription(ctx, view, '木禾倾倒', world.finale.time, 2);
       } else {
         drawForeground(ctx, view);
+        if (film?.pure && !film.intro && !film.scenery && !projection) drawDirectorHealth(ctx, view);
         if (film?.title && !film.intro) drawInscription(ctx, view, film.title, 3 + film.clock - film.ends, 3);
       }
       ctx.restore();

@@ -54,6 +54,40 @@ test('one level scale for health, basic attack, skill milestones, progress and t
 
 const experience = hero => (hero.powerLen - 5) * 100 + hero.xpRemainder;
 
+test('a gank never taxes the resident laner before decision time, even on a hunter last hit', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const hunter = w.startSolo({ team, heroIdx: 3, rosterSeed: 453 });
+    const ally = role => w.mechs.find(m => m.team === team && m.role === role);
+    const mage = ally('mage'), shooter = ally('marksman'), support = ally('support');
+    w.mechs = [hunter, mage, shooter, support];
+    w.obstacles = [];
+    Object.assign(hunter, { x: 1800, y: 1800 });
+    Object.assign(mage, { x: 2240, y: 1800 });
+    const collect = (by, lane = 'mid') => {
+      const before = w.mechs.map(experience);
+      damageMinion(w, { lane, team: 1 - team, x: 1800, y: 1800, alive: true, hp: 1 }, 1, team, by);
+      return w.mechs.map((m, i) => experience(m) - before[i]);
+    };
+    assert.deepEqual(collect(mage), [0, 200, 0, 0]);
+    assert.deepEqual(collect(hunter), [0, 200, 0, 0]);
+    assert.deepEqual(collect(null), [0, 100, 0, 0]);
+    mage.x++;
+    assert.deepEqual(collect(hunter), [200, 0, 0, 0]);
+    mage.x--;
+    w.obstacles = [{ x1: 2000, y1: 1700, x2: 2000, y2: 1900, r: 15 }];
+    assert.deepEqual(collect(hunter), [200, 0, 0, 0]);
+    w.obstacles = [];
+    mage.dead = true;
+    assert.deepEqual(collect(hunter), [200, 0, 0, 0]);
+    for (const m of [shooter, support]) Object.assign(m, { x: 1820, y: 1800 });
+    assert.deepEqual(collect(shooter, 'bottom'), [0, 0, 160, 80]);
+    assert.deepEqual(collect(hunter, 'bottom'), [0, 0, 120, 120]);
+    w.simTime = COMBAT_DEPTH_CONFIG.overdrivePhaseSec;
+    assert.deepEqual(collect(shooter, 'bottom'), [60, 0, 120, 60]);
+  }
+});
+
 test('nearby active allies earn lane experience on hero, soldier and tower last hits exactly once', () => {
   const w = new SimulationWorld();
   const hero = w.startSolo({ team: TEAM_BLUE });
@@ -132,6 +166,36 @@ test('a passing ally cannot dilute a hunt, and sharing the reward never duplicat
     for (const a of allies.slice(1, count)) assert.equal(experience(a), experience(pilot) / 2);
     for (const a of [...allies.slice(count), enemy]) assert.equal(experience(a), 0);
     for (const a of [...allies.slice(1), enemy]) assert.ok(!a.redBuffTimer);
+  }
+});
+
+test('only a two-level solo lead trims ordinary camp income, never a blessing or a partner’s share', () => {
+  for (const team of [0, 1]) for (const role of ['assassin', 'mage']) {
+    const take = (options = {}) => {
+      const w = new SimulationWorld();
+      w.startSolo({ team, heroIdx: 3, rosterSeed: 4 });
+      const friends = w.mechs.filter(m => m.team === team);
+      const lead = friends.find(m => m.role === role);
+      const other = friends.find(m => m !== lead);
+      const c = w.neutrals.find(n => n.kind === 'blue_buff');
+      for (const hero of [lead, other]) Object.assign(hero, { x: c.x + 60, y: c.y });
+      growMech(w, lead, 10);
+      if (options.near) {
+        growMech(w, other, 4);
+        other.dead = true;
+      }
+      if (options.late) w.simTime = COMBAT_DEPTH_CONFIG.overdrivePhaseSec;
+      if (options.shared) damageNeutral(w, c, 1, other.id);
+      const before = experience(lead);
+      damageNeutral(w, c, 10000, lead.id);
+      assert.ok(lead.blueBuffTimer > 0);
+      if (options.shared) assert.equal(experience(other), 160);
+      return experience(lead) - before;
+    };
+    assert.equal(take(), 200);
+    assert.equal(take({ near: true }), 400, 'a fallen second place still counts');
+    assert.equal(take({ shared: true }), 320);
+    assert.equal(take({ late: true }), 400);
   }
 });
 

@@ -4,6 +4,8 @@ import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { canTradeOutside, towerCover } from '../core/siege.js';
 import { frontTower } from '../core/battle-guide.js';
+import { farming, holdsLane, nearWave } from './farming.js';
+import { shoreShot } from './shore-tactics.js';
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -33,7 +35,7 @@ export function leaveLastHit(world, self, soldier) {
 // Pick the shot and the destination separately. A visible pair blocking
 // our own file can be behind us and outside striking distance. Inside
 // reach, finish one soldier before changing file. Don't chase through a wall.
-export function readWave(world, self, lane, attack, state) {
+export function readWave(world, self, lane, attack, state, defend) {
   const reach = attack.melee ? meleeReach(nextBasicRange(self, attack)) : attack.range;
   let shot = null, target = null, pressure = false;
   let best = Infinity, closest = Infinity;
@@ -45,6 +47,9 @@ export function readWave(world, self, lane, attack, state) {
     const gapSq = dx * dx + dy * dy;
     if (gapSq > limit * limit || world.hasSight?.(self.team, unit) === false) continue;
     if (sameLane && gapSq < 640 ** 2) pressure = true;
+    if (self.role === 'assassin' && farming(world) && !(defend && gap(defend, unit) < defend.attackRange) &&
+        world.mechs?.some(m => m.team === self.team && !m.dead && holdsLane(unit, m) &&
+          !m.returningToSpring && !m.recallTimer && m.hp > .32 * m.maxHp && nearWave(world, unit, m))) continue;
     if (leaveLastHit(world, self, unit) || lineBlockedByWalls(self.x, self.y, unit.x, unit.y, world.obstacles || [])) continue;
     const distance = Math.sqrt(gapSq);
     const rank = distance - (unit.hp <= attack.dmg ? 180 : 0) - (unit.id && unit.id === state?.soldierId ? 72 : 0);
@@ -190,6 +195,7 @@ export function contestLane(world, self, threats, attack, consider, plan) {
           lineBlockedByWalls(self.x, self.y, x, y, world.obstacles || [], HEAD_R + 6))) continue;
     }
     const score = 1370 + bias * .45 + (protect ? 190 : back ? 135 : aid ? 70 : 0)
+      + (clear && !finish && shoreShot(world, self, foe, attack) ? 65 : 0)
       + (finish ? 180 : (1 - foe.hpPct) * 90) + (foe.frosted ? 60 : 0)
       - Math.max(0, foe.dist - reach) * .24 - (clear ? 0 : 80) - (health < .45 ? 130 : 0);
     const label = protect ? '保护射手' : finish ? '追击残敌' : back ? '切入后排' :

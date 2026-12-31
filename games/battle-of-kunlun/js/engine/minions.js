@@ -7,6 +7,7 @@ import { recordNote } from '../core/battle-log.js';
 import { advanceFieldImpulse, pushBody } from './impulse.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { shareExperience } from './progression.js';
+import { farming, holdsLane, nearWave } from './farming.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
 import {
   MATCH_DAY_SECONDS, COMBAT_DEPTH_CONFIG, STONE_SOURCE, STONE_SPEED, ARENA_OBSTACLES, ARENA_TURRETS,
@@ -247,11 +248,15 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
     world.spawnBurst?.(unit.x, unit.y, teamPalette(unit.team, screenSubject(world)?.team).color, 7, 1);
     // Count the last hit even at long range. Passing behind the jungle
     // wall should not siphon the neighbouring lane's experience.
-    const allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
-      (ally === attacker || ((ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 <= 440 ** 2 &&
-        !lineBlockedByWalls(ally.x, ally.y, unit.x, unit.y, world.obstacles))));
+    let allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
+      (ally === attacker || nearWave(world, unit, ally)));
     const lastHit = allies.includes(attacker);
     if (lastHit) recordNote(world, attacker, unit.ranged ? 'jufu' : 'gui');
+    // Keep the value of a hero's last hit, even when the hunter dealt
+    // it. Remove the guest before computing the pool or cooperation bonus.
+    if (farming(world) && allies.some(m => m.role === 'assassin') && allies.some(m => holdsLane(unit, m))) {
+      allies = allies.filter(m => m.role !== 'assassin');
+    }
     shareExperience(world, allies, attacker, lastHit ? 2 : 1);
   }
   return dmg;

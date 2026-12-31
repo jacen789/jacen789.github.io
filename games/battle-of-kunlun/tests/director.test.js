@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { BEAST_SPACING, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { hiddenFrom } from '../js/core/team-sight.js';
 import { listenPoint } from '../js/audio/valley-sound.js';
 import { SimulationWorld } from '../js/engine/world.js';
@@ -9,6 +9,8 @@ import { setRecall, stepRecall } from '../js/engine/recall.js';
 import { showStructureEvent } from '../js/engine/objectives.js';
 import { fireBarrageSalvo } from '../js/engine/projectiles.js';
 import { observedField } from '../js/render/scouting.js';
+import { drawDirectorHealth } from '../js/render/overlay.js';
+import { teamPalette } from '../js/core/roster.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { showBossEvent, damageNeutral } from '../js/engine/neutrals.js';
@@ -23,6 +25,34 @@ function watch(team = 0, heroIdx = 6) {
   const foes = w.mechs.filter(m => m.team !== team);
   return { w, pilot, film, foes };
 }
+
+test('director seals follow screen sides at one HP and stay fixed during wing beats', () => {
+  for (const team of [0, 1]) for (const highContrast of [false, true]) {
+    const seals = [], bars = [];
+    const ctx = {
+      save() {}, restore() {}, scale() {},
+      fillText(text, x, y) { seals.push([text, x, y]); },
+      fillRect(x, y, w, h) { if (h === 4) bars.push([this.fillStyle, w]); },
+    };
+    const heroes = [team, 1 - team].map((side, i) => ({
+      target: { x: (i - .5) * BEAST_SPACING, y: 0, team: side, hp: 1, maxHp: 200 },
+      nameHeight: 0, height: 0, size: 1,
+    }));
+    const camera = { camX: 0, camY: 0, camZoom: .82 };
+    const view = { width: 1600, height: 900, cssScale: .32, heroes, team, highContrast, camera };
+    drawDirectorHealth(ctx, view);
+    assert.deepEqual(seals.map(s => s[0]), ['蓝', '红']);
+    assert.deepEqual(bars.map(b => b[0]), [team, 1 - team].map(side => teamPalette(side, team, highContrast).color));
+    assert.ok(bars.every(b => b[1] > 0));
+    heroes[0].height = 28;
+    heroes[0].target.hp = 100;
+    heroes[1].target.hp = 200;
+    drawDirectorHealth(ctx, view);
+    assert.deepEqual(seals.slice(0, 2), seals.slice(2));
+    assert.equal(bars[2][1] * 2, bars[3][1]);
+    assert.ok(seals[1][1] - seals[0][1] >= bars[3][1] + 2, 'adjacent rails clear both borders');
+  }
+});
 
 test('screenings and repeat handoffs leave records alone, ordinary AI assistance still counts', () => {
   const { w, pilot } = watch();

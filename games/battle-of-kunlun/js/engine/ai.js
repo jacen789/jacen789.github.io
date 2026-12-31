@@ -5,6 +5,7 @@ import { drumReach, escapeGlide, fanFire, pressureAngle, riskyLanding, waveCast 
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall, inHomeSpring } from './recall.js';
 import { fieldMeal, recoveringInTime } from './field-recovery.js';
+import { lureStep, shoreRoute } from './shore-tactics.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
 import { routePastGate, towerFooting, veilStep } from './tower-footing.js';
@@ -371,6 +372,13 @@ export class ArenaAI {
     if (shortcut) return shortcut;
     const ignoreHazards = isMechIntangible(mech);
     const goal = strat.target;
+    const aaCfg = currentBasicAttack(mech);
+    const hunting = !ignoreHazards && !crossing && goal?.campObj;
+    const lure = hunting && lureStep(world, mech, botState, strat, threats, aaCfg);
+    if (!hunting) botState.shore = null;
+    if (!ignoreHazards && !crossing && !hunting && threats.water.zones.length) {
+      shoreRoute(world, mech, hero, strat, threats, retreat);
+    }
     threats.avoidNests = Boolean(threats.nests?.length && goal && !goal.campObj &&
       !goal.inPosition && !crossing && !goal.kind?.startsWith('neutral') &&
       (retreat || strat.nearestOppDist > 360) && !world.isMechStealthedFrom?.(mech, -1) &&
@@ -384,7 +392,7 @@ export class ArenaAI {
     botState.order = goal?.kind;
     if (!retreat || crossing || ignoreHazards) botState.companion = null;
     const urgent =
-      changedOrder || isHuman || retreat ||
+      changedOrder || isHuman || retreat || lure ||
       mech.x < 130 ||
       mech.x > worldW - 130 ||
       mech.y < 130 ||
@@ -418,7 +426,6 @@ export class ArenaAI {
       steerInfo = botState.cachedPlan;
     }
 
-    const aaCfg = currentBasicAttack(mech);
     const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
     const canReach = en => en && !en.intangible && en.dist <= heroFiringRange(mech, aaCfg, world.weather, en) &&
       (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, en.x, en.y, obstacles));
@@ -523,6 +530,14 @@ export class ArenaAI {
     const warning = sidestep != null;
     if (warning && sidestep !== steerInfo.angle) steerInfo = { ...steerInfo, angle: sidestep };
     let wait = null;
+    // The hunter has already swept this short sidestep for bodies,
+    // walls and gunfire. A long steering ray beyond the safe rim can
+    // turn it back into the animal. At a sharp bend pivot first.
+    if (lure?.tell && !goal.inPosition) {
+      const angle = strat.desiredAngle;
+      wait = { angle, throttle: Math.cos(angle - mech.angle) < .45 ? 0 : 1 };
+      reason = strat.reason;
+    }
     if (Number.isFinite(strat.target?.guardAngle) && uncontested && !warning && !steerInfo.danger) {
       wait = { angle: strat.target.guardAngle, throttle: 0 };
       reason = strat.reason;
@@ -571,7 +586,7 @@ export class ArenaAI {
     }
     if (!wait && campInRange && strat.target?.inPosition && primaryTarget === strat.target.campObj &&
         Number.isFinite(attackAim) && !strat.kiting && strat.nearestOppDist > Math.max(220, aaCfg.range * 0.65) &&
-        !steerInfo.danger && !threats.sniperRays.length && !threats.bossAoes.length) {
+        !steerInfo.danger && !threats.sniperRays.length && (!threats.bossAoes.length || lure?.tell)) {
       wait = { angle: attackAim, throttle: 0 };
       reason = strat.reason;
     }

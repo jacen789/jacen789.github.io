@@ -5,7 +5,7 @@ import { advanceFieldImpulse } from './impulse.js';
 import { creditBoss, creditDamage, creditFang } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
-import { recordRetaliation, advanceStrike, alertNest, engage, moveAnimal, placeAtNest, swimBend, watchTerritory } from './wild-hunt.js';
+import { recordRetaliation, advanceStrike, alertNest, engage, moveAnimal, placeAtNest, prolongGround, swimBend, watchTerritory } from './wild-hunt.js';
 import { stepRoutine } from './wild-routine.js';
 import { settleFooting } from '../core/footing.js';
 import { lineBlockedByWalls } from '../core/math.js';
@@ -25,6 +25,7 @@ import {
 } from '../core/constants.js';
 import { isMechIntangible, queuePulseKnockback } from './unit.js';
 import { shareExperience } from './progression.js';
+import { leadsTeam } from './farming.js';
 import { drainLife } from './lifesteal.js';
 import { damageMech, growMech, healMech, refundCasterCd } from './combat.js';
 
@@ -96,7 +97,8 @@ function grantWildReward(world, unit, camp, team) {
   const allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
     (ally === unit || (camp.hunters?.get(ally.id) >= since &&
       (ally.x - camp.x) ** 2 + (ally.y - camp.y) ** 2 <= 520 ** 2)));
-  shareExperience(world, allies, unit, camp.experience ?? 5);
+  const soloLead = allies.length === 1 && leadsTeam(world, allies[0]);
+  shareExperience(world, allies, unit, (camp.experience ?? 5) * (soloLead ? .5 : 1));
   camp.hunters?.clear();
   if (!unit || unit.dead || (camp.kind !== 'blue_buff' && camp.kind !== 'red_buff')) return;
   const wing = camp.kind === 'blue_buff';
@@ -239,6 +241,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     }
 
     if (!isBoss) {
+      prolongGround(world, camp);
       grantWildReward(world, attacker, camp, killerTeam);
     } else if (camp.kind === 'tyrant' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 40) + (camp.overdrive ? 10 : 0);

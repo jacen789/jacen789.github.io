@@ -7,7 +7,10 @@ import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { hasWaterPath, holdsGround, isOnWater } from '../core/valley.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
-import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, nestKeeper, waveConnected, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import {
+  alertRadius, BOSS_ROAM_RADIUS, campGround, inWildStrike, nestKeeper, waveConnected,
+  WILD_GROUND_BONUS_SECONDS, WILD_IMPACT_SECONDS, WILD_STRIKES,
+} from '../core/wild-strike.js';
 import { queuePulseKnockback } from './unit-motion.js';
 import { damageMech } from './damage.js';
 import { damageMinion } from './minions.js';
@@ -247,6 +250,16 @@ export function changeBank(world, camp, { x, y } = camp.strike) {
   if (index < 0) world.zones.push(ground);
   else world.zones[index] = ground;
   return ground;
+}
+
+// Keep the age and position of the last real strike. A kill during a
+// windup cannot resolve it, revive a spent patch or undo a newer bank.
+export function prolongGround(world, camp) {
+  const ground = campGround(world, camp);
+  if (!ground || ground.maxLife !== WILD_STRIKES[camp.kind].duration) return;
+  ground.life += WILD_GROUND_BONUS_SECONDS;
+  ground.maxLife += WILD_GROUND_BONUS_SECONDS;
+  publishField(world, 'linger', ground, WILD_GROUND_BONUS_SECONDS, camp);
 }
 
 function release(world, camp) {

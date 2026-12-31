@@ -27,6 +27,7 @@ import {
   solveBallisticIntercept,
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
+import { farming, scoutLairs } from './farming.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
 import { activeLane, blocksOpenLane, clearLane, contestLane, heroFiringRange, readWave, meetWave, supportShooter } from './team-play.js';
 import { openingHunt, breachedLane, escortSoldier, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
@@ -249,7 +250,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const markedTower = signal?.kind === 'attack' && snapshot.structures?.find(s =>
     !s.destroyed && s.kind === 'turret' && s.team === enemyTeam && onMark(signal, s));
   const lane = markedTower?.lane || escort?.lane || activeLane(snapshot, self);
-  const wave = readWave(snapshot, self, lane, aaCfg, botState);
+  const defend = getTeamTurret(snapshot, selfTeam, lane);
+  const wave = readWave(snapshot, self, lane, aaCfg, botState, defend);
   const pressure = wave.pressure;
   const healthy = selfHpPct >= retreatHp && !self.returningToSpring;
   const hunter = role === 'assassin';
@@ -258,7 +260,6 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   if (!snapshot.practice && healthy && role === 'support' && !pressure) {
     supportShooter(snapshot, self, threats.allies, consider);
   }
-  const defend = getTeamTurret(snapshot, selfTeam, lane);
   if (healthy && !opening && !snapshot.practice && !assigned.includes(self)) {
     clearLane(self, wave, defend, consider);
   }
@@ -421,6 +422,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   };
 
   const neutrals = snapshot.neutrals || [];
+  const patrol = hunter && healthy && !opening && !snapshot.practice && farming(snapshot) &&
+    !breached && !escort && !signal && !assigned.includes(self) && selfHpPct >= .5 && nearestOppDist > 500;
   const huntRange = hunter ? 950 : 650;
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];
@@ -430,9 +433,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     const throughPass = isBoss && self.lairRoute && self.lairRoute.id === camp.id &&
       self.lairRoute.until > snapshot.simTime && (snapshot.openPasses & self.lairRoute.bit) &&
       !pressure && !assigned.includes(self) && nearestOppDist > 320 && selfHpPct > .62;
-    // Only public boss landmarks and the assigned opening camp can
-    // generate a distant scouting order. Everything else needs to
-    // be in reach before we pay for the team-wide visibility check.
+    // Only a visible animal can be a combat target. Distant patrols
+    // below are chosen independently, from the public map.
     if (!firstHunt && !isBoss && !onMark(signal, camp)) {
       if (!camp.alive || (camp.parentId && !hunter)) continue;
       const dx = camp.x - hx, dy = camp.y - hy;
@@ -510,7 +512,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       const needsRed = camp.kind === 'red_buff' && (self.redBuffTimer || 0) < 4 && (role === 'marksman' || role === 'assassin' || role === 'warrior');
       const alreadyHas = (camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) > 6) || (camp.kind === 'red_buff' && (self.redBuffTimer || 0) > 6);
       const campBonus = camp.parentId ? -225 : (needsBlue || needsRed) ? 260 : alreadyHas ? -280 : 120;
-      const score = firstHunt ? 1360 - dc * .1 : (hunter ? 1040 : 830) + campBonus + (camp.aggroTargetId === self.id ? 260 : 0) - dc * 0.34;
+      const score = firstHunt ? 1360 - dc * .1 : (patrol ? 1210 : hunter ? 1040 : 830) +
+        campBonus + (camp.aggroTargetId === self.id ? 260 : 0) - dc * (patrol ? .16 : .34);
       const stand = campStandPoint(camp, dc, false);
       consider(
         {
@@ -527,6 +530,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
+  if (patrol && bestScore <= 1160) scoutLairs(snapshot, self, botState, consider);
   const chaseBias = stance === 'aggressive' ? 160 : stance === 'defensive' ? -160 : 0;
   if (healthy || ghostPhasing) {
     contestLane(snapshot, self, threats, aaCfg, consider, {

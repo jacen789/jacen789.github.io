@@ -1,6 +1,6 @@
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { aboveWater } from '../core/stone-ford.js';
-import { inWildStrike, waveConnected } from '../core/wild-strike.js';
+import { campGround, inWildStrike, waveConnected, WILD_GROUND_BONUS_SECONDS } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { planArt } from '../core/art-targets.js';
@@ -167,7 +167,7 @@ export function drillHint(ground, pilot) {
         if (pool) return !isOnWater(world, pool) ? '干地截水' : pilot.pulseTimer > 0 ? '留意水中目标' : '积水 · 按 F 连震';
         if (isRaining(world.weather, camp) && !camp.isBoss && !camp.aggroTargetId) return '雨中 E 接 Q 留水';
       }
-      const field = world.zones.find(z => z.originCamp === camp.id && z.life > 0 && z.delay <= 0);
+      const field = campGround(world, camp);
       if (field && world.hasSight(pilot.team, field)) return groundHint(world, pilot, camp, field);
       if (world.practice.observation) {
         if (camp.aggroTargetId != null) return '惊动了 · ' + dodgeHints[camp.kind];
@@ -194,6 +194,10 @@ export function drillHint(ground, pilot) {
     return fangControl(camp, world.mechs).contested ? '把对手逼出圈' : '守住圈 · 等牙落地';
   }
   if (!tower) {
+    const field = camp && campGround(world, camp);
+    if (field && world.hasSight(pilot.team, field)) {
+      return (field.kind === 'bank' ? '土坡' : '水洼') + '多留 ' + WILD_GROUND_BONUS_SECONDS + ' 秒 · 双方可用';
+    }
     if (camp?.kind === 'heluo' || camp?.kind === 'flood_ape' || camp?.kind === 'earth_boar') return '经验已结算 · 无需拾取';
     if (camp?.hasYoung) {
       const young = world.neutrals.some(n => n.alive && n.parentId === camp.id && world.hasSight(pilot.team, n));

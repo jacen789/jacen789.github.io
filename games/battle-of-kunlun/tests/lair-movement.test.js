@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SimulationWorld } from '../js/engine/world.js';
 import { currentBasicAttack } from '../js/core/constants.js';
+import { isOnWater } from '../js/core/water-surface.js';
+import { campGround, WILD_STRIKES } from '../js/core/wild-strike.js';
+import { wildFootprint } from '../js/engine/wild-hunt.js';
+import { shoreRoute } from '../js/engine/shore-tactics.js';
 
 function hunt(team, kind, heroIdx = 3, distance = 105) {
   const world = new SimulationWorld();
@@ -63,6 +67,72 @@ test('both sides actually sidestep a full shock, keep attacking the boss and tur
     for (let i = 0; i < 9; i++) world.simulate(1 / 30);
     assert.equal(world.aiPlan.target.campObj, camp);
     if (currentBasicAttack(hero).melee) assert.ok(gap() < outside);
+  }
+});
+
+test('a healthy hunter on the wrong bank can move the next impact, evade it and keep hunting', () => {
+  for (const team of [0, 1]) for (const kind of ['earth_boar', 'flood_ape']) {
+    const { world, hero, camp } = hunt(team, kind, 17);
+    const flood = kind === 'flood_ape', sign = team ? 1 : -1;
+    hero.x = camp.x + sign * (flood ? 95 : 60);
+    hero.y = camp.y - sign * (flood ? 102 : 0);
+    hero.angle = hero.targetAngle = Math.atan2(camp.y - hero.y, camp.x - hero.x);
+    assert.equal(isOnWater(world, hero), flood);
+    let landed, safe = false;
+    for (let i = 0; i < 240 && !safe; i++) {
+      world.simulate(1 / 60);
+      const z = campGround(world, camp);
+      if (!z || z === landed) continue;
+      landed = z;
+      safe = isOnWater(world, z, z) !== isOnWater(world, z) &&
+        Math.hypot(z.x - hero.x, z.y - hero.y) > WILD_STRIKES[kind].radius;
+    }
+    assert.ok(safe && camp.hp < camp.maxHp, kind + ' on team ' + team);
+  }
+});
+
+test('visible pools and banks break equal shot choices only while they actually change the target’s footing', () => {
+  for (const [idx, kind, x, y] of [[4, 'flood_ape', 1580, 2340], [5, 'earth_boar', 1800, 1800], [1, 'flood_ape', 1580, 2340]]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ team: 0, heroIdx: idx, aiEnabled: true, rosterSeed: 21 });
+    const [a, b] = w.mechs.filter(m => m.team !== me.team);
+    Object.assign(w, { obstacles: [], structures: [], minions: [], neutrals: [], simTime: 42, mechs: [me, a, b] });
+    Object.assign(me, { x, y: y + 158, hp: 100 });
+    for (const [m, offset] of [[a, -98], [b, 98]]) Object.assign(m, { x: x + offset, y, role: 'warrior', spawnProtectTimer: 0 });
+    const mark = () => w.ai.decideForMech(w, me).target.foe.id;
+    assert.equal(mark(), a.id);
+    const patch = wildFootprint(kind, 'den', b);
+    w.zones = [patch];
+    assert.equal(mark(), b.id);
+    w.hasSight = (team, subject) => subject !== patch;
+    assert.equal(mark(), a.id);
+    w.hasSight = () => true;
+    w.zones.push({ ...patch, kind: 'dry' });
+    assert.equal(mark(), a.id);
+  }
+});
+
+test('shortcuts borrow a nearby pool or bank without reversing, crossing gate fire or waiting on fading ground', () => {
+  for (const [kind, x, y] of [['flood_ape', 1580, 2340], ['earth_boar', 1800, 1800]]) {
+    const bank = kind === 'earth_boar';
+    const zone = wildFootprint(kind, 'den', { x, y });
+    const world = { obstacles: [], zones: [zone] };
+    const me = { x: x - 180, y, team: 1, ownSkill: bank ? 'stone' : 'flood' };
+    const threats = {
+      water: world, arrows: [], sniperRays: [], bossAoes: [], mineZones: [], frostZones: [], structureHazards: [],
+    };
+    const turn = desiredAngle => {
+      const strat = { desiredAngle, target: { x: x + 350, y: y + 90 } };
+      shoreRoute(world, me, { skills: [{}, {}] }, strat, threats, bank);
+      return strat.desiredAngle;
+    };
+    assert.equal(turn(.25), 0);
+    assert.equal(turn(Math.PI), Math.PI);
+    threats.structureHazards.push({ x, y, laserR: 250 });
+    assert.equal(turn(.25), .25);
+    threats.structureHazards.length = 0;
+    zone.life = .1;
+    assert.equal(turn(.25), .25);
   }
 });
 

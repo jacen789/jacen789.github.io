@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { createMulberry32 } from '../../../shared/rng.js';
 import { pointToSegmentDistSq } from '../js/core/math.js';
-import { HERO_ROSTER, RIDGE_TRAILS } from '../js/core/constants.js';
+import { HERO_ROSTER, LANES, RIDGE_TRAILS } from '../js/core/constants.js';
+import { getMechTier } from '../js/core/roster.js';
+import { onLane } from '../js/core/lanes.js';
 import { MOUNTAIN_PASSES, passSide, PASS_WIDTH } from '../js/core/mountain-passes.js';
 import { rainfall } from '../js/core/river-weather.js';
-import { currentStride, soilSlip } from '../js/core/water-surface.js';
+import { currentStride, isOnWater, soilSlip, zoneContains } from '../js/core/water-surface.js';
+import { WILD_GROUND_BONUS_SECONDS, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { inBranch, flowStrength } from '../js/core/river-current.js';
 import { litGround } from '../js/core/world-reactions.js';
 import { observedField } from '../js/render/scouting.js';
@@ -75,6 +78,10 @@ function watchMatch(seed) {
   const heroIdx = Math.floor(random() * HERO_ROSTER.length);
   const pilot = world.startSolo({ heroIdx, team: seed & 1, aiEnabled: true });
   const film = world.cinema = new Director(pilot, false);
+  // Reuse the match rather than running a separate balance simulation.
+  // The comparison window includes the first respawn and two river visits.
+  const opening = { live: 0, road: 0, wild: 0, levels: [] };
+  let checkAt = 0;
   const counts = {};
   const lit = new Set(), strides = new Map();
   const channels = new Set(), away = new Set(), recalls = { started: 0, arrived: 0, saved: 0, walked: 0 };
@@ -95,7 +102,7 @@ function watchMatch(seed) {
   let lastTurn = 0, captions = 0, frames = 0, clouds = 0;
   const reel = new MatchReel(pilot.team);
   const strokes = { chains: {}, count: 0, peak: 0, inFrame: 0, watched: {}, onRecord: {} };
-  const traced = new WeakSet(), filmed = new WeakSet();
+  const traced = new WeakSet(), filmed = new WeakSet(), borrowed = new WeakSet();
   const framed = {}, firstInFrame = {}, chapters = [];
   world.onFieldEvent = event => {
     counts[event.kind] = (counts[event.kind] || 0) + 1;
@@ -113,6 +120,22 @@ function watchMatch(seed) {
   };
   while (world.state === 'playing' && world.simTime < 1200) {
     world.advanceFrame(1 / 30);
+    if (world.simTime >= checkAt && !opening.levels.length) {
+      checkAt += .25;
+      for (const m of world.mechs) if (m.role === 'assassin' && !m.dead) {
+        opening.live++;
+        if (LANES.some(lane => onLane(lane, m))) opening.road++;
+      }
+      if (world.simTime >= 155 - 1e-8) {
+        for (const m of world.mechs) {
+          opening.levels.push([m.team, m.role, getMechTier(m).level]);
+          if (m.role === 'assassin') {
+            opening.wild += world.battleLogs[m.team].filter(e =>
+              e.kind === 'wild' && e.team === m.team && e.actor === m.heroIdx).length;
+          }
+        }
+      }
+    }
     const dt = 1 / (30 * (film.slow > 0 ? .35 : 1));
     film.tick(world, dt, false);
     projectShot(world, dt);
@@ -140,7 +163,17 @@ function watchMatch(seed) {
       }
       strokes.peak = Math.max(strokes.peak, active);
       let live = 0;
-      for (const z of world.zones) if (z.kind === 'steam') live++;
+      for (const z of world.zones) {
+        if (z.kind === 'steam') live++;
+        // Count once, only in the added lifetime and only if removing
+        // this exact patch would change the ground under living feet.
+        if (z.originCamp && z.life <= WILD_GROUND_BONUS_SECONDS &&
+            z.maxLife > WILD_STRIKES[z.artId]?.duration && !borrowed.has(z) &&
+            world.mechs.some(m => !m.dead && zoneContains(z, m) && isOnWater(world, m) !== isOnWater(world, m, z))) {
+          borrowed.add(z);
+          routes[z.kind] = (routes[z.kind] || 0) + 1;
+        }
+      }
       clouds = Math.max(clouds, live);
       // Count entry into an illuminated footprint once. No light is
       // injected and the observer never modifies an actor or its sight.
@@ -207,7 +240,7 @@ function watchMatch(seed) {
   }
   const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
   for (const kind of ['hero', 'minion', 'wild']) drain[kind] = Math.round(drain[kind]);
-  return { seed, clip, strokes, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
+  return { seed, clip, strokes, opening, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
     roster: world.mechs.map(m => m.heroIdx), recalls, drain, clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
@@ -229,6 +262,7 @@ if (isMainThread) {
     }
     for (const row of games) {
       assert.ok(row.won === 0 || row.won === 1, 'finish a real match, seed ' + row.seed);
+      assert.ok(row.opening.wild > 0 && row.opening.road < row.opening.live * .5, 'early hunters work off the roads');
       assert.equal(row.roster.length, 10);
       assert.ok(row.clouds <= 6);
       assert.ok(row.strokes.peak <= CUE_LIMIT);
@@ -250,7 +284,8 @@ if (isMainThread) {
       'at least one impact or turn should be inside the actual lens');
     assert.ok(games.some(g => g.counts.startle || g.counts.tend),
       'at least one family or keeper should react to the changing ground');
-    for (const key of ['steam', 'conceal', 'drift', 'illuminated', 'transfer', 'wall', 'bury']) {
+    assert.ok(games.some(g => g.routes.flood || g.routes.bank), 'extended terrain changes real footing after a hunt');
+    for (const key of ['steam', 'conceal', 'drift', 'illuminated', 'transfer', 'wall', 'bury', 'linger']) {
       assert.ok(games.some(g => g.counts[key]), 'expected natural ' + key);
     }
   });

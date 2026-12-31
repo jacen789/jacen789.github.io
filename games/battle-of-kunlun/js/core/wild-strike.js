@@ -25,7 +25,19 @@ export const WILD_STRIKES = Object.freeze({
 });
 
 export const WILD_IMPACT_SECONDS = .24;
+export const WILD_GROUND_BONUS_SECONDS = 3;
 export { BOSS_ROAM_RADIUS } from './config.js';
+
+// Only the host knows which nest made a patch. Both sides see the same
+// remaining lifetime, never the hunter's identity or the parent's state.
+export function campGround(world, camp) {
+  const skill = WILD_STRIKES[camp.kind];
+  if (!skill?.field) return;
+  for (const z of world.zones || []) {
+    if (z.originCamp === camp.id && z.artId === camp.kind && z.kind === skill.field &&
+        z.team === -1 && z.life > 0 && z.delay === 0) return z;
+  }
+}
 
 export function nestKeeper(world, animal) {
   if (!animal.parentId) return animal;

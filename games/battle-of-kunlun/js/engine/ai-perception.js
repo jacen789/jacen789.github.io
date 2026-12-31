@@ -338,7 +338,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       if (line && pointToSegmentDistSq(hx, hy, camp.x, camp.y, x, y) < (radius + 185) ** 2) {
         sniperRays.push({ x1: camp.x, y1: camp.y, x2: x, y2: y, w: radius + 8, locked: true });
       } else if (!line && Math.hypot(x - hx, y - hy) < radius + 185) {
-        bossAoes.push({ x, y, r: radius + 8 });
+        bossAoes.push({ x, y, r: radius + 8, wild: camp });
       }
     }
     if (!(camp.aoeWindup > 0) || camp.aoeWindup > (camp.aoeWindupDur || .85) - REACTION_SECONDS ||

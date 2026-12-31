@@ -5,7 +5,7 @@ import { FORD } from '../core/stone-ford.js';
 import { RIVERBED } from '../core/riverbed.js';
 import { RAIN_POOL } from '../core/river-weather.js';
 import { validHabit, WILD_ACTIONS } from '../core/wild-habits.js';
-import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { WILD_GROUND_BONUS_SECONDS, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
@@ -166,7 +166,7 @@ function validArea(a) {
     a.radius === RAIN_POOL.radius && a.maxLife === RAIN_POOL.duration && a.twig === undefined;
   const wild = WILD_STRIKES[a.artId];
   if (wild) return a.team === -1 && a.delay === 0 && a.radius === wild.groundRadius &&
-    a.maxLife === wild.duration && a.twig === undefined;
+    (a.maxLife === wild.duration || a.maxLife === wild.duration + WILD_GROUND_BONUS_SECONDS) && a.twig === undefined;
   return (a.team === 0 || a.team === 1) &&
     (a.twig === undefined || (a.twig === true && a.artId === 'stone_q' && a.delay === 0 && a.life <= 2));
 }
