@@ -1,5 +1,6 @@
 import { bedUnderfoot, RIVERBED } from '../core/riverbed.js';
 import { CONDITIONS, waterEchoReach } from '../core/river-weather.js';
+import { screenSubject } from '../core/director.js';
 import { pilotSight, waterSight } from '../core/team-sight.js';
 import { LANES, laneName } from '../core/constants.js';
 import { canMarchFast, MARCH_SPEED, openRoadSpeed } from '../core/lanes.js';
@@ -77,8 +78,8 @@ const riverForecast = {
 };
 
 function updateEffects(list, count, world) {
-  const rows = visibleStatuses(world);
-  const local = world.getLocalMech();
+  const local = screenSubject(world);
+  const rows = visibleStatuses(world, local);
   const bed = local && !local.dead && bedUnderfoot(world, local);
   if (bed) {
     const info = RIVERBED[bed.artId];
@@ -192,13 +193,13 @@ export function bindBattleLog(app, review) {
 
   function refresh(world) {
     if (panel.hidden) return;
-    const log = localBattleLog(world);
+    const local = screenSubject(world);
+    const log = localBattleLog(world, local);
     if (!log) return;
     if (log !== current) {
       current = log;
       select('all');
     }
-    const local = world.getLocalMech();
     if (panel.parentElement === dialog) notes.hidden = !log.some(row => isFieldNote(row, local));
     if (selected === 'note') {
       if (rendered !== log.length) {
@@ -261,7 +262,7 @@ export function bindBattleLog(app, review) {
   const openReport = (tab = 'all') => {
     closeLive();
     status.hidden = true;
-    current = localBattleLog(app.world);
+    current = localBattleLog(app.world, screenSubject(app.world));
     select(tab);
     dialog.append(panel);
     panel.hidden = false;
@@ -300,8 +301,8 @@ export function bindBattleLog(app, review) {
     if (drill && app.world.state === 'gameover') review?.(drill);
   });
   function showHighlight(world) {
-    const local = world.getLocalMech();
-    const entries = local ? selectFieldNotes(localBattleLog(world) || [], local) : [];
+    const local = screenSubject(world);
+    const entries = local ? selectFieldNotes(localBattleLog(world, local) || [], local) : [];
     const card = document.getElementById('go-note');
     drill = null;
     card.hidden = !entries.length;

@@ -1,5 +1,5 @@
 import { syncCastList, watchIntent } from './cast-list.js';
-import { screenSubject } from '../core/director.js';
+import { audience, screenSubject } from '../core/director.js';
 import { CONDITIONS, nextSkyChange } from '../core/river-weather.js';
 import { pilotSight } from '../core/team-sight.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
@@ -454,7 +454,7 @@ export class HudView {
     const c = this._cache;
     const pilot = world.getLocalMech?.();
     const local = screenSubject(world, pilot);
-    this.signals?.refresh(world, pilot);
+    this.signals?.refresh(world, local);
     syncCastList(this.elCastList, c, world, local);
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
@@ -465,6 +465,8 @@ export class HudView {
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
     const aiVisible = Boolean(world.state === 'playing' && world.aiEnabled);
+    const following = aiVisible && audience(world)?.automatic === false;
+    const reasonStr = aiVisible ? watchIntent(c, world, local) : '';
     const goalHint = '斩断敌方木禾获胜';
     if (c.goalHint !== goalHint) {
       c.goalHint = goalHint;
@@ -507,7 +509,8 @@ export class HudView {
       // A pilot can cross a lane while heading for a boss. During auto
       // play the dock already names that plan, not the road underfoot.
       if (goal?.alert || goal?.action) weatherHint = '';
-      const label = weatherHint || (aiVisible && local && !local.dead && !goal?.alert ? '' : goal?.label || '查看战绩');
+      const aiHint = following ? reasonStr : '';
+      const label = weatherHint || (aiVisible && local && !local.dead && !goal?.alert ? aiHint : goal?.label || '查看战绩');
       if (this.elForecast) {
         const chip = goal?.alert || label.length > 6 ? '' : nextMark;
         if (c.chip !== chip) this.elForecast.textContent = c.chip = chip;
@@ -527,7 +530,7 @@ export class HudView {
         this.elGoal.textContent = label;
       }
     }
-    const myTeam = pilot?.team ?? world.preferredTeam ?? TEAM_BLUE;
+    const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
     this._syncBaseCrystalBars(world, myTeam);
     const tk = world.teamKills || [0, 0];
     const score = `${tk[myTeam] || 0} : ${tk[1 - myTeam] || 0}`;
@@ -562,7 +565,7 @@ export class HudView {
       this.elHeroBar?.style?.setProperty?.('--xp', String(progress.ratio));
     }
 
-    const team = TEAM_META[local && local.team !== myTeam ? 1 - TEAM_BLUE : TEAM_BLUE];
+    const team = TEAM_META[TEAM_BLUE];
     if (c.heroDot !== team.color) {
       c.heroDot = team.color;
       if (this.elHeroDot) {
@@ -647,13 +650,12 @@ export class HudView {
       c.aiVisible = aiVisible;
       this.elAiStatus.hidden = !aiVisible;
     }
-    const hideReason = !aiVisible || isDead;
+    const hideReason = !aiVisible || isDead || following;
     if (this.elAiReason && this.elAiReason.hidden !== hideReason) this.elAiReason.hidden = hideReason;
-    if (hideReason) c.cover = null;
+    if (!aiVisible || isDead) c.cover = null;
     if (aiVisible) {
-      const reasonStr = watchIntent(c, world, local);
       const stanceStr = AI_STANCE_LABELS[world.aiStance] || AI_STANCE_LABELS.balanced;
-      if (this.elAiReason && c.aiReason !== reasonStr) {
+      if (!following && this.elAiReason && c.aiReason !== reasonStr) {
         c.aiReason = reasonStr;
         // Keep the lane and tower together on the narrowest docks.
         if (reasonStr.length > 4 && this.doc) {

@@ -6,7 +6,7 @@ import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
 import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
 import { canFollowAlly } from '../engine/world-camera.js';
-import { audience } from '../core/director.js';
+import { audience, screenSubject } from '../core/director.js';
 import { beastPassage } from './field-notes.js';
 import { keyLabel } from './key-layout.js';
 import { getMechLength } from '../engine/unit.js';
@@ -79,7 +79,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   if (!world || !view.elOvOver) return;
   const victory = Boolean(world.gameoverVictory);
   const reason = world.gameoverReason || '对局结束';
-  const local = world.getLocalMech?.();
+  const local = screenSubject(world);
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
   const len = local ? Math.max(getMechLength(local), local.maxLen || 5) : 5;
@@ -107,7 +107,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   }
   if (view.elGoSlays) view.elGoSlays.textContent = `${local?.kills || 0}/${local?.deaths || 0}/${local?.assists || 0}`;
   if (view.elGoLength) view.elGoLength.textContent = String(getLengthTier(len).level);
-  if (view.elGoChain) view.elGoChain.textContent = `×${world.maxCombo || 0}`;
+  if (view.elGoChain) view.elGoChain.textContent = `×${world.reportSubject?.maxStreak ?? world.maxCombo ?? 0}`;
 
   if (view.elGoMvpTable) {
     const entries = teamRows(world.getLeaderboardEntries?.() || [], myTeam);
@@ -222,7 +222,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
   if (!world || !view.elLeaderboard || !view.elLbBody) return;
   const c = view._cache;
   const entries = world.getLeaderboardEntries?.() || [];
-  const local = world.getLocalMech?.();
+  const local = screenSubject(world);
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
   const allyKills = tk[myTeam] || 0;

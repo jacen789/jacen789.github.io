@@ -61,10 +61,14 @@ test('a personal encounter outranks generic casts and opens a reproducible two-w
 
 test('sight cannot be recovered for an unwitnessed contact, even after taking over the camera', () => {
   const w = match();
-  Object.assign(w, { duelMode: false, aiEnabled: true, cinema: {} });
+  Object.assign(w, { duelMode: false, aiEnabled: true, cinema: { automatic: true } });
   const from = { x: 304, y: 400 }, to = { x: 370, y: 437 };
   w.hasSight = (team, p) => team === 1 || p.x === from.x;
   leaveCue(w, 'spread', from, to);
+  assert.equal(observedField(w, 0).vfxArcs.length, 1);
+  w.cinema.automatic = false;
+  assert.equal(observedField(w, 0).vfxArcs.length, 0);
+  w.cinema.automatic = true;
   assert.equal(observedField(w, 0).vfxArcs.length, 1);
   w.aiEnabled = false;
   w.hasSight = () => true;

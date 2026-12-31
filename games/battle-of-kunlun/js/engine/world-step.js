@@ -1,4 +1,5 @@
 import { canFinishHunt, waitForPounce } from './beast-tactics.js';
+import { audience, screenSubject, watchingActor } from '../core/director.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { stepRoamSky } from './roaming.js';
 import { stepWeatherTrial } from './weather-trial.js';
@@ -33,7 +34,6 @@ import { stepGroundSkills } from './ground-skills.js';
 import { stepBarrageArrows, stepSwoops } from './projectiles.js';
 import { finishLanding } from './skill-executors.js';
 import { performBasicAttack, basicAttackPlan } from './basic-attack.js';
-import { watchingActor } from './cast-history.js';
 import { inFront } from './melee.js';
 import { assistPilot } from './solo-assist.js';
 import { isAssisted } from '../core/battle-guide.js';
@@ -127,7 +127,10 @@ export function recordWorldHeroDeath(world, heroIdx, team = null) {
 export function triggerWorldBaseVictory(world, winTeam) {
   if (world.state === 'gameover') return false;
   const resolvedWin = winTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-  const localTeam = world.getLocalMech()?.team ?? world.preferredTeam;
+  // The projection ends before the report opens. Retain its viewpoint
+  // without transferring control, editing the roster or changing the win.
+  world.reportSubject = audience(world)?.automatic === false ? screenSubject(world) : null;
+  const localTeam = (world.reportSubject ?? world.getLocalMech())?.team ?? world.preferredTeam;
   world.winnerTeam = resolvedWin;
   world.gameoverReason = resolvedWin === localTeam ? '我方斩断敌方木禾' : '我方木禾失守';
   world.gameoverVictory = resolvedWin === localTeam;

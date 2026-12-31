@@ -206,7 +206,7 @@ export class BattleOfKunlunApp {
         camZoom: this.world.camZoom,
         team: this.world.getLocalMech()?.team,
       }),
-      getMinimapRect: () => this.world.practice?.exchange || this.world.cinema?.pure ? null : this.renderer.minimapRect,
+      getMinimapRect: () => this.world.practice?.exchange || this.world.cinema?.automatic && this.world.cinema.pure ? null : this.renderer.minimapRect,
       getLogicalSize: () => ({
         w: this.renderer.logicalW || 1600,
         h: this.renderer.logicalH || 900,

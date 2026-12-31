@@ -32,8 +32,8 @@ export function combatantName(id) {
   return isHero(id) ? HERO_ROSTER[id].name : camps.get(id)?.name ?? soldiers.get(id) ?? fieldNames.get(id);
 }
 
-export function localBattleLog(world) {
-  return world?.battleLogs?.[world.getLocalMech?.()?.team];
+export function localBattleLog(world, local = world?.getLocalMech?.()) {
+  return world?.battleLogs?.[local?.team];
 }
 
 function append(world, log, event) {

@@ -1,4 +1,5 @@
 import { hiddenFrom } from './team-sight.js';
+import { audience, watchingActor } from './director.js';
 
 // Private, presentation only. Order by significance so the nearest soldier
 // in a fan cannot drown out the hero behind it. No target or position travels.
@@ -8,6 +9,15 @@ export const IMPACT_SECONDS = .16;
 export function witnessed(world, pilot, target) {
   return pilot && !pilot.dead && pilot.kind !== 'bot' && !world.cinema &&
     !hiddenFrom(world, target, pilot.team);
+}
+
+// A spectator can read the same damage, but never generates pilot input
+// feedback, hit stop, or network impact words for the bot.
+export function canShowHitNumber(world, attacker, target, contact) {
+  if (!attacker) return false;
+  if (!world.cinema) return contact && attacker.id === world.localMechId;
+  return audience(world)?.automatic === false && watchingActor(world, attacker) &&
+    !attacker.dead && !hiddenFrom(world, target, attacker.team);
 }
 
 function playImpact(world, pilot, kind) {

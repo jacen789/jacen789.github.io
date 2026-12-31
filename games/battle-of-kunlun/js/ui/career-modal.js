@@ -12,7 +12,7 @@ async function savePoster(report) {
 let _careerPreviousFocus = null;
 
 export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam, highContrast = false) {
-  const local = world.getLocalMech?.();
+  const local = world.reportSubject ?? world.getLocalMech?.();
   const myTeam = local?.team ?? soloTeam;
   const win = Boolean(world.gameoverVictory);
   let players;
@@ -75,7 +75,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam, highContras
     healingDone: local?.healingDone || 0,
     mitigatedDamage: myRow?.mitigatedDamage ?? local?.mitigatedDamage ?? 0,
     maxLen: Math.max(5, local?.maxLen || 5, local ? getMechLength(local) : 5),
-    maxCombo: world.maxCombo || 0,
+    maxCombo: world.reportSubject?.maxStreak ?? world.maxCombo ?? 0,
     durationSec: world.simTime || world.elapsed || 0,
     reason: world.gameoverReason || '5v5 单人战役战报',
     mvpBadge: myRow?.mvpBadge || '',

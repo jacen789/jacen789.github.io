@@ -1,4 +1,4 @@
-import { audience } from '../core/director.js';
+import { audience, screenSubject } from '../core/director.js';
 import { FINAL_MARCH } from '../core/lanes.js';
 import { rainfall, nightInsects, snowCover, valleyWind } from '../core/river-weather.js';
 import { leafCover, THICKET } from '../core/reeds.js';
@@ -18,6 +18,7 @@ import { isOnWater, viewSign } from '../core/valley.js';
 export function listenPoint(world, pilot, ear) {
   if (!world || !pilot) return pilot;
   const full = audience(world);
+  if (full && !full.automatic) return screenSubject(world, pilot);
   if (!full && !world.presentation && (world._camAlly == null || (!pilot.dead && (world.duelMode || !world.aiEnabled)))) return pilot;
   ear.team = pilot.team;
   ear.x = (full ? null : world._camPeek?.followX) ?? world.camX;

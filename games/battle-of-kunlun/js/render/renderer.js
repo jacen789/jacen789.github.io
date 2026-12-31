@@ -1,5 +1,5 @@
 import { visibleCastTime } from '../core/beast-motion.js';
-import { audience, screenSubject } from '../core/director.js';
+import { directorView, screenSubject } from '../core/director.js';
 import { BattleTraces } from './battle-traces.js';
 import { releaseWoodland } from './woodland.js';
 import { prepareLight } from './valley-light.js';
@@ -258,11 +258,11 @@ export class GameRenderer {
     if (local) this.headAngle = local.angle;
 
     const guided = isAssisted(world, local);
-    const film = audience(world);
+    const film = directorView(world);
     const projection = viewState.projection && !world.duelMode && world.presentation;
     const clean = film?.pure || world.finale || projection;
-    const shake = this._reducedMotion || film || world.finale ? 0 : guided ? 0.3 : 1;
-    const myTeam = pilot?.team ?? world.preferredTeam ?? TEAM_BLUE;
+    const shake = this._reducedMotion || world.cinema || world.finale ? 0 : guided ? 0.3 : 1;
+    const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
     const surveyed = projection ? world : observedField(world, myTeam, local);
     if (viewState.reel && !projection) viewState.reel.sample(surveyed);
     const field = sceneForTeam(surveyed, myTeam);

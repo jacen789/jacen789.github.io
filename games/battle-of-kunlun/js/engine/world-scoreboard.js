@@ -8,9 +8,11 @@ import {
 import { getLengthTier, teamPalette } from '../core/roster.js';
 import { computeMatchScore, objectiveStats } from '../core/match-score.js';
 import { getMechLength } from './unit.js';
+import { screenSubject } from '../core/director.js';
 
 export function buildLeaderboardEntries(world) {
-  const local = world.getLocalMech();
+  const local = screenSubject(world);
+  const screening = Boolean(world.cinema || world.reportSubject);
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const seen = new Set();
   const entries = [];
@@ -30,15 +32,15 @@ export function buildLeaderboardEntries(world) {
       coreMod: sn.coreMod ?? 0,
       ...objectiveStats(sn),
       allyHealing: Math.max(sn.allyHealing || 0, st.allyHealing || 0),
-      name: sn.name || hero.name,
+      name: screening ? hero.name : sn.name || hero.name,
       heroName: hero.name,
       icon: hero.roleIcon,
       roleLabel: hero.roleLabel,
       color: teamPalette(sn.team, myTeam).color,
       team: sn.team,
       isAlly: sn.team === myTeam,
-      isSelf: sn.id === world.localMechId,
-      isHuman: sn.kind !== 'bot',
+      isSelf: sn.id === (local?.id ?? world.localMechId),
+      isHuman: !screening && sn.kind !== 'bot',
       kills: sn.kind !== 'bot' ? (sn.kills || 0) : Math.max(sn.kills || 0, st.kills || 0),
       deaths: sn.kind !== 'bot' ? (sn.deaths || 0) : Math.max(sn.deaths || 0, st.deaths || 0),
       assists: sn.kind !== 'bot' ? Math.max(dst?.assists || 0, sn.assists || 0) : Math.max(sn.assists || 0, st.assists || 0),

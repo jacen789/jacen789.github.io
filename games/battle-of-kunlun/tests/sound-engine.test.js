@@ -770,7 +770,7 @@ test('the listening point moves with a broadcast or living ally, never a free mi
   step();
   assert.equal(engine.field.listener, me);
   assert.equal(voices.get('river').level, 0);
-  Object.assign(w, { aiEnabled: true, cinema: {}, _camPeek: null });
+  Object.assign(w, { aiEnabled: true, cinema: { automatic: true }, _camPeek: null });
   step();
   assert.notEqual(engine.field.listener, me);
   assert.ok(voices.get('river').level > .1);
@@ -784,8 +784,14 @@ test('the listening point moves with a broadcast or living ally, never a free mi
   assert.equal(ear.x, w.camX);
   assert.equal(ear.y, w.camY);
   assert.ok(!voices.has('splash'), 'a moving camera has no feet');
+  const rival = { ...me, team: 1, heroIdx: 7 };
+  Object.assign(w, { mechs: [me, rival], _camAlly: 7, _camPeek: { active: true } });
+  w.cinema.automatic = false;
+  step();
+  assert.equal(engine.field.listener, rival);
+  assert.equal(voices.has('river'), false, 'cutting to the dry bank stops the old river loop');
   me.dead = true;
-  Object.assign(w, { cinema: null, duelMode: true, _camAlly: 7 });
+  Object.assign(w, { cinema: null, duelMode: true, _camAlly: 7, _camPeek: null });
   step();
   assert.equal(engine.field.listener, ear);
   assert.equal(ear.full, false);
@@ -816,7 +822,7 @@ test('the score ignores hidden fights and low-pass releases to the new stage wit
   advance();
   const fight = music.value;
   assert.ok(fight > first && ambience.value < .85);
-  Object.assign(w, { aiEnabled: true, cinema: { slow: .45 }, camX: me.x, camY: me.y });
+  Object.assign(w, { aiEnabled: true, cinema: { automatic: true, slow: .45 }, camX: me.x, camY: me.y });
   step();
   assert.equal(music.value, 650);
   assert.equal(fx.value, 650);
@@ -825,6 +831,9 @@ test('the score ignores hidden fights and low-pass releases to the new stage wit
   advance();
   assert.equal(music.value, 650);
   engine.setBGMMood({});
+  w.cinema.automatic = false;
+  advance();
+  assert.equal(fx.value, ctx.sampleRate / 2);
   w.cinema = null;
   step();
   assert.ok(music.value > fight);

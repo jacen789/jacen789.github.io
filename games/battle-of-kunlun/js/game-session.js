@@ -695,7 +695,7 @@ export function drainAppWorldAudioAndHaptics(app) {
   }
   if (ev.killFeedEvents?.length) {
     for (const kf of ev.killFeedEvents) {
-      app.hud.pushKillFeed?.(kf, app.world.getLocalMech()?.team);
+      app.hud.pushKillFeed?.(kf, app.renderer?.camera?.team ?? app.world.getLocalMech()?.team);
     }
   }
   return ev;

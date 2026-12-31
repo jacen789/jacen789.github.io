@@ -14,6 +14,7 @@ import {
   getHeroKit,
 } from '../core/constants.js';
 import { skillCooldown } from '../core/roster.js';
+import { audience, screenSubject } from '../core/director.js';
 
 // The pad answers "when can I cast again?" Active effects already have
 // their own clocks below the map. An ally's shield must never hide a ready F.
@@ -126,14 +127,22 @@ function syncRecall(hud, world, unit) {
 export function syncHudSkillPads(hud, world) {
   if (!world) return;
   const c = hud._cache;
-  const local = world.getLocalMech?.();
+  const local = screenSubject(world);
   const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
   const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
   const kit = getHeroKit(hIdx);
   hud.syncPortal(world, local);
   syncRecall(hud, world, local);
   const showCooldowns = !world.practice || world.practice.liveCooldowns;
-  const disabled = world.state !== 'playing' || Boolean(local?.dead);
+  const watching = audience(world)?.automatic === false;
+  const disabled = (world.state !== 'playing' && !(watching && world.state === 'paused')) || Boolean(local?.dead);
+  const locked = disabled || watching;
+  if (c.watching !== watching) {
+    c.watching = watching;
+    for (const pad of [...hud.skillSlots, hud.recoverSlot, hud.attackSlot]) {
+      if (pad?.btn) pad.btn.disabled = watching;
+    }
+  }
 
   let prompted = disabled || !local || local.recallTimer > 0 || local.aimingSkill || world._camPeek?.active;
   for (const ui of hud.skillSlots) {
@@ -149,7 +158,8 @@ export function syncHudSkillPads(hud, world) {
     const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
     const coiled = sk.id === 'coil_q' && !disabled && !cooling && local?.tailReadyTimer > 0;
-    const cue = prompted || cooling || queued ? '' : coiled ? '长钩' : skyCue(world, local, sk);
+    const winding = watching && !disabled && s === 2 && local?.abilityWindup > 0;
+    const cue = winding ? '蓄力' : prompted || cooling || queued ? '' : coiled ? '长钩' : skyCue(world, local, sk);
     if (cue || coiled) prompted = true;
     const status = cooling ? cooldownText(cdVal) : coiled ? '已盘尾，长钩就绪' : cue || '就绪';
     const flags =
@@ -158,7 +168,7 @@ export function syncHudSkillPads(hud, world) {
       (ready ? 4 : 0) |
       (denied ? 8 : 0) |
       (queued ? 16 : 0) |
-      (disabled ? 32 : 0) |
+      (locked ? 32 : 0) |
       (cue ? 64 : 0);
     const dash = String(Math.round(326.73 * Math.min(1, cdVal / Math.max(1, effCd))));
     const keySig = `${hero.idx}:${sk.id}:${keyChar}`;
@@ -184,7 +194,7 @@ export function syncHudSkillPads(hud, world) {
       ui.btn.classList.toggle('ready-flash', ready);
       ui.btn.classList.toggle('denied', denied);
       ui.btn.classList.toggle('queued', queued);
-      ui.btn.setAttribute('aria-disabled', String(disabled));
+      ui.btn.setAttribute('aria-disabled', String(locked));
     }
     if (c.skillDashes[s] !== dash) {
       c.skillDashes[s] = dash;
@@ -204,7 +214,7 @@ export function syncHudSkillPads(hud, world) {
       (recCooling ? 2 : 0) |
       (recReady ? 4 : 0) |
       (recDenied ? 8 : 0) |
-      (disabled ? 32 : 0) |
+      (locked ? 32 : 0) |
       (recUrgent ? 64 : 0);
     const recDash = String(Math.round(326.73 * Math.min(1, recCd / Math.max(1, SKILL_CONFIG.recoverCd))));
     if (c.recoverStatus !== recStatus) {
@@ -218,7 +228,7 @@ export function syncHudSkillPads(hud, world) {
       ui.btn.classList.toggle('ready-flash', recReady);
       ui.btn.classList.toggle('denied', recDenied);
       ui.btn.classList.toggle('urgent', recUrgent);
-      ui.btn.setAttribute('aria-disabled', String(disabled));
+      ui.btn.setAttribute('aria-disabled', String(locked));
     }
     if (c.recoverDash !== recDash) {
       c.recoverDash = recDash;
@@ -236,7 +246,7 @@ export function syncHudSkillPads(hud, world) {
     const imbued = !disabled && local?.spellbladeTimer > 0;
     const empowered = third || imbued;
     const cooling = !disabled && aaCd > 0.04;
-    const aaFlags = (third ? 1 : 0) | (imbued ? 8 : 0) | (cooling ? 2 : 0) | (disabled ? 4 : 0);
+    const aaFlags = (third ? 1 : 0) | (imbued ? 8 : 0) | (cooling ? 2 : 0) | (locked ? 4 : 0);
     const assisted = isAssisted(world, local);
     const blessed = hasBlessing(world, local);
     const aaKey = keyLabel('J') + `${hero.idx}:${role}:${assisted}:${blessed}:${world.awaitingPilot}`;
@@ -272,7 +282,7 @@ export function syncHudSkillPads(hud, world) {
       ui.btn.classList.toggle('combined', third && imbued);
       ui.btn.classList.toggle('empowered', empowered);
       ui.btn.classList.toggle('cooling', cooling);
-      ui.btn.setAttribute('aria-disabled', String(disabled));
+      ui.btn.setAttribute('aria-disabled', String(locked));
     }
     if (c.attackDash !== aaDash) {
       c.attackDash = aaDash;

@@ -1,4 +1,5 @@
 import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
+import { watchingActor } from '../core/director.js';
 import {
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
@@ -76,7 +77,7 @@ export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster
     if (healer.playerId >= 0 && world.duelStats?.[healer.playerId]) {
       world.duelStats[healer.playerId].healingDone = (world.duelStats[healer.playerId].healingDone || 0) + gained;
     }
-    if (mech.id === world.localMechId && !feedback?.hidden) {
+    if (watchingActor(world, mech) && !feedback?.hidden) {
       if (!feedback?.quiet) world.pushSound('heal');
       world.addPopup(mech.x, mech.y, (feedback?.label || '') + '+' + gained, popupColor, 1, .68,
         { channel: 'heal', targetId: mech.id, amount: gained });
@@ -113,7 +114,7 @@ export function checkLocalTierPopup(world, mech) {
   const current = getMechTier(mech);
   const previous = LENGTH_TIERS[mech.growthTier || 0];
   mech.growthTier = current.tier;
-  if (!world || mech.dead || mech.id !== world.localMechId || current.tier <= previous.tier) return;
+  if (!world || mech.dead || current.tier <= previous.tier || !watchingActor(world, mech)) return;
   const maxed = current.level === LENGTH_TIERS.length;
   if (!maxed && current.evoStage === previous.evoStage) return;
   const caption = current.level + (maxed ? '级 · 满级' : '级 · 招式强化');

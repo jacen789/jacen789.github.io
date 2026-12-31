@@ -1,4 +1,5 @@
 import { TURNS } from './field-cues.js';
+import { hiddenFrom } from './observations.js';
 import { currentStride, soilSlip } from './water-surface.js';
 import { GROUND_SCALE } from './valley.js';
 import { CANVAS_H, CANVAS_W, HERO_ROSTER, WORLD_H, WORLD_W } from './constants.js';
@@ -13,11 +14,34 @@ export function audience(world) {
     ? world.cinema : null;
 }
 
-// In a screening the gold pointer, live effects and health readout belong
-// to the same subject. The pilot still determines orientation and sight.
-export function screenSubject(world, pilot) {
-  return world._camAlly != null && audience(world)
-    ? world.mechs.find(m => m.heroIdx === world._camAlly) ?? pilot : pilot;
+// Only the roaming director gets the full field. Following a beast borrows
+// its team's eyes and orientation, without moving the actual control seat.
+export function directorView(world) {
+  const film = audience(world);
+  return film?.automatic ? film : null;
+}
+
+export function screenSubject(world, pilot = world.getLocalMech?.()) {
+  if (world.reportSubject && world.state === 'gameover') return world.reportSubject;
+  if (world._camAlly != null && audience(world)?.automatic === false) {
+    for (const actor of world.mechs) if (actor.heroIdx === world._camAlly) return actor;
+  }
+  return pilot;
+}
+
+// Match a presentation event to the same actor without scanning the roster.
+// A death camera or ordinary autopilot cannot read another seat's inputs.
+export function watchingActor(world, actor) {
+  return world._camAlly != null && audience(world)?.automatic === false
+    ? actor.heroIdx === world._camAlly : actor.id === world.localMechId;
+}
+
+// Test at the event origin, before a dash, a knockback or death moves it.
+export function heardInTheater(world, actor) {
+  const film = audience(world);
+  if (!film || film.automatic) return Boolean(film);
+  const subject = screenSubject(world);
+  return !!subject && !hiddenFrom(world, actor, subject.team);
 }
 
 // Use the displayed frame instead of the destination of a crane shot.
@@ -110,6 +134,9 @@ export function rateClash(world, center, out, film, impact = 0) {
 export class Director {
   constructor(pilot, reduced) {
     this.pure = this.automatic = true;
+    // A screening has ten distinct heroes. Remember the last manual cut
+    // independently of the travelling camera and the transferable pilot seat.
+    this.followHero = pilot.heroIdx;
     this.rate = 1;
     this.clock = this.cooldown = this.slow = this.scan = 0;
     this.intro = reduced ? 0 : OPENING;
@@ -126,9 +153,17 @@ export class Director {
     this.there = shot(0, 0);
   }
 
+  cut() {
+    this.slow = this.fly = 0;
+    this.casts.clear();
+    this.scenery = this.accent = this.event = this.turn = this.waking = null;
+    this.caption = this.title = '';
+  }
+
   // One ledger per committed ultimate. Several pulses, pellets or
   // delayed landings on the same enemy still count as just one hit.
   cast(caster, time) {
+    if (!this.automatic) return;
     if (this.pure && !this.reduced) {
       let clash = landscape.has(caster.ownSkill);
       if (!clash) for (const other of this.casts.values()) {
@@ -202,6 +237,7 @@ export class Director {
   }
 
   awaken(camp) {
+    if (!this.automatic) return;
     const dragon = camp.kind === 'tyrant';
     this.waking = camp;
     this.mark(camp, dragon ? '烛龙睁目 · 昆仑生明' : '穷奇出山 · 百兽避野', 25, false,
@@ -209,6 +245,7 @@ export class Director {
   }
 
   mark(at, line, weight, highlight = false, title = '') {
+    if (!this.automatic) return;
     if (!this.event || this.event.weight <= weight) {
       this.event = { x: at.x, y: at.y, weight, expires: this.clock + 2 };
       this.scan = 0;

@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { hiddenFrom } from '../js/core/team-sight.js';
+import { listenPoint } from '../js/audio/valley-sound.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { respawnHumanMech } from '../js/engine/death-respawn.js';
+import { setRecall, stepRecall } from '../js/engine/recall.js';
+import { showStructureEvent } from '../js/engine/objectives.js';
 import { fireBarrageSalvo } from '../js/engine/projectiles.js';
 import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -218,6 +222,153 @@ test('screening follows all ten including respawns without changing the battle o
     assert.equal(screenSubject(w, rival), rival);
     assert.equal(observedField(w, rival.team, pilot).localMechId, rival.id);
   }
+});
+
+test('following either side borrows exactly its own sight, orientation, scoreboard and hearing', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, rosterSeed: 121, aiEnabled: true });
+    const rival = w.mechs.find(m => m.team !== team);
+    pilot.ghostTimer = 8;
+    const playing = observedField(w, rival.team);
+    const film = w.cinema = new Director(pilot, true);
+    assert.equal(film.followHero, pilot.heroIdx);
+    assert.equal(observedField(w, team).mechs.length, 10);
+    assert.ok(followAlly(w, rival.heroIdx));
+    const field = observedField(w, team);
+    assert.equal(field.localMechId, rival.id);
+    for (const key of ['mechs', 'minions', 'neutrals', 'structures']) {
+      assert.deepEqual(field[key], playing[key], key);
+    }
+    const view = sceneForTeam(field, rival.team);
+    const home = view.structures.find(s => s.kind === 'base' && s.team === rival.team);
+    assert.ok(home.x < WORLD_W / 2 && home.y > WORLD_H / 2);
+    assert.ok(!field.mechs.includes(pilot));
+    assert.equal(followAlly(w, { x: pilot.x, y: pilot.y, radius: 1 }), false);
+    assert.equal(film.followHero, rival.heroIdx);
+    assert.equal(screenSubject(w), rival);
+    assert.equal(listenPoint(w, pilot, {}), rival);
+    const rows = w.getLeaderboardEntries();
+    assert.equal(rows.find(e => e.isSelf).heroIdx, rival.heroIdx);
+    assert.ok(rows.every(e => e.isAlly === (e.team === rival.team)));
+    assert.equal(w.getLocalMech(), pilot);
+    assert.equal(w.takeSpectatorSeat(), true);
+    w.cinema = null;
+    assert.deepEqual(observedField(w, rival.team).mechs, field.mechs);
+  }
+});
+
+test('only a director can hear the far bank or slow a shot, a pinned AI keeps its own real cooldowns', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 0, rosterSeed: 121, aiEnabled: true });
+  const film = w.cinema = new Director(pilot, false);
+  film.intro = 0;
+  const rival = w.mechs.find(m => m.team !== pilot.team);
+  film.mark(pilot, '高光', 40, true);
+  assert.ok(film.slow);
+  assert.ok(followAlly(w, rival.heroIdx));
+  film.cut();
+  w.drainEvents();
+  for (const actor of [pilot, rival]) {
+    actor.skillCooldowns[0] = 0;
+    assert.ok(activateHeroSkill(w, actor, 0, 0));
+  }
+  const events = w.drainEvents().soundEvents.filter(e => e.type === 'fieldCast');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].arg.skill, rival.ownSkill);
+  assert.equal(rival.recentCasts.at(-1).slot, 0);
+  const cd = rival.skillCooldowns[0];
+  w.advanceFrame(.08);
+  assert.ok(rival.skillCooldowns[0] > 0 && rival.skillCooldowns[0] < cd);
+  film.cast(pilot, w.simTime);
+  film.mark(pilot, '高光', 40, true);
+  assert.equal(film.slow, 0);
+  assert.equal(film.casts.size, 0);
+  assert.equal(film.caption, '');
+  assert.ok(followAlly(w, pilot.heroIdx));
+  assert.equal(w._camAlly, null);
+  assert.equal(film.followHero, pilot.heroIdx);
+  assert.ok(!observedField(w, rival.team).mechs.includes(rival));
+  film.automatic = true;
+  assert.equal(observedField(w, pilot.team).mechs.length, 10);
+  assert.ok(listenPoint(w, pilot, {}).full);
+});
+
+test('only the pinned beast can carry its camera through a portal or back to the spring', () => {
+  const { w, pilot, foes: [actor] } = watch();
+  assert.ok(followAlly(w, actor.heroIdx));
+  const eye = () => [w._camBaseX, w._camBaseY];
+  const entry = w.portals[0];
+  for (const unit of [pilot, actor]) {
+    for (const gate of w.portals) gate.cd = 0;
+    Object.assign(unit, { x: entry.x, y: entry.y, hp: 30 });
+    const before = eye();
+    assert.ok(w.requestPortal(unit, entry.id));
+    assert.deepEqual(eye(), unit === actor ? [actor.x, actor.y] : before);
+    const exit = eye();
+    assert.ok(setRecall(w, unit, true));
+    stepRecall(w, unit, unit.recallTimer);
+    assert.deepEqual(eye(), unit === actor ? [actor.x, actor.y] : exit);
+    if (unit === actor) assert.notDeepEqual(eye(), exit);
+  }
+});
+
+test('spectator respawn, siege warnings and the final score stay on the pinned side without taking it over', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 0, rosterSeed: 121, aiEnabled: true });
+  const actor = w.mechs.find(m => m.team !== pilot.team);
+  w.cinema = new Director(pilot, true);
+  Object.assign(actor, { x: 1420, y: 1870, dead: true, hp: 0, respawnTimer: 2 });
+  assert.ok(followAlly(w, actor.heroIdx));
+  w.banner = null;
+  respawnHumanMech(w, pilot);
+  assert.equal(w.camX, actor.x);
+  assert.equal(w.banner, null);
+  respawnHumanMech(w, actor);
+  assert.equal(w._camBaseX, actor.x);
+  assert.equal(w._camBaseY, actor.y);
+  assert.equal(w.cinema.followHero, actor.heroIdx);
+  w.banner = null;
+  const base = side => w.structures.find(s => s.kind === 'base' && s.team === side);
+  showStructureEvent(w, base(pilot.team), 'siege');
+  assert.equal(w.banner, null);
+  showStructureEvent(w, base(actor.team), 'siege');
+  assert.equal(w.banner.siegeId, base(actor.team).id);
+  base(pilot.team).hp = 0;
+  assert.ok(w.checkTeamVictory());
+  w.cinema = null;
+  assert.equal(screenSubject(w), actor);
+  assert.equal(w.getLocalMech(), pilot);
+  assert.equal(w.winnerTeam, actor.team);
+  assert.equal(w.gameoverVictory, true);
+  assert.equal(w.getLeaderboardEntries().find(e => e.isSelf).heroIdx, actor.heroIdx);
+  w.startSolo({ team: 0, aiEnabled: false });
+  assert.equal(w.reportSubject, null);
+  assert.equal(screenSubject(w), w.getLocalMech());
+});
+
+test('the followed hunter sees its own reward and refund, not the pilot’s distant hunt', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 1, rosterSeed: 121, aiEnabled: true });
+  const hunter = w.mechs.find(m => m.team === 0);
+  w.cinema = new Director(pilot, true);
+  assert.ok(followAlly(w, hunter.heroIdx));
+  const hunt = (kind, actor) => {
+    const camp = w.neutrals.find(c => c.kind === kind && c.alive);
+    Object.assign(actor, { x: camp.x + 40, y: camp.y, skillCooldowns: [1, 4, 8] });
+    w.popups.length = 0;
+    assert.ok(damageNeutral(w, camp, 999, actor.id).killed);
+    return w.popups.map(p => p.text);
+  };
+  assert.ok(!hunt('red_buff', pilot).includes('狌狌 · 疾行'));
+  assert.equal(pilot.redBuffTimer, 25);
+  assert.ok(hunt('blue_buff', hunter).includes('灌灌 · 回气'));
+  assert.equal(hunter.blueBuffTimer, 25);
+  assert.deepEqual(hunter.skillCooldowns, [0, 2.5, 6.5]);
+  assert.deepEqual(pilot.skillCooldowns, [1, 4, 8]);
+  assert.ok(hunt('red_buff', hunter).includes('狌狌 · 疾行'));
+  assert.equal(hunter.redBuffTimer, 25);
+  assert.equal(w.getLocalMech(), pilot);
 });
 
 test('taking a live seat preserves combat identities, health, credit, cooldown and projectiles', () => {

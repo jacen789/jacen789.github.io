@@ -7,8 +7,9 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { audience, CURTAIN, ease } from '../core/director.js';
+import { audience, CURTAIN, ease, screenSubject } from '../core/director.js';
 import { feedingChannel } from '../core/wild-habits.js';
+import { hiddenFrom } from '../core/team-sight.js';
 import { clamp } from '../core/math.js';
 import { fordPoint } from '../core/stone-ford.js';
 import { GROUND_SCALE, VALLEY_MARGIN, viewSign } from '../core/valley.js';
@@ -227,7 +228,7 @@ export function canFollowAlly(world) {
 }
 
 // A match has one slot per team/hero, a screening ten distinct heroes.
-// Following never switches pilots or grants sight. Only a screening can
+// Following never switches pilots or grants extra sight. Only a screening can
 // pin a rival or wait at a fallen hero's position through respawn.
 export function followAlly(world, choice) {
   const pilot = world.getLocalMech();
@@ -235,6 +236,7 @@ export function followAlly(world, choice) {
   const film = audience(world);
   if (choice === null) {
     if (film) {
+      film.followHero = pilot.heroIdx;
       film.automatic = false;
       world.aiPlan = null;
     }
@@ -250,13 +252,14 @@ export function followAlly(world, choice) {
   let target;
   if (choice === 'next') {
     seats.sort((a, b) => (b.team === pilot.team) - (a.team === pilot.team) || a.heroIdx - b.heroIdx);
-    const i = seats.findIndex(m => m.heroIdx === (world._camAlly ?? pilot.heroIdx));
+    const i = seats.findIndex(m => m.heroIdx === (film?.followHero ?? world._camAlly ?? pilot.heroIdx));
     target = seats[(i + 1) % seats.length];
   } else if (choice?.radius > 0) {
     let best = choice.radius;
+    const side = film && !film.automatic ? screenSubject(world, pilot).team : null;
     for (const m of seats) {
       const d = Math.hypot(m.x - choice.x, m.y - choice.y);
-      if (d < best) { best = d; target = m; }
+      if (d < best && (side == null || !hiddenFrom(world, m, side))) { best = d; target = m; }
     }
   } else {
     target = seats.find(m => m.heroIdx === choice);
@@ -264,6 +267,7 @@ export function followAlly(world, choice) {
   if (!target) return false;
   setCameraPeek(world, null);
   if (film) {
+    film.followHero = target.heroIdx;
     film.automatic = false;
     world.aiPlan = null;
   }
@@ -279,6 +283,20 @@ export function snapCameraToLocal(world) {
   if (world._camAlly != null) setCameraPeek(world, null);
   world._camAlly = null;
   snapCamera(world, world.getLocalMech());
+}
+
+// A portal, return or respawn is a cut, not a flight across hidden ground.
+// A different beast travelling must leave both the shot and a held peek alone.
+export function followArrival(world, actor) {
+  const film = audience(world);
+  if (film) {
+    if (film.automatic || actor !== screenSubject(world)) return false;
+    snapCamera(world, actor);
+  } else {
+    if (actor.id !== world.localMechId) return false;
+    world.snapCameraToLocal?.();
+  }
+  return true;
 }
 
 function snapCamera(world, local) {
@@ -298,7 +316,7 @@ function snapCamera(world, local) {
   const viewW = cw / zoom;
   const viewH = ch / (zoom * GROUND_SCALE);
   frameCamera(world, local.x + world._camAimPanX,
-    local.y + world._camAimPanY - viewSign(world.getLocalMech().team) * HEADROOM, viewW, viewH);
+    local.y + world._camAimPanY - viewSign(local.team) * HEADROOM, viewW, viewH);
 }
 
 // Use the display clock, never the number of simulation substeps.
@@ -309,7 +327,7 @@ export function projectShot(world, dt) {
   if (end && !world.duelMode) {
     const t = ease(Math.min(1, end.time / (CURTAIN * .44)));
     x = end.x + (end.base.x - end.x) * t;
-    y = end.y + (end.base.y - 65 * viewSign(world.getLocalMech().team) - end.y) * t;
+    y = end.y + (end.base.y - 65 * viewSign(screenSubject(world).team) - end.y) * t;
     zoom = end.zoom + (1.43 - end.zoom) * t + end.time * .09;
   } else if (film?.automatic) {
     film.frame(world, dt);
@@ -332,7 +350,7 @@ export function updateWorldCamera(world, dt) {
       m.heroIdx === world._camAlly && (film || (!m.dead && m.team === pilot.team)));
     if (!local) return followAlly(world, null);
   }
-  const sign = viewSign(pilot.team);
+  const sign = viewSign(local.team);
   const modeCfg = getCameraModeConfig(world);
   const aim = local === pilot && !pilot.dead && (world._camSkillAim || world._camAttackAim);
   const aimActive = Boolean(aim && !aim.cancelled && Number.isFinite(aim.angle) && aim.directional !== false);

@@ -1,9 +1,10 @@
-import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
+import { IMPACT, markImpact, canShowHitNumber, witnessed } from '../core/pilot-impact.js';
 import { recordNote } from '../core/battle-log.js';
 import { getTeamBase } from '../core/match-score.js';
 export { getTeamBase, remainingJadeHp } from '../core/match-score.js';
 import { creditDamage } from './contribution.js';
 import { publishField, leaveCue } from '../core/field-events.js';
+import { screenSubject } from '../core/director.js';
 import { enterCombat, hiddenInAir, isBrushExposed } from '../core/team-sight.js';
 import { coverAt } from '../core/world-reactions.js';
 import { emitShockwave } from './world-vfx.js';
@@ -102,11 +103,13 @@ export function showStructureBeam(structure, x, y) {
 // Two ranges can overlap at the gate. Keep both targeting lines and
 // damage sources, but only play one warning for simultaneous locks.
 export function syncLockWarning(world) {
+  const watching = world.cinema && !world.cinema.automatic && screenSubject(world);
   let warn;
   for (const s of world.structures) {
     const onMe = !s.destroyed && s.lockedTargetId != null && s.lockedTargetId === world.localMechId;
     if (world.cinema && !world.duelMode) {
-      const lock = !s.destroyed && s.lockedTargetId != null && !s.lockedTargetId.startsWith('wave_');
+      const lock = !s.destroyed && s.lockedTargetId != null &&
+        (watching ? s.lockedTargetId === watching.id : !s.lockedTargetId.startsWith('wave_'));
       if (lock && !s.filmLock && (s.x - world.camX) ** 2 + (s.y - world.camY) ** 2 < 750 ** 2) warn ??= s;
       s.filmLock = lock;
     } else if (onMe && !s.prevLockedLocal) warn ??= s;
@@ -124,7 +127,7 @@ function announceStructure(world, struct, kind) {
 
 export function showStructureEvent(world, struct, kind) {
   if (!struct) return;
-  const viewer = world.getLocalMech?.()?.team;
+  const viewer = screenSubject(world)?.team;
   const lane = laneName(struct.lane, viewer);
   if (kind === 'siege') {
     if (viewer === struct.team) {
@@ -211,7 +214,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     enterCombat(attacker);
     const contact = witnessed(world, attacker, struct);
     if (contact) markImpact(world, attacker, shielded ? IMPACT.HIT : IMPACT.BREACH);
-    if (attacker.id === world.localMechId && contact) {
+    if (canShowHitNumber(world, attacker, struct, contact)) {
       world.addPopup?.(
         struct.x + (Math.random() - 0.5) * 18,
         struct.y - (struct.r || 36) - 10,

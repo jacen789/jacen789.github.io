@@ -349,7 +349,7 @@
     #overlay-pause button { font-size: 14px }
   }
   .app-shell[data-state=paused] .mobile-side { visibility: hidden }
-  .app-shell[data-state=paused]:not([data-duel=true]) :is(.hud-hero-bar, .arena-leaderboard) { visibility: hidden }
+  .app-shell[data-state=paused]:not([data-duel=true], [data-follow]) :is(.hud-hero-bar, .arena-leaderboard) { visibility: hidden }
   #pause-assist[aria-pressed=true] {
     color: #94e6d1; background: #16423d; border: 1px solid #81cbb680;
   }

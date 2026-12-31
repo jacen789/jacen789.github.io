@@ -13,6 +13,15 @@
     & .top-actions [data-screen-toggle] { visibility: visible }
   }
   .app-shell[data-film] #theater { visibility: visible; transition: none }
+  /* Follow uses the real skill arc. Its parent stays transparent to the
+     battlefield between pads. The stick yields its space to recent casts. */
+  .app-shell[data-follow] {
+    & #mobile-right, & #observed-casts { visibility: visible }
+    & #mobile-right :is(#btn-recall, #btn-portal) { visibility: hidden }
+    & #mobile-right :is(.skill-pad, .boost-btn) { cursor: default }
+    & #mobile-right .boost-btn { opacity: 1; -webkit-text-fill-color: currentColor }
+    & #theater:has(#film-choose[aria-expanded=true]) { z-index: calc(var(--z-topbar) + 1) }
+  }
   #theater {
     visibility: hidden;
     transition: visibility 0s linear .18s;
@@ -164,6 +173,11 @@
     & #film-take { margin-inline: 3px; color: #212523; background: linear-gradient(#ffe1a0, #e6b969) }
     & #film-leave { color: #cccabf }
   }
+  #film-director[data-resume] {
+    align-content: center;
+    gap: 3px;
+    &::after { content: attr(data-resume); color: #d4e2e3; font-size: 11px }
+  }
   #film-choose::after { content: ""; width: 0; height: 0; border: 4px solid transparent; border-bottom-color: currentColor; margin: -4px 0 0 5px }
   #film-choose { grid-auto-flow: column }
   #film-choose[aria-expanded="true"] { color: var(--gold) }
@@ -214,9 +228,30 @@
     & button[aria-pressed="true"] { color: var(--gold); box-shadow: inset 0 0 0 2px currentColor }
   }
   .high-contrast #film-cast > :nth-child(n+7) { --side: #ffce63 }
-  @media (max-width: 620px) {
+  @media (max-width: 720px) {
     #playback button { padding-inline: 4px }
     #playback #film-speed { min-width: 44px }
+  }
+  @media (max-width: 850px) {
+    .app-shell[data-follow] {
+      --strip-offset: clamp(42px, 296px - 50vw, 56px);
+      --strip-shift: calc(-1 * var(--strip-offset));
+      &.left-hand { --strip-shift: var(--strip-offset) }
+      & #playback { left: calc(50% + var(--strip-shift)) }
+      & #film-cast { left: calc(50% - var(--strip-shift)) }
+    }
+  }
+  /* At the same breakpoint as the recovery pad, move the cast list
+     above the strip and fit the remaining gap below the health bar. */
+  @media (max-width: 680px) {
+    .app-shell[data-follow] #observed-casts { bottom: calc(var(--edge-bottom) + 55px) }
+  }
+  @media (max-width: 680px) and (max-height: 355px) {
+    .app-shell[data-follow] #observed-casts li { height: 16px }
+    .app-shell[data-follow] #observed-casts li:nth-last-child(n+4) { display: none }
+  }
+  @media (max-width: 680px) and (max-height: 314px) {
+    .app-shell[data-follow] #observed-casts li:nth-last-child(n+3) { display: none }
   }
   #theater:not([data-paused]) #film-play path:last-child,
   #theater[data-paused] #film-play path:first-child { display: none }

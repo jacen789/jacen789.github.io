@@ -12,6 +12,8 @@ import {
   TEAM_RED,
 } from '../core/constants.js';
 import { contributors } from './contribution.js';
+import { screenSubject, watchingActor } from '../core/director.js';
+import { followArrival } from './world-camera.js';
 import { clamp } from '../core/math.js';
 import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
@@ -49,14 +51,15 @@ export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, v
     growMech(world, ally, assistGrowth + catchUp + (active ? 2 : 0) + (savedAlly ? 1 : 0), 2);
     if (ally.dead) continue;
     refundCasterCd(ally, assistCdRefund);
-    if (ally.id === world.localMechId) world.addPopup(ally.x, ally.y, '助攻', '#7dd3fc', 1, 1);
+    if (watchingActor(world, ally)) world.addPopup(ally.x, ally.y, '助攻', '#7dd3fc', 1, 1);
   }
 }
 
 export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVictimStreak = null) {
   if (!world || !killer) return;
   const isLocal = killer.id === world.localMechId;
-  const isLocalVictim = Boolean(victim && victim.id === world.localMechId);
+  const killerName = world.cinema ? killer.skin?.name || killer.name : killer.name;
+  const victimName = world.cinema ? victim?.skin?.name || victim?.name : victim?.name;
   const isPvp = Boolean(victim && victim.kind !== 'bot');
   const killerTeam = killer.team ?? TEAM_BLUE;
   const victimTeam = victim?.team ?? (killerTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE);
@@ -71,7 +74,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     isFirstBlood = true;
     const vx = victim?.x ?? killer.x;
     const vy = victim?.y ?? killer.y;
-    world.showBanner(`首杀 · ${killer.name}`, '#fde047', 2.4);
+    world.showBanner(`首杀 · ${killerName}`, '#fde047', 2.4);
     world.pushNetFx('firstBlood', killer.playerId >= 0 ? killer.playerId : -1, vx, vy, killer.heroIdx ?? 0);
   }
 
@@ -128,7 +131,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     growMech(world, killer, shutdownBounty, 3);
     refundCasterCd(killer, COMBAT_DEPTH_CONFIG?.shutdownCdRefund ?? 1.5, -1);
     healMech(world, killer, COMBAT_DEPTH_CONFIG?.shutdownHeal ?? 22, '#fde047', killer);
-    world.showBanner?.(`${killer.name} 终结 ${victimStreak} 连杀 · 经验 +${shutdownBounty}`, '#fde047', 2.6);
+    world.showBanner?.(`${killerName} 终结 ${victimStreak} 连杀 · 经验 +${shutdownBounty}`, '#fde047', 2.6);
     world.pushSound?.('shutdown');
     world.addMinimapPing?.(victim.x, victim.y, '#fde047', 30, 1.6);
   }
@@ -146,14 +149,14 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   world.cinema?.defeat(killer, victim, badge);
   recordDefeat(world, victim, killer, {}, badge);
   world.pushKillFeed?.({
-    killerName: killer.name || '神兽',
+    killerName: killerName || '神兽',
     killerTeam,
-    victimName: victim?.name || '敌方',
+    victimName: victimName || '敌方',
     victimTeam,
     streak: activeCombo,
     firstBlood: isFirstBlood,
     shutdown: victimStreak >= shutdownMin ? victimStreak : 0,
-    isLocalInvolved: isLocal || isLocalVictim,
+    isLocalInvolved: watchingActor(world, killer) || Boolean(victim && watchingActor(world, victim)),
   });
 
   const kTier = getMechTier(killer);
@@ -219,9 +222,8 @@ export function respawnHumanMech(world, mech) {
   if (!world || !mech) return;
   const pt = getFountainSpawnPoint(mech.team, 0, [...world.mechs, ...world.pendingSpawns]);
   restoreAt(world, mech, pt);
-  if (mech.id === world.localMechId) {
+  if (followArrival(world, mech)) {
     world.setCameraPeek?.(null);
-    world.snapCameraToLocal?.();
     const msg = mech.autoFollow ? '已复生 · 继续跟队' : '已复生 · 从泉水出发';
     world.showBanner?.(msg, '#38bdf8', 1.8);
   }
@@ -378,7 +380,7 @@ export function handleMechDeath(world, victim, killerId, reason = '被击杀', m
   const deathY = victim.y;
   const killer = killerId ? world.getMechById(killerId) : null;
   const victimStreak = victim.streak || 0;
-  victim.deathKillerName = killer?.name || '';
+  victim.deathKillerName = (world.cinema && killer?.skin?.name) || killer?.name || '';
   victim.deathReason = reason || '';
   victim.deathBreakdown = deathRecap(victim.dmgRec, world.simTime || 0);
 
@@ -391,10 +393,11 @@ export function handleMechDeath(world, victim, killerId, reason = '被击杀', m
     world.duelStats[victim.playerId].comboTimer = 0;
   }
 
-  world.addGroundDecal?.(deathX, deathY, 34, 'scorch', teamPalette(victim.team, world.getLocalMech?.()?.team).color, 9.0);
+  const subject = screenSubject(world);
+  world.addGroundDecal?.(deathX, deathY, 34, 'scorch', teamPalette(victim.team, subject?.team).color, 9.0);
   world.spawnBurst(deathX, deathY, RAINBOW, victim.kind === 'bot' ? 16 : 18);
-  const ringMax = killer?.id === world.localMechId ? 128 : 110;
-  const ringCol = killer?.id === world.localMechId ? '#fde047' : '#94a3b8';
+  const ringMax = killer && killer === subject ? 128 : 110;
+  const ringCol = killer && killer === subject ? '#fde047' : '#94a3b8';
   if (typeof world.addShockwave === 'function') {
     world.addShockwave(deathX, deathY, ringMax, ringCol, 'ring', { radius: 10, alpha: 0.9 });
   } else {

@@ -51,8 +51,7 @@ export function timeLeft(seconds) {
   return seconds >= 10 ? String(Math.ceil(seconds)) : (Math.ceil(seconds * 10) / 10).toFixed(1);
 }
 
-export function visibleStatuses(world) {
-  const local = world.getLocalMech();
+export function visibleStatuses(world, local = world.getLocalMech()) {
   const rows = [];
   if (!local) return rows;
   for (const unit of world.mechs) {

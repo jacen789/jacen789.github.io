@@ -21,7 +21,8 @@ export function minimapGround(ctrl, click, pad = 0) {
   if (!click || !(box?.w > 0 && box.h > 0)) return null;
   const x = click.screenX - box.x, y = click.screenY - box.y;
   if (x < -pad || y < -pad || x > box.w + pad || y > box.h + pad) return null;
-  return teamPoint(clamp(x / box.w, 0, 1) * WORLD_W, clamp(y / box.h, 0, 1) * WORLD_H, ctrl.getLocalMech?.()?.team);
+  return teamPoint(clamp(x / box.w, 0, 1) * WORLD_W, clamp(y / box.h, 0, 1) * WORLD_H,
+    ctrl.getCamera?.()?.team ?? ctrl.getLocalMech?.()?.team);
 }
 
 function pointerOrder(ctrl, x, y, select = true) {

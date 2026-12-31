@@ -2,7 +2,7 @@ import { IMPACT } from '../core/pilot-impact.js';
 import { isFieldCue, visibleCue } from '../core/field-cues.js';
 import { projectGround } from '../core/valley.js';
 import { ValleyRecordings, routeEffect } from './valley-recordings.js';
-import { audience } from '../core/director.js';
+import { directorView } from '../core/director.js';
 import { listenPoint, scorePhase, ValleySound } from './valley-sound.js';
 import { Synth } from '../../../../shared/synth.js';
 import { clamp } from '../../../../shared/app-kit.js';
@@ -364,7 +364,7 @@ export class SoundEngine extends Synth {
       if (!isFieldCue(arc) || arc.maxLife - arc.life > (impact ? .25 : .2)) continue;
       if (!memory && this._heardBeats.has(arc)) continue;
       if (!memory) this._heardBeats.add(arc);
-      if (!effects || !memory && !audience(world) && !visibleCue(world, side, arc)) continue;
+      if (!effects || !memory && !directorView(world) && !visibleCue(world, side, arc)) continue;
       // Network refreshes and interpolated snapshots reuse the same
       // footprint. Do not replay it after a pause, mute or slow motion.
       const stamp = world.simTime + arc.life;
@@ -382,7 +382,7 @@ export class SoundEngine extends Synth {
 
   listenToValley(world, renderer) {
     const final = world?.finale && !world.duelMode;
-    const slow = final || world?.presentation === 'memory' && world.slow || world?.cinema && audience(world)?.slow > 0;
+    const slow = final || world?.presentation === 'memory' && world.slow || world?.cinema && directorView(world)?.slow > 0;
     this.slowMotion(!!slow && !renderer?._reducedMotion);
     if (final) return;
     const pilot = listenPoint(world, world?.getLocalMech(), this._ear);

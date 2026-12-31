@@ -1,4 +1,5 @@
-import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
+import { IMPACT, markImpact, canShowHitNumber, witnessed } from '../core/pilot-impact.js';
+import { screenSubject, watchingActor } from '../core/director.js';
 import { growPlants } from './vegetation.js';
 import { advanceFieldImpulse } from './impulse.js';
 import { creditBoss, creditDamage, creditFang } from './contribution.js';
@@ -106,7 +107,7 @@ function grantWildReward(world, unit, camp, team) {
   } else {
     unit.redBuffTimer = WILD_BLESSING_SECONDS;
   }
-  if (unit.id === world.localMechId) showWildReward(world, unit, wing);
+  if (watchingActor(world, unit)) showWildReward(world, unit, wing);
 }
 
 function takeFang(world, camp) {
@@ -152,11 +153,11 @@ export function showBossEvent(world, camp, { phase, team, enraged }) {
     world.addMinimapPing?.(camp.x, camp.y, camp.color, 34, 1.8);
     world.showBanner?.(`${enraged ? '狂怒' : ''}${camp.name}已现身`, camp.accent, 2.2);
   } else if (phase === 'claim') {
-    const winner = teamPalette(team, world.getLocalMech?.()?.team);
+    const winner = teamPalette(team, screenSubject(world)?.team);
     const effect = camp.kind === 'tyrant' ? '全队加速增伤' : '进金圈夺牙';
     world.showBanner?.(`${winner.name}击败${camp.name} · ${effect}`, winner.light, 2.4);
   } else if (phase === 'fang') {
-    const side = teamPalette(team, world.getLocalMech?.()?.team);
+    const side = teamPalette(team, screenSubject(world)?.team);
     world.spawnBurst?.(camp.x, camp.y, '#ffd268', 18);
     world.pushSound?.('pickup');
     world.showBanner?.(side.name + '夺牙 · 近处小兵攻城翻倍', side.light, 2.6);
@@ -193,7 +194,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     const contact = witnessed(world, attacker, camp);
     if (opts.dmgSource === 'basic') drainLife(world, attacker, camp, dmg, contact);
     if (contact) markImpact(world, attacker, camp.hp <= 0 ? IMPACT.CLEAR : IMPACT.HIT);
-    if (attacker.id === world.localMechId && contact) {
+    if (canShowHitNumber(world, attacker, camp, contact)) {
       world.addPopup?.(
         camp.x + (Math.random() - 0.5) * 14,
         camp.y - (camp.r || 28) - 10,

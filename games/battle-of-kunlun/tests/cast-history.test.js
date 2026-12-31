@@ -53,6 +53,9 @@ test('the tactical strip follows an opposing beast only during a screening', () 
   assert.equal(observedCasts(world, rival)[0].slot, -1);
   assert.equal(observedCasts(world, actor), null);
   assert.ok(!actor.recentCasts);
+  world.state = 'paused';
+  assert.equal(observedCasts(world, rival)[0].slot, -1);
+  world.state = 'playing';
   world.cinema = null;
   assert.equal(observedCasts(world, rival), null);
   world.duelMode = true;

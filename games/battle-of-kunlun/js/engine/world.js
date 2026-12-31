@@ -396,7 +396,7 @@ export class SimulationWorld {
 
   _resetMatchState(withArena = true) {
     this.rosterPool = HERO_ROSTER;
-    this.cinema = this.finale = null;
+    this.cinema = this.finale = this.reportSubject = null;
     this.pendingReport = false;
     this.ai.reset();
     this.simTime = 0;

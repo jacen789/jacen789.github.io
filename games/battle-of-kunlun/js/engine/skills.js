@@ -1,6 +1,6 @@
 import { recordCast } from './cast-history.js';
 import { recordNote } from '../core/battle-log.js';
-import { audience } from '../core/director.js';
+import { audience, heardInTheater } from '../core/director.js';
 import { enterCombat, hiddenFrom } from '../core/team-sight.js';
 import { sendArc } from './world-vfx.js';
 import { fitToArena } from '../core/footing.js';
@@ -91,7 +91,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
     const observer = world.getLocalMech?.();
     const enemy = 1 - mech.team;
     if (watching) {
-      world.pushSound?.('fieldCast', { skill: skillId, slot: s, x: mech.x, y: mech.y });
+      if (heardInTheater(world, mech)) world.pushSound?.('fieldCast', { skill: skillId, slot: s, x: mech.x, y: mech.y });
     } else if ((world.duelMode || observer?.team === enemy) && !hiddenFrom(world, mech, enemy)) {
       const { x, y, team, heroIdx } = mech;
       if (observer?.team === enemy) world.pushSound?.('enemyUlt', { skill: skillId, x, y });
@@ -114,7 +114,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null, aimDis
   mech.skillCooldowns[s] = skillCooldown(skillDef, mech);
   mech.recallTimer = 0;
   enterCombat(mech);
-  if (watching) world.pushSound?.('fieldCast', { skill: mech.ownSkill, slot: s, x: mech.x, y: mech.y });
+  if (watching && heardInTheater(world, mech)) world.pushSound?.('fieldCast', { skill: mech.ownSkill, slot: s, x: mech.x, y: mech.y });
   executeTacticalSkill(world, mech, skillDef, aimAngle, aimDistance);
   recordCast(world, mech, s);
   mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;

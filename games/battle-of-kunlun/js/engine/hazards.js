@@ -1,3 +1,4 @@
+import { followArrival } from './world-camera.js';
 import {
   ARENA_OBSTACLES,
   HEAD_R,
@@ -407,9 +408,8 @@ export function tryPortal(world, mech, expectedId) {
   mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, SKILL_CONFIG.portalProtect);
   mech.recallTimer = 0;
   resetPositionTrail(mech);
-  if (mech.id === world.localMechId) {
-    mech.following = mech.autoFollow = false;
-    world.snapCameraToLocal();
+  if (mech.id === world.localMechId) mech.following = mech.autoFollow = false;
+  if (followArrival(world, mech)) {
     world.pushShake(5, 0.16);
     world.pushSound('warp');
     world.pushVibrate(18);

@@ -3074,7 +3074,28 @@ def check_cinema(browser, base):
             assert len({role for team, hero, role in seats if team == side}) == 5, seats
         name = page.evaluate(APP + '.world.getLocalMech().skin.name')
         assert page.locator('#film-take').text_content() == '接管' + name
+        assert page.evaluate(APP + '.world.cinema.followHero === ' + APP + '.world.getLocalMech().heroIdx')
         return ids
+
+    def check_follow(name):
+        assert page.locator('#film-director').text_content() == '跟' + name
+        assert page.locator('#film-take').text_content() == '接管' + name
+        assert page.locator('#hud-mech-name').inner_text() == name
+        assert page.locator('#mobile-right').is_visible() and not page.locator('#joy-pad').is_visible()
+        assert page.evaluate("""name => {
+            const {world: w, renderer: r, theater} = window.__BATTLE_OF_KUNLUN__;
+            const actor = w.mechs.find(m => m.skin.name === name);
+            const strip = document.querySelector('#playback').getBoundingClientRect();
+            const log = document.querySelector('#observed-casts').getBoundingClientRect();
+            const hp = document.querySelector('#hud-hero-bar').getBoundingClientRect();
+            const clear = b => b.left >= strip.right || b.right <= strip.left || b.bottom <= strip.top;
+            const pads = ['skill-1','skill-2','phase','attack','recover'].map(id => document.getElementById('btn-' + id));
+            return w.aiEnabled && !w.cinema.automatic && w.cinema.followHero === actor.heroIdx &&
+              (w._camAlly ?? w.getLocalMech().heroIdx) === actor.heroIdx &&
+              r.camera.team === actor.team && theater.reel.team === actor.team &&
+              (!log.width || (log.top >= hp.bottom && clear(log))) &&
+              pads.every(p => p.disabled && p.offsetWidth && clear(p.getBoundingClientRect()));
+        }""", name), name
 
     try:
         page.goto(base + GAME + '?demo=1')
@@ -3096,13 +3117,29 @@ def check_cinema(browser, base):
         rival = page.locator('#film-cast button').nth(5)
         name = rival.text_content()
         pick = '#film-cast [data-hero="' + rival.get_attribute('data-hero') + '"]'
+        page.evaluate("""name => {
+            const w = window.__BATTLE_OF_KUNLUN__.world;
+            const actor = w.mechs.find(m => m.skin.name === name);
+            actor.skillCooldowns = [2.32, 4.1, 12.6];
+            actor.recoverCd = 6.4;
+            actor.recentCasts = [-1, 2, 1, 0].map(slot => ({slot, count: 1, at: w.simTime}));
+            w.teamKills[actor.team] = 3;
+        }""", name)
         press(page, pick, True)
-        assert page.locator('#film-director').text_content() == '跟' + name
-        assert page.locator('#film-take').text_content() == '接管' + name
-        assert page.locator('#hud-mech-name').text_content() == name
+        for width, height in [(480, 270), (667, 375), (844, 390)]:
+            resize(page, width, height)
+            check_follow(name)
+        assert page.locator('#hud-team-score').text_content() == '3 : 0'
+        assert [page.locator('#' + key + '-status').text_content() for key in
+                ('skill1', 'skill2', 'phase', 'recover')] == ['2.4s', '5s', '13s', '7s']
+        assert page.locator('#skill1-title').text_content() in page.locator('#observed-casts').inner_text()
         assert page.evaluate(APP + '.world.getLocalMech().skin.name') == pilot
         assert page.evaluate(APP + '.world.state') == 'paused'
         press(page, '#film-director', True)
+        assert not page.locator('#mobile-right').is_visible()
+        assert page.locator('.app-shell').get_attribute('data-film') == 'pure'
+        assert name in page.locator('#film-director').get_attribute('aria-label')
+        page.evaluate(APP + '.world.teamKills.fill(0)')
         press(page, '#film-speed', True)
         assert page.evaluate(APP + '.world.cinema.rate') == 2
         assert page.evaluate(APP + '.world.simTime') == pause_at
@@ -3111,18 +3148,17 @@ def check_cinema(browser, base):
         press(page, '#film-mode', True)
         assert page.locator('#hud-strip').is_visible()
         press(page, '#film-director', True)
-        assert page.locator('#film-director').text_content() == '跟' + pilot
+        check_follow(name)
+        page.keyboard.press('Space')
+        check_follow(name)
         page.keyboard.press('Tab')
-        page.wait_for_function(APP + '.world._camAlly != null')
         assert not page.evaluate(APP + '.world.cinema.automatic')
-        page.wait_for_function('''() => {
-            const w = window.__BATTLE_OF_KUNLUN__.world;
-            const target = w.mechs.find(m => m.heroIdx === w._camAlly);
-            return target && document.querySelector('#film-director').textContent === '跟' + target.skin.name &&
-              document.querySelector('#film-take').textContent === '接管' + target.skin.name;
-        }''')
-        press(page, '#film-mode', True)
+        next_name = page.locator('#film-take').text_content()[2:]
+        assert next_name != name
+        check_follow(next_name)
         press(page, '#film-director', True)
+        assert page.locator('.app-shell').get_attribute('data-film') == 'tactical'
+        press(page, '#film-mode', True)
         assert page.locator('#film-take').text_content() == '接管' + pilot
         # Advance only presentation time to check inactivity, not an entire match.
         assert page.evaluate("""() => {
@@ -3155,7 +3191,13 @@ def check_cinema(browser, base):
         press(page, '#film-choose', True)
         press(page, pick, True)
         old_side = page.evaluate(APP + '.world.getLocalMech().team')
+        check_follow(name)
+        box = visible_box(page, '#btn-skill-1')
+        page.touchscreen.tap(box['x'] + box['width']/2, box['y'] + box['height']/2)
+        assert page.evaluate(APP + '.world.aiEnabled')
+        assert page.evaluate(APP + '.renderer.camera.team') == 1 - old_side
         press(page, '#film-take', True)
+        assert page.locator('#btn-skill-1').is_enabled()
         assert page.evaluate(APP + '.world.getLocalMech().skin.name') == name
         assert page.evaluate(APP + '.renderer.camera.team') == 1 - old_side
         assert page.evaluate(APP + '.theater.reel !== window.watchingReel')
@@ -3405,7 +3447,7 @@ def check_cinema(browser, base):
         press(page, '#btn-ai', True)
         assert not page.locator('#overlay-pause').is_visible()
         assert page.locator('#film-play').get_attribute('aria-label') == '播放'
-        assert page.locator('#film-director').text_content() == '跟' + target_name
+        check_follow(target_name)
         assert page.locator('.app-shell').get_attribute('data-film') == 'tactical'
         assert page.evaluate(APP + '.world.cinema.rate') == 2
         press(page, '#film-choose', True)
@@ -3417,7 +3459,19 @@ def check_cinema(browser, base):
         assert page.evaluate(APP + '.world.simTime') == before
         assert page.evaluate(APP + '.world.getLocalMech() === window.lastSeat && window.lastSeat.aiAuto')
         assert page.evaluate('window.lastSeat.respawnTimer') == 8.5
-        assert page.locator('#film-take').text_content() == '接管' + other_name
+        check_follow(other_name)
+        # The director keeps a different control seat. Neither a detour
+        # through that seat nor a camera cut should erase the last subject.
+        press(page, '#film-director', True)
+        assert page.locator('#film-take').text_content() == '接管' + target_name
+        press(page, '#film-take', True)
+        assert page.evaluate(APP + '.world.getLocalMech() === window.lastSeat')
+        page.keyboard.press('t')
+        check_follow(other_name)
+        press(page, '#film-director', True)
+        press(page, '#film-director', True)
+        check_follow(other_name)
+        assert page.evaluate(APP + '.world.getLocalMech() === window.lastSeat && window.lastSeat.aiAuto')
         press(page, '#film-take', True)
         assert page.evaluate(APP + '.world.getLocalMech().skin.name') == other_name
         assert page.evaluate("""() => {

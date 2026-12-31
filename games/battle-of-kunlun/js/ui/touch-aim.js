@@ -14,7 +14,7 @@ export function bindInstantActionPad(ctrl, btnEl, onTrigger) {
   ctrl._resetters.push(() => release());
 
   ctrl._listen(padTarget, 'pointerdown', (e) => {
-    if (ctrl.getState() !== 'playing') return;
+    if (btnEl.disabled || ctrl.getState() !== 'playing') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePtrId !== null) return;
     e.preventDefault();
@@ -236,7 +236,7 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
 
   // Native & synthetic TouchEvent support (100% multi-touch safe while steering joystick)
   ctrl._listen(padTarget, 'touchstart', (e) => {
-    if (ctrl.getState() !== 'playing' || activeTouchId !== null || activePtrId !== null) return;
+    if (btnEl.disabled || ctrl.getState() !== 'playing' || activeTouchId !== null || activePtrId !== null) return;
     const t = e.changedTouches?.[0];
     if (!t) return;
     e.preventDefault();
@@ -288,7 +288,7 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
 
   // PointerEvent support (desktop mouse drag-to-aim & non-touch fallback)
   ctrl._listen(padTarget, 'pointerdown', (e) => {
-    if (ctrl.getState() !== 'playing') return;
+    if (btnEl.disabled || ctrl.getState() !== 'playing') return;
     if (e.pointerType === 'touch' && activeTouchId !== null) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePtrId !== null || activeTouchId !== null) return;

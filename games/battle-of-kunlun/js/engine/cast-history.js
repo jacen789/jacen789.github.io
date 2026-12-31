@@ -1,14 +1,7 @@
-import { audience } from '../core/director.js';
+import { audience, watchingActor } from '../core/director.js';
 
 export const CAST_GAP = 1.45;
 export const CAST_WINDOW = 3.6;
-
-// The screening's information strip follows the camera. Neither a normal
-// death camera nor an autopilot grants access to another pilot's inputs.
-export function watchingActor(world, actor) {
-  return world._camAlly != null && audience(world)
-    ? actor.heroIdx === world._camAlly : actor.id === world.localMechId;
-}
 
 // The same commit point drives a player's practice attempt and an
 // observer's short log. A plan, buffered input or cooldown is not a cast.
@@ -31,8 +24,8 @@ export function recordCast(world, actor, slot) {
 }
 
 export function observedCasts(world, actor) {
-  if (!world.aiEnabled || world.duelMode || world.practice || world.state !== 'playing' ||
-      !actor || actor.dead || !watchingActor(world, actor)) return null;
+  if (!world.aiEnabled || world.duelMode || world.practice || !actor || actor.dead || !watchingActor(world, actor)) return null;
+  if (world.state !== 'playing' && !(world.state === 'paused' && audience(world)?.automatic === false)) return null;
   const chain = actor.recentCasts;
   if (!chain) return null;
   const age = world.simTime - chain.at(-1).at;

@@ -1,9 +1,10 @@
-import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
+import { IMPACT, markImpact, canShowHitNumber, witnessed } from '../core/pilot-impact.js';
 import { recordDamage } from '../core/death-recap.js';
 import { creditDamage, creditGuard } from './contribution.js';
 import { drainLife } from './lifesteal.js';
 import { heroDamage, softenFocus } from './hero-combat.js';
 import { recordNote } from '../core/battle-log.js';
+import { heardInTheater, watchingActor } from '../core/director.js';
 import { enterCombat } from '../core/team-sight.js';
 import { emitShockwave } from './world-vfx.js';
 import {
@@ -276,7 +277,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   // before the hit, even if a life-saving blessing fires afterwards.
   const credited = Math.min(dmg, Math.max(0, before));
   recordDamage(target, dmgSimNow, credited, attacker, opts);
-  if (world?.cinema && !world.duelMode && credited >= 24) {
+  if (world?.cinema && credited >= 24 && heardInTheater(world, target)) {
     world.pushSound?.('fieldImpact', { x: target.x, y: target.y });
   }
 
@@ -329,9 +330,12 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   const heavy = dmg >= 28 || Boolean(opts.empowered) || Boolean(opts.spellblade);
   if (contact) markImpact(world, attacker, heavy || target.hp <= 0 ? IMPACT.HEAVY :
     opts.dmgSource === 'basic' && currentBasicAttack(attacker).melee ? IMPACT.CUT : IMPACT.HIT);
-  if (world && (isLocalTarget || (isLocalAttacker && contact))) {
-    if (isLocalTarget) world.pushSound(heavy ? 'hitHeavy' : 'hit');
-    const popCol = isLocalTarget
+  // Damage credit, assistance and hit stop belong to the actual pilot.
+  // Only the floating numbers change ownership with the camera.
+  const taken = world && watchingActor(world, target);
+  if (world && (taken || canShowHitNumber(world, attacker, target, contact))) {
+    if (taken) world.pushSound(heavy ? 'hitHeavy' : 'hit');
+    const popCol = taken
       ? '#fda4af'
       : (opts.spellblade ? '#fde047' : opts.ambush ? '#7dd3fc' : opts.empowered ? (opts.color || '#f59e0b') : (opts.color || '#fde047'));
     world.addPopup(
@@ -341,15 +345,13 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
       popCol,
       heavy || target.hp <= 0 ? 1.24 : 1.0,
       0.82,
-      { channel: isLocalTarget ? 'taken' : 'dealt', targetId: target.id, amount: -dmg,
+      { channel: taken ? 'taken' : 'dealt', targetId: target.id, amount: -dmg,
         vx: (Math.random() - .5) * 33, vy: heavy ? -108 : -86, gravity: 93 }
     );
-    if (isLocalAttacker && attacker) {
-      if (heavy || target.hp <= 0) {
-        world.pushCameraPunch?.(target.x - attacker.x, target.y - attacker.y, target.hp <= 0 ? 10 : 6);
-        world.triggerHitStop?.(target.hp <= 0 ? 0.036 : 0.024);
-      }
-    }
+  }
+  if (isLocalAttacker && attacker && (isLocalTarget || contact) && (heavy || target.hp <= 0)) {
+    world.pushCameraPunch?.(target.x - attacker.x, target.y - attacker.y, target.hp <= 0 ? 10 : 6);
+    world.triggerHitStop?.(target.hp <= 0 ? 0.036 : 0.024);
   }
   if (world && isLocalTarget) {
     world.protectPilot?.(target);

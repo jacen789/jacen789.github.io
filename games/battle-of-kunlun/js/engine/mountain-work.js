@@ -1,3 +1,4 @@
+import { directorView, screenSubject } from '../core/director.js';
 import { publishField } from '../core/field-events.js';
 import { MOUNTAIN_PASSES, blocksRepair, seamAt, setOpenPasses } from '../core/mountain-passes.js';
 import { wetSeam } from '../core/art-targets.js';
@@ -22,13 +23,13 @@ function occupied(world, pass) {
 export function updatePasses(world, mask, live = true) {
   const changed = (world.openPasses || 0) ^ mask;
   if (!changed) return;
-  const team = live && world.state === 'playing' ? world.getLocalMech?.()?.team : null;
+  const team = live && world.state === 'playing' ? screenSubject(world)?.team : null;
   const announce = (pass, open) => {
     if (team == null) return;
     if (!world.hasSight?.(team, pass)) {
       // Only the cinema can hear the distant breach. Never leave a
       // full-field minimap ping behind for a subsequent takeover.
-      if (world.cinema && open && !world.duelMode) world.pushSound?.('mountainBreak', { x: pass.x, y: pass.y });
+      if (open && directorView(world)) world.pushSound?.('mountainBreak', { x: pass.x, y: pass.y });
       return;
     }
     if (open) world.pushSound?.('mountainBreak', { x: pass.x, y: pass.y });

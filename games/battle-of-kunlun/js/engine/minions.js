@@ -1,4 +1,5 @@
 import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
+import { screenSubject } from '../core/director.js';
 import { walkingStride } from '../core/water-surface.js';
 import { windReach } from '../core/river-weather.js';
 import { enterCombat, hiddenInAir } from '../core/team-sight.js';
@@ -243,7 +244,7 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
   }
   unit.alive = unit.hp > 0;
   if (!unit.alive) {
-    world.spawnBurst?.(unit.x, unit.y, teamPalette(unit.team, world.getLocalMech?.()?.team).color, 7, 1);
+    world.spawnBurst?.(unit.x, unit.y, teamPalette(unit.team, screenSubject(world)?.team).color, 7, 1);
     // Count the last hit even at long range. Passing behind the jungle
     // wall should not siphon the neighbouring lane's experience.
     const allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
@@ -374,7 +375,7 @@ function throwLaneStone(world, unit, target) {
   world.barrageArrows.push({
     owner: unit.id, ownerIdx: STONE_SOURCE, ownerTeam: unit.team, lane: unit.lane, origin: { x: unit.x, y: unit.y },
     x: unit.x, y: unit.y, angle, dirX: Math.cos(angle), dirY: Math.sin(angle),
-    style: 'stone', color: teamPalette(unit.team, world.getLocalMech?.()?.team).color,
+    style: 'stone', color: teamPalette(unit.team, screenSubject(world)?.team).color,
     speed, dist: 0, maxRange: windReach(world.weather, unit, angle, Math.min(minionReach(unit), Math.hypot(dx, dy))), radius: 7,
     dmg: 5, empowered: ledByFang(unit, world.mechs),
   });

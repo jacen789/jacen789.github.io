@@ -1,5 +1,5 @@
 import { observedGrowth } from '../core/reeds.js';
-import { audience } from '../core/director.js';
+import { audience, screenSubject } from '../core/director.js';
 import { knownGround, threatens, visibleTrail, visibleZone } from '../core/observations.js';
 import { hiddenFrom, seesOffering } from '../core/team-sight.js';
 
@@ -23,17 +23,21 @@ function obscuredTower(s) {
 }
 
 export function observedField(world, team, subject) {
-  if (audience(world)) {
-    return { ...world, localMechId: subject?.id ?? world.localMechId,
+  const film = audience(world);
+  if (film?.automatic) {
+    return { ...world,
       isMechStealthedFrom: () => false, getOwnerTeam: id => world.getOwnerTeam(id) };
   }
   if (!world.hasSight || world.practice?.scene === 'river') return world;
+  const focus = film && (subject ?? screenSubject(world));
+  if (focus) team = focus.team;
   const seen = p => world.hasSight(team, p);
   const known = p => knownGround(world, team, p);
   const warning = p => known(p) || threatens(world, team, p);
   const line = s => visibleTrail(world, team, s);
   const out = {
     ...world,
+    localMechId: focus?.id ?? world.localMechId,
     teamSignals: undefined,
     foliage: observedGrowth(world, team),
     mechs: world.mechs.filter(m => m.team === team || (!m.dead && !hiddenFrom(world, m, team))),

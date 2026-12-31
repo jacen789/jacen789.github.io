@@ -2,6 +2,7 @@ import { AI_READY_HP_RATIO, ARENA_FOUNTAINS, SKILL_CONFIG } from '../core/consta
 import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { resetPositionTrail } from './unit-motion.js';
+import { followArrival } from './world-camera.js';
 
 export function inHomeSpring(unit) {
   const f = ARENA_FOUNTAINS[unit.team];
@@ -67,8 +68,5 @@ export function stepRecall(world, unit, dt) {
   settleFooting(world, unit);
   resetPositionTrail(unit);
   world.spawnBurst(unit.x, unit.y, '#baf6ee', 6, .85, { shape: 'shard' });
-  if (unit.id === world.localMechId) {
-    world.snapCameraToLocal();
-    world.pushSound('warp');
-  }
+  if (followArrival(world, unit)) world.pushSound('warp');
 }
