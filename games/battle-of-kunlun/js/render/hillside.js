@@ -70,17 +70,23 @@ function shadeMask(rain) {
   return image;
 }
 
-function project(ctx, ridge, tilt, rain, opacity) {
+function project(ctx, ridge, tilt, rain, opacity, inView) {
   if (!(opacity >= .01)) return;
-  const mask = shadeMask(rain);
-  if (!mask) return;
   const w = ridge.wall;
   const d = ridge.depth * (rain ? RAIN_REACH : shadowLength(tilt)) * Math.SQRT1_2 * Math.sign(w.y - w.x);
   const across = Math.sign(ridge.du + tilt * ridge.dv) * w.r * (rain ? RAIN_BREADTH : SOLAR_BREADTH);
+  // Cull the actual tilted shadow, including its far end when the
+  // rock itself is offscreen. Leave room for the camera's impact shake.
+  const ux = w.x2 - w.x1 + 2 * across, uy = w.y2 - w.y1 + 2 * across;
+  const vx = d * (tilt + 1), vy = d * (tilt - 1);
+  const x = w.x1 - across, y = w.y1 - across;
+  if (!inView(x + (ux + vx) / 2, y + (uy + vy) / 2,
+    (Math.abs(ux) + Math.abs(vx)) / 2 + 24, (Math.abs(uy) + Math.abs(vy)) / 2 + 24)) return;
+  const mask = shadeMask(rain);
+  if (!mask) return;
   ctx.save();
   ctx.globalAlpha *= opacity;
-  ctx.transform(w.x2 - w.x1 + 2 * across, w.y2 - w.y1 + 2 * across,
-    d * (tilt + 1), d * (tilt - 1), w.x1 - across, w.y1 - across);
+  ctx.transform(ux, uy, vx, vy, x, y);
   ctx.drawImage(mask, 0, 0, 1, 1);
   ctx.restore();
 }
@@ -91,8 +97,8 @@ export function drawHillsides(ctx, sky, view) {
   const light = .36 * (1 - (sky.night || 0)) * (1 - rain);
   for (const ridge of SKY_RIDGES) {
     if (!view.inView(ridge.wall.x, ridge.wall.y, 530)) continue;
-    project(ctx, ridge, sky.sunTilt || 0, false, light);
-    project(ctx, ridge, 0, true, rain * .17);
+    project(ctx, ridge, sky.sunTilt || 0, false, light, view.inView);
+    project(ctx, ridge, 0, true, rain * .17, view.inView);
   }
   for (const f of DEPOSITS) {
     if (!view.inView(f.x, f.y, f.bound)) continue;

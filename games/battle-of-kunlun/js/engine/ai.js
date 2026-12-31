@@ -29,7 +29,6 @@ import { findNavNextWaypoint } from '../core/nav-graph.js';
 import { collectLocalThreats, createThreatScratch, shelterAhead } from './ai-perception.js';
 import {
   computePredictiveAim,
-  evalPointPenalty,
   evaluateSkills,
   pickBestAngle,
   nearLiveGun,
@@ -166,6 +165,22 @@ export function botDifficulty(world, mech) {
   return mech.team === friendly ? 'standard' : world.difficulty;
 }
 
+function readySlots(mech) {
+  const cd = mech.skillCooldowns;
+  return (cd[0] <= 0 ? 1 : 0) | (cd[1] <= 0 ? 2 : 0) | (cd[2] <= 0 ? 4 : 0);
+}
+
+function nearEnemyGate(world, mech) {
+  // A defender crossing the ring or the last guard falling can reverse
+  // a siege decision even while the next shot is still cooling down.
+  for (const s of world.structures || []) {
+    if (s.destroyed || s.team === mech.team) continue;
+    if (s.lockedTargetId === mech.id ||
+        (s.x - mech.x) ** 2 + (s.y - mech.y) ** 2 <= (s.attackRange + BEAST_SPACING) ** 2) return true;
+  }
+  return false;
+}
+
 export class ArenaAI {
   constructor(random = Math.random) {
     this.random = random;
@@ -220,11 +235,6 @@ export class ArenaAI {
     return collectLocalThreats(this._threatScratch, snapshot, self, hx, hy, maxRange, expert);
   }
 
-  _pointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats) {
-    evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats, this._penScratch);
-    return { score: this._penScratch.score, dangerHits: this._penScratch.danger };
-  }
-
   _pickBestAngle(hx, hy, curAngle, desiredAngle, worldW, worldH, ignoreHazards, threats, candidateCount = 18, dangerWeight = 1.0, obstacles) {
     return pickBestAngle(
       hx,
@@ -251,22 +261,48 @@ export class ArenaAI {
     return computePredictiveAim(self, target, projSpeed, wallPierce, obstacles);
   }
 
-  decideForMech(world, mech, { recomputeSteer = true } = {}) {
+  decideForMech(world, mech, { recomputeSteer = true, followThrough = false } = {}) {
     if (!mech || mech.dead) {
       return { angle: mech?.angle || 0, boost: false, attack: false, skill1: false, skill2: false, phase: false, attackAim: null, skillAim1: null, skillAim2: null, ultAim: null, target: null, reason: '' };
     }
+    const level = botDifficulty(world, mech);
+    const state = this._getMechState(mech.id);
+    const walk = mech.skillCooldowns && mech.kind === 'bot' && !mech.linkPilot && !world.practice && level !== 'expert';
+    // Between swings only the feet may carry on. Never replay a target,
+    // aim, cast, recall or portal order across a visibility boundary.
+    if (walk && followThrough && state.stride && state.obstacles === world.obstacles &&
+        world.simTime > state.readAt && world.simTime - state.readAt <= 1 / 30 + 1e-8 &&
+        state.signal === world.teamSignals?.[mech.team] && state.hp === mech.hp &&
+        !mech.abilityWindup && !mech.impulse && !mech.dashTimer && !mech.recallTimer &&
+        !mech.returningToSpring && !mech.voltStunTimer &&
+        state.ready === readySlots(mech) && !nearEnemyGate(world, mech)) return state.stride;
+
+    const plan = this._readField(world, mech, state, level, recomputeSteer);
+    // A lure must notice the exact step where the pursuer stops.
+    if (walk && !state.coverRoute && !plan.recall && plan.portal == null) {
+      state.readAt = world.simTime;
+      state.hp = mech.hp;
+      state.signal = world.teamSignals?.[mech.team];
+      state.ready = readySlots(mech);
+      const motion = state.stride ??= {};
+      motion.angle = plan.angle;
+      motion.throttle = plan.throttle;
+      motion.holdRecovery = plan.holdRecovery;
+    } else state.readAt = -Infinity;
+    return plan;
+  }
+
+  _readField(world, mech, botState, opponentLevel, recomputeSteer) {
     const worldW = world.worldW || WORLD_W;
     const worldH = world.worldH || WORLD_H;
     const obstacles = world.obstacles || ARENA_OBSTACLES;
     const isHuman = mech.kind !== 'bot';
-    const opponentLevel = botDifficulty(world, mech);
     if (opponentLevel === 'expert') recomputeSteer = true;
     const stance = isHuman ? (world.aiStance || 'balanced') : 'balanced';
     const sensorRange = isHuman ? 340 : 320;
     const hero = HERO_ROSTER[mech.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
     const role = mech.role || hero?.role || 'mage';
     const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange, opponentLevel === 'expert');
-    const botState = this._getMechState(mech.id);
     if (botState.obstacles !== obstacles) {
       botState.obstacles = obstacles;
       botState.cachedPlan = null;

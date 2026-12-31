@@ -384,3 +384,16 @@ test('accepted host time and exposure bits control the far end of the road on a 
     }
   }
 });
+
+test('a visible hostile echo occupies one footprint and disappears behind the ridge on the next read', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, foe } = position(team);
+    const scratch = createThreatScratch();
+    const echo = { x: 1140, y: 1210, team: foe.team, owner: foe.id };
+    w.decoys = [echo, { ...echo, team, owner: pilot.id }];
+    const visible = () => collectLocalThreats(scratch, w, pilot, pilot.x, pilot.y, 400).echoes;
+    assert.deepEqual(visible(), [echo]);
+    echo.x = 1380;
+    assert.equal(visible().length, 0);
+  }
+});

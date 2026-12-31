@@ -152,25 +152,9 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
       }
     }
 
-    const segs = threats.bodySegs;
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i];
-      const dx = px - s.x;
-      if (dx > softClear || dx < -softClear) continue;
-      const dy = py - s.y;
-      if (dy > softClear || dy < -softClear) continue;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < safeClear2) {
-        score -= 7600 * falloff;
-        dangerHits++;
-      } else if (d2 < softClear2) {
-        score -= (softClear - Math.sqrt(d2)) * 22 * falloff;
-      }
-    }
-
-    const decs = threats.decoySegs;
-    for (let i = 0; i < decs.length; i++) {
-      const ds = decs[i];
+    const echoes = threats.echoes;
+    for (let i = 0; i < echoes.length; i++) {
+      const ds = echoes[i];
       const dx = px - ds.x;
       if (dx > softClear || dx < -softClear) continue;
       const dy = py - ds.y;

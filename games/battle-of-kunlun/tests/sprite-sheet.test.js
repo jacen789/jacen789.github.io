@@ -186,6 +186,43 @@ test('only the pilot warms both poses immediately, and rematches keep just the c
   assert.equal(closed.length, 4);
 });
 
+test('a passing figure decodes only its stride, a returning turn uses its own atlas even after a missing stride', async t => {
+  const { requests, images } = browser(t);
+  const scene = await import('../js/render/sprites.js?encounter');
+  const finish = () => new Promise(resolve => setImmediate(resolve));
+  const painted = [];
+  const ctx = { save() {}, restore() {}, scale() {}, drawImage(image) { painted.push(image.id); } };
+  const encounter = (hero, turn = 1) => scene.drawSunShadow(ctx, hero, 0, 4, 1, 0, turn);
+  const missing = '/art/scarlet-bird.webp';
+  install(t, 'fetch', async file => {
+    const path = file.pathname;
+    requests.push(path);
+    return { ok: !path.endsWith(missing), async blob() { return path; } };
+  });
+  install(t, 'createImageBitmap', async id => ({ id, width: id.includes('/turns/') ? 2160 : 1584 }));
+  install(t, 'Image', class {
+    set src(value) { images.push(value); queueMicrotask(() => this.onerror()); }
+  });
+  encounter(3);
+  encounter(3, -1);
+  encounter(0);
+  await finish();
+  assert.equal(requests.length, 2);
+  assert.ok(!requests.some(p => p.includes('/turns/')));
+  encounter(3, 0);
+  assert.equal(requests.length, 2, 'an expired turn cannot trigger the second download');
+  assert.ok(painted.at(-1).endsWith('/art/five-tails.webp'));
+  encounter(0);
+  encounter(3, -1);
+  await finish();
+  encounter(0);
+  encounter(3);
+  assert.equal(requests.length, 4);
+  assert.ok(painted.at(-2).endsWith('/art/turns/scarlet-bird.webp'));
+  assert.ok(painted.at(-1).endsWith('/art/turns/five-tails.webp'));
+  scene.releaseFigures();
+});
+
 test('terrain chooses a single decode size up front and never resizes during a fight', async t => {
   const { images, native, requests } = browser(t);
   const jobs = [];

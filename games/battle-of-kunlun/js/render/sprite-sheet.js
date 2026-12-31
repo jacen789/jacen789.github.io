@@ -55,6 +55,7 @@ export class SpriteSheet {
     this.decodeSize = decodeSize;
     this.source = null;
     this.pending = null;
+    this.settled = false;
     this.abort = new AbortController();
     if (!deferred) this.prepare();
   }
@@ -64,6 +65,7 @@ export class SpriteSheet {
   prepare() {
     if (!this.pending && !this.abort.signal.aborted && typeof Image !== 'undefined') {
       this.pending = readSheet(this).then(image => {
+        this.settled = true;
         if (!image) return;
         // A decode can finish after a rematch or a return to the menu.
         if (this.abort.signal.aborted) image.close?.();

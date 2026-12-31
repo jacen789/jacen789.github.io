@@ -2816,6 +2816,64 @@ def check_missing_bookmarks(browser, base):
     print('Broken bookmarks, deep links and private URL parameters passed', flush=True)
 
 
+def check_ford_performance(browser, base):
+    """Opt-in full-speed profiling. Keep the same ten fighters, lens and viewport across builds."""
+    page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True,
+                            device_scale_factor=1, service_workers='block')
+    errors = track_failures(page)
+    try:
+        page.add_init_script('''let seed = 209;
+            Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);''')
+        page.goto(base + GAME)
+        page.locator('#btn-start').tap()
+        page.wait_for_function(APP + '?.world?.state === "playing"')
+        page.wait_for_function("performance.getEntriesByType('resource').some(e => e.name.includes('/art/valley.webp'))")
+        page.wait_for_timeout(2400)
+        stats = page.evaluate("""async () => {
+            const {world, renderer} = window.__BATTLE_OF_KUNLUN__;
+            const frame = () => new Promise(requestAnimationFrame);
+            const ranks = [0, 0], times = [], first = [], fight = [];
+            const start = await frame();
+            for (const m of world.mechs) {
+                const offset = (ranks[m.team]++ - 2) * 64;
+                m.x = 1800 + (m.team ? 105 : -105) + offset;
+                m.y = 1800 + (m.team ? -105 : 105) + offset;
+                m.spawnProtectTimer = 0;
+            }
+            world.awaitingPilot = false;
+            world.aiEnabled = true;
+            world._camPeek = { active: true, x: 1800, y: 1800, followX: world.camX, followY: world.camY };
+            world.camX = world.camY = 1800;
+            let previous = start, ten = 0;
+            while (previous - start < 13000) {
+                const now = await frame(), gap = now - previous;
+                times.push(gap);
+                let onScreen = 0;
+                for (const m of renderer._layers.visible) {
+                    if (renderer._viewCtx.inView(m.x, m.y, 0)) onScreen++;
+                }
+                if (onScreen === 10) ten++;
+                if (previous - start < 3500) first.push(gap);
+                else if (onScreen >= 7) fight.push(gap);
+                previous = now;
+            }
+            const sample = gaps => {
+                if (!gaps.length) return null;
+                gaps.sort((a,b) => a - b);
+                const n = gaps.length;
+                return {frames:n, fps:+(n * 1000 / gaps.reduce((a,b) => a+b)).toFixed(1),
+                    p95Ms:Math.round(gaps[Math.floor(n * .95)]), worstMs:Math.round(gaps[n-1]),
+                    stalls:gaps.filter(ms => ms >= 200).length};
+            };
+            return {seats:ranks, ten, total:sample(times), first:sample(first), sustained:sample(fight)};
+        }""")
+        print('Ford', json.dumps(stats), flush=True)
+        assert stats['seats'] == [5, 5] and stats['ten'] and stats['sustained'], stats
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def check_hillsides(browser, base):
     # One unmodified spread bridges two patches in the same shower.
     page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True,
@@ -3382,6 +3440,10 @@ def main():
             select(None, 'site', (check_restricted_browser,) if work else SITE)
         for device in devices:
             select(device, name, cases)
+    # Timings are meaningful only on an idle machine. Keep the probe
+    # out of the parallel release run, and do not pace its paints.
+    if keywords == ['ford_performance']:
+        groups = [(None, (check_ford_performance,))]
     if not groups:
         parser.error('No matching check. Use --list for available checks.')
     if args.list:

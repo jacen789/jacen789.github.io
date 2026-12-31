@@ -90,8 +90,13 @@ export function stepWorldVFX(world, dt) {
     if (world.banner.life <= 0) world.banner = null;
   }
   if (world.shakeTime > 0) world.shakeTime = Math.max(0, world.shakeTime - dt);
-  if (world._camPunchX) world._camPunchX *= Math.exp(-dt * 16);
-  if (world._camPunchY) world._camPunchY *= Math.exp(-dt * 16);
-  if (world._camZoomPunch) world._camZoomPunch *= Math.exp(-dt * 14);
+  if (world._camPunchX || world._camPunchY) {
+    const decay = Math.exp(-dt * 16);
+    world._camPunchX = Math.abs(world._camPunchX) > .01 ? world._camPunchX * decay : 0;
+    world._camPunchY = Math.abs(world._camPunchY) > .01 ? world._camPunchY * decay : 0;
+  }
+  if (world._camZoomPunch) {
+    world._camZoomPunch = world._camZoomPunch > .00001 ? world._camZoomPunch * Math.exp(-dt * 14) : 0;
+  }
   if (world._hitStopTimer > 0) world._hitStopTimer = Math.max(0, world._hitStopTimer - dt);
 }

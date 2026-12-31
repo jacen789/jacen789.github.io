@@ -55,6 +55,54 @@ test('alternating multiplayer initiative gives every bot a fresh course every ot
   }
 });
 
+test('between swings a bot can carry its feet for two ticks without replaying an attack or a hidden target', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const foe = w.startSolo({ heroIdx: 4, team: 1 - team, rosterSeed: 41 });
+    const m = w.mechs.find(u => u.team === team && u.kind === 'bot');
+    w.mechs = [m, foe];
+    Object.assign(m, { x: 1780, y: 1800, spawnProtectTimer: 0, attackCd: .4 });
+    Object.assign(foe, { x: 1850, y: 1800, spawnProtectTimer: 0 });
+    w.simTime = 1;
+    const first = w.ai.decideForMech(w, m);
+    assert.ok(first.attack && first.target);
+    foe.masked = true;
+    const step = () => w.ai.decideForMech(w, m, { followThrough: true });
+    for (let i = 1; i <= 2; i++) {
+      w.simTime = 1 + i / 60;
+      const move = step();
+      assert.equal(move.angle, first.angle);
+      assert.equal(move.throttle, first.throttle);
+      assert.ok(!move.target && !move.attack && !move.skill1 && !move.skill2 && !move.phase);
+    }
+    w.simTime = 1.05;
+    const next = step();
+    assert.ok(next.target && !next.attack);
+    assert.notEqual(next.target.foe?.id, foe.id);
+  }
+});
+
+test('a hit, signal, tower lock, available skill or windup breaks a bot stride immediately', () => {
+  for (const event of ['hit', 'signal', 'tower', 'skill', 'ult', 'wall', 'expert']) {
+    const w = new SimulationWorld();
+    w.startSolo({ heroIdx: 4, team: 0, rosterSeed: 88 });
+    const m = w.mechs.find(u => u.team !== w.preferredTeam && u.kind === 'bot');
+    m.attackCd = .5;
+    m.skillCooldowns[0] = .1;
+    w.simTime = 4;
+    w.ai.decideForMech(w, m);
+    w.simTime += 1 / 60;
+    if (event === 'hit') m.hp--;
+    if (event === 'signal') w.teamSignals[m.team] = { kind: 'retreat', at: 4, expires: 7, x: m.x, y: m.y, units: [m.id] };
+    if (event === 'tower') w.structures.find(s => s.team !== m.team).lockedTargetId = m.id;
+    if (event === 'skill') m.skillCooldowns[0] = 0;
+    if (event === 'ult') m.abilityWindup = .01;
+    if (event === 'wall') w.obstacles = [...w.obstacles];
+    if (event === 'expert') w.difficulty = 'expert';
+    assert.ok(w.ai.decideForMech(w, m, { followThrough: true }).target, event);
+  }
+});
+
 test('all 20 heroes expose valid 3-slot kits and scaling max HP', () => {
   assert.equal(HERO_ROSTER.length, 20);
   for (let idx = 0; idx < HERO_ROSTER.length; idx++) {

@@ -112,7 +112,7 @@ export function clipGround(ctx, view) {
   for (const region of ridgeRegions) {
     const { section, right, bottom } = region;
     const dx = right - section.x, dy = bottom - section.y;
-    if (!view.inView(section.x + dx / 2, section.y + dy / 2, Math.max(dx, dy) / 2 + 28)) continue;
+    if (!view.inView(section.x + dx / 2, section.y + dy / 2, dx / 2 + 28, dy / 2 + 28)) continue;
     const surface = rock(region, view);
     surface.floor ??= contour(section, surface, 0);
     pieces.push(surface.floor.behind);

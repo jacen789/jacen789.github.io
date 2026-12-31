@@ -76,11 +76,11 @@ export class GameRenderer {
     this._viewW = CANVAS_W;
     this._viewH = CANVAS_H;
     this._viewCtx = {
-      inView: (wx, wy, pad = 90) =>
+      inView: (wx, wy, pad = 90, padY = pad) =>
         wx >= this._camLeft - pad &&
         wx <= this._camLeft + this._viewW + pad &&
-        wy >= this._camTop - pad &&
-        wy <= this._camTop + this._viewH + pad,
+        wy >= this._camTop - padY &&
+        wy <= this._camTop + this._viewH + padY,
     };
 
     this._skillAim = null;

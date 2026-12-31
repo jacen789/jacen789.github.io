@@ -318,7 +318,10 @@ function facingRow(angle, half) {
 function figureFrame(id, angle, pose, turn) {
   const sheets = loadFigure(id);
   const beast = Number.isInteger(id);
-  const looking = beast && turn && ready(sheets?.turns);
+  // A first glimpse can be a turn. Don't start two large decodes
+  // per stranger for a single frame. The pilot and demonstrations
+  // still warm both directions up front.
+  const looking = beast && turn && (sheets?.base.settled || sheets?.turns.source) && ready(sheets.turns);
   // During a stride, the full-body fallback must still walk forward.
   // A planted throw may rotate the entire silhouette to show the shot.
   if (turn && !looking && (pose === 0 || pose > 6)) angle += turn * Math.PI / 4;

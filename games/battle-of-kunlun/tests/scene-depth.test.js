@@ -10,6 +10,7 @@ import { MOUNTAIN_PASSES, setOpenPasses } from '../js/core/mountain-passes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawBattlefield } from '../js/render/scene.js';
 import { stagePebble } from '../js/render/strikes.js';
+import { drawWild } from '../js/render/structures.js';
 import { drawWildWarning, stageWildStrike } from '../js/render/wild-strike.js';
 import { WILD_STRIKES } from '../js/core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../js/core/valley.js';
@@ -584,3 +585,26 @@ for (const team of [0, 1]) {
     }
   });
 }
+
+test('only a distant, quiet bystander yields its name to a melee, never a threat or scouted wound', () => {
+  const { world, hero } = prepare();
+  const view = fieldView(world);
+  const camp = { x: hero.x + 260, y: hero.y, kind: 'earth_boar', name: '狸力', hp: 250, maxHp: 250, leashDist: 320 };
+  const pose = { lift: 0, frame: { row: 7, pose: 1 }, scale: 1 };
+  const sample = (state, crowded = true) => {
+    const ctx = context();
+    view.tags.length = 0;
+    view.crowded = crowded;
+    drawWild(ctx, { ...camp, ...state }, view, pose);
+    assert.equal(ctx.states.length, 0);
+    return view.tags.length;
+  };
+  assert.equal(sample({}, false), 1);
+  assert.equal(sample({}), 0);
+  assert.equal(sample({ hp: 249 }), 1);
+  assert.equal(sample({ x: hero.x + 106 }), 1);
+  assert.equal(sample({ aggroTargetId: hero.id }), 1);
+  assert.equal(sample({ aoeWindup: .2 }), 1);
+  view.world._camPeek = { active: true };
+  assert.equal(sample({}), 1);
+});

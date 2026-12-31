@@ -236,7 +236,10 @@ export function drawNameplate(ctx, x, y, opts) {
       const prevTrail = prev && Number.isFinite(prev.hp) ? prev.hp : hp;
       const alpha = 1 - Math.exp(-dt * 8);
       const nextTrail = prevTrail > hp ? Math.max(hp, prevTrail - (prevTrail - hp) * alpha) : hp;
-      _trailHpState.set(unit, { hp: nextTrail, ts: now });
+      if (prev) {
+        prev.hp = nextTrail;
+        prev.ts = now;
+      } else _trailHpState.set(unit, { hp: nextTrail, ts: now });
       trailRatio = Math.max(ratio, Math.min(1, nextTrail / maxHp));
     }
 

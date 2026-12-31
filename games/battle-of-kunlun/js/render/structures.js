@@ -325,6 +325,13 @@ export function drawWild(ctx, camp, view, motion = drawWildShadow(ctx, camp, vie
     }
   } else if (watching || big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
     const idle = camp.hp >= camp.maxHp;
+    // In a brawl let a distant bystander yield its caption, never a
+    // wounded animal, an active threat, a nearby nest or a named boss.
+    if (view.crowded && idle && !big && !watching && !camp.strike && camp.aggroTargetId == null &&
+        !camp.alert && !camp.chasing && !(camp.aoeWindup > 0) && !showHealth(view, camp, 224)) {
+      ctx.restore();
+      return;
+    }
     const state = watching && kind === 'heluo' ? shoalLabels[activity]
       : resting(camp) || watching || camp.habit === 'calm' || camp.habit === 'listen' ? habitText(camp, view.world.weather) : '';
     if (view.world.practice?.observation && !watching && camp.habit && idle) {
@@ -348,13 +355,15 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
   const tower = s.kind === 'turret';
   if (bars.some(mark => mark.objective === s)) return;
   const normal = fang ? 14 : 13;
-  const font = fieldTextSize(view, normal * scale, fang ? 11 : 10.5) / scale;
+  // The impact spring can change the lens by trillionths until it settles.
+  // Measure and paint at the same eighth-pixel size, rounding up for legibility.
+  const size = fieldTextSize(view, normal * scale, fang ? 11 : 10.5) / scale;
+  const font = Math.ceil(size * 8 - 1e-8) / 8;
   const label = tower && font > normal ? tag.compactTitle ?? title : title;
   const text = value == null ? label : label + ' ' + value;
   const boost = fang ? font / normal : 1;
-  const span = young ? 0 : captionWidth(ctx, text, font);
-  const captionHalf = span / 2 + Math.max(3, font * .2);
-  const width = fang ? Math.max(104 * boost, span + 34 * boost)
+  // Only the tooth uses text to size the strip. Don't shape covered labels.
+  const width = fang ? Math.max(104 * boost, captionWidth(ctx, text, font) + 34 * boost)
     : young ? 32 : tower ? TOWER_BAR : large ? 112 : 88;
   const offset = fang ? FANG_TAKE_RADIUS * GROUND_SCALE + 21 * scale * boost : tag.y;
   const top = fang ? 13 * boost : font + 10;
@@ -368,6 +377,7 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
     if (!opacity) return;
     let shown = '';
     if (!fang && !young) {
+      const captionHalf = captionWidth(ctx, text, font) / 2 + Math.max(3, font * .2);
       if (extendPlate(view, strip, Math.max(strip.halfWidth, captionHalf), top, s)) shown = text;
       else if (value != null && captionHalf > strip.halfWidth && extendPlate(view, strip, strip.halfWidth, top, s)) {
         shown = String(value);

@@ -338,9 +338,8 @@ function bankEdge(ctx, patch, local, distance, field) {
 // the painting. Root locations stay fixed as the wind passes through.
 function drawFronds(ctx, row) {
   ctx.save();
-  stand(ctx, row.x, row.y);
-  if (row.breeze) ctx.transform(1, 0, -row.breeze, 1, 0, 0);
-  ctx.scale(row.width, row.height);
+  // The same root, shear and height in a single upright transform.
+  ctx.transform(row.width, 0, -row.breeze * row.height, row.height / GROUND_SCALE, row.x, row.y);
   ctx.globalAlpha *= row.alpha;
   if (row.wood && row.index % 2) drawBoughs(ctx, row);
   else drawGardenRow(ctx, row.palette, row.index, row.pack);
@@ -408,6 +407,10 @@ function drawReeds(ctx, b, view, field, bodies, growth) {
             overlapsCrown(field.mechs, row.x, y, b.r)) row.alpha = Math.min(.38, alpha);
       }
       row.breeze = breeze;
+      // A complete reed tile extends 128 either side and 80 above its
+      // root. The wider fruit crowns have their own bounds and depth.
+      if (!row.wood && !view.inView(row.x, y, 128 * size + 80 * Math.abs(breeze) * row.height + 24,
+        80 * row.height / GROUND_SCALE + 24)) continue;
       bodies.push(layer);
     }
   } else {

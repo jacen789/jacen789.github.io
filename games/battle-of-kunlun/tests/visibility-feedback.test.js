@@ -201,6 +201,30 @@ test('song follows visible recipients and persistent buffs draw no permanent per
   assert.equal(render({ ...caster, greedTimer: 0, frostTimer: 1 }, []).arcs, 0);
 });
 
+test('a hidden camp costs no text measurement and a settling lens reuses the visible size', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const target = { kind: 'earth_boar', x: 0, y: 0, hp: 233, maxHp: 250 };
+  const tag = { target, title: '狸力', value: target.hp, y: -70 };
+  let reads = 0;
+  ctx.measureText = text => { reads++; return { width: text.length * 9 }; };
+  const paint = (zoom, x = 0) => {
+    drawObjectiveTag(ctx, tag, {
+      width: 580, height: 360, textScale: 1.45, cssScale: zoom, bars: [],
+      camera: { camZoom: zoom, camX: x, camY: 0 },
+    });
+  };
+  paint(.55, -1000);
+  assert.equal(reads, 0);
+  for (let i = 0; i < 24; i++) paint(.5546 + .0001 * .5 ** i);
+  assert.equal(reads, 1);
+  assert.equal(fillTextCalls.length, 24);
+  tag.value = --target.hp;
+  paint(.5546);
+  paint(.36);
+  assert.equal(reads, 3);
+  assert.equal(fillTextCalls.at(-1).txt, '狸力 232');
+});
+
 test('a tower slides behind the score, returning at roof height with its armour and HP', () => {
   const { ctx, fillTextCalls } = createFakeCtx();
   const zoom = .338;

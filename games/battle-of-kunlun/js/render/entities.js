@@ -204,12 +204,19 @@ export function drawFootprint(ctx, actor, view) {
   ctx.save();
   if (wet) reflect(ctx, actor, view);
   ctx.translate(x, y);
-  drawSunShadow(ctx, m.heroIdx, actor.spriteAngle ?? angle, actor.pose, size, height, actor.turn);
+  // At low frame rates a grounded neighbour needs only the contact
+  // shadow below. Keep the pilot and every landing fully projected.
+  if (self || height > 0 || !view.crowded || view.detail !== false || view.cinema) {
+    drawSunShadow(ctx, m.heroIdx, actor.spriteAngle ?? angle, actor.pose, size, height, actor.turn);
+  }
   if (!view.clean && self && m.overlordBuffTimer > 0) {
     markEdge(ctx, 0, 0, FANG_REACH, 0, TAU, '#ffe084a6', false, true);
   }
   halo(ctx, 0, 1, shadow * .84, shadow * .63, '#062126', .8 / (1 + height / 24));
-  if (wet && height < 1 && !isAirborne(m) && !(m.ghostTimer > 0)) {
+  // A moving beast already draws a wake. In a crowd keep both
+  // ripples and wake on the pilot, just one water cue on each neighbour.
+  const wake = m.lastSpeed > 8 && height < 30 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0);
+  if (wet && (!view.crowded || self || !wake) && height < 1 && !isAirborne(m) && !(m.ghostTimer > 0)) {
     const wave = view.reduced ? .39 : (view.time * 1.9 + m.heroIdx * .25) % 1;
     const r = 23 + 27 * wave;
     ctx.save();
@@ -258,8 +265,8 @@ export function drawFootprint(ctx, actor, view) {
   }
   // The foot marker and wake belong to the stride. The head and the
   // aiming guide can point in a completely different direction.
-  ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle + actor.turn * Math.PI / 4);
-  if (m.lastSpeed > 8 && height < 30 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
+  if (wake || (self && !view.clean)) ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle + actor.turn * Math.PI / 4);
+  if (wake) {
     for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
   }
   if (!view.clean && self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');

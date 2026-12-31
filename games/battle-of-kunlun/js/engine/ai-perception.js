@@ -85,8 +85,7 @@ export function createThreatScratch() {
     allies: [],
     blockers: [],
     headPreds: [],
-    bodySegs: [],
-    decoySegs: [],
+    echoes: [],
     mineZones: [],
     frostZones: [],
     arrows: [],
@@ -108,8 +107,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
   const allies = out.allies; allies.length = 0;
   const blockers = out.blockers; blockers.length = 0;
   const headPreds = out.headPreds; headPreds.length = 0;
-  const bodySegs = out.bodySegs; bodySegs.length = 0;
-  const decoySegs = out.decoySegs; decoySegs.length = 0;
+  const echoes = out.echoes; echoes.length = 0;
   const mineZones = out.mineZones; mineZones.length = 0;
   const frostZones = out.frostZones; frostZones.length = 0;
   const arrows = out.arrows; arrows.length = 0;
@@ -186,35 +184,21 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       frost: (sn.frostTimer || 0) > 0,
       frosted: recFrosted,
       speed: knownSpd !== null ? knownSpd : estSpeed,
-      body: sn.body || [],
     };
     enemies.push(rec);
 
-    if (!intangible) {
-      if (dHead < maxRange + 140) {
-        const ca = Math.cos(snA);
-        const sa = Math.sin(snA);
-        headPreds.push({
-          x: snX,
-          y: snY,
-          px1: snX + ca * estSpeed * 0.24,
-          py1: snY + sa * estSpeed * 0.24,
-          px2: snX + ca * estSpeed * 0.48,
-          py2: snY + sa * estSpeed * 0.48,
-          dangerous: !rec.shield && !rec.frosted,
-        });
-      }
-      if (sn._minX === undefined || (sn._maxX >= hx - maxRange && sn._minX <= hx + maxRange && sn._maxY >= hy - maxRange && sn._minY <= hy + maxRange)) {
-        const body = rec.body;
-        const bLen = body.length;
-        const stride = bLen > 36 ? 2 : 1;
-        for (let b = 0; b < bLen; b += stride) {
-          const seg = body[b];
-          if (Math.abs(seg.x - hx) <= maxRange && Math.abs(seg.y - hy) <= maxRange) {
-            bodySegs.push(seg);
-          }
-        }
-      }
+    if (!intangible && dHead < maxRange + 140) {
+      const ca = Math.cos(snA);
+      const sa = Math.sin(snA);
+      headPreds.push({
+        x: snX,
+        y: snY,
+        px1: snX + ca * estSpeed * 0.24,
+        py1: snY + sa * estSpeed * 0.24,
+        px2: snX + ca * estSpeed * 0.48,
+        py2: snY + sa * estSpeed * 0.48,
+        dangerous: !rec.shield && !rec.frosted,
+      });
     }
 
     if (rec.frost && dHead < maxRange + 420) {
@@ -370,14 +354,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     if (selfId !== undefined && dc.owner === selfId) continue;
     if (isAllyTeam(selfTeam, dc.team) || snapshot.hasSight?.(selfTeam, dc) === false) continue;
     if (Math.abs(dc.x - hx) <= maxRange && Math.abs(dc.y - hy) <= maxRange) {
-      decoySegs.push({ x: dc.x, y: dc.y });
-    }
-    const dBody = dc.body || [];
-    for (let b = 0; b < dBody.length; b++) {
-      const ds = dBody[b];
-      if (Math.abs(ds.x - hx) <= maxRange && Math.abs(ds.y - hy) <= maxRange) {
-        decoySegs.push(ds);
-      }
+      echoes.push(dc);
     }
   }
 

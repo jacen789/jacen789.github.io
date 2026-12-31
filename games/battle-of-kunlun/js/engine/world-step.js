@@ -251,6 +251,9 @@ export function simulateWorldStep(world, dt, orders = null) {
       mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt);
       botPlan = world.ai.decideForMech(world, mech, {
         recomputeSteer: ((world._steerTick + slot) & 1) === 0,
+        // Stable seat order even when initiative reverses. Overrides from
+        // a lesson or a pilot always get a fresh decision.
+        followThrough: !orders && (world._steerTick + slot) % 3 !== 0 && attackCountdown(mech.attackCd, dt) > 0,
       });
       if (orders) orders.direct(mech, botPlan);
       // The windup already spent its cooldown, including a baited leap.
