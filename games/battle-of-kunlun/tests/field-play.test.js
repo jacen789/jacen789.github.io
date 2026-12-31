@@ -77,7 +77,17 @@ function watchMatch(seed) {
   const film = world.cinema = new Director(pilot, false);
   const counts = {};
   const lit = new Set(), strides = new Map();
-  const channels = new Set(), recalls = { started: 0, arrived: 0, saved: 0 };
+  const channels = new Set(), away = new Set(), recalls = { started: 0, arrived: 0, saved: 0, walked: 0 };
+  const drain = { hero: 0, minion: 0, wild: 0, favored: 0, retreat: 0, saved: 0, field: 0 };
+  world.onLifeDrain = (hunter, prey, gain, rate) => {
+    drain[prey.kind === 'minion' ? 'minion' : prey.heroIdx != null ? 'hero' : 'wild'] += gain;
+    if (rate > hunter.skin.attack.drain) drain.favored++;
+    if (prey.heroIdx == null && hunter.hp - gain < hunter.maxHp * .48) {
+      drain.field++;
+      if (hunter.returningToSpring) drain.retreat++;
+      if (hunter.hp >= hunter.maxHp * .48 && hunter.hp - gain < hunter.maxHp * .48) drain.saved++;
+    }
+  };
   const outlets = MOUNTAIN_PASSES.slice(0, 4), lastLip = new Map();
   const trails = new Map(), meals = new Map();
   const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0,
@@ -138,6 +148,9 @@ function watchMatch(seed) {
       for (const m of world.mechs) {
         // Sample observed channels, including the nine other seats. A respawn
         // or a step towards a friendly gate is not a completed recall.
+        if (m.dead) away.delete(m);
+        else if (!inHomeSpring(m)) away.add(m);
+        else if (away.delete(m) && !channels.has(m)) recalls.walked++;
         if (m.recallTimer > 0 && !m.dead) {
           assert.ok(m.hp < m.maxHp * .48, 'a recovered AI should have stopped channeling');
           if (!channels.has(m)) recalls.started++;
@@ -193,8 +206,9 @@ function watchMatch(seed) {
     assert.ok(proof, 'the winning clip shows its turning point');
   }
   const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
+  for (const kind of ['hero', 'minion', 'wild']) drain[kind] = Math.round(drain[kind]);
   return { seed, clip, strokes, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
-    roster: world.mechs.map(m => m.heroIdx), recalls, clouds, captions, counts, routes, framed, firstInFrame, chapters };
+    roster: world.mechs.map(m => m.heroIdx), recalls, drain, clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
 function run(seed) {
@@ -210,6 +224,9 @@ if (isMainThread) {
   test('[slow] unscripted standard 5v5 produces bounded reactions and ends by a fallen tree', async t => {
     const games = await Promise.all([1, 2, 3, 4].map(run));
     for (const row of games) t.diagnostic('Valley ' + JSON.stringify(row));
+    for (const kind of ['hero', 'minion', 'wild', 'favored', 'retreat']) {
+      assert.ok(games.some(g => g.drain[kind] > 0), 'natural lifesteal: ' + kind);
+    }
     for (const row of games) {
       assert.ok(row.won === 0 || row.won === 1, 'finish a real match, seed ' + row.seed);
       assert.equal(row.roster.length, 10);

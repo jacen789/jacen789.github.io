@@ -6,6 +6,7 @@ import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
 import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
 import { canFollowAlly } from '../engine/world-camera.js';
+import { audience } from '../core/director.js';
 import { beastPassage } from './field-notes.js';
 import { keyLabel } from './key-layout.js';
 import { getMechLength } from '../engine/unit.js';
@@ -206,7 +207,7 @@ function bindRow(view, world, e) {
     const { tactic } = beastPassage(HERO_ROSTER[e.heroIdx].skill);
     const follow = domNode(doc, 'button', 'lb-follow', '跟随');
     follow.type = 'button';
-    follow.hidden = !e.isAlly || e.isSelf || row.classList.contains('is-dead') || !canFollowAlly(world);
+    follow.hidden = !canFollowAlly(world) || (!audience(world) && (!e.isAlly || e.isSelf || row.classList.contains('is-dead')));
     follow.addEventListener('click', () => view.onFollowAlly?.(e.heroIdx));
     const tip = domNode(doc, 'div', 'lb-insight', domNode(doc, 'span', '', keyLabel(tactic)), follow);
     row.setAttribute('aria-expanded', 'true');
@@ -259,7 +260,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
         row.className = fresh.className;
         row.replaceChildren(...fresh.children);
         if (view.lbInsight?.row === row) {
-          view.lbInsight.follow.hidden = !watching || !e.isAlly || e.isSelf || !e.alive;
+          view.lbInsight.follow.hidden = !watching || (!audience(world) && (!e.isAlly || e.isSelf || !e.alive));
         }
       }
       return;

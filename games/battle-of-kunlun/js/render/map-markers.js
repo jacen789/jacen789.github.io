@@ -76,7 +76,7 @@ function paintToken(ctx, m, self, allied, palette, detail) {
       pointer(ctx, 0, 8.2);
     }
   } else if (self) {
-    disc(ctx, 10, '#095678', '#d7faff', 1.5);
+    disc(ctx, 10, allied ? '#095678' : palette.dark, allied ? '#d7faff' : palette.color, 1.5);
     pointer(ctx, bearing, 9.6);
   } else if (allied) {
     disc(ctx, 6.3, palette.color, INK, 2.3);

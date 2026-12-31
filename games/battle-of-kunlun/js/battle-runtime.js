@@ -1,6 +1,5 @@
 // The lobby can select a roster and read a lesson without setting up a
 // clock, a battle canvas, or a sound graph. Only play needs this group.
-export { followAlly } from './engine/world-camera.js';
 export { SimulationWorld } from './engine/world.js';
 export { GameRenderer } from './render/renderer.js';
 export { SoundEngine } from './audio/sound-engine.js';

@@ -33,7 +33,7 @@ function run(lesson) {
   }
   assert.equal(lesson.phase, 'finished', pilot.ownSkill);
   assert.equal(pressed.join(' → '), comboKeys(pilot.ownSkill, round));
-  assert.ok(!pilot.dead && round.hits > 0 && round.blockedAt == null);
+  assert.ok(!pilot.dead && round.hits > 0 && round.blockedAt == null, pilot.skin.name + ' ' + mode);
   if (pilot.role === 'support') assert.ok(pilot.allyHealing > 0);
   return [round.hits, round.basic, round.skill, round.rival.hp, pilot.allyHealing, pilot.featHits];
 }
@@ -239,6 +239,12 @@ test('a self-directed volley and care for a wounded ally read the resulting hits
     archer.wait(19);
     assert.match(archer.hint(), /按 F/);
     archer.cast(2);
+    for (const frames of [16, 33]) {
+      assert.match(archer.hint(), /按 J/);
+      archer.wait(frames);
+      assert.ok(archer.cast(-1));
+    }
+    assert.equal(archer.pilot.attackCombo, 0, 'the third shot was fired during the volley');
     assert.doesNotMatch(archer.hint(), /按 /);
   }
   const singer = manual('greed');

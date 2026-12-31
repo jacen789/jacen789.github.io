@@ -1,5 +1,5 @@
 import { visibleCastTime } from '../core/beast-motion.js';
-import { audience } from '../core/director.js';
+import { audience, screenSubject } from '../core/director.js';
 import { BattleTraces } from './battle-traces.js';
 import { releaseWoodland } from './woodland.js';
 import { prepareLight } from './valley-light.js';
@@ -246,14 +246,15 @@ export class GameRenderer {
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
     ctx.save();
 
-    const local = typeof world.getLocalMech === 'function' ? world.getLocalMech() : null;
-    if (local && !viewState.projection && this._lastPilot !== local) {
-      this._lastPilot = local;
-      prepareFigures(world.mechs, local);
+    const pilot = typeof world.getLocalMech === 'function' ? world.getLocalMech() : null;
+    if (pilot && !viewState.projection && this._lastPilot !== pilot) {
+      this._lastPilot = pilot;
+      prepareFigures(world.mechs, pilot);
       prepareRidges();
       prepareLight();
       if (world.weather) prepareRiver();
     }
+    const local = screenSubject(world, pilot);
     if (local) this.headAngle = local.angle;
 
     const guided = isAssisted(world, local);
@@ -261,8 +262,8 @@ export class GameRenderer {
     const projection = viewState.projection && !world.duelMode && world.presentation;
     const clean = film?.pure || world.finale || projection;
     const shake = this._reducedMotion || film || world.finale ? 0 : guided ? 0.3 : 1;
-    const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
-    const surveyed = projection ? world : observedField(world, myTeam);
+    const myTeam = pilot?.team ?? world.preferredTeam ?? TEAM_BLUE;
+    const surveyed = projection ? world : observedField(world, myTeam, local);
     if (viewState.reel && !projection) viewState.reel.sample(surveyed);
     const field = sceneForTeam(surveyed, myTeam);
     const observer = myTeam === TEAM_RED ? field.mechs.find(m => m.worldActor === local) : local;
@@ -345,7 +346,7 @@ export class GameRenderer {
       objectiveVisible: viewState.objectiveVisible,
       plateCover: this._plateCover, popupTracks: this._popupTracks, passMotion: this._passMotion,
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
-      world: field, local: observer, localInBrush: Boolean(local && (world.isMechInBush?.(local) || coverAt(world, local))),
+      world: field, local: observer, localInBrush: Boolean(!film && local && (world.isMechInBush?.(local) || coverAt(world, local))),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.min(1.45, .94 / cssScale),
       hudBounds, thumbAlerts,

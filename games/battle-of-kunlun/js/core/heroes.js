@@ -102,7 +102,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
 // The rhythm belongs to the role. The field tip explains where this
 // particular beast wants to spend the third attack.
 const attackNotes = {
-  sniper: ['钩羽', '钩羽遇墙会停。第三发减速，紧接逐水扑食可抓回猎物。'],
+  sniper: ['钩羽', '遇墙会停。第三发减速，接逐水扑食。'],
   barrage: ['飞鳞', '先用第三发减速，再贴近散射。山壁会挡住飞鳞。'],
   stone: ['投砾', '第三发减速后再衔石，更容易把石滩铺到对手脚下。'],
   quill: ['投刺', '用第三发减速，让对手躲不开回程的长毫。'],
@@ -115,9 +115,9 @@ const attackNotes = {
   warden: ['虎扑', '先用虎爪把人勾到身前，再横扫回血。'],
   flood: ['横角', '用涌泉聚敌再横扫。第三击借水能把对手推得更远。'],
   ghost: ['五尾斩', '穿身回头，用五尾横扫身前的敌人。第三击能同时重伤多人。'],
-  decoy: ['狐火', '先用狐影把对手拉进射程，再用第三发追击。'],
+  decoy: ['狐火', '打完第三发再引爆狐影。'],
   coil: ['甩尾', '侧身鞭击。停步盘尾或用衔尾接近，能甩得更远。'],
-  hunt: ['虎齿', '贴身只咬最前面的猎物。绕过小兵，用第三击收尾。'],
+  hunt: ['虎齿', '只咬最前面的猎物，第三击收尾。'],
   frenzy: ['彩羽', '在前排身后出手。第三发能照应贴近对手的队友。'],
   greed: ['鸣歌', '跟紧前排，第三发命中能让伤员加速脱身。'],
   dance: ['振翅', '落脚后夹一次普攻。第三发还能帮身边的队友回血。'],
@@ -147,15 +147,27 @@ export function roleTip(hero) {
   return hero.name + '的招式命中' + ground + '的神兽，伤害提高 20%。';
 }
 
+// Only direct basic hits draw life. The rate and the short kit hint are
+// derived from the same profile, including for the single-target bite.
+const feeding = {
+  hunt: ['wild', '对普通野兽'],
+  sniper: ['water', '对水中猎物'],
+  decoy: ['echo', '狐影靠近猎物时'],
+};
+
 function basicAttack(hero) {
   const role = ROLE_BASIC_ATTACK[hero.role];
-  const [name, tip, effect = role.desc] = attackNotes[hero.skill];
-  const desc = effect + roleTip(hero);
+  const [name, note, effect = role.desc] = attackNotes[hero.skill];
+  const prey = feeding[hero.skill];
+  const drain = prey ? .2 : 0;
+  const hint = prey ? `吸血 ${drain * 100}%，${prey[1]}升至 ${drain * 200}%。` : '';
+  const info = { name, tip: hint + note, drain, prey: prey?.[0] };
+  const desc = hint + effect + roleTip(hero);
   const contact = contactAttacks[hero.skill];
-  if (!contact) return Object.freeze({ ...role, name, tip, desc });
+  if (!contact) return Object.freeze({ ...role, ...info, desc });
   const { move, ...swing } = contact;
   const { empoweredExecThreshold, empoweredExecMult, empoweredWound, empoweredCdRefund } = role;
-  return Object.freeze({ melee: true, name, tip, desc: move + desc, icon: role.icon,
+  return Object.freeze({ melee: true, ...info, desc: move + desc, icon: role.icon,
     empoweredExecThreshold, empoweredExecMult, empoweredWound, empoweredCdRefund, ...swing });
 }
 

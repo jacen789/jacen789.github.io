@@ -299,6 +299,9 @@ export function bindCanvasControls(ctrl) {
       canvasAnchor.y += (dy / dist) * (dist - 34);
     }
     const throttle = Math.min(1, Math.max(minT, (dist - deadzone) / Math.max(1, fullR - deadzone)));
+    // A screening can hand off to the opposite bank. Project even the
+    // first stroke using the newly controlled team's orientation.
+    if (!ctrl._moveSources.swipe.active) ctrl.onManualTakeover();
     ctrl._moveSources.swipe.active = true;
     ctrl._moveSources.swipe.angle = screenAngle(dx, dy);
     ctrl._moveSources.swipe.throttle = throttle;

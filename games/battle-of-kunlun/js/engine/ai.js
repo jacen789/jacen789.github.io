@@ -4,6 +4,7 @@ import { openShortcut, closeBehind } from './pass-tactics.js';
 import { drumReach, escapeGlide, fanFire, pressureAngle, riskyLanding, waveCast } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall, inHomeSpring } from './recall.js';
+import { fieldMeal, recoveringInTime } from './field-recovery.js';
 import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
 import { routePastGate, towerFooting, veilStep } from './tower-footing.js';
@@ -11,6 +12,7 @@ import { heroFiringRange } from './team-play.js';
 import { nearestMinion } from './minions.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import {
+  AI_READY_HP_RATIO,
   ARENA_OBSTACLES,
   BEAST_SPACING,
   DEFAULT_HERO_IDX,
@@ -154,8 +156,10 @@ function restPlan(world, unit, strat, threats) {
         world.neutrals?.some(c => c.alive && Math.hypot(c.x - x, c.y - y) < 255 &&
           !lineBlockedByWalls(x, y, c.x, c.y, world.obstacles))) return null;
   }
+  const resting = !channel && !target.home && recoveringInTime(world, unit);
   return { angle: unit.angle, throttle: 0, boost: false, attack: false, phase: false, skill1: false, skill2: false,
-    target, reason: target.home ? '泉内疗伤' : '回城中', recall: !channel && !target.home, holdRecovery: true };
+    target, reason: target.home ? '泉内疗伤' : resting ? '就地调息' : '回城中',
+    recall: !channel && !target.home && !resting, holdRecovery: !resting };
 }
 
 export function botDifficulty(world, mech) {
@@ -330,6 +334,14 @@ export class ArenaAI {
     threats.strafing = strat.kiting || (strat.target?.kind === 'intercept' && !currentBasicAttack(mech).melee);
     threats.waypoint = strat.waypoint;
     threats.home = retreat && strat.target.dist < 490 ? strat.target : null;
+    if (!(mech.combatDelay > 0)) {
+      botState.feedUntil = undefined;
+    } else if (mech.hp < mech.maxHp * AI_READY_HP_RATIO && !world.practice &&
+               !threats.escaping && !warned(mech, threats, false) &&
+               !threats.enemies.some(e => e.hook)) {
+      const meal = fieldMeal(world, mech, botState, strat);
+      if (meal) return meal;
+    }
     if (retreat) {
       const rest = restPlan(world, mech, strat, threats);
       if (rest) return rest;

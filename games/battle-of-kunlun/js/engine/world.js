@@ -1,4 +1,5 @@
 import { drawSpectators } from '../core/spectator-draw.js';
+import { audience } from '../core/director.js';
 import { resetFieldEvents } from '../core/field-events.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { teamSees } from '../core/team-sight.js';
@@ -26,7 +27,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { computeMechSpeed, createMech } from './unit.js';
+import { clearQueuedActions, computeMechSpeed, createMech } from './unit.js';
 import { healMech, syncMechMaxHp } from './combat.js';
 import { getBasicAttackConfig, performBasicAttack, selectBasicAim } from './basic-attack.js';
 import { offerCover, recordAssistHit } from './solo-assist.js';
@@ -158,6 +159,36 @@ export class SimulationWorld {
 
   getMechById(id) {
     return this.mechs.find((s) => s.id === id) || null;
+  }
+
+  // Move the controls, never the actors. Projectiles, locks, damage records
+  // and delayed effects all refer to the original unit IDs.
+  takeSpectatorSeat() {
+    if (!audience(this) || this.state !== 'playing' || this._camAlly == null) return false;
+    const pilot = this.getLocalMech();
+    const target = this.mechs.find(m => m.heroIdx === this._camAlly && m.kind === 'bot');
+    if (!pilot || !target) return false;
+    const slot = this.activeBotSpecs.findIndex(s => s.heroIdx === target.heroIdx && s.team === target.team);
+    if (slot < 0) return false;
+    this.activeBotSpecs[slot] = {
+      team: pilot.team, heroIdx: pilot.heroIdx, role: pilot.role, coreMod: pilot.coreMod,
+    };
+    clearQueuedActions(pilot);
+    clearQueuedActions(target);
+    Object.assign(pilot, { kind: 'bot', playerId: -1, name: pilot.skin.name, aiAuto: false, recentCasts: null });
+    // The tell belongs to the bot's decision loop. A manual pilot has
+    // no windup clock, and must neither inherit a cast nor stay locked.
+    Object.assign(target, { kind: 'local', playerId: 0, name: this.localPlayerName, aiAuto: true, abilityWindup: 0 });
+    this.localMechId = target.id;
+    this.preferredTeam = target.team;
+    this.popups.length = 0;
+    this.aiPlan = null;
+    this.comboCount = this.comboTimer = 0;
+    this.maxCombo = target.maxStreak || 0;
+    this.duelStats[0] = newDuelPlayerStats();
+    this._camAlly = null;
+    this.uiDirty = this.leaderboardDirty = true;
+    return true;
   }
 
   getHumanMech(playerId) {

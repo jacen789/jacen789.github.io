@@ -33,6 +33,7 @@ import { stepGroundSkills } from './ground-skills.js';
 import { stepBarrageArrows, stepSwoops } from './projectiles.js';
 import { finishLanding } from './skill-executors.js';
 import { performBasicAttack, basicAttackPlan } from './basic-attack.js';
+import { watchingActor } from './cast-history.js';
 import { inFront } from './melee.js';
 import { assistPilot } from './solo-assist.js';
 import { isAssisted } from '../core/battle-guide.js';
@@ -256,6 +257,8 @@ export function simulateWorldStep(world, dt, orders = null) {
         followThrough: !orders && (world._steerTick + slot) % 3 !== 0 && attackCountdown(mech.attackCd, dt) > 0,
       });
       if (orders) orders.direct(mech, botPlan);
+      // Between full decisions the bot can return just a movement vector.
+      if (world.cinema && botPlan.reason && watchingActor(world, mech)) world.aiPlan = botPlan;
       // The windup already spent its cooldown, including a baited leap.
       if (stepBotUltWindup(mech, dt, ultRate, Boolean(botPlan.phase)) &&
           (mech.ownSkill !== 'hunt' || (botPlan.phase && canFinishHunt(world, mech)))) {
@@ -327,7 +330,7 @@ export function simulateWorldStep(world, dt, orders = null) {
       const plan = world.ai.decideForMech(world, mech, { recomputeSteer: true });
       if (orders) orders.direct(mech, plan);
       moveThrottle = mech.moveThrottle = plan.throttle ?? 1;
-      world.aiPlan = plan;
+      if (watchingActor(world, mech)) world.aiPlan = plan;
       if (plan.recall) world.requestRecall(mech, true);
       if (Number.isFinite(plan.angle)) {
         mech.targetAngle = plan.angle;

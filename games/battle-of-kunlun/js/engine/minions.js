@@ -270,7 +270,7 @@ export function nearestMinion(world, caster, range) {
   return nearest;
 }
 
-const heroReach = unit => unit.ranged ? 234 : 84;
+export const minionReach = unit => unit.ranged ? 234 : 84;
 
 const throwProbe = { ownerIdx: STONE_SOURCE, maxRange: 0 };
 function blockedStrike(world, unit, x, y) {
@@ -278,7 +278,7 @@ function blockedStrike(world, unit, x, y) {
   if (!unit.ranged || sightBlocked(unit.x, unit.y, x, y, world.obstacles)) return true;
   const angle = Math.atan2(y - unit.y, x - unit.x);
   const d = Math.hypot(x - unit.x, y - unit.y);
-  if (d > heroReach(unit)) return true;
+  if (d > minionReach(unit)) return true;
   throwProbe.maxRange = windReach(world.weather, unit, angle, d);
   return raycastWallHit(unit.x, unit.y, angle, throwProbe.maxRange, world.obstacles, 7 * .45, null, throwProbe).hit;
 }
@@ -286,7 +286,7 @@ function blockedStrike(world, unit, x, y) {
 // A recent attack on this file or a nearby ally takes priority over a
 // routine clash. Limit an intercept from its origin, not a moving leash.
 function findIntruder(world, unit, occupied) {
-  const reach = heroReach(unit);
+  const reach = minionReach(unit);
   const from = unit.intercept ?? unit;
   let best = Infinity, target = null;
   for (const hero of world.mechs) {
@@ -333,7 +333,7 @@ function acquire(world, unit) {
 
 function intercept(world, unit, target, dt, speed) {
   const dx = target.x - unit.x, dy = target.y - unit.y;
-  const gap = Math.hypot(dx, dy), reach = heroReach(unit);
+  const gap = Math.hypot(dx, dy), reach = minionReach(unit);
   if (gap <= reach) return false;
   unit.intercept ??= { x: unit.x, y: unit.y, until: world.simTime + 1.25 };
   unit.dirX = dx / gap;
@@ -375,7 +375,7 @@ function throwLaneStone(world, unit, target) {
     owner: unit.id, ownerIdx: STONE_SOURCE, ownerTeam: unit.team, lane: unit.lane, origin: { x: unit.x, y: unit.y },
     x: unit.x, y: unit.y, angle, dirX: Math.cos(angle), dirY: Math.sin(angle),
     style: 'stone', color: teamPalette(unit.team, world.getLocalMech?.()?.team).color,
-    speed, dist: 0, maxRange: windReach(world.weather, unit, angle, Math.min(heroReach(unit), Math.hypot(dx, dy))), radius: 7,
+    speed, dist: 0, maxRange: windReach(world.weather, unit, angle, Math.min(minionReach(unit), Math.hypot(dx, dy))), radius: 7,
     dmg: 5, empowered: ledByFang(unit, world.mechs),
   });
 }

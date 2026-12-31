@@ -44,9 +44,12 @@ test('a bite before landing can enable the half-health strike and heal through r
     rival.hp = 85;
     for (let i = 0; i < 14; i++) tick();
     assert.ok(hunter.landing && rival.hp <= rival.maxHp / 2 && hunter.spellbladeTimer === 0);
+    const bite = hunter.healingDone;
+    assert.equal(bite, Math.round(19 * .2), 'the airborne bite drew life before landing');
     tick();
-    assert.equal(hunter.healingDone, 19);
-    assert.ok(hunter.hp > 110);
+    assert.equal(hunter.healingDone - bite, 19, 'the leap retains its separate fixed heal');
+    assert.ok(Math.abs(hunter.hp - (110 + 19 * .2 - 12 + 19)) < 1e-6);
+    assert.equal(rival.healingDone, Math.round(12 * .4), 'the opposing water shot also drew life');
     assert.ok(rival.woundTimer > 0);
   }
 });

@@ -805,7 +805,7 @@ def check_free_combo(page, touch):
 def check_weather_lesson(page, touch):
     lesson = APP + '?.practice?.lesson'
     formation = APP + '.world.mechs.map(m => [m.heroIdx, m.x, m.y, m.hp, m.shieldTimer])'
-    for hero, action, keys, outcome in [(6, '雨中练', 'EQF', '余雷传到后排'), (8, '入夜', 'EQJF', 'Q 射中 3 箭')]:
+    for hero, action, keys, outcome in [(6, '雨中练', 'EQF', '余雷传到后排'), (8, '入夜', 'EQJFJJ', 'Q 射中 3 箭')]:
         press(page, f'button.hero-card[data-hero-idx="{hero}"]', touch)
         press(page, '#learn-combo', touch)
         press(page, '#lesson-routes [data-subject="combo"]', touch)
@@ -985,6 +985,8 @@ def check_choices(page, touch):
                 !document.querySelector('#beast-tale').textContent.startsWith('《')) return false;
             const difficulty = document.querySelector('#hero-difficulty');
             if (!difficulty.offsetWidth || !difficulty.title || !/^上手(易|适中|难)$/.test(difficulty.textContent)) return false;
+            const feeds = ['蛊雕', '九尾狐', '驳'].includes(card.querySelector('strong').innerText);
+            if (document.querySelector('#hero-kit-aa-desc').textContent.includes('吸血') !== feeds) return false;
             const cue = document.querySelector('#try-cue').textContent;
             if (!cue || !document.querySelector('#try-skill').getAttribute('aria-label').includes(cue)) return false;
             cues.add(cue);
@@ -3084,11 +3086,23 @@ def check_cinema(browser, base):
         assert not page.locator('#mobile-right').is_visible()
         press(page, '#film-skip', True)
         page.locator('#playback').wait_for()
-        buttons = ['#film-' + name for name in ('play', 'speed', 'director', 'mode', 'take', 'leave')]
+        buttons = ['#film-' + name for name in ('play', 'speed', 'director', 'choose', 'mode', 'take', 'leave')]
         check_hits(page, buttons, minimum=44)
         press(page, '#film-play', True)
         page.wait_for_function(APP + '.world.state === "paused"')
         pause_at = page.evaluate(APP + '.world.simTime')
+        press(page, '#film-choose', True)
+        check_hits(page, [f'#film-cast [data-hero="{idx}"]' for idx in first], minimum=44)
+        rival = page.locator('#film-cast button').nth(5)
+        name = rival.text_content()
+        pick = '#film-cast [data-hero="' + rival.get_attribute('data-hero') + '"]'
+        press(page, pick, True)
+        assert page.locator('#film-director').text_content() == '跟' + name
+        assert page.locator('#film-take').text_content() == '接管' + name
+        assert page.locator('#hud-mech-name').text_content() == name
+        assert page.evaluate(APP + '.world.getLocalMech().skin.name') == pilot
+        assert page.evaluate(APP + '.world.state') == 'paused'
+        press(page, '#film-director', True)
         press(page, '#film-speed', True)
         assert page.evaluate(APP + '.world.cinema.rate') == 2
         assert page.evaluate(APP + '.world.simTime') == pause_at
@@ -3103,12 +3117,13 @@ def check_cinema(browser, base):
         assert not page.evaluate(APP + '.world.cinema.automatic')
         page.wait_for_function('''() => {
             const w = window.__BATTLE_OF_KUNLUN__.world;
-            const target = w.mechs.find(m => m.heroIdx === w._camAlly && m.team === w.getLocalMech().team);
-            return target && document.querySelector('#film-director').textContent === '跟' + target.skin.name;
+            const target = w.mechs.find(m => m.heroIdx === w._camAlly);
+            return target && document.querySelector('#film-director').textContent === '跟' + target.skin.name &&
+              document.querySelector('#film-take').textContent === '接管' + target.skin.name;
         }''')
-        assert page.locator('#film-take').text_content() == '接管' + pilot
         press(page, '#film-mode', True)
         press(page, '#film-director', True)
+        assert page.locator('#film-take').text_content() == '接管' + pilot
         # Advance only presentation time to check inactivity, not an entire match.
         assert page.evaluate("""() => {
             const app = window.__BATTLE_OF_KUNLUN__, w = app.world, a = app.sound;
@@ -3137,8 +3152,12 @@ def check_cinema(browser, base):
             window.watchingReel = app.theater.reel;
         }""")
         assert not page.locator('#chapter[data-line]').count()
+        press(page, '#film-choose', True)
+        press(page, pick, True)
+        old_side = page.evaluate(APP + '.world.getLocalMech().team')
         press(page, '#film-take', True)
-        assert page.evaluate(APP + '.world.getLocalMech().skin.name') == pilot
+        assert page.evaluate(APP + '.world.getLocalMech().skin.name') == name
+        assert page.evaluate(APP + '.renderer.camera.team') == 1 - old_side
         assert page.evaluate(APP + '.theater.reel !== window.watchingReel')
         assert page.evaluate("""() => {
             const {world: w, renderer: r, sound: a} = window.__BATTLE_OF_KUNLUN__;
@@ -3318,9 +3337,15 @@ def check_cinema(browser, base):
         press(page, '#btn-play-again', True)
         page.wait_for_function(APP + '.world.cinema?.automatic')
         assert len(third & cast()) == 5
+        press(page, '#film-choose', True)
+        check_hits(page, ['#film-choose', '#film-take', '#film-cast button:first-of-type',
+                          '#film-cast button:last-of-type'], minimum=44)
+        press(page, '#film-cast button:last-of-type', True)
+        target_name = page.locator('#film-take').text_content()[2:]
         page.keyboard.press('w')
         assert not page.evaluate(APP + '.world.cinema')
         assert not page.evaluate(APP + '.world.aiEnabled')
+        assert page.evaluate(APP + '.world.getLocalMech().skin.name') == target_name
         page.evaluate(APP + '.returnToMenu()')
         assert page.locator('.hero-card.selected').get_attribute('data-hero-idx') == str(choice)
         assert page.locator('.core-mod-btn[aria-checked=true]').get_attribute('data-mod') == '2'

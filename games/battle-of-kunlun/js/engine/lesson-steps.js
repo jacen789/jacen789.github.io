@@ -70,7 +70,8 @@ const recipes = {
   ],
   barrage: [
     // Both side arrows can miss a few frames after the landing push.
-    tap('E', '从岸边跃近'), tap('Q', '飞近，在空中射', .26), tap('J', '落地接普攻', .26, hasLanded), tap('F', '飞鳞追射', .28),
+    tap('E', '从岸边跃近'), tap('Q', '飞近，在空中射', .26), tap('J', '落地接普攻', .26, hasLanded),
+    tap('F', '飞鳞追射', .28), tap('J', '追射时接普攻', .28), tap('J', '第三发减速留人', .28),
   ],
   greed: [
     tap('Q', '唱退追兵'), tap('E', '接唱疗伤', .34), tap('F', '留在伤员身边', .31),

@@ -545,7 +545,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
       ctx.scale(scale, scale);
       drawNameplate(ctx, 0, 38, {
         boost, nameBoost, slim: !strip.badge,
-        relation: self ? 'self' : enemy ? 'enemy' : 'ally',
+        relation: enemy ? 'enemy' : self ? 'self' : 'ally',
         highContrast: view.highContrast,
         name: full ? name : '', nameLift: self ? pointer : 0,
         nameOpacity: self && view.localInBrush ? 1 : plateContrast(view, m, full),

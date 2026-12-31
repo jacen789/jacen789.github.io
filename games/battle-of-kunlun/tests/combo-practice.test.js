@@ -37,6 +37,10 @@ test('real cooldowns prevent pounce spam, the fifth landed hit beats a marksman 
     const p = w.getLocalMech();
     const round = w.practice.exchange;
     const rival = round.rival;
+    let recovered = 0;
+    w.onLifeDrain = (hunter, prey, gain) => {
+      if (hunter === rival && prey === p) recovered += gain;
+    };
     const taps = [.26, .73, 1.18].map(t => Math.round(t * hz));
     const aim = team ? Math.PI : 0;
     assert.ok(castPracticeSkill(w, 0, aim, 120));
@@ -54,7 +58,13 @@ test('real cooldowns prevent pounce spam, the fifth landed hit beats a marksman 
     assert.ok(round.firstAt > .2 && round.firstAt < .3);
     assert.ok(round.lastAt - round.firstAt > .85 && round.lastAt - round.firstAt < 1.05);
     assert.equal(rival.dead, !frontline);
-    if (!frontline) assert.deepEqual([round.basic, round.skill], [67, 78], 'exclude the final overkill');
+    if (!frontline) {
+      // The wounded marksman fires back on water. Only actual new HP
+      // can be taken a second time, even on the lethal fifth contact.
+      assert.ok(Math.abs(recovered - 5.28) < 1e-6, recovered);
+      assert.equal(round.skill, 78);
+      assert.ok(Math.abs(round.basic - (67 + recovered)) < 1e-6, 'exclude the final overkill');
+    }
     assert.ok(!w.structures.some(s => s.targetId === p.id));
   }
 });

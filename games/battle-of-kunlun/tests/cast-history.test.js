@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { SimulationWorld } from '../js/engine/world.js';
 import { watchIntent } from '../js/ui/cast-list.js';
 import { observedCasts } from '../js/engine/cast-history.js';
+import { Director } from '../js/core/director.js';
+import { followAlly } from '../js/engine/world-camera.js';
 import { createMulberry32 } from '../../../shared/rng.js';
 
 function spectate(aiEnabled = true) {
@@ -39,6 +41,24 @@ test('watch the actual casts in order, ignoring cooldowns, other players and uns
   assert.deepEqual(slots(), [[-1, 1]]);
   world.simTime += 2.5;
   assert.deepEqual(slots(), []);
+});
+
+test('the tactical strip follows an opposing beast only during a screening', () => {
+  const { world, actor } = spectate();
+  const rival = world.mechs.find(m => m.team !== actor.team);
+  world.cinema = new Director(actor, true);
+  assert.ok(followAlly(world, rival.heroIdx));
+  assert.ok(world.triggerBasicAttack(rival, 0));
+  assert.ok(world.triggerBasicAttack(actor, 0));
+  assert.equal(observedCasts(world, rival)[0].slot, -1);
+  assert.equal(observedCasts(world, actor), null);
+  assert.ok(!actor.recentCasts);
+  world.cinema = null;
+  assert.equal(observedCasts(world, rival), null);
+  world.duelMode = true;
+  world.cinema = new Director(actor, true);
+  assert.equal(observedCasts(world, rival), null);
+  assert.equal(world.takeSpectatorSeat(), false);
 });
 
 test('the last maneuver remains readable briefly, never masking danger or a new target', () => {

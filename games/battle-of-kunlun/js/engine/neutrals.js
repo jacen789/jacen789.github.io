@@ -24,6 +24,7 @@ import {
 } from '../core/constants.js';
 import { isMechIntangible, queuePulseKnockback } from './unit.js';
 import { shareExperience } from './progression.js';
+import { drainLife } from './lifesteal.js';
 import { damageMech, growMech, healMech, refundCasterCd } from './combat.js';
 
 export { pushFieldTarget, pushNeutral };
@@ -127,7 +128,10 @@ export function* fieldTargets(world, team) {
 export function damageFieldTarget(world, target, amount, attackerId, opts) {
   if (target.kind !== 'minion') return damageNeutral(world, target, amount, attackerId, opts);
   const attacker = world.getMechById?.(attackerId);
+  const basic = opts?.dmgSource === 'basic';
+  const contact = basic && attacker?.id === world.localMechId && witnessed(world, attacker, target);
   const dmg = damageMinion(world, target, amount, opts?.ownerTeam ?? attacker?.team, attacker);
+  if (basic) drainLife(world, attacker, target, dmg, contact);
   return { killed: !target.alive, dmg };
 }
 
@@ -159,15 +163,19 @@ export function showBossEvent(world, camp, { phase, team, enraged }) {
   }
 }
 
+// The same estimate decides whether a bite lands before a wild counter.
+export function wildHit(attacker, amount) {
+  const mod = CORE_MODULES[attacker?.coreMod]?.dmgMult || 1;
+  const tyrant = attacker?.tyrantBuffTimer > 0 ? MOBA_BUFF_CONFIG.tyrantDmgMult : 1;
+  return Math.max(1, Math.round(amount * mod * tyrant));
+}
+
 export function damageNeutral(world, camp, amount, attackerId = null, opts = {}) {
   if (!world || !camp || !camp.alive || !(amount > 0)) {
     return { killed: false, dmg: 0 };
   }
   const attacker = attackerId ? world.getMechById?.(attackerId) : null;
-  const modDmgMult = attacker ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1) : 1;
-  const tyrantMult = (attacker?.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22) : 1;
-
-  const dmg = Math.min(camp.hp, Math.max(1, Math.round(amount * modDmgMult * tyrantMult)));
+  const dmg = Math.min(camp.hp, wildHit(attacker, amount));
   camp.hp = Math.max(0, camp.hp - dmg);
   camp.hitFlashTimer = 0.2;
   camp.habit = null;
@@ -183,6 +191,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
     creditDamage(world, attacker, dmg, 'wildDamage');
     const contact = witnessed(world, attacker, camp);
+    if (opts.dmgSource === 'basic') drainLife(world, attacker, camp, dmg, contact);
     if (contact) markImpact(world, attacker, camp.hp <= 0 ? IMPACT.CLEAR : IMPACT.HIT);
     if (attacker.id === world.localMechId && contact) {
       world.addPopup?.(

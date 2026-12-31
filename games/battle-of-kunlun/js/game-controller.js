@@ -173,7 +173,7 @@ export class BattleOfKunlunApp {
     this.hud = new runtime.HudView(document);
     this.theater = new runtime.Theater(this);
     this.hud.onFollowAlly = heroIdx => {
-      if (!runtime.followAlly(this.world, heroIdx)) return;
+      if (!this.theater.followSeat(heroIdx)) return;
       this.toggleLeaderboard(false);
       this.canvas.focus?.({ preventScroll: true });
     };
@@ -224,7 +224,7 @@ export class BattleOfKunlunApp {
       onRecover: () => this.requestRecover(),
       onAttackHold: (held, aimAngle) => this.setAttackHold(held, aimAngle),
       onAttackTap: (aimAngle) => this.requestBasicAttack(aimAngle),
-      onFollowAlly: choice => !this.hud.leaderboardExpanded && runtime.followAlly(this.world, choice),
+      onFollowAlly: choice => !this.hud.leaderboardExpanded && this.theater.followSeat(choice),
       onCameraPeek: (peek) => this.world.setCameraPeek?.(peek),
       onTouchActivity: (act) => this._handleTouchActivity(act),
       onCycleCameraMode: () => this.cycleCameraMode(),
@@ -622,6 +622,9 @@ export class BattleOfKunlunApp {
 
   setAI(enabled, silent = false) {
     const next = Boolean(enabled);
+    if (!next && this.world.cinema && !this.multiplayer?.active && this.world.takeSpectatorSeat()) {
+      this.soloTeam = this.world.getLocalMech().team;
+    }
     if (!next) this._blurAutoAi = false;
     else if (this.world) this.world.usedAIThisRun = true;
     if (next) this.input?.cancelWalk?.();

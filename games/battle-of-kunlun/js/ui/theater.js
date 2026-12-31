@@ -1,6 +1,7 @@
 import { audience, CURTAIN, Director } from '../core/director.js';
-import { projectShot } from '../engine/world-camera.js';
-import { HERO_ROSTER } from '../core/constants.js';
+import { followAlly, projectShot } from '../engine/world-camera.js';
+import { HERO_ROSTER, ROLE_ORDER } from '../core/constants.js';
+import { portraitPosition } from '../core/heroes.js';
 import { MatchReel, memoryScene, projectMemory } from '../render/match-reel.js';
 import { terrainSheet } from '../render/sprites.js';
 import { keyAction } from './key-layout.js';
@@ -19,6 +20,8 @@ export class Theater {
     this.skip = document.getElementById('film-skip');
     this.hint = this.skip.querySelector('.skip-hint');
     this.director = document.getElementById('film-director');
+    this.choose = document.getElementById('film-choose');
+    this.cast = document.getElementById('film-cast');
     this.take = document.getElementById('film-take');
     this.play = document.getElementById('film-play');
     this.speed = document.getElementById('film-speed');
@@ -44,6 +47,17 @@ export class Theater {
       if (!button || !film) return;
       this.wake();
       app.sound.unlock();
+      if (button === this.choose) {
+        this.setChooser(this.cast.hidden);
+        if (!e.detail && !this.cast.hidden) this.cast.querySelector('[aria-pressed=true]')?.focus();
+        return;
+      }
+      this.setChooser(false);
+      if (button.dataset.hero != null) {
+        this.followSeat(Number(button.dataset.hero));
+        app.canvas.focus({ preventScroll: true });
+        return;
+      }
       switch (button.id) {
         case 'film-play': app.togglePause(); break;
         case 'film-speed': this.cycleRate(); break;
@@ -59,6 +73,7 @@ export class Theater {
           if (!film.automatic) app.world.snapCameraToLocal();
           else {
             app.world._camAlly = null;
+            app.world.aiPlan = null;
             film.current.x = app.world.camX;
             film.current.y = app.world.camY;
             film.current.zoom = app.world.camZoom;
@@ -75,6 +90,7 @@ export class Theater {
       if (app.world.cinema) this.wake();
     }, { passive: true });
     app._listen(this.shell, 'pointerdown', e => {
+      if (!this.cast.hidden && !this.strip.contains(e.target)) this.setChooser(false);
       if (!audience(app.world) || app.world.state !== 'playing') return;
       this.wake();
       // Re-project before a right-click order reads a world point.
@@ -111,6 +127,13 @@ export class Theater {
     if (!film || world.state === 'gameover') return;
     this.wake();
     const { code, key } = keyAction(e);
+    if (!this.cast.hidden && code === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.setChooser(false);
+      this.choose.focus({ preventScroll: true });
+      return;
+    }
     if (world.state === 'paused' && code === 'KeyT') this.app.togglePause();
     if (world.state === 'playing' && (/^(Arrow|Key[WASDQEFJHGZ]|Digit[1-7]|Shift)/.test(code) ||
         /^[wasdqefjhgz1-7]$/.test(key))) {
@@ -208,7 +231,6 @@ export class Theater {
     if (!world.duelMode && !world.practice) this.reel = new MatchReel(world.getLocalMech().team);
     if (!watching || !world.aiEnabled || world.duelMode || world.practice) return;
     const pilot = world.getLocalMech();
-    this.take.textContent = '接管' + HERO_ROSTER[pilot.heroIdx].name;
     const film = world.cinema = new Director(pilot, renderer._reducedMotion);
     if (next) {
       film.rate = next.rate;
@@ -226,6 +248,7 @@ export class Theater {
   }
 
   clear(replay = false, keepRecording = false) {
+    this.setChooser(false);
     this.nextMatch = null;
     this.autoplay.hidden = true;
     this.again.firstChild.nodeValue = replay ? '连播下一场' : '再来一局';
@@ -245,6 +268,7 @@ export class Theater {
   takeControl() {
     const { world, renderer, input } = this.app;
     this.clear();
+    world.banner = null;
     // Discard omniscient history before the first frame under team sight.
     this.reel = new MatchReel(world.getLocalMech().team);
     input.endPeek?.();
@@ -253,6 +277,8 @@ export class Theater {
     world._camPunchX = world._camPunchY = world._camZoomPunch = world._hitStopTimer = 0;
     renderer.reset(world.getLocalMech().angle);
     this.app.toggleLeaderboard(false);
+    this.app.hud.clearKillFeed?.();
+    this.app.hud.syncLeaderboard(world, true);
     this.app.updateTopBarClearance();
     this.app.sound.listenToValley(world, renderer);
     this.app.hud.syncSkillPads(world);
@@ -282,12 +308,72 @@ export class Theater {
     this.mode.textContent = film.pure ? '战术界面' : '剧场纯享';
   }
 
+  followSeat(choice) {
+    const { world } = this.app;
+    if (!followAlly(world, choice)) return false;
+    const film = audience(world);
+    if (film) {
+      this.setChooser(false);
+      this.showCamera(film);
+      this.wake();
+      if (world.state === 'paused') this.app.renderWorld();
+    }
+    return true;
+  }
+
+  // Build only on demand. Keep buttons stable as the respawn clock ticks.
+  setChooser(open) {
+    if (open === !this.cast.hidden) return;
+    this.cast.hidden = !open;
+    this.choose.setAttribute('aria-expanded', String(open));
+    this.cast.replaceChildren();
+    this.seats = [];
+    if (!open) return;
+    const { world } = this.app;
+    const pilot = world.getLocalMech();
+    for (const side of [0, 1]) {
+      const label = document.createElement('span');
+      label.textContent = side ? '红方' : '蓝方';
+      this.cast.append(label);
+      for (const role of ROLE_ORDER) {
+        const unit = world.mechs.find(m => m.team === (pilot.team ^ side) && m.role === role);
+        if (!unit) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.hero = unit.heroIdx;
+        button.style.setProperty('--portrait', portraitPosition(unit.heroIdx));
+        button.setAttribute('aria-pressed', String(unit.heroIdx === (world._camAlly ?? pilot.heroIdx)));
+        button.setAttribute('aria-label', '跟随' + label.textContent + unit.skin.name);
+        button.textContent = unit.skin.name;
+        this.cast.append(button);
+        this.seats.push({ unit, button });
+      }
+    }
+    this.syncSeats();
+  }
+
+  syncSeats() {
+    for (const seat of this.seats) {
+      const wait = seat.unit.dead ? Math.ceil(seat.unit.respawnTimer) : 0;
+      if (seat.wait === wait) continue;
+      seat.wait = wait;
+      if (wait) seat.button.dataset.wait = wait + 's';
+      else delete seat.button.dataset.wait;
+    }
+  }
+
   showCamera(film) {
     const { world } = this.app;
     const id = world._camAlly;
     const pilot = HERO_ROSTER[world.getLocalMech().heroIdx];
+    if (this.follow !== id) {
+      const previous = world.mechs.find(m => m.heroIdx === (this.follow ?? pilot.idx));
+      if (previous) previous.recentCasts = null;
+      this.app.hud.syncHUD(world, { multiplayerActive: false, bestKills: this.app.bestKills });
+    }
     this.follow = id;
     this.automatic = film.automatic;
+    this.take.textContent = '接管' + HERO_ROSTER[id ?? pilot.idx].name;
     this.director.textContent = film.automatic ? '导播' : '跟' + HERO_ROSTER[id ?? pilot.idx].name;
     this.director.title = film.automatic ? '跟随' + pilot.name + ' · Tab 换兽' : '切回自动导播';
     this.director.setAttribute('aria-label', this.director.textContent + ' · ' + this.director.title);
@@ -344,6 +430,7 @@ export class Theater {
     }
     const film = audience(world);
     if (!film || world.state !== 'playing') return;
+    if (!this.cast.hidden) this.syncSeats();
     const opening = film.intro > 0;
     if (opening && this.waitForValley > 0) {
       this.waitForValley = renderer._reducedMotion || terrainSheet() ? 0 : this.waitForValley - dt;
@@ -361,7 +448,7 @@ export class Theater {
     if (line && line !== this.chapter.textContent) this.chapter.textContent = line;
     this.chapter.toggleAttribute('data-line', Boolean(line) && !film.title);
     this.stage.toggleAttribute('data-moment', film.slow > 0);
-    this.stage.toggleAttribute('data-idle', film.clock >= this.hideAt && !this.strip.contains(document.activeElement));
+    this.stage.toggleAttribute('data-idle', this.cast.hidden && film.clock >= this.hideAt && !this.strip.contains(document.activeElement));
   }
 
   // The result is already recorded. Only its presentation may be deferred.

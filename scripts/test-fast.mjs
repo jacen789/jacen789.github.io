@@ -9,7 +9,7 @@ const isolation = ['--test-isolation', '--experimental-test-isolation'].find(fla
 // Long scenarios, independent canvas fixtures and repository audits
 // stay in the release gate, with a fresh process for every test file.
 const modules = [
-  'atlas', 'briefing', 'combat-status', 'cast-history', 'environment-cues', 'field-motion',
+  'atlas', 'briefing', 'combat-status', 'cast-history', 'environment-cues', 'field-motion', 'lifesteal',
   'difficulty', 'director', 'dash-aim', 'engine', 'field-notes', 'battle-log', 'growth', 'match-score', 'match-reel',
   'ground-note', 'hunt-return', 'recall', 'wild-reflexes', 'impulse', 'world-reactions', 'valley-air', 'swoop', 'team-play', 'team-signals', 'team-view', 'tower-footing',
   'sky-cycle', 'hillside', 'woodland', 'terrain-profile', 'physical-world', 'thunder', 'river-current', 'river-mouth', 'lane-stones', 'stone-ford', 'footing',

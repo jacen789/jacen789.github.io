@@ -49,7 +49,7 @@ function creditAid(world, healer, ally, gained) {
   if (saved >= cost) growMech(world, healer, Math.floor(saved / cost), 3);
 }
 
-export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster = null) {
+export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster = null, feedback = null) {
   // A hit can synchronously cause a lethal shield reflection. Ignore
   // lifesteal after death before it reaches health or the match ledger.
   if (!mech || mech.dead || !(amount > 0)) return 0;
@@ -76,9 +76,9 @@ export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster
     if (healer.playerId >= 0 && world.duelStats?.[healer.playerId]) {
       world.duelStats[healer.playerId].healingDone = (world.duelStats[healer.playerId].healingDone || 0) + gained;
     }
-    if (mech.id === world.localMechId) {
-      world.pushSound('heal');
-      world.addPopup(mech.x, mech.y, '+' + gained, popupColor, 1, .68,
+    if (mech.id === world.localMechId && !feedback?.hidden) {
+      if (!feedback?.quiet) world.pushSound('heal');
+      world.addPopup(mech.x, mech.y, (feedback?.label || '') + '+' + gained, popupColor, 1, .68,
         { channel: 'heal', targetId: mech.id, amount: gained });
     }
   }

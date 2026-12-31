@@ -119,7 +119,7 @@ export function strikeInReach(world, caster, plan, team, isAmbush, mult) {
       if (!target.alive) continue;
       hitAny = true;
       if (push) pushFieldTarget(world, target, caster, push, range + HEAD_R + (target.r || 28) + 36);
-      damageFieldTarget(world, target, dmg, caster.id, { ownerTeam: team });
+      damageFieldTarget(world, target, dmg, caster.id, { ownerTeam: team, dmgSource: 'basic' });
       const round = world.practice?.exchange;
       if (round && caster.id === world.localMechId && caster.ownSkill === 'hunt' && target.kind === 'minion') {
         round.blockedAt = world.simTime;

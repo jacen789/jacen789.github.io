@@ -164,6 +164,60 @@
     & #film-take { margin-inline: 3px; color: #212523; background: linear-gradient(#ffe1a0, #e6b969) }
     & #film-leave { color: #cccabf }
   }
+  #film-choose::after { content: ""; width: 0; height: 0; border: 4px solid transparent; border-bottom-color: currentColor; margin: -4px 0 0 5px }
+  #film-choose { grid-auto-flow: column }
+  #film-choose[aria-expanded="true"] { color: var(--gold) }
+  #film-choose[aria-expanded="true"]::after { transform: rotate(180deg); margin-top: 4px }
+  #film-cast {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    grid-template-columns: 28px repeat(5, clamp(50px, 7.8vw, 72px));
+    align-items: center;
+    gap: 4px;
+    padding: 7px;
+    border: 1px solid #dfbd7659;
+    border-radius: 11px;
+    background: #051720f7;
+    box-shadow: 0 5px 22px #0007;
+    & > * { --side: #8ddafe }
+    & > :nth-child(n+7) { --side: #ff9c98 }
+    & span { color: var(--side); writing-mode: vertical-rl; justify-self: center; letter-spacing: .25em }
+    & button {
+      position: relative;
+      padding: 5px 0 6px;
+      gap: 5px;
+      background-color: color-mix(in srgb, var(--side) 8%, transparent);
+    }
+    & button::before {
+      content: "";
+      width: clamp(28px, 9cqh, 44px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: url('../art/portraits.webp?v=303') var(--portrait) / 500% 400% no-repeat;
+      box-shadow: 0 0 0 1px var(--side);
+    }
+    & button[data-wait]::after {
+      content: attr(data-wait);
+      position: absolute;
+      top: 5px;
+      width: clamp(28px, 9cqh, 44px);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #03111bd9;
+      color: #fff;
+    }
+    & button[aria-pressed="true"] { color: var(--gold); box-shadow: inset 0 0 0 2px currentColor }
+  }
+  .high-contrast #film-cast > :nth-child(n+7) { --side: #ffce63 }
+  @media (max-width: 620px) {
+    #playback button { padding-inline: 4px }
+    #playback #film-speed { min-width: 44px }
+  }
   #theater:not([data-paused]) #film-play path:last-child,
   #theater[data-paused] #film-play path:first-child { display: none }
   #theater[data-idle] #playback:not(:focus-within) { opacity: 0; pointer-events: none }

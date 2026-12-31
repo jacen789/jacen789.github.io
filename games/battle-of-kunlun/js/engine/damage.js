@@ -1,6 +1,7 @@
 import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
 import { recordDamage } from '../core/death-recap.js';
 import { creditDamage, creditGuard } from './contribution.js';
+import { drainLife } from './lifesteal.js';
 import { heroDamage, softenFocus } from './hero-combat.js';
 import { recordNote } from '../core/battle-log.js';
 import { enterCombat } from '../core/team-sight.js';
@@ -302,6 +303,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
       enterCombat(attacker);
       creditDamage(world, attacker, credited);
       if (!isSameTeam(attacker, target)) {
+        if (opts.dmgSource === 'basic') drainLife(world, attacker, target, before - target.hp, contact);
         target.lastAttackerId = attacker.id;
         target.lastAttackerTeam = attacker.team ?? TEAM_BLUE;
         target.lastAttackerHeroIdx = Number.isInteger(attacker.heroIdx) ? attacker.heroIdx : -1;

@@ -22,9 +22,10 @@ function obscuredTower(s) {
   };
 }
 
-export function observedField(world, team) {
+export function observedField(world, team, subject) {
   if (audience(world)) {
-    return { ...world, isMechStealthedFrom: () => false, getOwnerTeam: id => world.getOwnerTeam(id) };
+    return { ...world, localMechId: subject?.id ?? world.localMechId,
+      isMechStealthedFrom: () => false, getOwnerTeam: id => world.getOwnerTeam(id) };
   }
   if (!world.hasSight || world.practice?.scene === 'river') return world;
   const seen = p => world.hasSight(team, p);

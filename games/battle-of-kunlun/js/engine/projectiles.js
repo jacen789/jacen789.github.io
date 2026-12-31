@@ -462,7 +462,9 @@ export function stepBarrageArrows(world, dt) {
         const hitR = rad + (camp.r || 28);
         if (pointToSegmentDistSq(camp.x, camp.y, prevX, prevY, ar.x, ar.y) <= hitR * hitR) {
           directTarget = camp;
-          damageFieldTarget(world, camp, arDmgBase, ar.owner, { ownerTeam: arTeam });
+          damageFieldTarget(world, camp, arDmgBase, ar.owner, {
+            ownerTeam: arTeam, dmgSource: ar.isBasicAttack ? 'basic' : 'skill',
+          });
           if (slowDur > 0 && !ar.headOnlySlow && camp.alive) slowMinion(camp, slowDur);
           world.spawnBurst(ar.x, ar.y, ar.color || col, 4, 1, { shape: 'spark' });
           if (ar.pierce) {

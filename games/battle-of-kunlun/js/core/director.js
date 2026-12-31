@@ -13,6 +13,13 @@ export function audience(world) {
     ? world.cinema : null;
 }
 
+// In a screening the gold pointer, live effects and health readout belong
+// to the same subject. The pilot still determines orientation and sight.
+export function screenSubject(world, pilot) {
+  return world._camAlly != null && audience(world)
+    ? world.mechs.find(m => m.heroIdx === world._camAlly) ?? pilot : pilot;
+}
+
 // Use the displayed frame instead of the destination of a crane shot.
 // Leave room for the bars, the nameplate and an animal's lifted head.
 export function inShot(world, at) {

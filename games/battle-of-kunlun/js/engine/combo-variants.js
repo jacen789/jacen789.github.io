@@ -37,7 +37,7 @@ export function practiceVariants(skill, round, main) {
       while (recent.length > limit || at - recent[0].at > CAST_WINDOW) recent.shift();
       this.choice = null;
       // E Q J is a complete flight at night but is also the beginning
-      // of E Q J F. Leave the requested longer exercise in place.
+      // of E Q J F J J. Leave the requested longer exercise in place.
       const match = plans.find(plan => (!plan.night || isNight(sky)) && endsWith(plan.steps));
       if (!match || match.subject === selected) return;
       for (let n = match.steps.length; n < active.length; n++) if (endsWith(active, n)) return;

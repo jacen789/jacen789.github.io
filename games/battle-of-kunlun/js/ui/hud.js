@@ -1,4 +1,5 @@
 import { syncCastList, watchIntent } from './cast-list.js';
+import { screenSubject } from '../core/director.js';
 import { CONDITIONS, nextSkyChange } from '../core/river-weather.js';
 import { pilotSight } from '../core/team-sight.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
@@ -449,8 +450,9 @@ export class HudView {
   syncHUD(world, { multiplayerActive = false, bestKills = 0, matchTimeMs = null } = {}) {
     if (!world) return;
     const c = this._cache;
-    const local = world.getLocalMech?.();
-    this.signals?.refresh(world, local);
+    const pilot = world.getLocalMech?.();
+    const local = screenSubject(world, pilot);
+    this.signals?.refresh(world, pilot);
     syncCastList(this.elCastList, c, world, local);
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
@@ -523,7 +525,7 @@ export class HudView {
         this.elGoal.textContent = label;
       }
     }
-    const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
+    const myTeam = pilot?.team ?? world.preferredTeam ?? TEAM_BLUE;
     this._syncBaseCrystalBars(world, myTeam);
     const tk = world.teamKills || [0, 0];
     const score = `${tk[myTeam] || 0} : ${tk[1 - myTeam] || 0}`;
@@ -558,7 +560,7 @@ export class HudView {
       this.elHeroBar?.style?.setProperty?.('--xp', String(progress.ratio));
     }
 
-    const team = TEAM_META[TEAM_BLUE];
+    const team = TEAM_META[local && local.team !== myTeam ? 1 - TEAM_BLUE : TEAM_BLUE];
     if (c.heroDot !== team.color) {
       c.heroDot = team.color;
       if (this.elHeroDot) {

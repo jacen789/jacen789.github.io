@@ -7,7 +7,7 @@ import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { showBossEvent, damageNeutral } from '../js/engine/neutrals.js';
-import { audience, Director, HIGHLIGHT, OPENING, rateClash } from '../js/core/director.js';
+import { audience, Director, HIGHLIGHT, OPENING, rateClash, screenSubject } from '../js/core/director.js';
 import { followAlly, projectShot } from '../js/engine/world-camera.js';
 import { handleSoloGameOverSession } from '../js/game-session.js';
 
@@ -128,6 +128,77 @@ test('a four-second hold and a smooth crane shot precede a new duel, then widen 
   projectShot(w, 1);
   assert.equal(w.camX, x);
   assert.ok(!film.automatic);
+});
+
+test('screening follows all ten including respawns without changing the battle or the pilot', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ aiEnabled: true, team, rosterSeed: 121 });
+    w.cinema = new Director(pilot, true);
+    const seen = new Set();
+    for (let i = 0; i < 10; i++) {
+      assert.ok(followAlly(w, 'next'));
+      seen.add(w._camAlly ?? pilot.heroIdx);
+      assert.equal(w.getLocalMech(), pilot);
+    }
+    assert.equal(seen.size, 10);
+    const rival = w.mechs.find(m => m.team !== team);
+    Object.assign(rival, { x: 2150, y: 1280, dead: true, respawnTimer: .15 });
+    w.state = 'paused';
+    assert.ok(followAlly(w, rival.heroIdx));
+    const focus = screenSubject(w, pilot);
+    assert.equal(focus, rival);
+    assert.equal(sceneForTeam(observedField(w, team, focus), team).localMechId, rival.id);
+    assert.equal(w.localMechId, pilot.id);
+    assert.equal(w.camX, rival.x);
+    w.state = 'playing';
+    w.snapCameraToLocal(); // The original pilot returned to its spring.
+    w.updateCamera(.1);
+    assert.equal(w._camAlly, rival.heroIdx);
+    assert.equal(followAlly(w, 999), false);
+    const ids = w.mechs.map(m => m.id);
+    assert.ok(w.takeSpectatorSeat());
+    assert.equal(w.getLocalMech(), rival);
+    assert.equal(rival.respawnTimer, .15);
+    assert.equal(w.getHumanMech(0), rival);
+    assert.equal(pilot.kind, 'bot');
+    assert.equal(w.activeBotSpecs.length, 9);
+    assert.ok(w.activeBotSpecs.some(s => s.team === team && s.heroIdx === pilot.heroIdx));
+    w.aiEnabled = false;
+    w.cinema = null;
+    assert.equal(followAlly(w, pilot.heroIdx), false);
+    for (let i = 0; i < 6; i++) w.advanceFrame(1 / 30);
+    assert.ok(!rival.dead && rival.hp > 0);
+    assert.deepEqual(w.mechs.map(m => m.id), ids);
+    w.aiEnabled = true;
+    assert.equal(followAlly(w, pilot.heroIdx), false);
+    w._camAlly = pilot.heroIdx;
+    assert.equal(w.takeSpectatorSeat(), false);
+    assert.equal(screenSubject(w, rival), rival);
+    assert.equal(observedField(w, rival.team, pilot).localMechId, rival.id);
+  }
+});
+
+test('taking a live seat preserves combat identities, health, credit, cooldown and projectiles', () => {
+  const { w, pilot, foes } = watch();
+  const rival = foes[0];
+  const original = rival.id;
+  Object.assign(rival, { hp: 35, kills: 3, healingDone: 15, abilityWindup: .2, skillCooldowns: [2, 3, 0] });
+  w.duelStats[0].healingDone = 900;
+  w.barrageArrows.push({ owner: pilot.id, targetId: rival.id });
+  assert.ok(followAlly(w, { x: rival.x, y: rival.y, radius: 20 }));
+  assert.ok(w.takeSpectatorSeat());
+  assert.equal(w.getLocalMech().id, original);
+  assert.equal(w.getMechById(w.barrageArrows[0].owner), pilot);
+  assert.equal(w.getMechById(w.barrageArrows[0].targetId), rival);
+  assert.equal(w.getLocalMech().hp, 35);
+  assert.deepEqual(w.getLocalMech().skillCooldowns, [2, 3, 0]);
+  assert.equal(rival.abilityWindup, 0);
+  const row = w.getLeaderboardEntries().find(e => e.isSelf);
+  assert.equal(row.healingDone, 15);
+  assert.equal(row.kills, 3);
+  assert.equal(w.preferredTeam, rival.team);
+  assert.equal(w.mechs.filter(m => m.kind === 'local').length, 1);
 });
 
 test('the drum counts distinct damaged heroes, not repeated beats or protected spawns', () => {
