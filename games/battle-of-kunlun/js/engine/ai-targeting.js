@@ -1,7 +1,8 @@
 import { onMark, respondToSignal, signalFor } from './team-signals.js';
 import { atRiskFromWind } from '../core/world-reactions.js';
 import { valleyWind } from '../core/river-weather.js';
-import { reliableCover } from './ai-perception.js';
+import { nearGateFire, reliableCover } from './ai-perception.js';
+import { cancelRecoveredReturn } from './recall.js';
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { clearStructureShot, hasSiegeWave, inTowerFire, isTankingTower, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
 import {
@@ -143,6 +144,28 @@ function nearerHelper(ally, camp, gap, self) {
   return d >= 520 && (d < gap || (d === gap && ally.id < self.id));
 }
 
+// A small heal should not reverse a retreat. A real save clears both
+// walking and channeling, but mustn't turn a dodge into an instant dive.
+function springOrder(unit, spring, dist, hp, retreatAt, enemyDist, hazards, now) {
+  const { x, y, r } = spring;
+  const home = dist <= r;
+  if (home) unit.returningToSpring = hp < .9;
+  else if (hp < retreatAt) unit.returningToSpring = true;
+  else if ((unit.returningToSpring || unit.recallTimer > 0) && cancelRecoveredReturn(unit)) {
+    if (nearGateFire(hazards, unit.x, unit.y)) unit.breakAwayUntil = now + Math.max(1, unit.recoverTimer || 0);
+    else if (enemyDist < 450 && hp < .6) unit.breakAwayUntil = now + 1;
+  }
+  if (unit.returningToSpring || unit.recallTimer > 0) {
+    return { x, y, r, dist, kind: 'fountain', home, label: home ? '泉内疗伤' : '撤回泉水回血' };
+  }
+  // Clear the bend around a hostile gate even if a soldier briefly takes
+  // its fire. A withdrawal does not channel or wait for healing.
+  if (unit.breakAwayUntil > now) {
+    if (home || hp >= .9 || (enemyDist >= 450 && !hazards.some(g => g.laserR > 0))) unit.breakAwayUntil = 0;
+    else return { x, y, dist, kind: 'withdraw', label: '脱离险境' };
+  }
+}
+
 export function selectStrategicTarget(snapshot, self, threats, botState, findWallDetour, allowNavCache = false) {
   const hx = self.x;
   const hy = self.y;
@@ -194,24 +217,19 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
+  const myFountain = ARENA_FOUNTAINS[selfTeam];
+  const df = Math.hypot(myFountain.x - hx, myFountain.y - hy);
+  const retreatHp = stance === 'aggressive' ? .24 : stance === 'defensive' ? .42 : .32;
+  // Resolve healing before selecting defenders so a saved ally can help this turn.
+  if (!snapshot.practice) {
+    const order = springOrder(self, myFountain, df, selfHpPct, retreatHp,
+      nearestOppDist, threats.structureHazards, snapshot.simTime);
+    if (order) consider(order, order.kind === 'fountain' ? Infinity : 1890);
+  }
+
   const assigned = [];
   if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, threats, assigned, consider);
   if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendNextTower(snapshot, self, threats, assigned, consider);
-
-  const myFountain = ARENA_FOUNTAINS?.[selfTeam];
-  const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;
-  // Recovering a point on the walk home must not swap a wounded
-  // defender back to an attack order. Give the whole trip one intent.
-  const df = myFountain && Math.hypot(myFountain.x - hx, myFountain.y - hy);
-  const home = myFountain && df <= myFountain.r;
-  if (myFountain && !snapshot.practice) {
-    if (selfHpPct >= (home ? .9 : 1)) self.returningToSpring = false;
-    else if (home || selfHpPct < retreatHp) self.returningToSpring = true;
-    if (self.returningToSpring || self.recallTimer > 0) {
-      consider({ x: myFountain.x, y: myFountain.y, r: myFountain.r, dist: df, kind: 'fountain', home,
-        label: home ? '泉内疗伤' : '撤回泉水回血' }, Infinity);
-    }
-  }
 
   const totalCd = (self.skillCooldowns?.[0] || 0) + (self.skillCooldowns?.[1] || 0) + (self.skillCooldowns?.[2] || 0);
   for (const camp of snapshot.neutrals || []) {
@@ -317,7 +335,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     } else if (botState) botState.meeting = null;
     // A side-lane spawn can be a few steps outside the road. Guide the
     // first bend via the friendly line before routing across the jungle.
-    const leavingHome = lane !== 'mid' && siegeObj.lane && !snapshot.practice && myFountain && df < 740;
+    const leavingHome = lane !== 'mid' && siegeObj.lane && !snapshot.practice && df < 740;
     const approach = leavingHome ? null : towerApproach(snapshot, siegeObj, self);
     let waypoint = approach ?? (siegeObj.lane && ds > TOWER_APPROACH_RANGE ? laneWaypoint(self, siegeObj) : null);
     // A destroyed side gate opens a second route all the way to the

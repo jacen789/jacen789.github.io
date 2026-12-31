@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { getSkillAimSpec } from '../js/core/skill-targeting.js';
 import { BEAST_SPACING, ARENA_FOUNTAINS, HERO_ROSTER } from '../js/core/constants.js';
 import { damageMech } from '../js/engine/damage.js';
-import { inHomeSpring } from '../js/engine/recall.js';
+import { healMech } from '../js/engine/progression.js';
+import { inHomeSpring, stepRecall } from '../js/engine/recall.js';
+import { acceptSignal } from '../js/engine/team-signals.js';
 import { queuePulseKnockback } from '../js/engine/unit.js';
 import { SimulationWorld } from '../js/engine/world.js';
 
@@ -73,7 +75,7 @@ test('a last-step hit, guard block, command, shove or cast cancels a recall befo
   }
 });
 
-test('healing past the retreat line and taking a shield do not turn the AI back, even around its own jade', () => {
+test('a small heal and a shield preserve a retreat, then the patient stays in the spring to 90%', () => {
   for (const team of [0, 1]) for (const bot of [false, true]) for (const far of [false, true]) {
     const { w, pilot } = field(team, true);
     const m = bot ? w.mechs.find(q => q.kind === 'bot' && q.team === team) : pilot;
@@ -81,9 +83,9 @@ test('healing past the retreat line and taking a shield do not turn the AI back,
     if (far) Object.assign(m, { x: 1800, y: 1800 });
     else Object.assign(m, { x: team ? 2947 : 653, y: team ? 720 : 2880 });
     Object.assign(w, { mechs: [m] });
-    Object.assign(m, { combatDelay: 1, hp: m.maxHp * .24, recoverCd: 2, spawnProtectTimer: 0 });
+    Object.assign(m, { combatDelay: far ? 1.75 : 6, hp: m.maxHp * .24, recoverCd: 10, spawnProtectTimer: 0 });
     assert.equal(w.ai.decideForMech(w, m).target.kind, 'fountain');
-    m.hp = m.maxHp * .46;
+    m.hp = m.maxHp * .36;
     m.shieldTimer = .85;
     let channel = false;
     for (let i = 0; i < 420 && !inHomeSpring(m); i++) {
@@ -103,6 +105,73 @@ test('healing past the retreat line and taking a shield do not turn the AI back,
     }
     assert.ok(m.hp >= m.maxHp * .9);
     assert.notEqual(w.ai.decideForMech(w, m).target.kind, 'fountain');
+  }
+});
+
+test('outside the spring a real save releases both walkers and channeling AI at 48%, even in defensive stance', () => {
+  for (const team of [0, 1]) for (const channel of [false, true]) for (const stance of ['aggressive', 'balanced', 'defensive']) {
+    const { w, pilot: m } = field(team, true);
+    const ally = w.mechs.find(q => q !== m && q.team === team);
+    w.mechs = [m];
+    w.aiStance = stance;
+    Object.assign(m, { combatDelay: channel ? 0 : 8, recoverCd: 10, hp: m.maxHp * .2 });
+    run(w, 3);
+    assert.equal(m.recallTimer > 0, channel);
+    assert.equal(w.aiPlan.target.kind, 'fountain');
+    m.hp = m.maxHp * .46;
+    assert.equal(w.ai.decideForMech(w, m).target.kind, 'fountain');
+    healMech(w, m, m.maxHp * .48 - m.hp, undefined, ally);
+    const saved = w.ai.decideForMech(w, m);
+    assert.notEqual(saved.target.kind, 'fountain');
+    assert.ok(!saved.recall && !m.recallTimer && !m.returningToSpring);
+    for (const pct of [.45, .5, 1]) {
+      m.hp = m.maxHp * pct;
+      assert.notEqual(w.ai.decideForMech(w, m).target.kind, 'fountain');
+    }
+  }
+});
+
+test('a nearby healer can turn an actual recall into an immediate rally', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const medic = w.startSolo({ team, heroIdx: 9, rosterSeed: 2213 });
+    const ally = w.mechs.find(m => m.team === team && m.kind === 'bot');
+    Object.assign(w, { mechs: [medic, ally], neutrals: [], minions: [], nextWave: Infinity });
+    w._stepPendingSpawns = () => {};
+    const towardHome = team ? 1 : -1;
+    Object.assign(medic, { x: 1800 - towardHome * 140, y: 1800, spawnProtectTimer: 0 });
+    Object.assign(ally, { x: 1800, y: 1800, hp: ally.maxHp * .3, combatDelay: 0, recoverCd: 10, spawnProtectTimer: 0 });
+    run(w, 2);
+    assert.ok(ally.recallTimer > 0);
+    ally.hp = ally.maxHp * .42;
+    assert.ok(w.requestRecover(medic));
+    assert.ok(ally.hp >= ally.maxHp * .5);
+    run(w, 1);
+    assert.ok(!ally.recallTimer && !ally.returningToSpring);
+    assert.ok(acceptSignal(w, medic, { kind: 'rally', x: 1800 + towardHome * 310, y: 1800 }));
+    assert.equal(w.ai.decideForMech(w, ally).target.kind, 'rally');
+    run(w, 180);
+    assert.ok(!inHomeSpring(ally) && (ally.x - 1800) * towardHome > 100);
+  }
+});
+
+test('the last tick honors late healing for every AI seat and never overrides manual recalls', () => {
+  for (const seat of ['bot', 'spectator', 'guest-ai', 'disconnected', 'local', 'guest']) {
+    for (const pct of [.5, 1]) {
+      const { w, pilot: m } = field(0, seat === 'spectator');
+      if (seat === 'bot') m.kind = 'bot';
+      if (seat.startsWith('guest') || seat === 'disconnected') m.kind = 'remote';
+      m.linkPilot = seat === 'disconnected';
+      m.aiAuto = seat === 'guest-ai';
+      const manual = seat === 'local' || seat === 'guest';
+      m.hp = m.maxHp * .2;
+      assert.ok(w.requestRecall(m, true));
+      m.recallTimer = 1 / 60;
+      healMech(w, m, m.maxHp * pct - m.hp);
+      stepRecall(w, m, 1 / 60);
+      assert.equal(inHomeSpring(m), manual, seat);
+      assert.equal(m.recallTimer, 0);
+    }
   }
 });
 

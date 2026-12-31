@@ -7,6 +7,7 @@ import { protectsJade } from '../core/battle-guide.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround, submergedEmber } from '../core/valley.js';
 import {
+  AI_READY_HP_RATIO,
   STONE_SOURCE,
   ARENA_FOUNTAINS,
   BEAST_SPACING,
@@ -96,6 +97,10 @@ export function createThreatScratch() {
     fountainHazards: [],
     structureHazards: [],
   };
+}
+
+export function nearGateFire(hazards, x, y) {
+  return hazards.some(g => g.laserR > 0 && (x - g.x) ** 2 + (y - g.y) ** 2 < (g.laserR + BEAST_SPACING) ** 2);
 }
 
 export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, expert = false) {
@@ -222,6 +227,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
   }
 
   const hpRatio = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
+  const escaping = self.returningToSpring || self.breakAwayUntil > snapshot.simTime;
   const structs = snapshot.structures || [];
   for (let i = 0; i < structs.length; i++) {
     const st = structs[i];
@@ -242,8 +248,8 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
         protectsJade(structs, st.team);
       // The wave query can raycast every soldier. Only ask if its
       // answer changes this decision, never for a distant gate.
-      laserDanger = heatDanger || (self.returningToSpring && st.kind === 'turret') ||
-        ((hpRatio < .48 || protectedTree) && !hasSiegeWave(snapshot, st) &&
+      laserDanger = heatDanger || (escaping && st.kind === 'turret') ||
+        ((hpRatio < AI_READY_HP_RATIO || protectedTree) && !hasSiegeWave(snapshot, st) &&
           !allies.some(a => Math.hypot(a.x - st.x, a.y - st.y) <= range));
     }
     structureHazards.push({
@@ -298,8 +304,8 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       // Don't trade a live tower lock for an impossible dodge. A deep
       // pulse still matters as soon as a step could clear its footprint.
       const left = heat ? (zone.beats + 1) * zone.sk.step - zone.elapsed : zone.delay;
-      if (self.returningToSpring && gap + Math.max(MECH_BASE_SPEED, self.lastSpeed || 0) * left < 0 &&
-          structureHazards.some(g => g.laserR && (hx - g.x) ** 2 + (hy - g.y) ** 2 < (g.laserR + BEAST_SPACING) ** 2)) continue;
+      if (escaping && gap + Math.max(MECH_BASE_SPEED, self.lastSpeed || 0) * left < 0 &&
+          nearGateFire(structureHazards, hx, hy)) continue;
       bossAoes.push({ x: zone.x, y: zone.y, r: zone.radius, tell: path ? zone : null });
     }
   }

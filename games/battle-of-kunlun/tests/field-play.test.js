@@ -14,6 +14,7 @@ import { MatchReel, memoryScene, projectMemory } from '../js/render/match-reel.j
 import { CUE_LIMIT, isFieldCue } from '../js/core/field-cues.js';
 import { Director, inShot } from '../js/core/director.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { inHomeSpring } from '../js/engine/recall.js';
 import { projectShot } from '../js/engine/world-camera.js';
 
 // Count continuous movement, not stationary feet, two neighbouring
@@ -76,6 +77,7 @@ function watchMatch(seed) {
   const film = world.cinema = new Director(pilot, false);
   const counts = {};
   const lit = new Set(), strides = new Map();
+  const channels = new Set(), recalls = { started: 0, arrived: 0, saved: 0 };
   const outlets = MOUNTAIN_PASSES.slice(0, 4), lastLip = new Map();
   const trails = new Map(), meals = new Map();
   const routes = { bend: 0, middle: 0, returning: 0, filmed: 0, breaches: 0, through: 0,
@@ -134,6 +136,16 @@ function watchMatch(seed) {
       // injected and the observer never modifies an actor or its sight.
       if (!world.openPasses && lastLip.size) lastLip.clear();
       for (const m of world.mechs) {
+        // Sample observed channels, including the nine other seats. A respawn
+        // or a step towards a friendly gate is not a completed recall.
+        if (m.recallTimer > 0 && !m.dead) {
+          assert.ok(m.hp < m.maxHp * .48, 'a recovered AI should have stopped channeling');
+          if (!channels.has(m)) recalls.started++;
+          channels.add(m);
+        } else if (channels.delete(m) && !m.dead) {
+          if (inHomeSpring(m)) recalls.arrived++;
+          else if (m.hp >= m.maxHp * .48) recalls.saved++;
+        }
         if (!trails.has(m.id)) trails.set(m.id, {});
         trackTerrain(world, m, trails.get(m.id), routes);
         // Crossing the centre of an actual cut is distinct from
@@ -182,7 +194,7 @@ function watchMatch(seed) {
   }
   const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
   return { seed, clip, strokes, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
-    roster: world.mechs.map(m => m.heroIdx), clouds, captions, counts, routes, framed, firstInFrame, chapters };
+    roster: world.mechs.map(m => m.heroIdx), recalls, clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
 function run(seed) {

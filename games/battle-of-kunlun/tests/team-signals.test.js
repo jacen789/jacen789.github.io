@@ -26,7 +26,7 @@ test('gather calls the two closest healthy teammates without dragging back a hea
   const { world, me, mates, plan } = lane();
   mates[0].hp = mates[0].maxHp * .17;
   mates[1].returningToSpring = true;
-  mates[1].hp = mates[1].maxHp * .73;
+  mates[1].hp = mates[1].maxHp * .43;
   world.hasSight = () => false;
   assert.ok(acceptSignal(world, me, marker));
   assert.equal(world.awaitingPilot, false);
@@ -39,7 +39,10 @@ test('gather calls the two closest healthy teammates without dragging back a hea
   world.simTime += 6;
   assert.equal(signalFor(world, mates[2]), null);
   assert.notEqual(plan(mates[2]).kind, 'rally');
+  mates[1].hp = mates[1].maxHp * .73;
+  assert.notEqual(plan(mates[1]).kind, 'fountain');
   assert.ok(acceptSignal(world, me, { ...marker, kind: 'retreat' }));
+  assert.equal(plan(mates[1]).kind, 'withdraw');
   assert.equal(plan(mates[2]).kind, 'withdraw');
   assert.equal(plan(mates[0]).kind, 'fountain');
 });

@@ -1,4 +1,4 @@
-import { ARENA_OBSTACLES, BEAST_SPACING, currentBasicAttack } from '../core/constants.js';
+import { AI_READY_HP_RATIO, ARENA_OBSTACLES, BEAST_SPACING, currentBasicAttack } from '../core/constants.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { hasSiegeWave } from '../core/siege.js';
 import { heroFiringRange } from './team-play.js';
@@ -82,7 +82,7 @@ function approach(world, self, foe, guard, reach, wait, best) {
 }
 
 function ready(ally) {
-  return !ally.dead && ally.hp >= ally.maxHp * .48 && !ally.returningToSpring &&
+  return !ally.dead && ally.hp >= ally.maxHp * AI_READY_HP_RATIO && !ally.returningToSpring &&
     !(ally.recallTimer > 0 || ally.voltStunTimer > 0 || ally.pulsePushTime > 0 || ally.dashTimer > 0);
 }
 
@@ -93,7 +93,7 @@ function available(world, tower) {
 function findCover(world, self, foe, threats) {
   let best;
   for (const ally of threats.allies || []) {
-    if (ally.dist > 440 || ally.hpPct < .48 || ally.frosted) continue;
+    if (ally.dist > 440 || ally.hpPct < AI_READY_HP_RATIO || ally.frosted) continue;
     const partner = world.mechs?.find(m => m.id === ally.id && m.team === self.team);
     if (!partner || !ready(partner)) continue;
     const reach = heroFiringRange(partner, currentBasicAttack(partner));

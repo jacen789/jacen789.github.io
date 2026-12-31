@@ -1,4 +1,4 @@
-import { ARENA_FOUNTAINS, SKILL_CONFIG } from '../core/constants.js';
+import { AI_READY_HP_RATIO, ARENA_FOUNTAINS, SKILL_CONFIG } from '../core/constants.js';
 import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { resetPositionTrail } from './unit-motion.js';
@@ -15,6 +15,15 @@ function displaced(unit) {
 
 export function canStartRecall(unit) {
   return !unit.dead && !displaced(unit) && !inHomeSpring(unit);
+}
+
+// Only AI decisions call this. Losing the walking order alone would leave
+// the stationary channel running even after an ally saved the patient.
+export function cancelRecoveredReturn(unit) {
+  if (!(unit.hp >= unit.maxHp * AI_READY_HP_RATIO)) return false;
+  unit.returningToSpring = false;
+  unit.recallTimer = 0;
+  return true;
 }
 
 // Explicit start/cancel, never a remote toggle. A stale cancel cannot
@@ -38,6 +47,10 @@ export function setRecall(world, unit, start) {
 // last step can be interrupted. The spring heals on subsequent steps.
 export function stepRecall(world, unit, dt) {
   if (!(unit.recallTimer > 0)) return;
+  // Healing can land after planning, even on the last step. The host also
+  // resolves guest autopilots here. A human order has no health threshold.
+  const auto = unit.kind === 'bot' || unit.linkPilot || (unit.kind === 'local' ? world.aiEnabled : unit.aiAuto);
+  if (auto && cancelRecoveredReturn(unit)) return;
   if (unit.dead || displaced(unit) || Math.hypot(unit.x - unit.recallX, unit.y - unit.recallY) > .5) {
     unit.recallTimer = 0;
     return;

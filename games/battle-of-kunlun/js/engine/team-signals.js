@@ -1,4 +1,4 @@
-import { ARENA_FOUNTAINS, HERO_ROSTER, WORLD_H, WORLD_W } from '../core/constants.js';
+import { AI_READY_HP_RATIO, ARENA_FOUNTAINS, HERO_ROSTER, WORLD_H, WORLD_W } from '../core/constants.js';
 import { hasSiegeWave } from '../core/siege.js';
 import { clamp } from '../core/math.js';
 
@@ -26,7 +26,7 @@ function responders(world, sender, signal) {
   const retreat = signal.kind === 'retreat';
   const allies = world.mechs.filter(m => m !== sender && m.team === sender.team && !m.dead &&
     (m.kind === 'bot' || m.aiAuto || m.linkPilot) && !m.returningToSpring && !m.recallTimer &&
-    (retreat || m.hp >= .48 * m.maxHp) && gap(m, signal) <= (retreat ? 620 : 1180));
+    (retreat || m.hp >= AI_READY_HP_RATIO * m.maxHp) && gap(m, signal) <= (retreat ? 620 : 1180));
   // Reserve the other lanes. The same seats respond until expiry, so
   // running across the edge of the radius never pulls in a third ally.
   allies.sort((a, b) => gap(a, signal) - gap(b, signal));

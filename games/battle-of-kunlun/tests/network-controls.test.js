@@ -1409,6 +1409,24 @@ test('ordered guest recalls survive old inputs and snapshots, and cannot overrid
   }
 });
 
+test('a late heal at the host stops guest autopilot recalls, but respects manual orders', () => {
+  for (const auto of [true, false]) {
+    const { host, guest, remote } = linkedPlayers();
+    const me = guest.world.getLocalMech();
+    guest.isAIEnabled = () => auto;
+    for (const unit of [me, remote]) {
+      Object.assign(unit, { x: 1800, y: 1800, hp: unit.maxHp * .25, spawnProtectTimer: 0, moveThrottle: 0 });
+    }
+    guest.sendInput(true, true);
+    assert.equal(remote.recallTimer, 3);
+    remote.recallTimer = 1 / 60;
+    remote.hp = remote.maxHp;
+    host.world.simulate(1 / 60);
+    assert.equal(remote.recallTimer, 0);
+    assert.equal(Math.hypot(remote.x - 1800, remote.y - 1800) < 5, auto);
+  }
+});
+
 test('a guest can queue two independent dash lengths with intervening steering on either side', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     const { host, guest, remote, packets } = linkedPlayers(team, 17);

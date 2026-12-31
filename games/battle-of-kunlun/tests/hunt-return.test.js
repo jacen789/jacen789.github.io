@@ -16,9 +16,9 @@ function crossing(team, aiEnabled, hp) {
 }
 
 test('a short pounce clears a visible pair, saving the dash when alone, hurt, exposed or on the way home', () => {
-  for (const team of [0, 1]) for (const mode of ['pair', 'single', 'wall', 'tower', 'hidden', 'weak', 'home']) {
-    const { w, m } = crossing(team, false, mode === 'weak' ? 58 : mode === 'home' ? 98 : 162);
-    m.returningToSpring = mode === 'home';
+  for (const team of [0, 1]) for (const mode of ['pair', 'single', 'wall', 'tower', 'hidden', 'weak', 'home', 'saved']) {
+    const { w, m } = crossing(team, false, ({ weak: 58, home: 72, saved: 98 })[mode] ?? 162);
+    m.returningToSpring = mode === 'home' || mode === 'saved';
     const sign = team ? -1 : 1;
     deployWave(w);
     w.minions = w.minions.filter(u => u.team !== team && u.lane === 'mid').slice(0, mode === 'single' ? 1 : 2);
@@ -30,8 +30,9 @@ test('a short pounce clears a visible pair, saving the dash when alone, hurt, ex
       Object.assign(tower, { x: m.x + 300 * sign, y: m.y });
     }
     w.advanceFrame(1 / 60);
-    assert.equal(m.skillCooldowns[0] > 0, mode === 'pair', mode);
-    if (mode === 'pair') {
+    const clear = mode === 'pair' || mode === 'saved';
+    assert.equal(m.skillCooldowns[0] > 0, clear, mode);
+    if (clear) {
       assert.equal(m.landing.skill.id, 'hunt_q');
       assert.ok(Math.abs(m.landing.x - 1800) < 140);
       const hp = w.minions.map(u => u.hp);
@@ -70,8 +71,18 @@ test('[slow] protect a recall from a pursuer without turning back, reacting to a
       assert.equal(m.skillCooldowns[0] > 0, flee, mode);
       assert.ok(m.hp >= 44);
       w.mechs = [m];
-      for (let i = 0; i < 300 && !inHomeSpring(m); i++) tick();
-      assert.ok(inHomeSpring(m), mode);
+      // Evading a real pursuit triggered first aid. A saved hunter should
+      // stay on the field after creating space, not restart the channel.
+      if (flee) {
+        assert.ok(m.hp >= m.maxHp * .48);
+        for (let i = 0; i < 100; i++) {
+          tick();
+          assert.ok(!m.returningToSpring && !m.recallTimer && !inHomeSpring(m), mode);
+        }
+      } else {
+        for (let i = 0; i < 300 && !inHomeSpring(m); i++) tick();
+        assert.ok(inHomeSpring(m), mode);
+      }
     }
   }
 });

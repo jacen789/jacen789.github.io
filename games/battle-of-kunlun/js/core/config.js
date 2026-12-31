@@ -11,7 +11,7 @@ export const STONE_SKIP_SPEED = 360;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '322';
+export const APP_VERSION = '323';
 export const ROOM_PROTOCOL = 'kunlun-175';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
@@ -133,6 +133,8 @@ export const SOLO_LEVELS = Object.freeze({
   expert: { name: '强敌', detail: '对手会集火、争牙夺龙、破山支援，留招躲大招。' },
 });
 
+// A recovered ally can rejoin the same turn it becomes available for cover or a rally.
+export const AI_READY_HP_RATIO = .48;
 export const AI_STANCES = Object.freeze(['balanced', 'aggressive', 'defensive']);
 export const AI_STANCE_LABELS = Object.freeze({
   balanced: '均衡',
