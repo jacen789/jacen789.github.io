@@ -125,6 +125,11 @@ export class Theater {
     }
     const film = audience(world);
     if (!film || world.state === 'gameover') return;
+    // A key held across the handoff must not take the controls straight back.
+    if (e.repeat) {
+      e.preventDefault();
+      return;
+    }
     this.wake();
     const { code, key } = keyAction(e);
     if (!this.cast.hidden && code === 'Escape') {
@@ -143,7 +148,7 @@ export class Theater {
     if (film.intro && world.state === 'playing') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) this.skipScene();
+      this.skipScene();
     } else if (film.pure && code === 'KeyI' && world.state === 'playing') this.swap();
   }
 
@@ -224,17 +229,23 @@ export class Theater {
     if (this.stage.hasAttribute('data-idle')) this.stage.removeAttribute('data-idle');
   }
 
-  start(watching) {
+  start(watching, handoff = null) {
     const { world, renderer } = this.app;
-    const next = this.nextMatch;
-    this.clear(watching);
-    if (!world.duelMode && !world.practice) this.reel = new MatchReel(world.getLocalMech().team);
+    const next = handoff ?? this.nextMatch;
+    this.hasReturned = Boolean(handoff);
+    // A team recording can continue in the theater, never the reverse.
+    this.clear(watching, this.hasReturned);
+    if (!this.reel && !world.duelMode && !world.practice) this.reel = new MatchReel(world.getLocalMech().team);
     if (!watching || !world.aiEnabled || world.duelMode || world.practice) return;
     const pilot = world.getLocalMech();
     const film = world.cinema = new Director(pilot, renderer._reducedMotion);
     if (next) {
       film.rate = next.rate;
       film.pure = next.pure;
+    }
+    if (handoff) {
+      film.intro = 0;
+      followAlly(world, null);
     }
     this.syncFormat(film);
     this.speed.textContent = film.rate + '×';
@@ -249,6 +260,7 @@ export class Theater {
 
   clear(replay = false, keepRecording = false) {
     this.setChooser(false);
+    this.handoff = null;
     this.nextMatch = null;
     this.autoplay.hidden = true;
     this.again.firstChild.nodeValue = replay ? '连播下一场' : '再来一局';
@@ -266,11 +278,41 @@ export class Theater {
   }
 
   takeControl() {
-    const { world, renderer, input } = this.app;
+    const { world } = this.app;
+    const { rate, pure } = world.cinema;
     this.clear();
-    world.banner = null;
+    const pilot = world.getLocalMech();
+    this.handoff = { pilot, rate, pure };
     // Discard omniscient history before the first frame under team sight.
-    this.reel = new MatchReel(world.getLocalMech().team);
+    this.reel = new MatchReel(pilot.team);
+    this.syncView();
+  }
+
+  get canReturn() {
+    const { world, multiplayer, practice } = this.app;
+    return !!this.handoff && !world.aiEnabled && !world.duelMode && !multiplayer?.active &&
+      !practice && !world.practice && !world.finale && !this.projection &&
+      (world.state === 'playing' || world.state === 'paused') && world.getLocalMech() === this.handoff.pilot;
+  }
+
+  returnToTheater() {
+    const app = this.app;
+    if (!this.canReturn || app._screenBlocked) return;
+    app.input.resetInputs();
+    app._handleSkillAim(null);
+    app.runtime.clearQueuedActions(this.handoff.pilot);
+    app.setAI(true, true);
+    this.start(true, this.handoff);
+    app.syncPauseUI();
+    this.syncView();
+    app.canvas.focus({ preventScroll: true });
+  }
+
+  syncView() {
+    const { world, renderer, input } = this.app;
+    this.app._clearConfirm();
+    document.getElementById('arena-settings').open = false;
+    world.banner = world.aiPlan = null;
     input.endPeek?.();
     world.setCameraPeek(null);
     world.snapCameraToLocal();
@@ -460,6 +502,7 @@ export class Theater {
     this.app.world.cinema = null;
     this.report = () => {
       report();
+      if (this.hasReturned && !film) this.app.hud.elOverEyebrow.textContent = '自由接管 · 不计战绩';
       if (!film) return;
       this.nextMatch = { rate: film.rate, pure: film.pure, remainingSec: 0 };
       this.app.hud.elOverEyebrow.textContent = '整局观战 · 不计战绩';

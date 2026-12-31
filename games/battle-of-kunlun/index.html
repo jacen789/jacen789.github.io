@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="324" />
+  <meta name="application-version" content="325" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,12 +13,12 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=324" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=325" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=324" />
+  <link rel="manifest" href="manifest.webmanifest?v=325" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=324" />
-  <link rel="modulepreload" href="./dist/js/chunk-wlkggfcj.js" />
+  <link rel="stylesheet" href="./dist/app.css?v=325" />
+  <link rel="modulepreload" href="./dist/js/chunk-ucqp7p5g.js" />
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
 </head>
 <body>
@@ -190,7 +190,7 @@
         <button type="button" id="practice-camera" class="icon-btn practice-only" aria-keyshortcuts="C" title="切换镜头远近 (C)">近景</button>
         <button type="button" id="practice-reset" class="icon-btn practice-only" aria-keyshortcuts="R" title="重新试招 (R)">归位</button>
         <button type="button" id="practice-close" class="icon-btn practice-only" aria-keyshortcuts="Escape" title="返回备战 (Esc)">返回</button>
-        <button id="btn-ai" class="icon-btn ai-btn" aria-pressed="false" title="开启 AI 托管 (T)" aria-label="开启 AI 托管 (T)">AI<span class="btn-label"> 托管</span></button>
+        <button id="btn-ai" class="icon-btn ai-btn" aria-keyshortcuts="T" aria-pressed="false" title="开启 AI 托管 (T)" aria-label="开启 AI 托管 (T)">AI<span class="btn-label"> 托管</span></button>
         <button id="btn-pause" class="icon-btn" aria-pressed="false" title="暂停对局 (P)" aria-label="暂停对局 (P)">Ⅱ<span class="btn-label"> 暂停</span></button>
         <button type="button" id="quick-signal" class="icon-btn" aria-label="轻点集合，向左上拖进攻，向左下拖撤退" title="队伍信号">
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2">
@@ -364,7 +364,7 @@
                   </header>
                   <div class="training-modes">
                     <button id="roam-valley">游山海<small>无时限，换神兽、试天候</small></button>
-                    <button id="btn-start-ai">整局观战<small>十兽随机，随时接管</small></button>
+                    <button id="btn-start-ai">整局观战<small>十兽随机，随时换兽</small></button>
                   </div>
                   <h3>专项演武</h3>
                   <div class="training-trials">
@@ -468,7 +468,7 @@
                           <h3>走位与出招</h3>
                           <p><b>触屏</b>　拖摇杆走位。齿轮可切换左手布局。点普攻自动选敌，拖住可边退边射。点招式自动瞄准，拖动预瞄，松手出招。位移短拖近跳，拉满远跳。拖小地图看远处。轻点小旗集合，朝场内斜上拖进攻、斜下拖撤退。</p>
                           <p><b>键鼠</b>　WASD 移动，鼠标瞄准。单人设置或齿轮可切换键位和右键走位。拖动转向，点敌追击，点小地图赶路。预瞄时右键取消，空格停步回中。左键或 J 普攻，按住 Q、E、F 预瞄，指向落点松开。H 恢复，Z 回城，G 传送。</p>
-                          <p>I 看战绩，P 或 Esc 暂停或返回。联机每人 15 秒内可暂停一次，发起者或房主可以继续。M 切音效，B 切音乐与环境音，R 重开。移动即可接管 AI。</p>
+                          <p>I 看战绩，P 或 Esc 暂停或返回。联机每人 15 秒内可暂停一次，发起者或房主可以继续。M 切音效，B 切音乐与环境音，R 重开。移动即可接管 AI。从剧场接管后，按 T 回剧场。</p>
                         </div>
                         <div>
                           <h3>连招与反制</h3>
@@ -1013,6 +1013,6 @@
   </div>
 
   <output id="activity-status" hidden></output>
-  <script type="module" src="./dist/js/app.js?v=324"></script>
+  <script type="module" src="./dist/js/app.js?v=325"></script>
 </body>
 </html>

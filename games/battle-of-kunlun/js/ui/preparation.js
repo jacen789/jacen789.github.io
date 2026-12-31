@@ -45,6 +45,12 @@ export function syncSoloOptions(app) {
     pause.setAttribute('aria-pressed', String(assist));
   }
   const tip = byId('pause-tip');
+  if (tip && app.theater?.canReturn) {
+    tip.textContent = app.theater.hasReturned
+      ? '可随时回剧场换兽。本局不计个人战绩。'
+      : '点「回剧场」让 AI 接手，可再选兽。本局将不计个人战绩。';
+    return;
+  }
   if (tip) tip.textContent = (app.world?.soloBlessing ? '新手护佑 · 不计战绩。' : '') +
     (assist ? '点跟队或按住普攻自动前进。三招由你出手。' : '手动走位和出招。开辅助可跟队、自动普攻和急救。');
 }

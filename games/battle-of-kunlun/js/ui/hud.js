@@ -256,7 +256,7 @@ export class HudView {
       : 'AI 托管中，触碰摇杆即可随时手动接管';
   }
 
-  syncToolbar({ state, aiEnabled, speedIdx, soundEnabled, bgmEnabled, duelMode, cameraMode } = {}) {
+  syncToolbar({ state, aiEnabled, canReturn, speedIdx, soundEnabled, bgmEnabled, duelMode, cameraMode } = {}) {
     if (this.shell) {
       if (state && this.shell.dataset.state !== state) this.shell.dataset.state = state;
       this.shell.dataset.duel = duelMode ? 'true' : 'false';
@@ -277,11 +277,13 @@ export class HudView {
     if (this.elBtnAI) {
       const aiOn = Boolean(aiEnabled);
       this.elBtnAI.classList?.toggle?.('active', aiOn);
-      this.elBtnAI.setAttribute?.('aria-pressed', String(aiOn));
-      const aiLabel = aiOn ? '关闭 AI 托管 (T)' : '开启 AI 托管 (T)';
+      this.elBtnAI.classList?.toggle?.('theater-return', !!canReturn);
+      if (canReturn) this.elBtnAI.removeAttribute?.('aria-pressed');
+      else this.elBtnAI.setAttribute?.('aria-pressed', String(aiOn));
+      const aiLabel = canReturn ? '回剧场，AI 接手，本局不计战绩 (T)' : aiOn ? '关闭 AI 托管 (T)' : '开启 AI 托管 (T)';
       this.elBtnAI.setAttribute?.('aria-label', aiLabel);
       this.elBtnAI.setAttribute?.('title', aiLabel);
-      this._setBtnIconLabel(this.elBtnAI, 'AI', '托管');
+      this._setBtnIconLabel(this.elBtnAI, canReturn ? '回剧场' : 'AI', '托管');
     }
     if (this.elBtnCamMode) {
       const modeId = cameraMode || DEFAULT_CAMERA_MODE;

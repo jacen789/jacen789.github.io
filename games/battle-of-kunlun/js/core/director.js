@@ -6,7 +6,7 @@ import { cutaway, ease, pairedZoom, scenicFrame, trackScenery } from './valley-s
 
 export { ease };
 
-// Only an explicit spectator start grants this local, one-way capability.
+// Only a local match started as a screening can enter or resume the theater.
 // The combat simulation never consults it for sight, targeting or decisions.
 export function audience(world) {
   return world.cinema && world.aiEnabled && !world.duelMode && !world.practice

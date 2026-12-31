@@ -640,7 +640,10 @@ export class BattleOfKunlunApp {
         this.input?.syncMoveState?.(false);
       }
     }
-    if (!next && this.world.cinema) this.theater.takeControl();
+    if (!next && this.world.cinema) {
+      this.theater.takeControl();
+      syncSoloOptions(this);
+    }
     if (!silent) {
       this.syncToolbarUI();
       this._syncScreenAwake();
@@ -648,6 +651,7 @@ export class BattleOfKunlunApp {
   }
 
   toggleAI() {
+    if (this.theater?.canReturn) return this.theater.returnToTheater();
     if (this.multiplayer?.active && this.multiplayer.roomRules?.allowAI === false) {
       this.world.showBanner?.('房主已禁用 AI 托管', '#f87171', 1.4);
       return;
@@ -764,6 +768,7 @@ export class BattleOfKunlunApp {
     this.hud.syncToolbar({
       state: this.world.state,
       aiEnabled: this.world.aiEnabled,
+      canReturn: this.theater?.canReturn,
       speedIdx: this.world.speedIdx,
       soundEnabled: this.sound.enabled,
       bgmEnabled: this.sound.bgmEnabled,

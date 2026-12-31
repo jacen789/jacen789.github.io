@@ -3273,6 +3273,47 @@ def check_cinema(browser, base):
         page.wait_for_function(APP + '.world.cinema?.automatic')
         assert first.isdisjoint(cast())
         page.evaluate(APP + '.theater.skipScene()')
+        # Held movement and key repeat must not immediately reclaim a handed-off seat.
+        page.keyboard.down('w')
+        assert page.evaluate(APP + '.theater.canReturn')
+        page.keyboard.press('t')
+        page.keyboard.down('w')
+        page.keyboard.up('w')
+        assert page.evaluate("""() => {
+            const {world: w, input} = window.__BATTLE_OF_KUNLUN__;
+            return w.aiEnabled && w.getLocalMech().aiAuto && w.cinema?.pure &&
+                !w.cinema.intro && !w.cinema.automatic && !input._keysHeld.up;
+        }""")
+        press(page, '#film-director', True)
+        assert page.evaluate(APP + '.world.cinema.automatic')
+        page.keyboard.press('p')
+        page.keyboard.press('Tab')
+        chosen = page.evaluate(APP + '.world._camAlly')
+        assert chosen is not None and page.evaluate(APP + '.world.state') == 'paused'
+        page.keyboard.press('t')
+        assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == chosen
+        assert page.evaluate(APP + '.world.state') == 'playing'
+        # Holding the stick suppresses the usual synthetic click on Android.
+        # Releasing just the second finger must hand over immediately.
+        session = page.context.new_cdp_session(page)
+        try:
+            def finger(selector, number):
+                box = visible_box(page, selector)
+                return dict(x=box['x'] + box['width']/2, y=box['y'] + box['height']/2, id=number)
+
+            stick, button = finger('#joy-pad', 1), finger('#btn-ai', 2)
+            session.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[stick]))
+            stick['x'] += 42
+            session.send('Input.dispatchTouchEvent', dict(type='touchMove', touchPoints=[stick]))
+            page.wait_for_function(APP + '.input._moveSources.joy.active')
+            session.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[stick, button]))
+            session.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[button]))
+            assert page.evaluate(APP + '.world.cinema?.pure && !' + APP + '.input.joyOrigin')
+            session.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[stick]))
+        finally:
+            session.detach()
+        assert page.evaluate(APP + '.world.aiEnabled')
+        page.wait_for_function('!!' + APP + '.world.aiPlan')
         record_clash()
         records = APP + '.career.data'
         played = page.evaluate(records)
@@ -3346,12 +3387,58 @@ def check_cinema(browser, base):
         assert not page.evaluate(APP + '.world.cinema')
         assert not page.evaluate(APP + '.world.aiEnabled')
         assert page.evaluate(APP + '.world.getLocalMech().skin.name') == target_name
-        page.evaluate(APP + '.returnToMenu()')
+        # Return while paused. Select the other side without a new draw, a
+        # respawn, or any time passing until the next explicit takeover.
+        press(page, '#btn-pause', True)
+        before = page.evaluate(APP + '.world.simTime')
+        check_hits(page, ['#btn-ai'], minimum=44)
+        assert '不计个人战绩' in page.locator('#pause-tip').text_content()
+        back = page.locator('#btn-ai')
+        assert back.inner_text().strip() == '回剧场' and back.evaluate('b => b.scrollWidth <= b.clientWidth')
+        assert page.evaluate("""() => {
+            const w = window.__BATTLE_OF_KUNLUN__.world;
+            window.lastSeat = w.getLocalMech();
+            window.lastCast = w.mechs.slice();
+            Object.assign(window.lastSeat, {dead: true, hp: 0, respawnTimer: 8.5});
+            return w.state === 'paused';
+        }""")
+        press(page, '#btn-ai', True)
+        assert not page.locator('#overlay-pause').is_visible()
+        assert page.locator('#film-play').get_attribute('aria-label') == '播放'
+        assert page.locator('#film-director').text_content() == '跟' + target_name
+        assert page.locator('.app-shell').get_attribute('data-film') == 'tactical'
+        assert page.evaluate(APP + '.world.cinema.rate') == 2
+        press(page, '#film-choose', True)
+        assert page.locator('#film-cast button').count() == 10
+        assert page.locator('#film-cast [aria-pressed=true]').get_attribute('data-wait') == '9s'
+        other = page.locator('#film-cast button').nth(5)
+        other_name = other.text_content()
+        press(page, '#film-cast [data-hero="' + other.get_attribute('data-hero') + '"]', True)
+        assert page.evaluate(APP + '.world.simTime') == before
+        assert page.evaluate(APP + '.world.getLocalMech() === window.lastSeat && window.lastSeat.aiAuto')
+        assert page.evaluate('window.lastSeat.respawnTimer') == 8.5
+        assert page.locator('#film-take').text_content() == '接管' + other_name
+        press(page, '#film-take', True)
+        assert page.evaluate(APP + '.world.getLocalMech().skin.name') == other_name
+        assert page.evaluate("""() => {
+            const {world: w, renderer: r} = window.__BATTLE_OF_KUNLUN__;
+            return !w.cinema && !w.aiEnabled && w.state === 'playing' && w._camAlly == null &&
+                w.mechs.every((m, i) => m === window.lastCast[i]) && window.lastSeat.kind === 'bot' &&
+                r.camera.team === 1 - window.lastSeat.team && w.getLocalMech().team === r.camera.team;
+        }""")
+        end_match()
+        assert '不计战绩' in page.locator('#overlay-gameover .panel-eyebrow').text_content()
+        assert not toggle.is_visible() and page.evaluate(records) == played
+        press(page, '#btn-back-menu', True)
         assert page.locator('.hero-card.selected').get_attribute('data-hero-idx') == str(choice)
         assert page.locator('.core-mod-btn[aria-checked=true]').get_attribute('data-mod') == '2'
         press(page, '#btn-start', True)
         assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == choice
         assert page.evaluate(APP + '.world.getLocalMech().coreMod') == 2
+        assert back.inner_text().strip() == 'AI'
+        press(page, '#btn-ai', True)
+        assert page.evaluate(APP + '.world.aiEnabled && !' + APP + '.world.cinema')
+        assert not page.evaluate(APP + '.theater.hasReturned')
     finally:
         page.close()
         assert not errors, errors

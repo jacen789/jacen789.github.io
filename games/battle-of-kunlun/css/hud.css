@@ -431,6 +431,13 @@
   .top-actions .screen-mode-btn { justify-self: stretch; width: 100% }
   #btn-pause { font-size: 15px }
   .top-actions :is(.icon-btn, .screen-mode-btn):is(:hover, :focus-visible) { background-color: #18475bea }
+  .top-actions #btn-ai.theater-return {
+    padding-inline: 0;
+    border-inline-width: 1px;
+    font-size: 12px;
+    white-space: nowrap;
+    color: #ffdf9f;
+  }
   .top-actions #btn-ai.active {
     color: #1d170d;
     background: #f5d490 padding-box;

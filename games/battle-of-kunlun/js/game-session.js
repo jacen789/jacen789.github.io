@@ -112,19 +112,20 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   };
 
-  // Immediately after dragging a cast, some touch browsers deliver an
-  // up event but no synthetic click. Commit once on release inside the
-  // same control. Mouse, keyboard and assistive activation use click.
-  const bindPracticeButton = (id, fn) => {
+  // A drag or another finger on the stick can suppress the synthetic click.
+  // Commit once on release inside the same control. Keep normal click for
+  // mouse, keyboard and assistive activation.
+  const bindReleaseButton = (id, fn, enabled) => {
     bindBtn(id, fn);
     const button = document.getElementById(id);
     app._listen(button, 'touchend', e => {
-      if (!app.practice || !e.cancelable || e.changedTouches.length !== 1) return;
+      if (!enabled() || !e.cancelable || e.changedTouches.length !== 1) return;
       e.preventDefault();
       const touch = e.changedTouches[0];
       if (button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) button.click();
     }, { passive: false });
   };
+  const bindPracticeButton = (id, fn) => bindReleaseButton(id, fn, () => app.practice);
 
   const startPractice = (scene, campKind, lessonMode, subject) => {
     app.unlockAudio();
@@ -211,7 +212,7 @@ export function bindToolbarAndOverlayButtons(app) {
   bindBtn('btn-bgm', () => app.toggleBGM());
   bindPracticeButton('btn-lobby-sound', () => app.toggleSound());
   bindBtn('btn-lobby-bgm', () => app.toggleBGM());
-  bindBtn('btn-ai', () => app.toggleAI());
+  bindReleaseButton('btn-ai', () => app.toggleAI(), () => app.theater?.canReturn);
   bindBtn('btn-ai-stance', () => app.cycleAiStance());
   bindBtn('btn-ai-takeover', () => {
     if (app.world.aiEnabled) app.toggleAI();
@@ -581,9 +582,8 @@ export function handleSoloGameOverSession(app) {
   const local = app.world.getLocalMech();
   const kills = local?.kills || 0;
   let isNewBest = false;
-  // Watching an unattended series must not push played games out of the career.
-  // Taking control removes the director even if the player later enables AI.
-  const countsForCareer = !app.world.soloBlessing && !app.world.cinema;
+  // A return to the theater allows changing sides, even at the final gate.
+  const countsForCareer = !app.world.soloBlessing && !app.world.cinema && !app.theater.hasReturned;
   if (countsForCareer && kills > app.bestKills) {
     app.bestKills = kills;
     isNewBest = true;

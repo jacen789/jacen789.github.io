@@ -299,13 +299,15 @@ export function bindDesktopInput(ctrl) {
       return;
     }
 
-    if (st !== 'playing') return;
-
     if (code === 'Tab' || key === 'tab') {
+      // A paused screening can change seats. Other pause screens keep Tab
+      // for focus navigation because followAlly declines the request.
       if (!e.shiftKey && !e.target?.closest?.('button, summary, a, [role=button]') &&
           ctrl.onFollowAlly?.('next')) e.preventDefault();
       return;
     }
+    if (st !== 'playing') return;
+
     if (code === 'Space' || key === ' ') {
       ctrl.cancelWalk();
       ctrl.endPeek?.();

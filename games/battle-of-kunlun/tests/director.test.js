@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { hiddenFrom } from '../js/core/team-sight.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { fireBarrageSalvo } from '../js/engine/projectiles.js';
 import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
@@ -19,7 +20,7 @@ function watch(team = 0, heroIdx = 6) {
   return { w, pilot, film, foes };
 }
 
-test('unattended screenings leave personal records alone, a pilot using AI still gets a result', () => {
+test('screenings and repeat handoffs leave records alone, ordinary AI assistance still counts', () => {
   const { w, pilot } = watch();
   pilot.kills = 12;
   const results = [];
@@ -32,6 +33,13 @@ test('unattended screenings leave personal records alone, a pilot using AI still
   assert.equal(app.bestKills, 3);
   assert.equal(results.length, 0);
   w.cinema = null;
+  app.theater.hasReturned = true;
+  w.aiEnabled = false;
+  handleSoloGameOverSession(app);
+  assert.equal(app.bestKills, 3);
+  assert.equal(results.length, 0);
+  app.theater.hasReturned = false;
+  w.aiEnabled = true;
   pilot.kills = 2;
   handleSoloGameOverSession(app);
   assert.equal(results.length, 1);
@@ -128,6 +136,39 @@ test('a four-second hold and a smooth crane shot precede a new duel, then widen 
   projectShot(w, 1);
   assert.equal(w.camX, x);
   assert.ok(!film.automatic);
+});
+
+test('taking all ten seats in turn preserves actors, airborne arrows and team sight', () => {
+  const { w, pilot } = watch();
+  const others = w.mechs.filter(m => m !== pilot);
+  const before = w.mechs.map(m => [m.id, m.team, m.heroIdx, m.coreMod, m.hp, m.x, m.y]);
+  fireBarrageSalvo(w, pilot);
+  const arrow = w.barrageArrows[0];
+  let previous = pilot;
+  for (const target of [...others, pilot]) {
+    w.aiEnabled = true;
+    w.cinema = new Director(previous, true);
+    assert.ok(followAlly(w, target.heroIdx));
+    previous.input.attackHeld = target.input.fQueued = true;
+    assert.ok(w.takeSpectatorSeat());
+    w.aiEnabled = false;
+    w.cinema = null;
+    assert.equal(w.getLocalMech(), target);
+    assert.equal(w.getHumanMech(0), target);
+    assert.equal(w.mechs.filter(m => m.kind === 'local').length, 1);
+    assert.equal(previous.kind, 'bot');
+    assert.equal(w.getMechById(arrow.owner), pilot);
+    assert.ok(w.barrageArrows.includes(arrow));
+    assert.ok(!previous.input.attackHeld && !target.input.fQueued);
+    assert.deepEqual(w.activeBotSpecs.map(s => s.heroIdx).sort(),
+      w.mechs.filter(m => m.kind === 'bot').map(m => m.heroIdx).sort());
+    const foe = w.mechs.find(m => m.team !== target.team);
+    foe.ghostTimer = 5;
+    assert.ok(!observedField(w, target.team).mechs.includes(foe));
+    assert.equal(followAlly(w, foe.heroIdx), false);
+    previous = target;
+  }
+  assert.deepEqual(w.mechs.map(m => [m.id, m.team, m.heroIdx, m.coreMod, m.hp, m.x, m.y]), before);
 });
 
 test('screening follows all ten including respawns without changing the battle or the pilot', () => {
