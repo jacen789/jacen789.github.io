@@ -3064,9 +3064,21 @@ def check_cinema(browser, base):
                             service_workers='block')
     page.set_default_timeout(18000)
     errors = track_failures(page)
+    def cast():
+        seats = page.evaluate(APP + '.world.mechs.map(m => [m.team, m.heroIdx, m.role])')
+        ids = {hero for team, hero, role in seats}
+        assert len(ids) == len(seats) == 10, seats
+        for side in (0, 1):
+            assert len({role for team, hero, role in seats if team == side}) == 5, seats
+        name = page.evaluate(APP + '.world.getLocalMech().skin.name')
+        assert page.locator('#film-take').text_content() == '接管' + name
+        return ids
+
     try:
         page.goto(base + GAME + '?demo=1')
         page.wait_for_function(APP + '?.world?.cinema && !document.querySelector("#film-skip").hidden')
+        first = cast()
+        pilot = page.evaluate(APP + '.world.getLocalMech().skin.name')
         assert page.locator('.app-shell').get_attribute('data-film') == 'pure'
         assert not page.locator('#hud-strip').is_visible()
         assert not page.locator('#mobile-right').is_visible()
@@ -3085,9 +3097,16 @@ def check_cinema(browser, base):
         press(page, '#film-mode', True)
         assert page.locator('#hud-strip').is_visible()
         press(page, '#film-director', True)
+        assert page.locator('#film-director').text_content() == '跟' + pilot
         page.keyboard.press('Tab')
         page.wait_for_function(APP + '.world._camAlly != null')
         assert not page.evaluate(APP + '.world.cinema.automatic')
+        page.wait_for_function('''() => {
+            const w = window.__BATTLE_OF_KUNLUN__.world;
+            const target = w.mechs.find(m => m.heroIdx === w._camAlly && m.team === w.getLocalMech().team);
+            return target && document.querySelector('#film-director').textContent === '跟' + target.skin.name;
+        }''')
+        assert page.locator('#film-take').text_content() == '接管' + pilot
         press(page, '#film-mode', True)
         press(page, '#film-director', True)
         # Advance only presentation time to check inactivity, not an entire match.
@@ -3119,6 +3138,7 @@ def check_cinema(browser, base):
         }""")
         assert not page.locator('#chapter[data-line]').count()
         press(page, '#film-take', True)
+        assert page.evaluate(APP + '.world.getLocalMech().skin.name') == pilot
         assert page.evaluate(APP + '.theater.reel !== window.watchingReel')
         assert page.evaluate("""() => {
             const {world: w, renderer: r, sound: a} = window.__BATTLE_OF_KUNLUN__;
@@ -3222,7 +3242,15 @@ def check_cinema(browser, base):
         assert not page.evaluate(APP + '.sound._submerged')
 
         replay_clash(True)
-        page.evaluate(APP + '.startGame(true)')
+        # Pick a beast from the first cast. Watching must not reserve it in the second.
+        press(page, '#btn-back-menu', True)
+        choice = min(first)
+        press(page, f'.hero-card[data-hero-idx="{choice}"]', True)
+        press(page, '.core-mod-btn[data-mod="2"]', True)
+        press(page, '#training-menu', True)
+        press(page, '#btn-start-ai', True)
+        page.wait_for_function(APP + '.world.cinema?.automatic')
+        assert first.isdisjoint(cast())
         page.evaluate(APP + '.theater.skipScene()')
         record_clash()
         end_match(watch_curtain=True)
@@ -3232,7 +3260,10 @@ def check_cinema(browser, base):
 
         page.emulate_media(reduced_motion='reduce')
         page.wait_for_function(APP + '.renderer._reducedMotion')
-        page.evaluate(APP + '.startGame(true)')
+        press(page, '#btn-play-again', True)
+        page.wait_for_function(APP + '.world.cinema?.automatic')
+        third = cast()
+        assert len(first & third) == 5
         assert page.evaluate("""() => {
             const {world: w, sound: a, renderer: r} = window.__BATTLE_OF_KUNLUN__;
             w.cinema.mark(w.getLocalMech(), '穷奇倒地 · 谁人夺牙', 50, true);
@@ -3248,9 +3279,16 @@ def check_cinema(browser, base):
         assert '连播下一场' in page.locator('#btn-play-again').text_content()
         press(page, '#btn-play-again', True)
         page.wait_for_function(APP + '.world.cinema?.automatic')
+        assert third.isdisjoint(cast())
         page.keyboard.press('w')
         assert not page.evaluate(APP + '.world.cinema')
         assert not page.evaluate(APP + '.world.aiEnabled')
+        page.evaluate(APP + '.returnToMenu()')
+        assert page.locator('.hero-card.selected').get_attribute('data-hero-idx') == str(choice)
+        assert page.locator('.core-mod-btn[aria-checked=true]').get_attribute('data-mod') == '2'
+        press(page, '#btn-start', True)
+        assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == choice
+        assert page.evaluate(APP + '.world.getLocalMech().coreMod') == 2
     finally:
         page.close()
         assert not errors, errors

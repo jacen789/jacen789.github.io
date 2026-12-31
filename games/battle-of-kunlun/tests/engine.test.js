@@ -7,7 +7,8 @@ import {
   getHeroKit,
   getHeroMaxHp,
 } from '../js/core/constants.js';
-import { buildBalanced5v5Roster } from '../js/core/roster.js';
+import { botCoreMod, buildBalanced5v5Roster } from '../js/core/roster.js';
+import { drawSpectators } from '../js/core/spectator-draw.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { tryPortal, destroyDecoy, detonateBlazeMine, dropBlazeMine, spawnDecoyFor } from '../js/engine/hazards.js';
@@ -25,6 +26,69 @@ test('buildBalanced5v5Roster composes 5 blue vs 5 red covering all 5 roles per f
     assert.ok(blueRoles.has(role), `blue missing role ${role}`);
     assert.ok(redRoles.has(role), `red missing role ${role}`);
   }
+});
+
+test('all twenty beasts are eligible for the first takeover seat, independent of the lobby', () => {
+  const pilots = new Set();
+  // Sample draws only, without creating a world or playing any matches.
+  for (let seed = 0; seed < 128; seed++) {
+    const { heroIdx, pool } = drawSpectators(seed);
+    assert.ok(pool.includes(HERO_ROSTER[heroIdx]));
+    pilots.add(heroIdx);
+  }
+  assert.deepEqual(pilots, new Set(HERO_ROSTER.map(h => h.idx)));
+});
+
+test('spectator draws cover all twenty every two games and all six duels per role in a cycle', () => {
+  const world = new SimulationWorld();
+  const everyone = new Set(HERO_ROSTER.map(h => h.idx));
+  let previous = [], lastPilot;
+  // Openings only. Check both sides of a reshuffle without stepping a fight.
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const opponents = new Map(ROLE_ORDER.map(role => [role, new Set()]));
+    for (let round = 0; round < 6; round++) {
+      const rosterSeed = 91 + cycle * 6 + round;
+      const pilot = world.startSolo({ aiEnabled: true, rosterSeed, team: round % 2 });
+      const ids = world.mechs.map(m => m.heroIdx);
+      assert.equal(ids.length, 10);
+      assert.equal(new Set(ids).size, 10);
+      assert.notEqual(pilot.heroIdx, lastPilot);
+      for (const m of world.mechs) assert.equal(m.coreMod, botCoreMod(m.heroIdx, rosterSeed));
+      for (const [role, pairs] of opponents) {
+        const rivals = world.mechs.filter(m => m.role === role);
+        assert.equal(rivals.length, 2);
+        assert.notEqual(rivals[0].team, rivals[1].team);
+        pairs.add(rivals.map(m => m.heroIdx).sort().join('/'));
+      }
+      if (round % 2) assert.deepEqual(new Set([...previous, ...ids]), everyone);
+      else if (previous.length) assert.equal(ids.filter(id => previous.includes(id)).length, 5);
+      previous = ids;
+      lastPilot = pilot.heroIdx;
+    }
+    for (const pairs of opponents.values()) assert.equal(pairs.size, 6);
+  }
+});
+
+test('rebuilding a seat, playing, and joining a room preserve the next draw and the lobby loadout', () => {
+  const w = new SimulationWorld();
+  const seats = world => world.mechs.map(m => [m.heroIdx, m.team, m.coreMod]);
+  const watch = (world, rosterSeed) => world.startSolo({ aiEnabled: true, rosterSeed, team: 1 });
+  const reference = new SimulationWorld();
+  w.startSolo({ heroIdx: 12, coreMod: 2, rosterSeed: 20 });
+  watch(w, 42);
+  watch(reference, 42);
+  assert.deepEqual(seats(w), seats(reference));
+  w.mechs.pop();
+  w.syncArenaRoster();
+  assert.deepEqual(seats(w), seats(reference));
+  const pilot = w.startSolo({ rosterSeed: 22 });
+  assert.deepEqual([pilot.heroIdx, pilot.coreMod], [12, 2]);
+  const players = [{ team: 0, id: 0, heroIdx: 7 }, { team: 1, id: 1, heroIdx: 10 }];
+  w.startMultiplayer({ rosterSeed: 'room/2', players });
+  assert.deepEqual(w.activeBotSpecs, buildBalanced5v5Roster(players, 'room/2').bots);
+  watch(w, 43);
+  watch(reference, 43);
+  assert.deepEqual(seats(w), seats(reference));
 });
 
 test('alternating multiplayer initiative gives every bot a fresh course every other step', () => {

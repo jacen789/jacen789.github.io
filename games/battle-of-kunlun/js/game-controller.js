@@ -541,9 +541,8 @@ export class BattleOfKunlunApp {
 
     this.soloTeam = assignedTeam();
     this.world.startSolo({
-      heroIdx: this.soloHeroIdx,
       team: this.soloTeam,
-      coreMod: this.soloCoreMod || 0,
+      ...(!aiEnabled && { heroIdx: this.soloHeroIdx, coreMod: this.soloCoreMod }),
       aiEnabled: Boolean(aiEnabled),
       assist: this.soloAssist,
       blessing: this.soloBlessing,

@@ -17,6 +17,7 @@ export class Theater {
     this.skip = document.getElementById('film-skip');
     this.hint = this.skip.querySelector('.skip-hint');
     this.director = document.getElementById('film-director');
+    this.take = document.getElementById('film-take');
     this.play = document.getElementById('film-play');
     this.speed = document.getElementById('film-speed');
     this.mode = document.getElementById('film-mode');
@@ -188,7 +189,9 @@ export class Theater {
     if (!world.duelMode && !world.practice) this.reel = new MatchReel(world.getLocalMech().team);
     this.again.firstChild.nodeValue = watching ? '连播下一场' : '再来一局';
     if (!watching || !world.aiEnabled || world.duelMode || world.practice) return;
-    const film = world.cinema = new Director(world.getLocalMech(), renderer._reducedMotion);
+    const pilot = world.getLocalMech();
+    this.take.textContent = '接管' + HERO_ROSTER[pilot.heroIdx].name;
+    const film = world.cinema = new Director(pilot, renderer._reducedMotion);
     this.shell.dataset.film = 'pure';
     this.mode.textContent = '战术界面';
     this.speed.textContent = '1×';
@@ -253,11 +256,13 @@ export class Theater {
   }
 
   showCamera(film) {
-    const id = this.app.world._camAlly;
+    const { world } = this.app;
+    const id = world._camAlly;
+    const pilot = HERO_ROSTER[world.getLocalMech().heroIdx];
     this.follow = id;
     this.automatic = film.automatic;
-    this.director.textContent = film.automatic ? '导播' : '跟' + HERO_ROSTER[id ?? this.app.soloHeroIdx].name;
-    this.director.title = film.automatic ? '跟随所选神兽 · Tab 换兽' : '切回自动导播';
+    this.director.textContent = film.automatic ? '导播' : '跟' + HERO_ROSTER[id ?? pilot.idx].name;
+    this.director.title = film.automatic ? '跟随' + pilot.name + ' · Tab 换兽' : '切回自动导播';
     this.director.setAttribute('aria-label', this.director.textContent + ' · ' + this.director.title);
     this.director.setAttribute('aria-pressed', String(film.automatic));
   }

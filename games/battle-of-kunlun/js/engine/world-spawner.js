@@ -96,7 +96,7 @@ export function convertRemoteHumanToBot(world, playerId) {
 export function syncArenaRoster(world) {
   const humans = world.mechs.filter((s) => s.kind !== 'bot').sort((a, b) => a.playerId - b.playerId);
   const humanEntries = humans.map((h) => ({ heroIdx: h.heroIdx, team: h.team }));
-  const { bots } = buildBalanced5v5Roster(humanEntries, world.rosterSeed);
+  const { bots } = buildBalanced5v5Roster(humanEntries, world.rosterSeed, world.rosterPool);
   world.activeBotSpecs = bots;
 
   const neededByKey = new Map();
@@ -179,7 +179,7 @@ export function stepPendingSpawns(world, dt) {
   const humans = world.mechs.filter((s) => s.kind !== 'bot').sort((a, b) => a.playerId - b.playerId);
   const botSpecs = Array.isArray(world.activeBotSpecs) && world.activeBotSpecs.length > 0
     ? world.activeBotSpecs
-    : buildBalanced5v5Roster(humans, world.rosterSeed).bots;
+    : buildBalanced5v5Roster(humans, world.rosterSeed, world.rosterPool).bots;
 
   const neededByKey = new Map();
   for (const b of botSpecs) {

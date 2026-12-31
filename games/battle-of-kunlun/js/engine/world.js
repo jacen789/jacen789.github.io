@@ -1,3 +1,4 @@
+import { drawSpectators } from '../core/spectator-draw.js';
 import { resetFieldEvents } from '../core/field-events.js';
 import { updateMatchWeather } from '../core/river-weather.js';
 import { teamSees } from '../core/team-sight.js';
@@ -363,6 +364,7 @@ export class SimulationWorld {
   }
 
   _resetMatchState(withArena = true) {
+    this.rosterPool = HERO_ROSTER;
     this.cinema = this.finale = null;
     this.pendingReport = false;
     this.ai.reset();
@@ -447,22 +449,37 @@ export class SimulationWorld {
     this.drainEvents();
   }
 
-  startSolo({ rosterSeed = this.random() * 4294967296, heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, blessing = false, difficulty = 'standard', waitForInput = false, name = this.localPlayerName } = {}) {
+  startSolo({
+    rosterSeed = this.random() * 4294967296, heroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod,
+    aiEnabled = false, assist = false, blessing = false, difficulty = 'standard', waitForInput = false,
+    name = this.localPlayerName,
+  } = {}) {
     this.duelMode = false;
     this.soloAssist = assist;
     this.soloBlessing = !!blessing && !aiEnabled;
     this.difficulty = !aiEnabled && Object.hasOwn(SOLO_LEVELS, difficulty) ? difficulty : 'standard';
     this.usedSoloAssist = assist && !aiEnabled;
     this.awaitingPilot = this.usedSoloAssist && waitForInput;
-    this.preferredHeroIdx = heroIdx;
     this.preferredTeam = team === 1 ? 1 : 0;
-    this.preferredCoreMod = Number.isInteger(coreMod) ? coreMod : (this.preferredCoreMod || 0);
     this.localPlayerName = name || '我';
     this.aiEnabled = Boolean(aiEnabled);
     this.usedAIThisRun = Boolean(aiEnabled);
 
     this._resetMatchState();
     this.rosterSeed = rosterSeed;
+    // A pinned pilot is an explicit lineup (including seeded drills).
+    // Only a new spectator match advances the page's rotation.
+    if (aiEnabled && heroIdx == null) {
+      this.lastSpectatorDraw = drawSpectators(rosterSeed, this.lastSpectatorDraw);
+      this.rosterPool = this.lastSpectatorDraw.pool;
+      heroIdx = this.lastSpectatorDraw.heroIdx;
+      coreMod = this.lastSpectatorDraw.coreMod;
+    } else {
+      heroIdx ??= this.preferredHeroIdx;
+      if (!Number.isInteger(coreMod)) coreMod = this.preferredCoreMod || 0;
+      this.preferredHeroIdx = heroIdx;
+      this.preferredCoreMod = coreMod;
+    }
     this.localMechId = 'player_0';
 
     const spawn = getFountainSpawnPoint(this.preferredTeam, 0);
@@ -472,8 +489,8 @@ export class SimulationWorld {
       playerId: 0,
       name: this.localPlayerName,
       team: this.preferredTeam,
-      heroIdx: this.preferredHeroIdx,
-      coreMod: this.preferredCoreMod,
+      heroIdx,
+      coreMod,
       x: spawn.x,
       y: spawn.y,
       angle: spawn.angle,

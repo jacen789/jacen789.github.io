@@ -132,8 +132,9 @@ export function botCoreMod(heroIdx, seed = 0) {
 }
 
 // The room and its two views share a draw, independent of animation and AI.
-// A match keeps the resulting list across deaths and substitutions.
-export function buildBalanced5v5Roster(humans = [], seed = 0) {
+// Only spectators narrow the pool. Keep world hero indices for both
+// pools so a respawn, seal and score always refer to the same beast.
+export function buildBalanced5v5Roster(humans = [], seed = 0, pool = HERO_ROSTER) {
   const draw = createMulberry32(seed);
   const len = HERO_ROSTER.length;
   const normHumans = (Array.isArray(humans) && humans.length > 0 ? humans : [{ heroIdx: DEFAULT_HERO_IDX, team: 0 }]).map((h) => {
@@ -166,7 +167,7 @@ export function buildBalanced5v5Roster(humans = [], seed = 0) {
     }
     for (let i = 0; i < needed; i++) {
       const targetRole = roleQueue[i];
-      const available = HERO_ROSTER.filter(h => h.role === targetRole && !usedHeroes.has(h.idx));
+      const available = pool.filter(h => h.role === targetRole && !usedHeroes.has(h.idx));
       let picked = available[Math.floor(draw() * available.length)];
       if (!picked) picked = HERO_ROSTER.find((h) => h.role === targetRole && !teamHeroSets[t].has(h.idx));
       if (!picked) picked = HERO_ROSTER.find((h) => !usedHeroes.has(h.idx));
