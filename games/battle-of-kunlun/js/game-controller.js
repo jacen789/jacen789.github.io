@@ -895,7 +895,7 @@ export class BattleOfKunlunApp {
       if (this.world.pendingReport && this.world.state === 'gameover') {
         this.world.pendingReport = false;
         this._handleSoloGameOver();
-      } else if (film || this.world.finale) this.theater.tick(displayDt);
+      } else if (film || this.world.state === 'gameover') this.theater.tick(displayDt);
     }
 
     const quiet = this.world.state !== 'playing' || this.multiplayer?.match?.paused;

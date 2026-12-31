@@ -619,6 +619,24 @@
   }
 }
 
+#overlay-gameover:has(#btn-autoplay:not([hidden])) #go-pilot-summary { display: none }
+#overlay-gameover .go-actions:has(#btn-autoplay:not([hidden])) {
+  container: intermission / inline-size;
+  display: grid;
+  margin-top: 5px;
+  grid-template-columns: 1.8fr 1fr 1.2fr 1fr;
+  gap: 5px;
+  & .kbd-hint { display: none }
+  & button {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: clamp(12px, 4cqw, 15px);
+    font-variant-numeric: tabular-nums;
+  }
+  @container intermission (width < 310px) {
+    & button { grid-column: span 2 }
+  }
+}
 #play-dialog {
   width: min(406px, 94vw);
   & #play-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px }

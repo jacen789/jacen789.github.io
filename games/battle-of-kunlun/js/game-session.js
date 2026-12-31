@@ -323,7 +323,10 @@ export function bindViewportObservers(app) {
   };
   app._listen(window, 'screen-block-change', ({ detail }) => {
     app._screenBlocked = detail.blocked;
-    if (detail.blocked) app.theater?.stopView();
+    if (detail.blocked) {
+      app.theater?.stopView();
+      app.theater?.setCountdown(0);
+    }
     if (!app.world) {
       if (!detail.blocked) onResize();
       return;
@@ -578,7 +581,10 @@ export function handleSoloGameOverSession(app) {
   const local = app.world.getLocalMech();
   const kills = local?.kills || 0;
   let isNewBest = false;
-  if (!app.world.soloBlessing && kills > app.bestKills) {
+  // Watching an unattended series must not push played games out of the career.
+  // Taking control removes the director even if the player later enables AI.
+  const countsForCareer = !app.world.soloBlessing && !app.world.cinema;
+  if (countsForCareer && kills > app.bestKills) {
     app.bestKills = kills;
     isNewBest = true;
     writeStorageItem(STORAGE_KEYS.bestKills, String(app.bestKills));
@@ -590,7 +596,7 @@ export function handleSoloGameOverSession(app) {
   const isMvp = Boolean(selfEntry && selfEntry.mvpBadge === 'MVP');
 
   const localPeakLen = Math.max(5, local?.maxLen || 5, local ? getMechLength(local) : 5);
-  const recordRes = app.world.soloBlessing ? null : app.career.recordMatch({
+  const recordRes = countsForCareer ? app.career.recordMatch({
     heroIdx: local?.heroIdx ?? app.soloHeroIdx,
     win,
     kills,
@@ -607,7 +613,7 @@ export function handleSoloGameOverSession(app) {
     difficulty: app.world.difficulty,
     usedAI: Boolean(app.world.usedAIThisRun || app.world.aiEnabled),
     isMvp,
-  });
+  }) : null;
 
   if (recordRes) app.lobby?.refreshMastery?.();
   app.theater.finish(() => {

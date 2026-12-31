@@ -9,6 +9,7 @@ import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { showBossEvent, damageNeutral } from '../js/engine/neutrals.js';
 import { audience, Director, HIGHLIGHT, OPENING, rateClash } from '../js/core/director.js';
 import { followAlly, projectShot } from '../js/engine/world-camera.js';
+import { handleSoloGameOverSession } from '../js/game-session.js';
 
 function watch(team = 0, heroIdx = 6) {
   const w = new SimulationWorld();
@@ -17,6 +18,26 @@ function watch(team = 0, heroIdx = 6) {
   const foes = w.mechs.filter(m => m.team !== team);
   return { w, pilot, film, foes };
 }
+
+test('unattended screenings leave personal records alone, a pilot using AI still gets a result', () => {
+  const { w, pilot } = watch();
+  pilot.kills = 12;
+  const results = [];
+  const app = {
+    world: w, bestKills: 3, input: { resetInputs() {} }, theater: { finish() {} },
+    _handleSkillAim() {}, toggleLeaderboard() {}, syncPauseUI() {},
+    career: { recordMatch(entry) { results.push(entry); } },
+  };
+  handleSoloGameOverSession(app);
+  assert.equal(app.bestKills, 3);
+  assert.equal(results.length, 0);
+  w.cinema = null;
+  pilot.kills = 2;
+  handleSoloGameOverSession(app);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].usedAI, true);
+  assert.equal(results[0].kills, 2);
+});
 
 test('a stalking approach attracts the lens only while moving under cover', () => {
   for (const team of [0, 1]) {

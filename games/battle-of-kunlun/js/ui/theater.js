@@ -5,6 +5,8 @@ import { MatchReel, memoryScene, projectMemory } from '../render/match-reel.js';
 import { terrainSheet } from '../render/sprites.js';
 import { keyAction } from './key-layout.js';
 
+const INTERMISSION_SEC = 5;
+
 // The director owns play time. These controls only live in the local
 // battle runtime, and never save a spectator speed or zoom preference.
 export class Theater {
@@ -22,7 +24,18 @@ export class Theater {
     this.speed = document.getElementById('film-speed');
     this.mode = document.getElementById('film-mode');
     this.again = document.getElementById('btn-play-again');
+    this.autoplay = document.getElementById('btn-autoplay');
     this.memory = document.getElementById('btn-go-replay');
+    app._listen(this.autoplay, 'click', () => this.setCountdown(this.nextMatch?.remainingSec ? 0 : INTERMISSION_SEC));
+    // Stop on first contact, before a review opens a dialog or swaps the world.
+    const readReport = e => {
+      if (!this.nextMatch?.remainingSec) return;
+      if (e.type !== 'wheel' && (this.again.contains(e.target) || this.autoplay.contains(e.target))) return;
+      this.setCountdown(0);
+    };
+    for (const type of ['pointerdown', 'click', 'focusin', 'wheel']) {
+      app._listen(app.hud.elOvOver, type, readReport, { capture: true, passive: true });
+    }
     app._listen(this.memory, 'click', () => this.showMemory());
     app._listen(this.skip, 'click', () => this.skipScene());
     app._listen(this.strip, 'click', e => {
@@ -74,6 +87,11 @@ export class Theater {
 
   key(e) {
     const { world } = this.app;
+    if (this.nextMatch?.remainingSec && e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      this.setCountdown(0);
+      return;
+    }
     if (this.projection) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
@@ -185,16 +203,19 @@ export class Theater {
 
   start(watching) {
     const { world, renderer } = this.app;
+    const next = this.nextMatch;
     this.clear(watching);
     if (!world.duelMode && !world.practice) this.reel = new MatchReel(world.getLocalMech().team);
-    this.again.firstChild.nodeValue = watching ? '连播下一场' : '再来一局';
     if (!watching || !world.aiEnabled || world.duelMode || world.practice) return;
     const pilot = world.getLocalMech();
     this.take.textContent = '接管' + HERO_ROSTER[pilot.heroIdx].name;
     const film = world.cinema = new Director(pilot, renderer._reducedMotion);
-    this.shell.dataset.film = 'pure';
-    this.mode.textContent = '战术界面';
-    this.speed.textContent = '1×';
+    if (next) {
+      film.rate = next.rate;
+      film.pure = next.pure;
+    }
+    this.syncFormat(film);
+    this.speed.textContent = film.rate + '×';
     this.waitForValley = film.intro && !terrainSheet() ? 1 : 0;
     this.stage.toggleAttribute('data-loading', this.waitForValley > 0);
     this.showCamera(film);
@@ -205,6 +226,9 @@ export class Theater {
   }
 
   clear(replay = false, keepRecording = false) {
+    this.nextMatch = null;
+    this.autoplay.hidden = true;
+    this.again.firstChild.nodeValue = replay ? '连播下一场' : '再来一局';
     if (!keepRecording) this.reel = null;
     this.memory.hidden = !this.reel?.ready;
     this.replay = replay;
@@ -223,7 +247,6 @@ export class Theater {
     this.clear();
     // Discard omniscient history before the first frame under team sight.
     this.reel = new MatchReel(world.getLocalMech().team);
-    this.again.firstChild.nodeValue = '再来一局';
     input.endPeek?.();
     world.setCameraPeek(null);
     world.snapCameraToLocal();
@@ -249,10 +272,14 @@ export class Theater {
     this.app.toggleLeaderboard(false);
     this.app.world.setCameraPeek(null);
     film.pure = !film.pure;
-    this.shell.dataset.film = film.pure ? 'pure' : 'tactical';
-    this.mode.textContent = film.pure ? '战术界面' : '剧场纯享';
+    this.syncFormat(film);
     this.app.updateTopBarClearance();
     this.app.renderWorld();
+  }
+
+  syncFormat(film) {
+    this.shell.dataset.film = film.pure ? 'pure' : 'tactical';
+    this.mode.textContent = film.pure ? '战术界面' : '剧场纯享';
   }
 
   showCamera(film) {
@@ -300,6 +327,15 @@ export class Theater {
 
   tick(dt) {
     const { world, renderer } = this.app;
+    if (this.nextMatch?.remainingSec) {
+      if (document.hidden || this.app._screenBlocked) return;
+      if (this.nextMatch.remainingSec > dt) return this.setCountdown(this.nextMatch.remainingSec - dt);
+      if (world.state !== 'gameover' || this.app.multiplayer?.active || this.app.practice || this.projection ||
+          !this.app.hud.elOvOver.classList.contains('visible') || document.querySelector('dialog[open]')) return this.setCountdown(0);
+      if (this.again.matches(':active') || this.autoplay.matches(':active')) return;
+      this.nextMatch.remainingSec = 0;
+      return this.app.startGame(true);
+    }
     if (world.finale) {
       world.finale.time += dt;
       if (renderer._reducedMotion || world.finale.time >= CURTAIN) return this.present();
@@ -332,11 +368,19 @@ export class Theater {
   finish(report) {
     const { world, renderer } = this.app;
     const base = world.structures.find(s => s.kind === 'base' && s.team !== world.winnerTeam);
-    const wide = audience(world)?.pure;
-    this.replay = Boolean(audience(world));
+    const film = audience(world);
+    this.replay = Boolean(film);
     this.app.world.cinema = null;
-    this.report = report;
+    this.report = () => {
+      report();
+      if (!film) return;
+      this.nextMatch = { rate: film.rate, pure: film.pure, remainingSec: 0 };
+      this.app.hud.elOverEyebrow.textContent = '整局观战 · 不计战绩';
+      this.autoplay.hidden = false;
+      this.setCountdown(INTERMISSION_SEC);
+    };
     if (!base || world.duelMode || world.practice || renderer._reducedMotion) return this.present();
+    const wide = film?.pure;
     world.finale = { base, wide: !!wide, x: world.camX, y: world.camY, zoom: world.camZoom, time: 0 };
     this.strip.hidden = true;
     this.chapter.removeAttribute('data-line');
@@ -351,5 +395,16 @@ export class Theater {
     const report = this.report;
     this.clear(this.replay, true);
     report?.();
+  }
+
+  // Only visible presentation time counts. No background timer can outlive a match.
+  setCountdown(seconds) {
+    if (!this.nextMatch) return;
+    const before = Math.ceil(this.nextMatch.remainingSec);
+    this.nextMatch.remainingSec = seconds;
+    const left = Math.ceil(seconds);
+    if (left === before) return;
+    this.again.firstChild.nodeValue = left ? left + ' 秒后连播下一场' : '连播下一场';
+    if (!left || !before) this.autoplay.textContent = left ? '取消连播' : '恢复连播';
   }
 }

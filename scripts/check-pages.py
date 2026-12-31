@@ -3239,6 +3239,8 @@ def check_cinema(browser, base):
         page.keyboard.press('Enter')
         page.locator('#overlay-gameover.visible').wait_for()
         assert '再来一局' in page.locator('#btn-play-again').text_content()
+        assert not page.locator('#btn-autoplay').is_visible()
+        assert page.evaluate(APP + '.career.data.matches') == 1
         assert not page.evaluate(APP + '.sound._submerged')
 
         replay_clash(True)
@@ -3253,10 +3255,15 @@ def check_cinema(browser, base):
         assert first.isdisjoint(cast())
         page.evaluate(APP + '.theater.skipScene()')
         record_clash()
+        records = APP + '.career.data'
+        played = page.evaluate(records)
         end_match(watch_curtain=True)
         page.locator('#overlay-gameover.visible').wait_for()
         assert '连播下一场' in page.locator('#btn-play-again').text_content()
         replay_clash(False)
+        assert page.locator('#btn-autoplay').inner_text() == '恢复连播'
+        page.evaluate(APP + '.theater.tick(6)')
+        assert page.locator('#overlay-gameover.visible').count()
 
         page.emulate_media(reduced_motion='reduce')
         page.wait_for_function(APP + '.renderer._reducedMotion')
@@ -3273,13 +3280,44 @@ def check_cinema(browser, base):
         assert not page.locator('#film-skip').is_visible()
         resize(page, 568, 320)
         check_hits(page, buttons, minimum=44)
+        press(page, '#film-speed', True)
+        press(page, '#film-mode', True)
         end_match()
         assert not page.evaluate(APP + '.world.finale')
         page.locator('#overlay-gameover.visible').wait_for()
-        assert '连播下一场' in page.locator('#btn-play-again').text_content()
+        again, toggle = page.locator('#btn-play-again'), page.locator('#btn-autoplay')
+        check_hits(page, ['#btn-play-again', '#btn-autoplay', '#btn-back-menu', '#btn-go-poster'], minimum=44)
+        assert page.locator('.go-actions button').evaluate_all('buttons => buttons.every(b => b.scrollWidth <= b.clientWidth)')
+        press(page, '#btn-autoplay', True)
+        page.evaluate(APP + '.theater.tick(6)')
+        assert toggle.inner_text() == '恢复连播' and again.inner_text() == '连播下一场'
+        press(page, '#btn-autoplay', True)
+        page.keyboard.press('Escape')
+        assert toggle.inner_text() == '恢复连播'
+        press(page, '#btn-autoplay', True)
+        press(page, '#go-stats summary', True)
+        assert toggle.inner_text() == '恢复连播'
+        press(page, '#go-stats summary', True)
+        # No clicks after resuming. The actual display loop must open the next
+        # game even with reduced motion, independent of double-speed playback.
+        start = monotonic()
+        press(page, '#btn-autoplay', True)
+        page.wait_for_function(APP + '.world.cinema?.automatic')
+        assert monotonic() - start >= 4.5
+        assert third.isdisjoint(cast())
+        assert page.evaluate(APP + '.world.cinema.rate') == 2
+        assert page.locator('.app-shell').get_attribute('data-film') == 'tactical'
+        end_match()
+        assert toggle.inner_text() == '取消连播'
+        resize(page, 320, 568)
+        page.locator(GATE + '[open]').wait_for()
+        resize(page, 568, 320)
+        toggle.wait_for()
+        assert toggle.inner_text() == '恢复连播'
+        assert page.evaluate(records) == played
         press(page, '#btn-play-again', True)
         page.wait_for_function(APP + '.world.cinema?.automatic')
-        assert third.isdisjoint(cast())
+        assert len(third & cast()) == 5
         page.keyboard.press('w')
         assert not page.evaluate(APP + '.world.cinema')
         assert not page.evaluate(APP + '.world.aiEnabled')
