@@ -5,6 +5,7 @@ import { portraitPosition } from '../core/heroes.js';
 import { MatchReel, memoryScene, projectMemory } from '../render/match-reel.js';
 import { terrainSheet } from '../render/sprites.js';
 import { keyAction } from './key-layout.js';
+import { FieldCalls } from './field-calls.js';
 
 const INTERMISSION_SEC = 5;
 
@@ -16,6 +17,7 @@ export class Theater {
     this.shell = app.hud.shell;
     this.stage = document.getElementById('theater');
     this.chapter = document.getElementById('chapter');
+    this.calls = new FieldCalls(this.chapter, app.sound);
     this.strip = document.getElementById('playback');
     this.skip = document.getElementById('film-skip');
     this.hint = this.skip.querySelector('.skip-hint');
@@ -209,8 +211,7 @@ export class Theater {
     if (!shot) return;
     this.projection = null;
     delete this.shell.dataset.film;
-    this.chapter.removeAttribute('data-line');
-    this.chapter.textContent = '';
+    this.calls.clear();
     delete this.stage.dataset.projection;
     delete this.stage.dataset.moment;
     delete this.stage.dataset.idle;
@@ -275,8 +276,7 @@ export class Theater {
     this.shell.removeAttribute('data-follow');
     this.skip.hidden = this.strip.hidden = true;
     for (const key of ['idle', 'moment', 'wide', 'fade', 'paused', 'loading']) delete this.stage.dataset[key];
-    this.chapter.removeAttribute('data-line');
-    this.chapter.textContent = '';
+    this.calls.clear();
   }
 
   takeControl() {
@@ -435,7 +435,7 @@ export class Theater {
     const team = screenSubject(world).team;
     if (fromDirector || this.reel?.team !== team) this.reel = new MatchReel(team);
     film.cut();
-    this.chapter.removeAttribute('data-line');
+    this.calls.clear();
     this.stage.removeAttribute('data-moment');
     this.syncView();
   }
@@ -504,10 +504,8 @@ export class Theater {
     }
     projectShot(world, dt);
     if (this.follow !== world._camAlly || this.automatic !== film.automatic) this.showCamera(film);
-    const line = film.automatic && film.pure && !film.intro ? film.caption : '';
-    if (line && line !== this.chapter.textContent) this.chapter.textContent = line;
-    this.chapter.toggleAttribute('data-line', Boolean(line) && !film.title);
-    this.stage.toggleAttribute('data-moment', film.slow > 0);
+    this.calls.update(world, dt);
+    this.stage.toggleAttribute('data-moment', film.slow > 0 || (!!film.insert && !film.reduced));
     this.stage.toggleAttribute('data-idle', this.cast.hidden && film.clock >= this.hideAt && !this.strip.contains(document.activeElement));
   }
 
@@ -532,7 +530,7 @@ export class Theater {
     const wide = film?.pure;
     world.finale = { base, wide: !!wide, x: world.camX, y: world.camY, zoom: world.camZoom, time: 0 };
     this.strip.hidden = true;
-    this.chapter.removeAttribute('data-line');
+    this.calls.clear();
     this.stage.removeAttribute('data-moment');
     this.skip.hidden = false;
     this.shell.dataset.film = 'end';

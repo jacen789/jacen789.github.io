@@ -1,5 +1,6 @@
 import { RECENT_LIMIT, validRecentMatches } from '../../../../shared/battle-of-kunlun-storage.js';
 import { HERO_ROSTER, SOLO_LEVELS, STORAGE_KEYS } from '../core/constants.js';
+import { FIELD_FEATS } from '../core/field-feats.js';
 import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
 
 export const CAREER_STORAGE_KEY = STORAGE_KEYS.career;
@@ -18,6 +19,9 @@ export const ACHIEVEMENTS = Object.freeze([
   Object.freeze({ id: 'flawless', icon: '💎', name: '金身大捷', desc: '以 0 阵亡赢下 1 场胜利', check: (s) => s.flawlessWins >= 1 }),
   Object.freeze({ id: 'colossus', icon: '⚡', name: '灵印主宰', desc: '单局升至 21 级', check: (s) => s.bestLength >= 160 }),
   Object.freeze({ id: 'ai_commander', icon: '🤖', name: '战术指挥官', desc: '指挥 AI 托管赢下 1 场对局', check: (s) => s.aiWins >= 1 }),
+  ...Object.entries(FIELD_FEATS).map(([key, { icon, name, desc }]) => Object.freeze({
+    id: 'field_' + key, icon, name, desc, check: (_, feats) => feats?.has(key),
+  })),
 ]);
 
 const MASTERY_LEVELS = [
@@ -146,6 +150,7 @@ export class CareerStore {
     durationSec = 0,
     difficulty,
     usedAI = false,
+    fieldFeats,
     isMvp = false,
   } = {}) {
     const d = this.data;
@@ -187,7 +192,7 @@ export class CareerStore {
     const newlyUnlocked = [];
     const have = new Set(d.unlocked);
     for (const ach of ACHIEVEMENTS) {
-      if (!have.has(ach.id) && ach.check(d)) {
+      if (!have.has(ach.id) && ach.check(d, usedAI ? null : fieldFeats)) {
         have.add(ach.id);
         newlyUnlocked.push(ach);
       }

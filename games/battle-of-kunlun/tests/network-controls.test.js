@@ -838,6 +838,17 @@ test('a manual pause belongs to the authenticated seat with a 15s independent wa
   assert.equal(host.match.pausedBy, 2);
 });
 
+test('a confirmed mid-match rejoin remembers the bot shift even after control returns to the guest', () => {
+  const { guest } = linkedPlayers();
+  const recovery = guest.recovery;
+  assert.ok(!guest.world.usedAIThisRun);
+  recovery.pending = true;
+  recovery.until = performance.now() + 25000;
+  assert.equal(recovery.hello({ resumed: true, assignedId: guest.localId, round: guest.round }), true);
+  assert.equal(guest.world.usedAIThisRun, true);
+  assert.ok(!guest.world.aiEnabled);
+});
+
 test('three connected seats cover the rotated pilot without disturbing teammates or releasing a manual pause', () => {
   const { host, guest, remote } = linkedPlayers();
   host.players.push({ id: 2, team: 0, color: 4 });

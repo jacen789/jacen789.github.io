@@ -252,6 +252,9 @@ export class RoomRecovery {
       ctrl.status('已返回原席位，请重新准备。');
       return true;
     }
+    // The host handed this seat to a bot while the link was down.
+    // Replayed battle notes must not earn personal field achievements.
+    ctrl.world.usedAIThisRun = true;
     ctrl.sync.reset();
     ctrl.pingToken = ctrl.ping = null;
     ctrl.phaseSequence = ctrl.s1Seq = ctrl.s2Seq = ctrl.recSeq = ctrl.inputSeq = 0;

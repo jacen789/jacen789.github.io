@@ -15,7 +15,7 @@ import { teamPalette } from '../js/core/roster.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { showBossEvent, damageNeutral } from '../js/engine/neutrals.js';
-import { audience, Director, HIGHLIGHT, OPENING, rateClash, screenSubject } from '../js/core/director.js';
+import { audience, Director, HIGHLIGHT, OPENING, inShot, rateClash, screenSubject } from '../js/core/director.js';
 import { followAlly, projectShot } from '../js/engine/world-camera.js';
 import { handleSoloGameOverSession } from '../js/game-session.js';
 
@@ -207,6 +207,102 @@ test('only the cinema render can see the opposite bank, for either orientation',
     assert.equal(w.cinema, null);
     assert.equal(w.finale, null);
   }
+});
+
+test('the approach, the first exchange and the end of a chase survive a livelier fight elsewhere', () => {
+  for (const rate of [.5, 1, 2]) {
+    const { w, pilot, film, foes: [foe, far] } = watch();
+    const ally = w.mechs.find(m => m.team === pilot.team && m !== pilot);
+    Object.assign(w, { simTime: 12, structures: [], neutrals: [], mechs: [pilot, foe, ally, far] });
+    Object.assign(film, { intro: 0, held: 5, rate });
+    Object.assign(film.current, { x: 680, y: 900 });
+    Object.assign(pilot, { x: 680, y: 900, dirX: 1, dirY: 0, lastSpeed: 205 });
+    Object.assign(foe, { x: 1470, y: 900, dirX: -1, dirY: 0, lastSpeed: 205 });
+    Object.assign(ally, { x: 2620, y: 2850 });
+    Object.assign(far, { x: 2810, y: 2850 });
+    const advance = dt => {
+      w.simTime += dt * rate;
+      film.tick(w, dt, false);
+      projectShot(w, dt);
+    };
+    advance(1);
+    assert.ok(inShot(w, pilot) && inShot(w, foe), 'frame both before either lands a hit');
+    assert.equal(film.fly, 0);
+    pilot.lastSpeed = foe.lastSpeed = 0;
+    foe.x = 890;
+    foe._recentDamagers = new Map([[pilot.id, w.simTime]]);
+    film.cast(far, w.simTime);
+    film.cast(ally, w.simTime);
+    advance(.21);
+    foe.x += 455;
+    advance(.21);
+    assert.ok(inShot(w, pilot) && inShot(w, foe), 'a retreat beyond normal duel range is still in play');
+    foe._recentDamagers.clear();
+    advance(.21);
+    assert.equal(film.fly, 0, 'a brief pause is not the end');
+    foe.x = 915;
+    foe.dead = true;
+    film.defeat(pilot, foe, '');
+    advance(.52);
+    assert.equal(film.fly, 0, 'even an ordinary defeat gets a beat');
+    advance(.44);
+    assert.ok(film.fly > 0 && film.current.y === 2850, 'release after the outcome');
+  }
+});
+
+test('a dying target, an offscreen finish and an idle tower cannot summon a late camera', () => {
+  const { w, film, pilot, foes: [enemy, helper] } = watch();
+  const ally = w.mechs.find(m => m.team === pilot.team && m !== pilot);
+  const gate = w.structures.find(s => s.role === 'outer' && s.team === enemy.team);
+  Object.assign(w, { mechs: [pilot, ally, enemy], neutrals: [], structures: [gate], simTime: 20 });
+  Object.assign(film, { intro: 0, held: 6 });
+  projectShot(w, 1);
+  Object.assign(ally, { x: 2270, y: 1050 });
+  Object.assign(enemy, { x: 2450, y: 1050, hp: 5, combatDelay: 1 });
+  // A reinforcement is coming, but cannot reach its teammate in time.
+  Object.assign(helper, { x: 1110, y: 1050, dirX: 1, dirY: 0, lastSpeed: 380 });
+  w.mechs.push(helper);
+  film.select(w);
+  assert.equal(film.fly, 0);
+  w.mechs.pop();
+  enemy.dead = true;
+  film.defeat(ally, enemy, 'quad');
+  film.mark(ally, '破山开道', 42, true);
+  assert.deepEqual([film.caption, film.slow, film.stayUntil], ['', 0, 0]);
+  Object.assign(gate, { x: 2380, y: 1070, underAttackCd: .5 });
+  film.select(w);
+  assert.equal(film.fly, 0, 'no pan to a lingering structure hit');
+  enemy.dead = false;
+  enemy.hp = enemy.maxHp;
+  film.select(w);
+  assert.ok(film.fly > 0, 'a new defender can keep the same place worth filming');
+  film.mark(enemy, '尚在远处', 40, true);
+  assert.equal(film.caption, '', 'choosing a destination does not mean we have arrived');
+  film.tick(w, 1.1, false);
+  projectShot(w, 1.1);
+  film.defeat(ally, enemy, 'quad');
+  assert.match(film.caption, /破四敌/);
+  assert.equal(film.slow, HIGHLIGHT);
+});
+
+test('a boss title waits until the portrait arrives and cannot interrupt a duel', () => {
+  const { w, film, pilot, foes: [foe] } = watch();
+  const boss = w.neutrals.find(c => c.kind === 'tyrant');
+  Object.assign(boss, { x: 1800, y: 1800, alive: true, hp: boss.maxHp });
+  film.tick(w, 4.2, false);
+  projectShot(w, 1);
+  film.awaken(boss);
+  film.tick(w, .02, false);
+  assert.ok(film.scenery);
+  assert.equal(film.title, '');
+  film.tick(w, .9, false);
+  projectShot(w, .9);
+  film.tick(w, .02, false);
+  assert.equal(film.title, '烛龙·视昼');
+  Object.assign(foe, { x: pilot.x + 125, y: pilot.y });
+  film.tick(w, .02, false);
+  assert.equal(film.scenery, null);
+  assert.equal(film.title, '');
 });
 
 test('a four-second hold and a smooth crane shot precede a new duel, then widen for a crowd', () => {

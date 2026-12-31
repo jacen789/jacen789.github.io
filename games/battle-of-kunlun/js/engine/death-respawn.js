@@ -90,7 +90,8 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   }
 
   killer.streak = (killer.streak || 0) + 1;
-  if (killer.streak > (killer.maxStreak || 0)) killer.maxStreak = killer.streak;
+  const personalBest = killer.streak > (killer.maxStreak || 0);
+  if (personalBest) killer.maxStreak = killer.streak;
   refundCasterCd(killer, 1.0, 2);
 
   let activeCombo = killer.streak;
@@ -144,9 +145,9 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     // before publishing into the same short, reusable event ring.
     const seen = leaveCue(world, 'reversal', cover, victim, 1 << killer.team);
     publishField(world, 'reversal', victim, 1, killer);
-    if (seen & (1 << killer.team)) recordNote(world, killer, 'reversal');
+    if (seen & (1 << killer.team)) recordNote(world, killer, 'reversal', victim);
   }
-  world.cinema?.defeat(killer, victim, badge);
+  world.cinema?.defeat(killer, victim, badge, personalBest ? killer.streak : 0);
   recordDefeat(world, victim, killer, {}, badge);
   world.pushKillFeed?.({
     killerName: killerName || '神兽',

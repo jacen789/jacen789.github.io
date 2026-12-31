@@ -449,7 +449,7 @@ export class HudView {
     }
   }
 
-  syncHUD(world, { multiplayerActive = false, bestKills = 0, matchTimeMs = null } = {}) {
+  syncHUD(world, { multiplayerActive = false, bestKills = 0, matchTimeMs = null, skyAnnounced = false } = {}) {
     if (!world) return;
     const c = this._cache;
     const pilot = world.getLocalMech?.();
@@ -489,7 +489,7 @@ export class HudView {
       const forecast = soon ? soon.seconds + ' 秒后' + soon.name : '';
       const phase = world.weather?.phase;
       const mark = sky?.sign || (phase === '黎明' ? '曙' : phase === '涨水' || phase === '夜雨' ? '雨' : '');
-      if (sky && world.weather.conditionAge < 2.8) weatherHint = sky.hint;
+      if (sky && world.weather.conditionAge < 2.8 && !skyAnnounced) weatherHint = sky.hint;
       if (soon) nextMark = soon.sign + soon.seconds + 's';
       if (c.sight !== reach || c.mark !== mark || c.sky !== sky || c.forecast !== forecast) {
         c.mark = mark;

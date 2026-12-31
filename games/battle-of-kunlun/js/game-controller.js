@@ -891,7 +891,8 @@ export class BattleOfKunlunApp {
       const simDt = film ? dt * film.rate * (film.slow && !this.renderer._reducedMotion ? .35 : 1)
         : dt * this.runtime.pilotTimeScale(this.world, dt, this.renderer._reducedMotion);
       if (this.world.state === 'playing') {
-        this.world.advanceFrame(simDt);
+        // The director's short insert holds a local screening's playhead.
+        if (!(film?.automatic && film.insert && this.world.aiEnabled)) this.world.advanceFrame(simDt);
         if (preHitStop > 0 && this.world._hitStopTimer > 0 && this.world._hitStopTimer <= preHitStop) {
           this.world._hitStopTimer = Math.max(0, this.world._hitStopTimer - (dt - simDt));
         }
@@ -918,9 +919,13 @@ export class BattleOfKunlunApp {
       this.sound.setBGMMood({ danger: !listening && danger, boosting: !listening && boosting });
 
       const mpLive = Boolean(this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match);
+      if (!quiet && !this.world.cinema && !this.world.practice) {
+        this.theater.calls.update(this.world, displayDt, mpLive ? this.multiplayer.match.simTime / 1000 : this.world.simTime);
+      }
       this.hud.syncHUD(this.world, {
         multiplayerActive: this.multiplayer?.active,
         matchTimeMs: mpLive ? this.multiplayer.match.simTime : null,
+        skyAnnounced: this.theater.calls.channel === 'sky',
         bestKills: this.bestKills,
         fps: this.fps,
       });

@@ -148,6 +148,29 @@
   }
   #chapter[data-line] { opacity: 1 }
   #theater:not([data-idle]) #chapter { bottom: max(80px, calc(var(--edge-bottom) + 73px), var(--matte) * .5) }
+  /* The same line lives in the matte for a screening and in the gap
+     between the two HUD corners for a pilot. It never captures input. */
+  #chapter[data-call] {
+    color: #a8ffec;
+    width: max-content;
+    margin-inline: auto;
+    padding: .15em 1.2em;
+    background: linear-gradient(90deg, transparent, #041319e8 12% 88%, transparent);
+    font-size: clamp(15px, 4.25cqh, 25px);
+    letter-spacing: .08em;
+    &::before, &::after { width: min(1.8em, 5vw); margin: 0 .55em }
+    &[data-call="feat"] { color: #ffda86 }
+  }
+  .app-shell:not([data-film="pure"]) #theater #chapter[data-call] {
+    top: calc(var(--edge-top) + 5px);
+    bottom: auto;
+    transform: none;
+    padding: .25em .9em;
+    font: 700 clamp(13px, min(3.6cqh, 2.15vw), 19px)/1.35 var(--story-font);
+    letter-spacing: .025em;
+    &::before, &::after { display: none }
+  }
+  .app-shell[data-state="playing"]:not([data-practice]) #chapter[data-call][data-line] { visibility: visible }
   #playback {
     position: absolute;
     z-index: 2;

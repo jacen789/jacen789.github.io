@@ -104,6 +104,7 @@ function watchMatch(seed) {
   const strokes = { chains: {}, count: 0, peak: 0, inFrame: 0, watched: {}, onRecord: {} };
   const traced = new WeakSet(), filmed = new WeakSet(), borrowed = new WeakSet();
   const framed = {}, firstInFrame = {}, chapters = [];
+  const feats = { seen: 0, inserts: 0, cuts: 0, streaks: 0 };
   world.onFieldEvent = event => {
     counts[event.kind] = (counts[event.kind] || 0) + 1;
     if (event.kind !== event.turn) strokes.chains[event.turn] = (strokes.chains[event.turn] || 0) + 1;
@@ -119,6 +120,17 @@ function watchMatch(seed) {
     }
   };
   while (world.state === 'playing' && world.simTime < 1200) {
+    // Match the local screening clock. A cut-in borrows presentation
+    // frames without moving any combatant or consuming the original shot.
+    if (film.insert) {
+      const { camX, camY, camZoom } = film.lens;
+      for (let i = 0; i < 60 && film.insert; i++) {
+        film.tick(world, 1 / 30, false);
+        projectShot(world, 1 / 30);
+      }
+      assert.equal(film.insert, null);
+      assert.deepEqual([world.camX, world.camY, world.camZoom], [camX, camY, camZoom]);
+    }
     world.advanceFrame(1 / 30);
     if (world.simTime >= checkAt && !opening.levels.length) {
       checkAt += .25;
@@ -139,6 +151,12 @@ function watchMatch(seed) {
     const dt = 1 / (30 * (film.slow > 0 ? .35 : 1));
     film.tick(world, dt, false);
     projectShot(world, dt);
+    if (film.feat?.streak) feats.streaks++;
+    else if (film.feat) {
+      if (inShot(world, film.feat.actor)) feats.seen++;
+      if (film.insert) feats.inserts++;
+      else if (film.feat.remote) feats.cuts++;
+    }
     if (film.nextTurn > lastTurn) {
       captions++;
       chapters.push([Math.round(world.simTime * 10) / 10, film.caption]);
@@ -240,7 +258,7 @@ function watchMatch(seed) {
   }
   const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
   for (const kind of ['hero', 'minion', 'wild']) drain[kind] = Math.round(drain[kind]);
-  return { seed, clip, strokes, opening, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
+  return { seed, clip, strokes, opening, feats, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
     roster: world.mechs.map(m => m.heroIdx), recalls, drain, clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
@@ -280,6 +298,7 @@ if (isMainThread) {
     assert.ok(games.some(g => g.routes.grove || g.routes.cliff), 'ordinary play uses a side trail');
     assert.ok(games.some(g => g.clip.turn), 'at least one unaided match produces a visible environmental highlight');
     assert.ok(games.some(g => g.strokes.inFrame > 0), 'actual visible contacts survive into a shot');
+    assert.ok(games.some(g => g.feats.seen > 0), 'an unprompted environmental feat reaches the screen on contact');
     assert.ok(games.some(g => g.framed.transfer || g.framed.reversal || g.framed.retaliation),
       'at least one impact or turn should be inside the actual lens');
     assert.ok(games.some(g => g.counts.startle || g.counts.tend),

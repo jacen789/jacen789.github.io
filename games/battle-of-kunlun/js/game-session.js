@@ -1,4 +1,5 @@
 import { bindPlaySettings } from './ui/play-settings.js';
+import { personalFeats } from './core/field-feats.js';
 import { bindKeyLayout } from './ui/key-layout.js';
 import { LESSON_KEYS } from './engine/lesson-steps.js';
 import { bindLessonLibrary } from './ui/lesson-library.js';
@@ -598,6 +599,7 @@ export function handleSoloGameOverSession(app) {
   const localPeakLen = Math.max(5, local?.maxLen || 5, local ? getMechLength(local) : 5);
   const recordRes = countsForCareer ? app.career.recordMatch({
     heroIdx: local?.heroIdx ?? app.soloHeroIdx,
+    fieldFeats: personalFeats(app.world, local),
     win,
     kills,
     deaths: local?.deaths || 0,
@@ -640,6 +642,7 @@ export function recordMultiplayerCareerSession(app, m) {
 
   const recordRes = app.career.recordMatch({
     heroIdx: meSummary?.heroIdx ?? meSummary?.color ?? local?.heroIdx ?? app.soloHeroIdx,
+    fieldFeats: personalFeats(app.world, local),
     win,
     kills: meSummary?.kills ?? local?.kills ?? 0,
     deaths: meSummary?.deaths ?? local?.deaths ?? 0,

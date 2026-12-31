@@ -14,6 +14,18 @@ const trunk = MIGU_TREES.reduce((a, b) => distance(a) < distance(b) ? a : b);
 export const sunrise = { x: 76, y: -22 };
 export const flowers = { x: trunk.x, y: trunk.y - 60 };
 
+// Anticipate the first blow from actual movement, not a bot's private
+// target. A turn in place or two beasts travelling in parallel won't do.
+export function converging(a, b, seconds) {
+  const dx = a.x - b.x, dy = a.y - b.y;
+  const vx = a.lastSpeed * a.dirX - b.lastSpeed * b.dirX;
+  const vy = a.lastSpeed * a.dirY - b.lastSpeed * b.dirY;
+  const dot = dx * vx + dy * vy;
+  if (!(dot < 0)) return false;
+  const t = Math.min(seconds, -dot / (vx * vx + vy * vy));
+  return (dx + vx * t) ** 2 + (dy + vy * t) ** 2 < 365 ** 2;
+}
+
 export function pairedZoom(world, a, b) {
   const dx = Math.abs(a.x - b.x);
   const dy = Math.abs(a.y - b.y) * GROUND_SCALE;
@@ -31,14 +43,17 @@ export function engagesGate(s, m) {
     !m.dead && s.team !== m.team && (m.x - s.x) ** 2 + (m.y - s.y) ** 2 <= 440 ** 2;
 }
 
-// Include the roof, not just the bases of both actors. Work in the
-// displayed orientation: a roof always rises towards the top matte.
-export function frameObjective(world, out, team, center, target) {
+// Leave room for the roof and for fighters spreading out during a chase.
+// The roof always rises towards the top matte, even on the opposite bank.
+export function frameGroup(world, out, team, center, target, chaseRange) {
   const sy = viewSign(team) * GROUND_SCALE;
-  let left = target.x, right = left;
-  let top = target.y * sy - objectiveRise(target), bottom = target.y * sy + 30;
+  const anchor = target || center;
+  let left = anchor.x, right = left;
+  let top = anchor.y * sy - (target ? objectiveRise(target) : 100), bottom = anchor.y * sy + 30;
   for (const m of world.mechs) {
-    if (m.dead || (m.x - center.x) ** 2 + (m.y - center.y) ** 2 > 510 ** 2) continue;
+    if (m.dead) continue;
+    const range = out.trading && m.combatDelay > 0 ? chaseRange : 510;
+    if ((m.x - center.x) ** 2 + (m.y - center.y) ** 2 > range ** 2) continue;
     top = Math.min(top, m.y * sy - 100);
     bottom = Math.max(bottom, m.y * sy + 30);
     left = Math.min(left, m.x);
@@ -46,18 +61,18 @@ export function frameObjective(world, out, team, center, target) {
   }
   out.x = (left + right) * .5;
   out.y = (top + bottom) * .5 / sy;
-  out.zoom = Math.max(.82, Math.min(out.zoom, .7 * (world._viewLogicalH || CANVAS_H) / (bottom - top),
+  out.zoom = Math.max(.82, Math.min(out.zoom, .66 * (world._viewLogicalH || CANVAS_H) / (bottom - top),
     .86 * (world._viewLogicalW || CANVAS_W) / (right - left + 180)));
 }
 
-function quiet(world) {
+export function quiet(world, lookAhead = 0) {
   for (const s of world.structures) {
     if (s.destroyed || !(s.underAttackCd > 0 || s.lockedTargetId != null)) continue;
     if (s.underAttackCd > 0 && (s.kind === 'base' || s.role === 'high')) return false;
     for (const m of world.mechs) if (engagesGate(s, m)) return false;
   }
   for (const c of world.neutrals) {
-    if (c.isBoss && c.alive && (c.aggroTargetId != null || c.hp < c.maxHp)) return false;
+    if (c.isBoss && c.alive && !c.returning && (c.aggroTargetId != null || c.strike)) return false;
   }
   const units = world.mechs;
   for (let i = 0; i < units.length; i++) {
@@ -67,7 +82,8 @@ function quiet(world) {
       const b = units[j];
       if (a.team === b.team || b.dead) continue;
       const range = a.combatDelay > 0 || b.combatDelay > 0 ? 580 : 400;
-      if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < range * range) return false;
+      if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < range * range ||
+          (lookAhead && converging(a, b, lookAhead))) return false;
     }
   }
   return true;
@@ -95,15 +111,16 @@ export function cutaway(film, world) {
   film.season = subject;
   const boss = film.waking;
   film.waking = null;
-  if (!film.pure || film.reduced || film.intro || film.slow || film.fly ||
-      film.held < 4 || (!boss && (!change || !subject || film.clock < film.nextView))) return;
-  if (!quiet(world)) return;
+  if (!film.pure || film.reduced || film.intro || film.slow || film.fly || film.clock < film.stayUntil ||
+      film.clock < film.exchangeUntil || film.held < 4 || (!boss && (!change || !subject || film.clock < film.nextView))) return;
+  if (!quiet(world, 3 * film.rate)) return;
   const at = boss || (subject === 'sun' ? sunrise : subject === 'bloom' ? flowers : subject);
   const rotate = (at === sunrise || at === flowers) && world.getLocalMech().team === TEAM_RED;
   const x = rotate ? WORLD_W - at.x : at.x;
   const y = rotate ? WORLD_H - at.y : at.y;
   film.nextView = film.clock + 14;
   film.scenery = {
+    boss: boss && film.lens ? boss : null,
     x, y, zoom: boss ? 1.54 : at === sunrise ? 1.86 : 1.7,
     time: 0, side: viewSign(world.getLocalMech().team),
     startX: world.camX, startY: world.camY, startZ: world.camZoom,
@@ -115,7 +132,7 @@ export function trackScenery(film, world, dt) {
   if (!scene) return false;
   scene.time += dt;
   if (scene.time < 3.25 && film.pure && !film.reduced && !film.slow &&
-      !film.waking && !world._camPeek?.active && quiet(world)) return true;
+      !film.waking && !world._camPeek?.active && quiet(world, film.rate)) return true;
   film.scenery = null;
   film.scan = 0;
   film.held = 4;

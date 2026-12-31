@@ -104,8 +104,12 @@ export function recordNote(world, caster, event, point = caster, ground) {
     if (event === 'twig' && !seesOffering(point, viewer)) continue;
     if (ground && viewer === team && hiddenFrom(world, point, team)) continue;
     const log = world.battleLogs[viewer];
-    if (log.some(row => row.kind === 'note' && row.actor === actor &&
-        row.target === event && row.team === team)) continue;
+    const repeat = log.some(row => row.kind === 'note' && row.actor === actor &&
+      row.target === event && row.team === team);
+    if (viewer === team && world.aiEnabled && !world.duelMode) {
+      world.cinema?.witness?.(caster, event, point, ground, !repeat);
+    }
+    if (repeat) continue;
     const entry = { kind: 'note', team, actor, target: event };
     if (ground) entry.ground = ground;
     append(world, log, entry);

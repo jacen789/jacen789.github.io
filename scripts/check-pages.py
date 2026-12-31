@@ -1766,7 +1766,7 @@ def check_clock(page):
     # Stationary clock in the top corner. The forecast has its own space
     # and the live weather glyph stays clear of a double-digit minute.
     assert page.evaluate("""() => {
-        const {hud, world} = window.__BATTLE_OF_KUNLUN__;
+        const {hud, world, theater} = window.__BATTLE_OF_KUNLUN__;
         const weather = world.weather;
         const clock = document.querySelector('#hud-clock');
         const goal = document.querySelector('#hud-objective');
@@ -1778,12 +1778,23 @@ def check_clock(page):
             stamp.selectNodeContents(clock);
             const mark = getComputedStyle(clock, '::before');
             const edge = clock.getBoundingClientRect().left + parseFloat(mark.left) + parseFloat(mark.width);
-            return clock.dataset.weather === '雷' && clock.textContent === '11:18' &&
+            const readable = clock.dataset.weather === '雷' && clock.textContent === '11:18' &&
                 stamp.getBoundingClientRect().left >= edge + 2 &&
                 goal.innerText.includes('雷') && next.innerText === '歇3s' &&
                 clock.clientWidth >= clock.scrollWidth && [goal, next].every(e => e.clientWidth >= e.scrollWidth - 1);
+            // On an actual weather transition give one clear instruction
+            // in the free space between the two HUD corners.
+            theater.calls.clear();
+            theater.calls.update(world, .03);
+            hud.syncHUD(world, {matchTimeMs: 678000, skyAnnounced: theater.calls.channel === 'sky'});
+            const line = theater.chapter, box = line.getBoundingClientRect();
+            return readable && line.dataset.call === 'sky' && line.textContent.includes('上岸') &&
+                getComputedStyle(line).visibility === 'visible' && box.width > 0 &&
+                box.left > clock.getBoundingClientRect().right && box.right <= innerWidth &&
+                !goal.classList.contains('sky-hint') && next.innerText === '歇3s';
         } finally {
             world.weather = weather;
+            theater.calls.clear();
             hud.syncHUD(world);
         }
     }""")
@@ -3225,7 +3236,7 @@ def check_cinema(browser, base):
             if (film.caption.includes('门前')) return false;
             film.observe({ kind: 'unbrace', x: w.camX, y: w.camY }, w);
             if (!film.caption.includes('门前')) return false;
-            w.cinema.mark(w.getLocalMech(), '夔鼓裂山 · 两岸开道', 42, true);
+            w.cinema.mark({x: w.camX, y: w.camY}, '夔鼓裂山 · 两岸开道', 42, true);
             a.listenToValley(w, app.renderer);
             const ear = a.field?.listener;
             return a._submerged && ear?.camera && ear.x === w.camX && ear.y === w.camY &&
@@ -3238,12 +3249,33 @@ def check_cinema(browser, base):
         assert page.evaluate(APP + '.world.aiEnabled')
         page.evaluate("""() => {
             const app = window.__BATTLE_OF_KUNLUN__, film = app.world.cinema;
-            film.mark(app.world.getLocalMech(), '夔鼓裂山', 48, true, '破山开道');
+            const w = app.world;
+            film.mark({x: w.camX, y: w.camY}, '夔鼓裂山', 48, true, '破山开道');
             app.theater.tick(.97);
             app.renderWorld();
             window.watchingReel = app.theater.reel;
         }""")
         assert not page.locator('#chapter[data-line]').count()
+        # A distant first feat cuts on the next paint. At double speed even
+        # the last frame of the original fight must survive the insert.
+        assert page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, w = app.world, film = w.cinema;
+            const remote = w.mechs.find(m => !m.dead && m.kind === 'bot' &&
+              (Math.abs(m.x - w.camX) * w.camZoom > w._viewLogicalW * .48 ||
+               Math.abs(m.y - w.camY) * w.camZoom > w._viewLogicalH * .55));
+            if (!remote || film.title !== '破山开道') return false;
+            const camera = [w.camX, w.camY, w.camZoom];
+            film.witness(remote, 'lostLock', remote, null, true);
+            app._tick(.016);
+            const call = document.querySelector('#chapter[data-call="feat"][data-line]');
+            if (!call?.textContent.includes(remote.skin.name + '「雾隐门前」') ||
+                Math.abs(w.camX - remote.x) * w.camZoom > w._viewLogicalW * .45 ||
+                Math.abs(w.camY - remote.y) * w.camZoom > w._viewLogicalH * .45) return false;
+            const at = w.simTime;
+            for (let i = 0; i < 10 && film.insert; i++) app._tick(.03, .22);
+            return !film.insert && at === w.simTime && film.title === '破山开道' &&
+                camera.every((v,i) => Math.abs(v - [w.camX, w.camY, w.camZoom][i]) < .01);
+        }""")
         press(page, '#film-choose', True)
         press(page, pick, True)
         old_side = page.evaluate(APP + '.world.getLocalMech().team')

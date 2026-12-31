@@ -382,7 +382,7 @@ export function stepStructuresAndNeutrals(world, dt) {
           if (s.lockedTargetId === e.id) {
             publishField(world, 'lostLock', e, 1, e);
             const seen = leaveCue(world, 'lostLock', s, e, 1 << e.team);
-            if (seen & (1 << e.team)) recordNote(world, e, 'lostLock');
+            if (seen & (1 << e.team)) recordNote(world, e, 'lostLock', s);
           }
           continue;
         }

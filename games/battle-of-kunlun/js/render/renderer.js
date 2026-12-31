@@ -408,7 +408,7 @@ export class GameRenderer {
         if (world.finale.wide) drawInscription(ctx, view, '木禾倾倒', world.finale.time, 2);
       } else {
         drawForeground(ctx, view);
-        if (film?.title && !film.intro) drawInscription(ctx, view, film.title, 3 + film.clock - film.ends, 3);
+        if (film?.title && !film.intro && !film.insert) drawInscription(ctx, view, film.title, 3 + film.clock - film.ends, 3);
       }
       ctx.restore();
       return;

@@ -337,6 +337,7 @@ export function projectShot(world, dt) {
   } else return;
   world.camZoom = zoom;
   frameCamera(world, x, y, (world._viewLogicalW || CANVAS_W) / zoom, (world._viewLogicalH || CANVAS_H) / (zoom * GROUND_SCALE));
+  if (!end) film.rememberFrame(world);
 }
 
 export function updateWorldCamera(world, dt) {
