@@ -109,6 +109,20 @@ export function indexRidges(walls) {
 }
 indexRidges(ARENA_OBSTACLES);
 
+// Steering samples a fan, sight samples a line. Both must fit entirely
+// in the padded cell. Custom drills and longer searches use all walls.
+function inCell(obstacles, index, x, y, reach) {
+  if (!index || reach > MARGIN) return obstacles;
+  const col = Math.floor(x / CELL);
+  const row = Math.floor(y / CELL);
+  return col >= 0 && col < COLUMNS && row >= 0 && row < ROWS
+    ? index[row * COLUMNS + col] : obstacles;
+}
+
+export function nearbyRidges(obstacles, x, y, reach) {
+  return inCell(obstacles, ridgeIndices.get(obstacles), x, y, reach);
+}
+
 // Feet and direct strikes use the full footprint. Sight passes over
 // low ledges. Unclassified obstacles stay opaque, including in drills.
 export function sightBlocked(ax, ay, bx, by, walls) {
@@ -118,12 +132,10 @@ export function sightBlocked(ax, ay, bx, by, walls) {
 export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0, height = 0) {
   const localRidges = ridgeIndices.get(obstacles);
   if (localRidges) {
-    if (Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * .5 + Math.abs(pad) <= MARGIN) {
-      const col = Math.floor((ax + bx) / (2 * CELL));
-      const row = Math.floor((ay + by) / (2 * CELL));
-      if (col >= 0 && col < COLUMNS && row >= 0 && row < ROWS) obstacles = localRidges[row * COLUMNS + col];
-    }
-    for (const o of obstacles) {
+    const reach = Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * .5 + Math.abs(pad);
+    obstacles = inCell(obstacles, localRidges, (ax + bx) / 2, (ay + by) / 2, reach);
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
       if (height && o.height < height) continue;
       if (segmentIntersectsCapsule(ax, ay, bx, by, o.x1, o.y1, o.x2, o.y2, o.r + pad)) return true;
     }

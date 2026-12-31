@@ -6,6 +6,7 @@ import {
 } from '../core/constants.js';
 import {
   lineBlockedByWalls,
+  nearbyRidges,
   normalizeAngle,
   pointToSegmentDistSq,
 } from '../core/math.js';
@@ -105,7 +106,8 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
   // Even invulnerable arrivals need an exit from the fountain. Prefer a
   // free first stride without treating an ally as a damaging hazard.
   if (stepIdx < 2 && threats.blockers) {
-    for (const other of threats.blockers) {
+    for (let i = 0; i < threats.blockers.length; i++) {
+      const other = threats.blockers[i];
       const dx = px - other.x, dy = py - other.y;
       const d2 = dx * dx + dy * dy;
       if (d2 < BEAST_SPACING * BEAST_SPACING) score -= stepIdx ? 105 : 1250;
@@ -249,7 +251,9 @@ export function pickBestAngle(
   // fan, then keep the original wall order for every candidate.
   const walls = penScratch.walls ??= [];
   walls.length = 0;
-  if (!ignoreHazards) for (const w of obstacles) {
+  const candidates = nearbyRidges(obstacles, hx, hy, LOOKAHEAD + WALL_BUFFER + SOFT_EDGE);
+  if (!ignoreHazards) for (let i = 0; i < candidates.length; i++) {
+    const w = candidates[i];
     const reach = LOOKAHEAD + (w.r || 28) + WALL_BUFFER + SOFT_EDGE;
     if (pointToSegmentDistSq(hx, hy, w.x1, w.y1, w.x2, w.y2) <= reach * reach) walls.push(w);
   }

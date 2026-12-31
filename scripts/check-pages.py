@@ -2854,7 +2854,7 @@ def check_ford_performance(browser, base):
         stats = page.evaluate("""async () => {
             const {world, renderer} = window.__BATTLE_OF_KUNLUN__;
             const frame = () => new Promise(requestAnimationFrame);
-            const ranks = [0, 0], times = [], first = [], fight = [];
+            const ranks = [0, 0], times = [], first = [], fight = [], full = [];
             const start = await frame();
             for (const m of world.mechs) {
                 const offset = (ranks[m.team]++ - 2) * 64;
@@ -2866,7 +2866,7 @@ def check_ford_performance(browser, base):
             world.aiEnabled = true;
             world._camPeek = { active: true, x: 1800, y: 1800, followX: world.camX, followY: world.camY };
             world.camX = world.camY = 1800;
-            let previous = start, ten = 0;
+            let previous = start;
             while (previous - start < 13000) {
                 const now = await frame(), gap = now - previous;
                 times.push(gap);
@@ -2874,7 +2874,7 @@ def check_ford_performance(browser, base):
                 for (const m of renderer._layers.visible) {
                     if (renderer._viewCtx.inView(m.x, m.y, 0)) onScreen++;
                 }
-                if (onScreen === 10) ten++;
+                if (onScreen === 10) full.push(gap);
                 if (previous - start < 3500) first.push(gap);
                 else if (onScreen >= 7) fight.push(gap);
                 previous = now;
@@ -2887,7 +2887,8 @@ def check_ford_performance(browser, base):
                     p95Ms:Math.round(gaps[Math.floor(n * .95)]), worstMs:Math.round(gaps[n-1]),
                     stalls:gaps.filter(ms => ms >= 200).length};
             };
-            return {seats:ranks, ten, total:sample(times), first:sample(first), sustained:sample(fight)};
+            return {seats:ranks, ten:full.length, total:sample(times), first:sample(first),
+                atTen:sample(full), sustained:sample(fight)};
         }""")
         print('Ford', json.dumps(stats), flush=True)
         assert stats['seats'] == [5, 5] and stats['ten'] and stats['sustained'], stats

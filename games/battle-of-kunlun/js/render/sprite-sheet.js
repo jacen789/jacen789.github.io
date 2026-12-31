@@ -29,6 +29,28 @@ function shareImage(sheet) {
     e.initiatorType === 'css' || e.initiatorType === 'img');
 }
 
+// Fetch independently. Two visible bodies may decode together. Start
+// a heavier turn only when both slots are free, leaving one for arrivals.
+// The pilot, demonstrations and shared scenery don't join this queue.
+const waitingPoses = [], waitingTurns = [];
+let decoding = 0;
+
+async function decodeSheet(sheet, blob) {
+  if (!sheet.decodeGroup) return createImageBitmap(blob, sheet.decodeSize);
+  const pose = sheet.decodeGroup === 'pose';
+  if (decoding >= (pose ? 2 : 1)) {
+    await new Promise(done => (pose ? waitingPoses : waitingTurns).push(done));
+  } else decoding++;
+  try {
+    if (!sheet.abort.signal.aborted) return await createImageBitmap(blob, sheet.decodeSize);
+  } finally {
+    // Transfer this slot, even when its previous owner was cancelled.
+    const next = waitingPoses.shift() || (decoding === 1 && waitingTurns.shift());
+    if (next) next();
+    else decoding--;
+  }
+}
+
 async function readSheet(sheet) {
   if (!shareImage(sheet) && typeof createImageBitmap === 'function' && typeof fetch === 'function') {
     // Let the browser decode the compressed file outside the drawing
@@ -38,7 +60,7 @@ async function readSheet(sheet) {
       const response = await fetch(sheet.url, { signal: sheet.abort.signal, cache: sheet.shared ? 'force-cache' : 'default' });
       if (response.ok) {
         const blob = await response.blob();
-        if (!sheet.abort.signal.aborted) return await createImageBitmap(blob, sheet.decodeSize);
+        if (!sheet.abort.signal.aborted) return await decodeSheet(sheet, blob);
       }
     } catch {
       // WebP in a Blob is unsupported by some embedded browsers.
@@ -48,11 +70,12 @@ async function readSheet(sheet) {
 }
 
 export class SpriteSheet {
-  constructor(url, { shared = false, deferred = false, decodeSize } = {}) {
+  constructor(url, { shared = false, deferred = false, decodeSize, decodeGroup } = {}) {
     this.id = nextId++;
     this.url = url;
     this.shared = shared;
     this.decodeSize = decodeSize;
+    this.decodeGroup = decodeGroup;
     this.source = null;
     this.pending = null;
     this.settled = false;

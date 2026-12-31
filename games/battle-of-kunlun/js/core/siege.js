@@ -132,7 +132,8 @@ export function canTradeOutside(world, unit, target, reach) {
   const dx = target.x - unit.x, dy = target.y - unit.y;
   const step = Math.max(0, 1 - reach / Math.max(1, Math.hypot(dx, dy)));
   const x = unit.x + dx * step, y = unit.y + dy * step;
-  for (const s of world.structures || []) {
+  for (let i = 0; i < world.structures?.length; i++) {
+    const s = world.structures[i];
     if (s.kind !== 'turret' || s.destroyed || s.team === unit.team) continue;
     const limit = s.attackRange + HEAD_R;
     if (pointToSegmentDistSq(s.x, s.y, unit.x, unit.y, x, y) > limit * limit) continue;

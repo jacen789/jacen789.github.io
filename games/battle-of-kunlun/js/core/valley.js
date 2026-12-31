@@ -137,11 +137,16 @@ export function resolveObstacleCollision(mech, obstacles = ARENA_OBSTACLES, { fo
       const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
       const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
       const minD = (obs.r || 28) + HEAD_R;
+      // A contact can move the next query into another cell. Reject
+      // by the current bounds, then project only a possible collision.
+      const pad = Math.abs(minD) + 1e-8;
+      if (mech.x < Math.min(x1, x2) - pad || mech.x > Math.max(x1, x2) + pad ||
+          mech.y < Math.min(y1, y2) - pad || mech.y > Math.max(y1, y2) + pad) continue;
       const pt = closestPointOnSegment(mech.x, mech.y, x1, y1, x2, y2);
-      const dx = mech.x - pt.x;
-      const dy = mech.y - pt.y;
-      const d2 = dx * dx + dy * dy;
+      const d2 = pt.distSq;
       if (d2 + 1e-8 < minD * minD) {
+        const dx = mech.x - pt.x;
+        const dy = mech.y - pt.y;
         const dist = Math.sqrt(d2);
         let nx = 1;
         let ny = 0;

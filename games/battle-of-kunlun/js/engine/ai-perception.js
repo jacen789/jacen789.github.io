@@ -16,7 +16,7 @@ import {
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
 import { blastWarning, getSkillAimSpec, isMechIntangible, shotEnd, swoopProgress } from '../core/skill-targeting.js';
-import { getMechLength, getMechTier } from './unit.js';
+import { getMechTier } from './unit.js';
 
 // Read the same marker as a player. Do not take the first dodge
 // step on the simulation tick that secretly selected the target.
@@ -145,7 +145,6 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
         angle: snA,
         dist: dHead,
         hpPct,
-        len: getMechLength(sn),
         shield: (sn.shieldTimer || 0) > 0,
         frosted: (sn.voltStunTimer || 0) > 0,
       });
@@ -158,7 +157,6 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     }
 
     const intangible = isMechIntangible(sn);
-    const len = getMechLength(sn);
     const knownSpd = Number.isFinite(sn.lastSpeed) ? sn.lastSpeed : null;
     const recFrosted = (sn.voltStunTimer || 0) > 0 || (sn.pulsePushTime || 0) > 0;
     const recFrenzy = (sn.frenzyTimer || 0) > 0;
@@ -172,7 +170,6 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       dirX: Number.isFinite(sn.dirX) ? sn.dirX : Math.cos(snA),
       dirY: Number.isFinite(sn.dirY) ? sn.dirY : Math.sin(snA),
       dist: dHead,
-      len,
       hpPct,
       intangible,
       blast: expert && dHead < 580 ? blastWarning(sn) : null,

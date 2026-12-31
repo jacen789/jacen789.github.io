@@ -277,7 +277,10 @@ function drawAir(ctx, z, view) {
   const phase = view.reduced ? 0 : age;
   const r = z.radius;
   halo(ctx, z.x, z.y, r * 1.21, r, '#acdcdc', .45 * opacity);
-  for (let i = 0; i < 7; i++) {
+  // Leave both ends of the bank where they are. Thin the interior
+  // so it cannot merge with the white silhouette of a hit.
+  const stride = view.crowded && !view.cinema ? 2 : 1;
+  for (let i = 0; i < 7; i += stride) {
     const t = (i * .37 + phase * .53) % 1;
     const x = z.x + (i - 3) * r * .26 + Math.sin(i * 4 + phase * 2) * 9;
     const y = z.y + Math.cos(i * 2) * r * .39 - t * 45;

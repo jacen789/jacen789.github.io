@@ -135,7 +135,7 @@ export function syncHudSkillPads(hud, world) {
   const showCooldowns = !world.practice || world.practice.liveCooldowns;
   const disabled = world.state !== 'playing' || Boolean(local?.dead);
 
-  let prompted = disabled || !local || local.aimingSkill || world._camPeek?.active;
+  let prompted = disabled || !local || local.recallTimer > 0 || local.aimingSkill || world._camPeek?.active;
   for (const ui of hud.skillSlots) {
     if (!ui?.btn) continue;
     const s = ui.slot;

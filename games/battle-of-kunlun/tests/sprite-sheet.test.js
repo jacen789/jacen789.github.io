@@ -223,6 +223,47 @@ test('a passing figure decodes only its stride, a returning turn uses its own at
   scene.releaseFigures();
 });
 
+test('the pilot bypasses the crowd, poses precede turns and an aborted or failed decode cannot block the next', async t => {
+  const { requests, native } = browser(t);
+  const jobs = [];
+  install(t, 'createImageBitmap', key => new Promise((resolve, reject) => jobs.push({ key, resolve, reject })));
+  const sheet = (name, decodeGroup) => new SpriteSheet(new URL(name + '.webp', url), { decodeGroup });
+  const first = sheet('first', 'pose');
+  const second = sheet('second', 'pose');
+  const turn = sheet('turn', 'turn');
+  const gone = sheet('gone', 'pose');
+  const next = sheet('next', 'pose');
+  const own = sheet('own');
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const order = () => jobs.map(job => job.key.split('/').at(-1));
+  await settle();
+  assert.equal(requests.length, 6, 'network reads can overlap');
+  assert.deepEqual(order(), ['first.webp', 'second.webp', 'own.webp']);
+  gone.release();
+  jobs[2].resolve({ width: 132 });
+  await own.prepare();
+  assert.equal(own.width, 132);
+  first.release();
+  let closed = false;
+  jobs[0].resolve({ close() { closed = true; } });
+  await settle();
+  assert.ok(closed);
+  assert.equal(gone.source, null);
+  assert.deepEqual(order(), ['first.webp', 'second.webp', 'own.webp', 'next.webp']);
+  jobs[3].reject(new Error('decoder unavailable'));
+  await settle();
+  assert.ok(native.some(path => path.endsWith('/next.webp')));
+  assert.ok(next.source, 'the native image fallback is still playable');
+  assert.equal(order().length, 4, 'the last pose still has priority over turns');
+  jobs[1].resolve({ width: 144 });
+  await second.prepare();
+  await settle();
+  assert.equal(order().at(-1), 'turn.webp');
+  jobs[4].resolve({ width: 216 });
+  await turn.prepare();
+  assert.equal(turn.width, 216);
+});
+
 test('terrain chooses a single decode size up front and never resizes during a fight', async t => {
   const { images, native, requests } = browser(t);
   const jobs = [];

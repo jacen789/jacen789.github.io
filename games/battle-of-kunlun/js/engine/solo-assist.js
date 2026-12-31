@@ -153,7 +153,7 @@ export function assistPilot(world, unit, dt) {
   if (held && !unit.huntTarget) {
     unit.huntTarget = world.neutrals.find(camp => inFangRing(camp, unit)) ?? null;
   }
-  if (unit.autoFollow && backingHome(unit)) unit.autoFollow = false;
+  if (unit.autoFollow && backingHome(world, unit)) unit.autoFollow = false;
   unit.assistHold = held ? (unit.assistHold || 0) + dt : 0;
   unit.following = Boolean((unit.autoFollow || (held && !unit.huntTarget && unit.assistHold >= .32)) && !unit.aimingSkill);
   const walking = unit.moveThrottle > 0;

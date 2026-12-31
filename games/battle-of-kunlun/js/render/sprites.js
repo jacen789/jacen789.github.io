@@ -159,8 +159,8 @@ function loadFigure(id) {
     if (figures.size >= 10) dropFigure(figures.keys().next().value);
     const [base, turns] = figureUrls[id];
     sheet = {
-      base: new SpriteSheet(new URL(base, import.meta.url), { deferred: true, decodeSize: strideSize }),
-      turns: new SpriteSheet(new URL(turns, import.meta.url), { deferred: true, decodeSize: turnSize }),
+      base: new SpriteSheet(new URL(base, import.meta.url), { deferred: true, decodeSize: strideSize, decodeGroup: 'pose' }),
+      turns: new SpriteSheet(new URL(turns, import.meta.url), { deferred: true, decodeSize: turnSize, decodeGroup: 'turn' }),
     };
     figures.set(id, sheet);
   }
@@ -172,6 +172,7 @@ export function prepareFigures(mechs, local) {
   const roster = new Set(mechs.map(actor => actor.heroIdx));
   for (const id of figures.keys()) if (!roster.has(id)) dropFigure(id);
   const own = loadFigure(local.heroIdx);
+  if (own) own.base.decodeGroup = own.turns.decodeGroup = null;
   own?.base.prepare();
   own?.turns.prepare();
 }
@@ -195,7 +196,9 @@ export function prepareLessonArt(mechs) {
   const pending = [scenery.prepare()];
   for (const actor of mechs) {
     const sheet = loadFigure(actor.heroIdx);
-    if (sheet) pending.push(sheet.base.prepare(), sheet.turns.prepare());
+    if (!sheet) continue;
+    sheet.base.decodeGroup = sheet.turns.decodeGroup = null;
+    pending.push(sheet.base.prepare(), sheet.turns.prepare());
   }
   return Promise.allSettled(pending);
 }

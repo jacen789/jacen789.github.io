@@ -117,11 +117,13 @@ function skirtSolidBodies(world, unit, moveDirX = 0, moveDirY = 0) {
     return true;
   };
   let moved = false;
-  for (const hero of world.mechs || []) {
+  for (let i = 0; i < world.mechs?.length; i++) {
+    const hero = world.mechs[i];
     if (!hero || !holdsGround(hero)) continue;
     if (pushAround(hero.x, hero.y, HEAD_R)) moved = true;
   }
-  for (const camp of world.neutrals || []) {
+  for (let i = 0; i < world.neutrals?.length; i++) {
+    const camp = world.neutrals[i];
     if (!camp || !camp.alive) continue;
     if (pushAround(camp.x, camp.y, camp.r || 26)) moved = true;
   }

@@ -29,7 +29,7 @@ import { onTowerRoad } from '../js/core/lanes.js';
 import { drawObjectiveTag, drawStructure, drawTowerLock, drawTowerReach, drawWild } from '../js/render/structures.js';
 import { drawTags } from '../js/render/scene.js';
 import { beastMotion } from '../js/core/beast-motion.js';
-import { drawDomains, drawHeroTags } from '../js/render/entities.js';
+import { drawDomains, drawFootprint, drawHeroTags } from '../js/render/entities.js';
 import { drawCampSigns } from '../js/render/valley-floor.js';
 import { stageWildStrike, drawWildWarning } from '../js/render/wild-strike.js';
 import { alertRadius, WILD_STRIKES } from '../js/core/wild-strike.js';
@@ -1529,4 +1529,26 @@ test('a crowded volley yields to the strongest visible hit, incoming damage and 
   assert.deepEqual(labels(), ['20', '-19', '6']);
   view.crowded = false;
   assert.deepEqual(labels(), ['20', '-19', '6', '60']);
+});
+
+test('the pilot alone carries the gold brackets, including when a host knows another charged attack', t => {
+  const old = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => createFakeCtx().ctx }) };
+  t.after(() => { if (old) globalThis.document = old; else delete globalThis.document; });
+  const world = { simTime: 1, zones: [] };
+  const target = { x: 900, y: 2200, heroIdx: 4, team: 1, attackCombo: 2, spellbladeTimer: 2 };
+  function feet(self, reduced = false) {
+    const { ctx, lineToCalls } = createFakeCtx();
+    ctx.drawImage = () => {};
+    drawFootprint(ctx, { self, target, height: 0, angle: 0, size: 1 },
+      { world, team: self ? 1 : 0, crowded: true, reduced, detail: false });
+    return lineToCalls.map(p => p.x);
+  }
+  assert.deepEqual(feet(false), []);
+  const idle = feet(true);
+  assert.ok(idle.length > 0);
+  Object.assign(target, { impactCode: 14, impactAt: world.simTime });
+  assert.notDeepEqual(feet(true), idle);
+  assert.deepEqual(feet(true, true), idle);
+  assert.deepEqual(feet(false), []);
 });

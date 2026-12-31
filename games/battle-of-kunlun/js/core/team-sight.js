@@ -59,16 +59,20 @@ function clearRay(observer, radius, world, point) {
 
 export function visitObservers(world, team, visit, subject) {
   const reach = pilotSight(world.weather, subject, world, team);
-  for (const m of world.mechs || []) {
+  for (let i = 0; i < world.mechs?.length; i++) {
+    const m = world.mechs[i];
     if (!m.dead && m.team === team && visit(m, reach, world, subject)) return true;
   }
-  for (const s of world.structures || []) {
+  for (let i = 0; i < world.structures?.length; i++) {
+    const s = world.structures[i];
     if (!s.destroyed && s.team === team && visit(s, structureSight(s), world, subject)) return true;
   }
-  for (const f of world.fountains || []) {
+  for (let i = 0; i < world.fountains?.length; i++) {
+    const f = world.fountains[i];
     if (f.team === team && visit(f, SPRING_SIGHT, world, subject)) return true;
   }
-  for (const u of world.minions || []) {
+  for (let i = 0; i < world.minions?.length; i++) {
+    const u = world.minions[i];
     if (u.alive && u.team === team && visit(u, WAVE_SIGHT, world, subject)) return true;
   }
   return false;

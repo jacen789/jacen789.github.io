@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HERO_ROSTER } from '../js/core/constants.js';
-import { battleGoal } from '../js/core/battle-guide.js';
+import { assistPrompt, battleGoal } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { damageMech } from '../js/engine/damage.js';
 import { damageMinion } from '../js/engine/minions.js';
@@ -80,6 +80,38 @@ test('the wave, a wounded pilot and the last push take priority over a distant g
   }
 });
 
+test('a visible pursuer outlasts the combat timer, but hidden and screened pursuers never change the instructions', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 4, team });
+    const foe = open(w, me);
+    if (team) Object.assign(me, { x: 2100, y: 1500 });
+    Object.assign(foe, { heroIdx: 0, role: HERO_ROSTER[0].role, x: me.x + 400, y: me.y });
+    w.mechs = [me, foe];
+    w.simTime = 19;
+    w.hasSight = () => true;
+    me.hp = .4 * me.maxHp;
+    me.combatDelay = 0;
+    const target = () => battleGoal(w.structures, me, w);
+    assert.equal(target().label, '先找掩护');
+    assert.equal(target().wait, true);
+    assert.equal(battleGoal(w.structures, me).label, '攻破外门');
+    me.recallTimer = 2;
+    assert.equal(target().label, '当心打断');
+    assert.equal(assistPrompt(w, me, true), '');
+    w.obstacles = [{ x: me.x + 200, y: me.y, r: 44 }];
+    assert.equal(target().label, '站定回城');
+    w.obstacles = [];
+    w.hasSight = () => false;
+    assert.equal(target().label, '站定回城');
+    me.recallTimer = 0;
+    assert.equal(target().label, '攻破外门');
+    w.hasSight = () => true;
+    w.isMechStealthedFrom = () => true;
+    assert.equal(target().label, '攻破外门');
+  }
+});
+
 test('every beast can bank its third strike into the three-second post-cast window. The strike spends both, even on a miss', () => {
   const hud = new HudView(null);
   const attack = hud.attackSlot = pad();
@@ -121,7 +153,7 @@ test('one button keeps the opportunity and gives it back on aim, cooldown, peek 
   hud.syncSkillPads(w);
   assert.equal(hud.attackSlot.title.textContent, '接普攻');
   assert.ok(e.active.has('sky-cue'));
-  for (const condition of [{ aimingSkill: true }, { skillCooldowns: [0, .1, 0] }, { dead: true }]) {
+  for (const condition of [{ aimingSkill: true }, { recallTimer: 1 }, { skillCooldowns: [0, .1, 0] }, { dead: true }]) {
     const backup = { aimingSkill: false, ...me };
     Object.assign(me, condition);
     hud.syncSkillPads(w);

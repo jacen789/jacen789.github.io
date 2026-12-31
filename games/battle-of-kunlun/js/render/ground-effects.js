@@ -207,10 +207,10 @@ export function drawGroundMarks(ctx, groundMarks, view) {
 
 // The pilot can see a footprint's reach without drawing a second
 // danger contour. Scatter the sparks only on outward-facing edges.
-function fireSparks(ctx, spots, time) {
+function fireSparks(ctx, spots, time, step) {
   spots.forEach(({ x, y, r }, i) => {
     for (const [a, b] of exposedArcs(spots, i)) {
-      for (let t = a + .21; t < b - .11; t += .84) {
+      for (let t = a + .21; t < b - .11; t += step) {
         const u = Math.cos(t), v = Math.sin(t);
         const h = time ? 2 + 4 * Math.sin(4 * time + t * 5 + x) : 2;
         const px = x + u * (r - 3), py = y + v * (r - 3);
@@ -277,7 +277,7 @@ export function drawBlazeZones(ctx, zones, view) {
   ctx.save();
   // Only a dangerous flame needs a full, toothed outline.
   const clock = view.reduced ? 0 : view.time;
-  if (friends.length) fireSparks(ctx, friends, clock);
+  if (friends.length) fireSparks(ctx, friends, clock, view.crowded && !view.cinema ? 1.5 : .84);
   if (foes.length && (!view.clean || view.highContrast)) fireLine(ctx, foes, view);
   for (const spots of [friends, foes]) {
     const hostile = spots === foes;

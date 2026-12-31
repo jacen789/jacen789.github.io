@@ -126,6 +126,18 @@ function defendNextTower(world, self, { enemies, expert }, assigned, consider) {
   }
 }
 
+// Count only the already observed line-up. A comparison at a gate or
+// lair needs neither distances nor five new arrays on each decision.
+function countNear(units, x, y, radius, defenders = false) {
+  let count = 0;
+  for (const unit of units) {
+    if (defenders && unit.intangible) continue;
+    const dx = x - unit.x, dy = y - unit.y;
+    if (dx * dx + dy * dy < radius * radius) count++;
+  }
+  return count;
+}
+
 function nearerHelper(ally, camp, gap, self) {
   const d = Math.hypot(ally.x - camp.x, ally.y - camp.y);
   return d >= 520 && (d < gap || (d === gap && ally.id < self.id));
@@ -257,8 +269,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         x: escort.x, y: escort.y, dist: gap, kind: 'escort', label: '护送' + laneName(lane, selfTeam) + '兵线',
       }, 1750 - gap * .17);
     }
-    const allyCount = threats.allies.filter((a) => Math.hypot(a.x - siegeObj.x, a.y - siegeObj.y) < 520).length;
-    const enemyGuard = enemies.filter((e) => !e.intangible && Math.hypot(e.x - siegeObj.x, e.y - siegeObj.y) < 420).length;
+    const allyCount = countNear(threats.allies, siegeObj.x, siegeObj.y, 520);
+    const enemyGuard = countNear(enemies, siegeObj.x, siegeObj.y, 420, true);
     const capacity = siegeObj.maxHp || ARENA_BASES[enemyTeam].maxHp;
     const jadeMissing = 1 - clamp((siegeObj.hp ?? capacity) / capacity, 0, 1);
     const breachBonus = siegeObj.kind === 'base' && breached && selfHpPct > 0.50 && stance !== 'defensive'
@@ -305,8 +317,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     } else if (botState) botState.meeting = null;
     // A side-lane spawn can be a few steps outside the road. Guide the
     // first bend via the friendly line before routing across the jungle.
-    const leavingHome = lane !== 'mid' && siegeObj.lane && !snapshot.practice && myFountain &&
-      Math.hypot(myFountain.x - self.x, myFountain.y - self.y) < 740;
+    const leavingHome = lane !== 'mid' && siegeObj.lane && !snapshot.practice && myFountain && df < 740;
     const approach = leavingHome ? null : towerApproach(snapshot, siegeObj, self);
     let waypoint = approach ?? (siegeObj.lane && ds > TOWER_APPROACH_RANGE ? laneWaypoint(self, siegeObj) : null);
     // A destroyed side gate opens a second route all the way to the
@@ -415,7 +426,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;
       const dist = Math.hypot(x - hx, y - hy);
       if (isBoss && camp.alive && selfHpPct >= .45 && (hunter || snapshot.practice || throughPass)) {
-        const support = threats.allies.filter(a => Math.hypot(a.x - x, a.y - y) < 520).length;
+        const support = countNear(threats.allies, x, y, 520);
         consider({ x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name },
           throughPass ? 1280 : 1040 + support * 130 + (selfHpPct > .65 ? 85 : -90) - dist * .26);
       } else if (firstHunt && snapshot.hasSight(selfTeam, { x, y }) === false) {
@@ -433,7 +444,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
     if (isBoss) {
       if (selfHpPct < 0.45 && camp.aggroTargetId !== self.id) continue;
-      const alliesNear = threats.allies.filter((a) => Math.hypot(a.x - camp.x, a.y - camp.y) < 520).length;
+      const alliesNear = countNear(threats.allies, camp.x, camp.y, 520);
       const engaged = camp.aggroTargetId != null ? 240 : 0;
       // Send one nearby helper. Keep a defender on a threatened lane,
       // and never converge on a monster we cannot currently see.
@@ -441,7 +452,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         !assigned.includes(self) && selfHpPct >= .56 && dc < 1110 &&
         !threats.allies.some(a => a.hpPct >= .56 && a.dist < 1200 &&
           nearerHelper(a, camp, dc, self)) &&
-        enemies.filter(e => !e.intangible && Math.hypot(e.x - camp.x, e.y - camp.y) < 520).length <= alliesNear + 1;
+        countNear(enemies, camp.x, camp.y, 520, true) <= alliesNear + 1;
       if (!contest && !throughPass && !snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
           (pressure || dc > 830 || !(engaged || alliesNear && dc < 520))) continue;
       const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26 +

@@ -612,6 +612,51 @@ test('opponent difficulty changes thinking time and targeting, never health or f
   assert.equal(solo({ aiEnabled: true, difficulty: 'casual', blessing: true }).w.soloBlessing, false);
 });
 
+test('the time spent on impact is independent of frame rate, with no stretch for guests or reduced motion', () => {
+  const { w } = solo();
+  const advance = (dt, n) => {
+    w.triggerHitStop(.024);
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      total += dt * pilotTimeScale(w, dt);
+      w.stepVFX(dt);
+    }
+    return total;
+  };
+  for (const frames of [1, 2, 3, 6]) {
+    assert.ok(Math.abs(advance(.05 / frames, frames) - .032) < 1e-8);
+  }
+  w.triggerHitStop(.036);
+  assert.equal(pilotTimeScale(w, .05, true), 1);
+  w.duelMode = true;
+  assert.equal(pilotTimeScale(w, .05), 1);
+});
+
+test('a recent hit buys a manual retreat cue just before recovery without moving, healing or reading an enemy cast', () => {
+  const { w, p } = solo();
+  w.simTime = 14;
+  Object.assign(p, { x: 1800, y: 1800, hp: .52 * p.maxHp, combatDelay: 2, recoverCd: 0 });
+  const recent = { amount: .1 * p.maxHp, at: 13 };
+  p.dmgRec = { hits: [recent, { amount: 1, at: 13.9 }] };
+  assert.ok(w.toggleFollow());
+  assert.match(assistPrompt(w, p, true), /摇杆后撤/);
+  assistPilot(w, p, .05);
+  assert.ok(p.autoFollow);
+  assert.equal(p.recoverCd, 0);
+  assert.equal(p.hp, p.maxHp * .52);
+  recent.at = 12;
+  assert.doesNotMatch(assistPrompt(w, p, true), /摇杆后撤/);
+  recent.at = 13;
+  p.hp = .7 * p.maxHp;
+  assert.doesNotMatch(assistPrompt(w, p, true), /摇杆后撤/);
+  p.hp = .52 * p.maxHp;
+  p.moveThrottle = 1;
+  p.targetAngle = Math.atan2(ARENA_FOUNTAINS[p.team].y - p.y, ARENA_FOUNTAINS[p.team].x - p.x);
+  assistPilot(w, p, .05);
+  assert.equal(p.autoFollow, false);
+  assert.equal(p.recoverCd, 0);
+});
+
 test('a wounded pilot pulling towards home releases follow on either side. A dodge or a low health bar alone does not', () => {
   for (const team of [0, 1]) {
     const { w, p } = solo({ team });

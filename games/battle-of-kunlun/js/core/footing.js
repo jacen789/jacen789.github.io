@@ -5,13 +5,15 @@ import { bodySpacing, canTouch, holdsGround, resolveObstacleCollision, resolveSt
 const margin = HEAD_R + 6;
 
 export function occupant(world, unit, x, y) {
-  for (const other of world.mechs || []) {
+  for (let i = 0; i < world.mechs?.length; i++) {
+    const other = world.mechs[i];
     if (unit === other || !holdsGround(other)) continue;
     const dx = other.x - x, dy = other.y - y;
     if (Math.abs(dx) < BEAST_SPACING && Math.abs(dy) < BEAST_SPACING &&
         dx * dx + dy * dy < BEAST_SPACING * BEAST_SPACING - .0001 && canTouch(world, x, y, other)) return other;
   }
-  for (const camp of world.neutrals || []) {
+  for (let i = 0; i < world.neutrals?.length; i++) {
+    const camp = world.neutrals[i];
     if (!camp || !camp.alive || unit === camp) continue;
     const spacing = bodySpacing(camp);
     const dx = camp.x - x, dy = camp.y - y;

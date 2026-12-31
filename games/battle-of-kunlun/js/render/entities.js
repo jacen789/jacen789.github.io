@@ -199,7 +199,6 @@ export function drawWarnings(ctx, m, view) {
 export function drawFootprint(ctx, actor, view) {
   const { target: m, height, self, angle, size } = actor;
   const { x, y } = m;
-  const col = self ? SELF : teamPalette(m.team, view.team, view.highContrast).color;
   const shadow = 54 * size * (1 - Math.min(.4, height / 220));
   const wet = isOnWater(view.world, m);
   ctx.save();
@@ -234,17 +233,19 @@ export function drawFootprint(ctx, actor, view) {
     ctx.restore();
   }
   if (view.highContrast && m.team !== view.team) markOpponent(ctx, 39 * size, 2.3 * size);
-  if (!view.clean && (self || m.attackCombo >= 2)) {
+  // The host can see everyone's combo counters. A guest only knows
+  // their own. Reserve the gold brackets for the pilot on both sides.
+  if (!view.clean && self) {
     // Keep the two familiar foot marks outside the scrum. A successful
     // contact opens the notches briefly, independently of the swing.
-    const beat = self && (activeImpact(view.world, m) & 7);
+    const beat = activeImpact(view.world, m) & 7;
     const kick = beat && !view.reduced ? (beat >= IMPACT.HEAVY ? 10 : 6) *
       Math.max(0, 1 - (view.world.simTime - m.impactAt) / IMPACT_SECONDS) : 0;
     const ink = beat ? (beat === IMPACT.AID ? '#98ffe1' : '#fffef0') :
-      m.attackCombo >= 2 || (self && m.spellbladeTimer > 0) ? '#fff69a' : col;
+      m.attackCombo >= 2 || m.spellbladeTimer > 0 ? '#fff69a' : SELF;
     for (const sign of [-1, 1]) {
-      const x = ((self && view.crowded ? 36 : 30) * size + kick) * sign;
-      polygon(ctx, [x * 1.32, 7, x, 27, x * .34, 35, x * .83, 22], ink, '#0e1f29b0', self ? 3 : 2);
+      const x = ((view.crowded ? 36 : 30) * size + kick) * sign;
+      polygon(ctx, [x * 1.32, 7, x, 27, x * .34, 35, x * .83, 22], ink, '#0e1f29b0', 3);
     }
   }
   const armed = m.tailReadyTimer > 0;

@@ -109,7 +109,8 @@ let ground = { pieces: [] };
 export function clipGround(ctx, view) {
   if (view.survey || typeof Path2D === 'undefined' || !Path2D.prototype.addPath) return;
   const pieces = [];
-  for (const region of ridgeRegions) {
+  for (let i = 0; i < ridgeRegions.length; i++) {
+    const region = ridgeRegions[i];
     const { section, right, bottom } = region;
     const dx = right - section.x, dy = bottom - section.y;
     if (!view.inView(section.x + dx / 2, section.y + dy / 2, dx / 2 + 28, dy / 2 + 28)) continue;
@@ -134,7 +135,8 @@ export function clipGround(ctx, view) {
 export function ridgeCover(x, y, view, width = 88, forward = 68, back = 126) {
   if (view.survey || typeof Path2D === 'undefined' || !Path2D.prototype.addPath) return null;
   let cover = null;
-  for (const region of ridgeRegions) {
+  for (let i = 0; i < ridgeRegions.length; i++) {
+    const region = ridgeRegions[i];
     const { section } = region;
     if (x < section.x - width || x > region.right + width ||
         y < section.y - forward || y > region.bottom + back) continue;

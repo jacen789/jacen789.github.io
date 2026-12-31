@@ -4,7 +4,8 @@ import { EYE_HEIGHT, RIDGE_TRAILS } from '../../../shared/kunlun-map.js';
 import {
   ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, HEAD_R, HERO_ROSTER, STONE_SOURCE, WORLD_H, WORLD_W,
 } from '../js/core/constants.js';
-import { lineBlockedByWalls, sightBlocked } from '../js/core/math.js';
+import { lineBlockedByWalls, nearbyRidges, pointToSegmentDistSq, sightBlocked } from '../js/core/math.js';
+import { passObstacles } from '../js/core/mountain-passes.js';
 import { onTowerRoad, towerRoadArcs } from '../js/core/lanes.js';
 import { getSkillAimSpec, shotEnd, volleyPath } from '../js/core/skill-targeting.js';
 import { projectileHeight } from '../js/core/flight.js';
@@ -16,6 +17,28 @@ import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { encodeWorldSnapshot, GuestSyncState } from '../js/net/sync.js';
 import { decodeStateBin, encodeStateBin } from '../js/net/codec-snapshot.js';
 import { observedField } from '../js/render/scouting.js';
+
+test('short lookout rays and steering fans retain every reachable ridge in order after a breach', () => {
+  const radius = 195 + HEAD_R + 10 + 28;
+  const custom = [{ x: 500, y: 540, r: 24 }];
+  assert.equal(nearbyRidges(custom, 520, 535, radius), custom);
+  for (const mask of [0, 1, 2, 255]) {
+    const all = passObstacles(mask);
+    const plain = all.slice();
+    assert.equal(nearbyRidges(all, 1800, 1800, 800), all);
+    assert.equal(nearbyRidges(all, -1, 640, radius), all);
+    assert.ok(nearbyRidges(all, 1800, 1800, radius).length < all.length);
+    for (const x of [0, 319.99, 320, 1759, 1920, 3210, WORLD_W]) {
+      for (const y of [312, 640, 1788, 1920, WORLD_H]) {
+        const within = s => pointToSegmentDistSq(x, y, s.x1, s.y1, s.x2, s.y2) <= (radius + s.r) ** 2;
+        assert.deepEqual(nearbyRidges(all, x, y, radius).filter(within), all.filter(within));
+        for (const [a, b] of [[-80, 300], [200, -300], [0, 0], [720, 630]]) {
+          assert.equal(sightBlocked(x, y, x + a, y + b, all), sightBlocked(x, y, x + a, y + b, plain));
+        }
+      }
+    }
+  }
+});
 
 test('each height has a matching footprint on the far bank and the detours take a body in either direction', () => {
   const seen = new Set();

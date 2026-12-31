@@ -881,9 +881,8 @@ export class BattleOfKunlunApp {
     } else {
       const film = this.world.cinema;
       const preHitStop = film ? 0 : this.world._hitStopTimer || 0;
-      const hitStopActive = this.world.state === 'playing' && preHitStop > 0;
       const simDt = film ? dt * film.rate * (film.slow && !this.renderer._reducedMotion ? .35 : 1)
-        : hitStopActive ? dt * 0.25 : dt * this.runtime.pilotTimeScale(this.world);
+        : dt * this.runtime.pilotTimeScale(this.world, dt, this.renderer._reducedMotion);
       if (this.world.state === 'playing') {
         this.world.advanceFrame(simDt);
         if (preHitStop > 0 && this.world._hitStopTimer > 0 && this.world._hitStopTimer <= preHitStop) {

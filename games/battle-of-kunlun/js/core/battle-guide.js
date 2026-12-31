@@ -41,22 +41,37 @@ export function hasBlessing(world, pilot) {
 // The same threshold drives emergency recovery and the retreat affordance.
 export const RECOVERY_FRACTION = .46;
 
-function underPressure(unit) {
-  return unit.hp > 0 && unit.hp < unit.maxHp * RECOVERY_FRACTION && unit.combatDelay > 0;
+function underPressure(world, unit) {
+  if (!(unit.hp > 0 && unit.combatDelay > 0)) return false;
+  const reserve = unit.maxHp * RECOVERY_FRACTION;
+  if (unit.hp < reserve) return true;
+  // A single beat to pull back before the next hit. Only a solo
+  // pilot's own losses count. Never read an unseen cast or fire a heal.
+  if (unit.hp >= unit.maxHp * .6 || !isAssisted(world, unit)) return false;
+  const hits = unit.dmgRec?.hits;
+  for (let i = (hits?.length || 0) - 1; i >= 0; i--) {
+    if (world.simTime - hits[i].at > 1.5) break;
+    if (unit.hp - hits[i].amount < reserve) return true;
+  }
+  return false;
 }
 
 // Release the march only for a deliberate pull towards the spring. Brief
 // sidesteps, offensive movement and health alone never steer the player.
-export function backingHome(unit) {
-  if (!(unit.moveThrottle > .25) || !underPressure(unit)) return false;
+export function backingHome(world, unit) {
+  if (!(unit.moveThrottle > .25) || !underPressure(world, unit)) return false;
   const home = ARENA_FOUNTAINS[unit.team];
   const dx = home.x - unit.x, dy = home.y - unit.y;
   return dx * Math.cos(unit.targetAngle) + dy * Math.sin(unit.targetAngle) > .65 * Math.hypot(dx, dy);
 }
 
-export function pilotTimeScale(world) {
+export function pilotTimeScale(world, dt = 0, reduced = false) {
   const pilot = world.getLocalMech();
-  return hasBlessing(world, pilot) && pilot.slowUntil > world.simTime ? .55 : 1;
+  const rate = hasBlessing(world, pilot) && pilot.slowUntil > world.simTime ? .55 : 1;
+  // Apply only the unspent portion of the impact. Even at 20 fps a
+  // 24 ms contact leaves the next 26 ms available for normal movement.
+  if (reduced || world.duelMode || !(dt > 0 && world._hitStopTimer > 0)) return rate;
+  return rate - (rate - .25) * Math.min(1, world._hitStopTimer / dt);
 }
 
 // Bots yield an active hunt. After a boss fight a nearby player gets
@@ -109,8 +124,11 @@ function intact(building) {
 }
 
 export function frontTower(structures, team, lane = 'mid') {
-  return structures?.find(s => s.kind === 'turret' && s.team === team &&
-    (s.lane || 'mid') === lane && intact(s)) || null;
+  if (!structures) return null;
+  for (const s of structures) {
+    if (s.team === team && s.kind === 'turret' && (s.lane || 'mid') === lane && intact(s)) return s;
+  }
+  return null;
 }
 
 // Escort the wave that can still reach a live objective. Prefer an
@@ -158,7 +176,7 @@ function escortGoal(world, local) {
 }
 
 export function breachedLane(structures, team) {
-  return LANES.find(lane => !frontTower(structures, team, lane));
+  for (const lane of LANES) if (!frontTower(structures, team, lane)) return lane;
 }
 
 export function protectsJade(structures, team) {
@@ -258,6 +276,21 @@ function atExposedTree(world, local, tree) {
     world.hasSight?.(local.team, tree) !== false;
 }
 
+// A retreat can outlast the combat timer. Read the visible approach,
+// never a hidden enemy, a private cooldown or a selected target.
+function canInterrupt(world, local) {
+  for (const foe of world.mechs || []) {
+    if (foe.team === local.team || isMechIntangible(foe)) continue;
+    const dx = local.x - foe.x, dy = local.y - foe.y;
+    const gap = dx * dx + dy * dy;
+    if (gap >= 540 ** 2 || hiddenFrom(world, foe, local.team)) continue;
+    const attack = currentBasicAttack(foe);
+    if (gap < (attack.range + 240) ** 2 &&
+        (attack.wallPierce || !lineBlockedByWalls(local.x, local.y, foe.x, foe.y, world.obstacles))) return true;
+  }
+  return false;
+}
+
 function exposedOpponent(world, local) {
   const attack = currentBasicAttack(local);
   if (!attack || local.hp < local.maxHp * .35) return null;
@@ -310,6 +343,9 @@ export function battleGoal(structures, local, world = null) {
     const danger = endangeredTower(structures, local.team);
     if (danger) return { target: danger, label: laneName(danger.lane, local.team) + '告急', alert: true };
   }
+  if (world && local.recallTimer > 0) {
+    return { target: base, label: canInterrupt(world, local) ? '当心打断' : '站定回城', action: true, wait: true };
+  }
   if (world && local.overlordBuffTimer > 0) {
     const escort = escortGoal(world, local);
     if (escort) return escort;
@@ -333,8 +369,9 @@ export function battleGoal(structures, local, world = null) {
       return { target: tower, label: siegeHint(world, tower, local, cover), wait: !cover };
     }
     if (world && !world.practice && !world.aiEnabled) {
-      if (underPressure(local)) {
-        return { target: tower, label: '拉开回血', wait: true, action: true };
+      if (underPressure(world, local)) return { target: tower, label: '拉开回血', wait: true, action: true };
+      if (local.hp < local.maxHp * RECOVERY_FRACTION && canInterrupt(world, local)) {
+        return { target: tower, label: '先找掩护', wait: true, action: true };
       }
       if (tower.role === 'outer' && firstWave(world, local, lane)) {
         return { target: tower, label: '先清小兵', wait: true, action: true };
@@ -362,7 +399,7 @@ export function formatElapsed(seconds) {
   return [Math.floor(whole / 60), whole % 60].map(n => String(n).padStart(2, '0')).join(':');
 }
 export function assistPrompt(world, pilot, touch) {
-  if (!isAssisted(world, pilot) || pilot.dead || world.state !== 'playing') return '';
+  if (!isAssisted(world, pilot) || pilot.dead || pilot.recallTimer > 0 || world.state !== 'playing') return '';
   // Keep the action on the first line. Only explain the alternative until
   // the first input, then use the same space for the current state.
   if (world.awaitingPilot && world.simTime > 0) return '点此跟队\n或移动继续';
@@ -370,7 +407,7 @@ export function assistPrompt(world, pilot, touch) {
     : pilot.attackCombo >= 2 || pilot.spellbladeTimer > 0 ? '强化普攻' : '自动普攻';
   if (pilot.autoFollow) {
     if (pilot.coverUntil > world.simTime && !pilot.moveThrottle) return '点此停下\n正在撤回';
-    if (!pilot.moveThrottle && underPressure(pilot)) {
+    if (!pilot.moveThrottle && underPressure(world, pilot)) {
       return touch ? '停止跟队\n摇杆后撤' : '停止跟队\n移动后撤';
     }
     return '停止跟队\n' + (pilot.moveThrottle ? '你来带路' : meter);
@@ -385,7 +422,7 @@ export function assistPrompt(world, pilot, touch) {
   }
   if (pilot.input?.attackHeld && pilot.huntTarget?.alive) return '打野中\n松手停攻';
   if (pilot.input?.attackHeld) return '普攻中\n' + meter;
-  if (backingHome(pilot)) return '跟队\n松手停步';
+  if (backingHome(world, pilot)) return '跟队\n松手停步';
   if (pilot.moveThrottle && world.simTime < 7 && !pilot.damageDealt) return '跟队\n自动普攻';
   if (!world.simTime) return touch ? '点此跟队\n或长按普攻' : '点此跟队\n或按住 J';
   return '跟队\n' + meter;
