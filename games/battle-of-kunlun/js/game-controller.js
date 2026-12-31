@@ -802,7 +802,11 @@ export class BattleOfKunlunApp {
     if (typeof window === 'undefined' || this.multiplayer?.active || this._screenBlocked) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('demo') === '1' || params.get('ai') === '1') return this.startGame(true);
-    if (['lesson', 'observe', 'roam', 'sight'].reduce((n, key) => n + params.getAll(key).length, 0) !== 1) return;
+    if (['lesson', 'observe', 'roam', 'sight', 'drill'].reduce((n, key) => n + params.getAll(key).length, 0) !== 1) return;
+    if (params.get('drill') === 'thunder') {
+      this.selectHero(HERO_ROSTER.find(hero => hero.skill === 'stone').idx, false);
+      return openAppPractice(this, 'thunder');
+    }
     if (params.get('sight') === '1') return openAppPractice(this, 'sight');
     if (params.has('roam')) {
       const name = params.get('roam');

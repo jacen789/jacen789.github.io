@@ -127,6 +127,39 @@
   .app-shell[data-exchange-end] .mobile-side { visibility: hidden; pointer-events: none }
   .app-shell[data-exchange-end] #practice-reset { color: #152934; background: #ffda91 }
   .app-shell:not([data-exchange-end]) #exchange-result { display: none }
+  #river-trial:not([hidden]) {
+    position: absolute;
+    z-index: var(--z-pads);
+    left: 50%;
+    bottom: max(6px, var(--edge-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-left: 12px;
+    background: #061c27ed;
+    border: 1px solid #f4d49475;
+    border-radius: 12px;
+    color: #fff4df;
+    font-size: clamp(12px, 1.8vw, 16px);
+    white-space: nowrap;
+    font-weight: 650;
+    pointer-events: none;
+  }
+  #river-trial #practice-reset {
+    background: #ffda91;
+    color: #132634;
+    border-radius: 10px;
+    font: inherit;
+    width: auto;
+    min-width: 56px;
+    height: 44px;
+    border: 0;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+  #river-trial.running #practice-reset { background: #163944; color: #c1e4ea }
+  .app-shell[data-practice]:has(#river-trial:not([hidden], .running)) .mobile-side { opacity: .48 }
   #exchange-result {
     position: absolute;
     z-index: var(--z-pads);

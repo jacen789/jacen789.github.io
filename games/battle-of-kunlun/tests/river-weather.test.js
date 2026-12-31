@@ -105,6 +105,7 @@ test('hooves, pebbles and the moving crest resolve on the real clock for both te
       advance(w, (190 - ticks) * rate / 60, rate);
       assert.ok(bird.skillCooldowns[0] > 0 && bull.skillCooldowns[0] > 0);
       assert.equal(w.practice.weather.outcome, outcome);
+      assert.equal(w.practice.weather.echoDamage, outcome === 'hit' ? 15 : 0);
       assert.equal(w.practice.echoHits || 0, Number(outcome === 'hit'));
       assert.equal(bird.hp, outcome === 'hit' ? 130 : 145);
       assert.equal(w.groundMarks.filter(m => m.source).length, 0);

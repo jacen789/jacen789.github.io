@@ -19,7 +19,9 @@ const traces = {
 function bendHint(world, pilot) {
   const { camp, weather: sky } = world.practice;
   const bird = sky.defending ? pilot : world.mechs[1];
-  if (sky.lift > 0 && !hiddenFrom(world, world.mechs[1], pilot.team)) return '夔抬足 · 快衔石';
+  if (sky.lift > 0 && !hiddenFrom(world, world.mechs[1], pilot.team)) {
+    return pilot.skillCooldowns[0] > 0 ? '看石滩落在哪' : '夔抬足 · 快衔石';
+  }
   if (world.groundMarks.some(m => m.source)) return sky.defending ? '快横移上岸' : '余雷沿水传开';
   if (sky.until > world.simTime) return traces[sky.outcome];
   if (!camp.alive) return '鱼已败 · 归位再试';
@@ -258,12 +260,13 @@ export function sceneFeedback(ground, pilot) {
   }
   const sky = ground.world.practice.weather;
   if (sky) {
-    const cue = bendHint(ground.world, pilot);
+    const cue = ground.trial ? '夔击鱼 · 雷沿水走' : bendHint(ground.world, pilot);
     const title = sky.phase;
     const tide = sky.level < .5 ? '候雨' : '候晴';
     if (ground.title.textContent !== title) ground.title.textContent = title;
     if (ground.tide.textContent !== tide) ground.tide.textContent = tide;
     if (ground.help.textContent !== cue) ground.help.textContent = cue;
+    ground.trial?.follow(pilot, traces);
     return true;
   }
   if (ground.world.practice.firstStone) {

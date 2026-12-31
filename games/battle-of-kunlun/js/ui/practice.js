@@ -10,6 +10,7 @@ import { bindPlacement, endPlacement } from './practice-placement.js';
 import { changeTide, prepareScene, sceneFeedback, switchScene } from './practice-scenes.js';
 import { exchangeFeedback, prepareDuel, RESULT_FADE } from './practice-duel.js';
 import { describeCast, resetCast, reviewCast } from './practice-cast.js';
+import { RiverTrial } from './river-trial.js';
 
 // Keep the battle controller, canvas, camera, controls and HUD. Only the
 // simulation is temporary. In particular the room still owns its old world.
@@ -38,6 +39,10 @@ export class TrainingGround {
     this.lessonMode = lessonMode;
     this.lastWins = new Map();
     this.settings = { heroIdx, team, coreMod, scene, campKind, subject };
+    if (scene === 'thunder') {
+      Object.assign(this.settings, { scene: 'weather', defending: true, wetStart: true });
+      this.trial = new RiverTrial(this);
+    }
     if (scene === 'roam') {
       this.atlas = new ValleyAtlas(this);
       this.music = document.getElementById('btn-lobby-bgm');
@@ -48,6 +53,7 @@ export class TrainingGround {
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
     this.reset();
+    if (this.trial) return this.trial.button.focus({ preventScroll: true });
     const btn = lessonMode ? this.coach.show : scene === 'portal' ? document.getElementById('btn-portal') :
       slot === 'aa' ? this.app.input.attackButton : this.app.input.skillButtons[slot];
     btn?.focus({ preventScroll: true });
@@ -76,10 +82,12 @@ export class TrainingGround {
   }
 
   switchScene() {
+    this.trial?.leave();
     return switchScene(this);
   }
 
   changeTide() {
+    this.trial?.leave();
     return changeTide(this);
   }
 
@@ -88,7 +96,7 @@ export class TrainingGround {
   }
 
   get finished() {
-    return Boolean(this.world?.practice?.exchange?.done);
+    return Boolean(this.trial?.stopped || this.world?.practice?.exchange?.done);
   }
 
   showResult(visible) {
@@ -113,8 +121,9 @@ export class TrainingGround {
     }
     this.world.setCameraMode(this.menu.cameraMode);
     this.suspended = false;
-    this.defeatedFor = this.cameraTime = 0;
+    this.fade = this.defeatedFor = this.cameraTime = 0;
     resetCast(this);
+    this.trial?.reset();
     const scene = prepareScene(this, manual);
     app.hud.clearKillFeed();
     this.renderer.reset(0);
@@ -211,7 +220,7 @@ export class TrainingGround {
     const step = Math.min(.06, dt);
     if (!this.lesson && (pilot.moveThrottle || pilot.input.attackHeld)) this.resume(.8);
     if (world._camPeek || world._camAttackAim || this.renderer._skillAim) this.cameraTime = 1.4;
-    const active = !this.drag && !this.suspended;
+    const active = !this.drag && !this.suspended && !this.trial?.loading(step);
     if (active && this.finished && this.fade > 0) {
       // Leave the hit count and time available for comparison without
       // freezing a white impact or damage numerals over the character.
@@ -262,6 +271,7 @@ export class TrainingGround {
   }
 
   destroy() {
+    this.trial?.leave();
     this.app.theater.stopView();
     this.abort.abort();
     this.sparring?.close();

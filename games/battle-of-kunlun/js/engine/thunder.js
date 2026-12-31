@@ -12,10 +12,11 @@ const echo = SKILL_CONFIG.waterEcho;
 
 // A trial reports the actual last trace, not the current bank or
 // the caster's animation. A later flood cannot relabel a missed strike.
-function recordTrace(world, outcome) {
+function recordTrace(world, outcome, damage = 0) {
   const sky = world.practice?.weather;
   if (sky) {
     sky.outcome = outcome;
+    sky.echoDamage = damage;
     sky.until = world.simTime + 2.5;
   }
 }
@@ -123,7 +124,7 @@ export function landThunder(world, mark) {
   const hit = damageMech(world, target, echo.dmg, owner, '被水中余雷击倒', {
     color, ownerTeam: team, mode: 'cut', shieldLabel: '护盾挡住余雷',
   });
-  recordTrace(world, hit.dmg ? 'hit' : 'guard');
+  recordTrace(world, hit.dmg ? 'hit' : 'guard', hit.dmg);
   if (hit.dmg) recordNote(world, world.getMechById(owner), 'echo', target);
   if (hit.dmg && world.practice && (world.practice.weather || owner === world.localMechId)) {
     world.practice.echoHits = (world.practice.echoHits || 0) + 1;

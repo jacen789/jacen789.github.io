@@ -112,7 +112,25 @@ h1 span {
   margin: clamp(12px,2vh,28px) 0 10px 5px;
 }
 .genre i { width: 4px; height: 4px; background: currentColor; transform: rotate(45deg) }
-.pitch { color: #dde9ec; line-height: 1.7; font-size: clamp(16px,1.28vw,22px); margin-left: 5px }
+.try-line {
+  display: flex;
+  align-items: center;
+  gap: .4em;
+  color: #dde9ec;
+  line-height: 1.6;
+  font-size: clamp(16px,1.28vw,22px);
+  margin: -8px 0 -8px 5px;
+}
+.try-thunder {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--gold);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.try-thunder svg { width: 1em; height: 1em }
+.try-thunder:hover { color: var(--ivory) }
 .launch {
   gap: clamp(12px,1.4vw,28px);
   margin: clamp(30px,5vh,70px) 0 0 4px;
@@ -220,9 +238,9 @@ h2 { font-size: 22px; letter-spacing: .06em }
 #map-note [aria-hidden="true"] { visibility: hidden }
 @media (max-width: 860px) {
   .invitation { margin-left: 0 }
-  .genre, .pitch, .edition, .launch { margin-left: 1px }
+  .genre, .try-line, .edition, .launch { margin-left: 1px }
   .genre { gap: .65em }
-  .pitch { font-size: 15px }
+  .try-line { font-size: 15px }
   .launch a { padding-inline: 1.25em }
 }
 @media (max-aspect-ratio: 11/10) {
@@ -239,7 +257,7 @@ h2 { font-size: 22px; letter-spacing: .06em }
   .edition::before { transform: scaleX(-1) }
   h1 { font-size: clamp(42px,min(15.7vw,9.4svh),104px) }
   .genre { font-size: clamp(13px,3.5vw,18px); margin-block: 1.8svh .8svh }
-  .pitch { font-size: clamp(13px,3.6vw,18px) }
+  .try-line { justify-content: center; font-size: clamp(14px,3.8vw,18px) }
   .launch { margin-top: 3.7svh; gap: 12px }
   .launch a { font-size: clamp(14px,3.9vw,18px); min-height: 50px; padding-inline: 1.2em }
   .launch .card-link { gap: .8em; padding-inline: 1.55em }
@@ -259,7 +277,7 @@ h2 { font-size: 22px; letter-spacing: .06em }
   .genre { margin-block: 5px; font-size: 13px }
   h1 { font-size: clamp(40px,min(8vw,15vh),78px) }
   .edition { font-size: 10px; margin-bottom: 2px }
-  .pitch { font-size: 14px }
+  .try-line { font-size: 14px }
   .launch { margin-top: 16px }
   .launch a { min-height: 46px; font-size: 15px }
   #map-open { position: absolute; bottom: max(env(safe-area-inset-bottom),18px); right: max(var(--gutter),env(safe-area-inset-right)); font-size: 14px; gap: 8px }

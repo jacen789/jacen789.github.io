@@ -2099,13 +2099,14 @@ def check_study_links(page, url, touch):
     assert not page.evaluate(APP + '.sound.isBGMPlaying()')
     check_mountain_weather(page, url, touch)
     for query in ['?lesson=夔&observe=1', '?lesson=无名兽', '?lesson=夔&lesson=驳',
-                  '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1', '?sight=1&roam=1', '?sight=2']:
+                  '?observe=鱼', '?observe=穷奇&observe=1', '?roam=1&lesson=夔', '?roam=青丘', '?roam=1&roam=1', '?sight=1&roam=1', '?sight=2',
+                  '?drill=thunder&lesson=夔', '?drill=thunder&drill=thunder', '?drill=1']:
         if query == '?lesson=夔&observe=1':
             page.goto(url + query)
             page.wait_for_function(APP + '?.lobby')
         else:
             # The first case exercises navigation. Reuse the production
-            # parser without reinitializing the same idle lobby nine times.
+            # parser without reinitializing the same idle lobby each time.
             assert page.evaluate('''async q => {
                 history.replaceState(null, '', q);
                 await window.__BATTLE_OF_KUNLUN__._checkLaunchParam();
@@ -2263,6 +2264,14 @@ def open_lobby(context, base, touch):
 def check_lobby(page, touch):
     for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
+        assert page.evaluate("""() => {
+            const box = id => document.querySelector(id).getBoundingClientRect();
+            return ['#quick-guide', '#btn-career'].every(id => {
+                const el = document.querySelector(id), text = document.createRange();
+                text.selectNodeContents(el);
+                return text.getBoundingClientRect().height < 32 && el.scrollWidth <= el.clientWidth + 1;
+            }) && box('#core-desc').bottom <= box('.moba-footer').top;
+        }"""), size
         check_hits(page, ['#btn-start', '#try-skill', '#quick-guide', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', '#lobby-settings', TOGGLE])
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();
@@ -2762,9 +2771,10 @@ def check_portal(browser, base):
     page.goto(base)
     assert page.locator('h1').count() == 1
     assert page.locator('a.demo').evaluate('a => a.href') == base + GAME + '?demo=1'
+    assert page.locator('a.try-thunder').evaluate('a => a.href') == base + GAME + '?drill=thunder'
     for width, height in [(320, 568), (360, 640), (390, 844), (768, 1024), (1366, 768), (640, 360), (480, 320), (800, 320)]:
         resize(page, width, height)
-        check_hits(page, ['a.card-link', '.demo', '#map-open', '#backup-open'])
+        check_hits(page, ['a.card-link', '.demo', '.try-thunder', '#map-open', '#backup-open'], minimum=44)
         assert page.evaluate('[...document.images].every(i => i.complete && i.naturalWidth > 0)')
         press(page, '#map-open', True)
         page.locator('#map-overlay polygon').wait_for()
@@ -2832,6 +2842,47 @@ def check_portal(browser, base):
     assert not errors, errors
     context.close()
     print('PASS landing page, projected map, shortcuts and demo', flush=True)
+
+
+def check_river_trial(browser, base):
+    page = browser.new_page(viewport=dict(width=320, height=568), has_touch=True, is_mobile=True, service_workers='block')
+    errors = track_failures(page)
+    try:
+        page.goto(base)
+        page.locator('.try-thunder').tap()
+        check_gate(page)
+        resize(page, 568, 320)
+        page.wait_for_function(APP + '?.practice?.trial?.wait === 0')
+        assert page.evaluate(APP + '.world.simTime === 0')
+        assert page.locator('#practice-reset').inner_text() == '开始'
+        check_hits(page, ['#practice-reset', '#btn-skill-1'], minimum=44)
+        # Drive real taps and keyboard releases against the same simulation
+        # clock on both fast and overloaded runners.
+        page.evaluate('cancelAnimationFrame(' + APP + '._rafId)')
+        for frame, outcome, cue in [(0, 'hit', '−15'), (55, 'blocked', '石滩'), (62, 'cut', '半途')]:
+            page.locator('#practice-reset').tap()
+            if frame:
+                advance_practice(page, f'app.world.simTime > {frame / 30 - .001}')
+                assert page.locator('#btn-skill-1.lesson-cue').is_visible()
+                if frame == 55:
+                    page.keyboard.press('q')
+                else:
+                    page.locator('#btn-skill-1').tap()
+            advance_practice(page, 'app.practice.finished')
+            assert page.evaluate(APP + '.world.practice.weather.outcome') == outcome
+            assert page.evaluate(APP + '.world.getLocalMech().hp') == (145 if frame else 130)
+            assert cue in page.locator('#river-hint').inner_text()
+            assert page.locator('#practice-reset').inner_text() == '再试'
+            assert page.locator('.lesson-cue').count() == 0
+        page.locator('#practice-scene').tap()
+        assert not page.locator('#river-trial').is_visible()
+        assert page.locator('.top-actions #practice-reset').inner_text() == '归位'
+        assert page.evaluate(APP + '.world.getLocalMech().ownSkill') == 'pulse'
+        page.locator('#practice-close').tap()
+        assert page.locator('#hero-spot-name').inner_text() == '精卫'
+        assert not errors, errors
+    finally:
+        page.close()
 
 
 def check_missing_bookmarks(browser, base):
@@ -3617,7 +3668,7 @@ def check_preferences_page(browser, base):
 
 # One group keeps dependent checks on the same page (notably the practice
 # and match control positions). Other groups can start from a clean profile.
-SITE = (check_missing_bookmarks, check_portal, check_cold_lobby, check_cinema, check_tour, check_hillsides, check_preferences_page, check_restricted_browser)
+SITE = (check_missing_bookmarks, check_portal, check_river_trial, check_cold_lobby, check_cinema, check_tour, check_hillsides, check_preferences_page, check_restricted_browser)
 SCENES = {
     'play': (check_lobby, check_choices, check_room, check_split_aim, check_practice, check_match, check_report_practice),
     'guide': (check_overview, check_guide, check_observation, check_trials),

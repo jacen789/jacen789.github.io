@@ -467,6 +467,9 @@
     :is(#hero-roster-grid,#duel-colors) > span { font-size: 12px }
   }
   @container arena (max-width: 718px) {
+    #quick-guide, #btn-career { white-space: nowrap; padding-inline: 6px }
+    #btn-career span, .moba-header h1 svg { display: none }
+    .moba-header { gap: 4px }
     #hero-skill-orbs .slot-symbol { display: none }
     .mission span { display: none }
     .hero-spot-badges { display: none }
@@ -479,7 +482,7 @@
     .launch-card { --gutter: 5px }
     .moba-header, .moba-footer, .start-actions { gap: 2px }
     .moba-header h1 { font-size: 15px; letter-spacing: .02em }
-    .moba-header h1 svg, #btn-career span, .hero-spot-badges, #try-skill svg { display: none }
+    #try-skill svg { display: none }
     .moba-header button, .moba-footer button, #btn-start { padding-inline: 5px; font-size: 12px }
     .moba-stage { grid-template-columns: minmax(239px, 1.06fr) minmax(0, 1fr); gap: 5px; --grid-gap: 3px }
     .hangar { padding-inline: 3px }
@@ -488,6 +491,11 @@
     #hero-skill-orbs button { font-size: 11px }
     .setup h3 { font-size: 12px }
     #hero-spot-title { font-size: 11px }
+  }
+  @container arena (width < 550px) and (height <= 355px) {
+    .hero-brief { grid-template-rows: 54px minmax(0, 1fr) }
+    .setup .hero-kit-row p { line-height: 1.2 }
+    .setup #core-desc { line-height: 16px }
   }
   @container arena (width < 470px) {
     .moba-stage { grid-template-columns: 238px minmax(0, 1fr) }

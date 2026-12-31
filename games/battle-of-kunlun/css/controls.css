@@ -781,14 +781,14 @@
     height: 20px;
     padding-inline: 4px;
   }
-  .app-shell[data-lesson] .mobile-right .phase-btn.lesson-cue {
+  .app-shell[data-practice] .mobile-right .phase-btn.lesson-cue {
     opacity: 1;
     outline: 2px solid #fff1a9;
     outline-offset: 1px;
     box-shadow: inset 0 0 0 2px #fff1a9, 0 0 12px #ffcb64a6;
     animation: none;
   }
-  .app-shell[data-lesson] .lesson-cue .skill-keycap {
+  .app-shell[data-practice] .lesson-cue .skill-keycap {
     background: #ffdb8b;
     border-color: #fff4ce;
     color: #132634;
