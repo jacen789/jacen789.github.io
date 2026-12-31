@@ -498,7 +498,8 @@ function drawEffectTab(ctx, m, effect, tab, enemy) {
 
 export function drawHeroTags(ctx, actors, view, queue) {
   const bodies = [], plates = queue || [];
-  const placed = view.bars = [];
+  if (!queue) view.bars = [];
+  const placed = view.bars;
   const scale = view.textScale;
   const nameBoost = Math.max(1, Math.min(2.4, .9 / ((view.cssScale || 1) * scale)));
   const boost = Math.min(nameBoost, 1.95);
@@ -507,17 +508,18 @@ export function drawHeroTags(ctx, actors, view, queue) {
   const extra = Math.ceil(7.2 * (boost - 1));
   actors.sort((a, b) => Number(b.self) - Number(a.self) || Number(b.enemy) - Number(a.enemy));
   for (const actor of actors) {
-    const { target: m, self, enemy, tier, height, size, concealed } = actor;
+    const { target: m, enemy, tier, height, size, concealed } = actor;
+    const self = actor.self && !view.clean;
     const extent = size / scale;
     const base = m.y * GROUND_SCALE;
     const center = base - height * RISE_SCALE - 25 * size;
-    bodies.push({ x: m.x, y: center, body: m, halfWidth: 32 * extent, above: 25 * extent, below: 24 * extent });
+    if (!view.clean) bodies.push({ x: m.x, y: center, body: m, halfWidth: 32 * extent, above: 25 * extent, below: 24 * extent });
     if (enemy && view.thumbAlerts?.some(slot => slot.single === m)) continue;
     if (!self && view.camera && Math.abs(center - view.camera.camY * GROUND_SCALE) *
         view.camera.camZoom > view.height / 2) continue;
 
-    const name = combatLabel(actor, view);
-    const mark = !self && publicMark(m);
+    const name = !view.clean && combatLabel(actor, view);
+    const mark = !view.clean && !self && publicMark(m);
     const halfWidth = (self ? 46 : 42) + extra;
     const rise = (actor.nameHeight ?? height) * RISE_SCALE;
     const offset = -rise - Math.max(56, size * 69);
@@ -538,7 +540,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
       const above = self ? pilotTop : 4 + Math.ceil(15 * nameBoost);
       const full = name && extendPlate(view, strip, halfWidth, above, m);
       const status = mark && reserveEffect(view, strip, enemy, nameBoost, full ? name.length : 0);
-      const point = !status && enemy && extendPlate(view, strip, Math.max(strip.halfWidth, 39), Math.max(strip.above, 4), m);
+      const point = !view.clean && !status && enemy && extendPlate(view, strip, Math.max(strip.halfWidth, 39), Math.max(strip.above, 4), m);
       ctx.save();
       stand(ctx, x, y / GROUND_SCALE);
       ctx.globalAlpha *= strip.opacity;
@@ -548,7 +550,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
         relation: enemy ? 'enemy' : self ? 'self' : 'ally',
         highContrast: view.highContrast,
         name: full ? name : '', nameLift: self ? pointer : 0,
-        nameOpacity: self && view.localInBrush ? 1 : plateContrast(view, m, full),
+        nameOpacity: view.clean || (self && view.localInBrush) ? 1 : plateContrast(view, m, full),
         brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
         level: tier.level, hp: m.hp, maxHp: m.maxHp,
         attackCombo: self ? m.attackCombo : 0, imbued: self && m.spellbladeTimer > 0,
@@ -561,7 +563,7 @@ export function drawHeroTags(ctx, actors, view, queue) {
       } else if (enemy && point) {
         polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team, view.highContrast).color, INK, 1.4);
       }
-      if (m.woundTimer > 0 && (!status || mark?.key !== 'woundTimer')) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
+      if (!view.clean && m.woundTimer > 0 && (!status || mark?.key !== 'woundTimer')) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
       ctx.restore();
     });
   }

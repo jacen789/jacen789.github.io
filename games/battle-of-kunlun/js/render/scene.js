@@ -198,12 +198,22 @@ export function drawBattlefield(ctx, w, view) {
 
 export function drawTags(ctx, view) {
   const plates = [];
+  view.bars = [];
+  // A passing beast can cover a roof. Reserve the subject of the
+  // current shot first, using only tags already admitted by sight.
+  const subject = view.objectiveId && view.tags.find(t => t.target.id === view.objectiveId && !t.fang);
+  if (subject) drawObjectiveTag(ctx, subject, view, plates);
   const { bodies, reserveLevels } = drawHeroTags(ctx, view.heroes, view, plates);
   // Stable priority: patrol depth and the swing of a wing do not change
   // whose health goes first. Labels wait until every strip is placed.
   view.tags.sort((a, b) => Number(!!a.young) - Number(!!b.young) ||
     Number(!!a.fang) - Number(!!b.fang) || (a.target.id < b.target.id ? -1 : a.target.id > b.target.id ? 1 : 0));
-  for (const tag of view.tags) drawObjectiveTag(ctx, tag, view, plates);
+  for (const tag of view.tags) if (tag !== subject) drawObjectiveTag(ctx, tag, view, plates);
+  if (!view.clean) reserveCaptions(view, bodies, reserveLevels);
+  for (const paint of plates) paint();
+}
+
+function reserveCaptions(view, bodies, reserveLevels) {
   reserveLevels();
   view.bars.push(...bodies);
   // Guard the visible young from the adult's label and damage numbers.
@@ -215,5 +225,4 @@ export function drawTags(ctx, view) {
       above: (c.hp < c.maxHp ? 34 : 22) / view.textScale, below: 29 / view.textScale,
     });
   }
-  for (const paint of plates) paint();
 }

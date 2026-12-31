@@ -9,7 +9,8 @@ import { setRecall, stepRecall } from '../js/engine/recall.js';
 import { showStructureEvent } from '../js/engine/objectives.js';
 import { fireBarrageSalvo } from '../js/engine/projectiles.js';
 import { observedField } from '../js/render/scouting.js';
-import { drawDirectorHealth } from '../js/render/overlay.js';
+import { drawTags } from '../js/render/scene.js';
+import { GROUND_SCALE, viewSign } from '../js/core/valley.js';
 import { teamPalette } from '../js/core/roster.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
@@ -26,32 +27,110 @@ function watch(team = 0, heroIdx = 6) {
   return { w, pilot, film, foes };
 }
 
-test('director seals follow screen sides at one HP and stay fixed during wing beats', () => {
+test('one shared health layer shows both colours at one HP without text, badges or moving on wing beats', () => {
   for (const team of [0, 1]) for (const highContrast of [false, true]) {
-    const seals = [], bars = [];
+    const colors = [team, 1 - team].map(side => teamPalette(side, team, highContrast).color);
+    const bars = [], edges = [];
     const ctx = {
-      save() {}, restore() {}, scale() {},
-      fillText(text, x, y) { seals.push([text, x, y]); },
-      fillRect(x, y, w, h) { if (h === 4) bars.push([this.fillStyle, w]); },
+      globalAlpha: 1, save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, fillRect() {},
+      roundRect(x, y, width) { this.span = width; },
+      stroke() { edges.push(this.strokeStyle); },
+      fill() { if (colors.includes(this.fillStyle)) bars.push([this.fillStyle, this.span]); },
+      fillText(text) { assert.fail('unexpected caption: ' + text); },
     };
     const heroes = [team, 1 - team].map((side, i) => ({
-      target: { x: (i - .5) * BEAST_SPACING, y: 0, team: side, hp: 1, maxHp: 200 },
-      nameHeight: 0, height: 0, size: 1,
+      target: { x: (i - .5) * BEAST_SPACING, y: 0, team: side, hp: 1, maxHp: 200, attackCombo: 2 },
+      self: i === 0, enemy: i === 1, tier: { level: 5 }, nameHeight: 0, height: 0, size: 1,
     }));
     const camera = { camX: 0, camY: 0, camZoom: .82 };
-    const view = { width: 1600, height: 900, cssScale: .32, heroes, team, highContrast, camera };
-    drawDirectorHealth(ctx, view);
-    assert.deepEqual(seals.map(s => s[0]), ['蓝', '红']);
-    assert.deepEqual(bars.map(b => b[0]), [team, 1 - team].map(side => teamPalette(side, team, highContrast).color));
+    const view = { width: 1600, height: 900, cssScale: .32, textScale: 1.45, heroes, team, highContrast,
+      camera, local: heroes[0].target, director: true, clean: true, tags: [] };
+    const render = () => {
+      drawTags(ctx, view);
+      return view.bars.map(b => [b.x, b.y]);
+    };
+    const anchors = render();
+    assert.deepEqual(bars.map(b => b[0]), colors);
+    assert.deepEqual(edges, colors);
     assert.ok(bars.every(b => b[1] > 0));
     heroes[0].height = 28;
     heroes[0].target.hp = 100;
     heroes[1].target.hp = 200;
-    drawDirectorHealth(ctx, view);
-    assert.deepEqual(seals.slice(0, 2), seals.slice(2));
+    assert.deepEqual(render(), anchors);
     assert.equal(bars[2][1] * 2, bars[3][1]);
-    assert.ok(seals[1][1] - seals[0][1] >= bars[3][1] + 2, 'adjacent rails clear both borders');
+    assert.ok(Math.abs(anchors[0][0] - anchors[1][0]) >= (bars[3][1] + 2) * view.textScale);
   }
+});
+
+test('the live director frames the gate roof and the push together in either orientation', () => {
+  for (const team of [0, 1]) for (const role of ['outer', 'inner', 'high', 'base']) {
+    const { w, pilot, film, foes: [defender] } = watch(team);
+    const sign = viewSign(team);
+    const gate = w.structures.find(s => s.team !== team && (role === 'base' ? s.kind === 'base' : s.role === role));
+    const fighter = w.mechs.find(m => m !== pilot && m.team === team);
+    Object.assign(w, { structures: [gate], neutrals: [], mechs: [pilot, fighter], _viewLogicalH: 720 });
+    Object.assign(gate, { x: 1800, y: 1800 });
+    Object.assign(fighter, { x: 1800, y: 1800 + sign * 389 });
+    film.held = 5;
+    if (role === 'outer' || role === 'inner') {
+      film.select(w);
+      assert.equal(film.current.x, pilot.x, 'no attack, no cut to the gate');
+    }
+    // Two opponents in a duel would normally be framed much tighter.
+    Object.assign(defender, { x: 2120, y: fighter.y });
+    w.mechs.push(defender);
+    gate.underAttackCd = 1;
+    film.select(w);
+    const shot = film.current;
+    const roof = role === 'base' ? 199 : role === 'outer' ? 145 : 203;
+    const screenY = (y, h) => ((y - shot.y) * GROUND_SCALE * sign - h) * shot.zoom;
+    assert.ok(screenY(gate.y, roof) > -.40 * w._viewLogicalH, role + ' top');
+    assert.ok(screenY(fighter.y, 0) < .40 * w._viewLogicalH, role + ' feet');
+    assert.ok(shot.x >= gate.x && shot.x <= defender.x);
+  }
+});
+
+test('a fight between the high gate and the grain follows the structure actually taking hits', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, film } = watch(team);
+    const gate = w.structures.find(s => s.team !== team && s.role === 'high' && s.lane === 'mid');
+    const base = w.structures.find(s => s.team !== team && s.kind === 'base');
+    w.mechs = [pilot];
+    pilot.x = (gate.x + base.x) / 2;
+    pilot.y = (gate.y + base.y) / 2;
+    for (const target of [gate, base]) {
+      gate.underAttackCd = base.underAttackCd = 0;
+      target.underAttackCd = 1;
+      const shot = { score: -1 };
+      rateClash(w, pilot, shot, film, 0, team);
+      assert.equal(shot.x, (pilot.x + target.x) / 2);
+      assert.equal(shot.objectiveId, target.id);
+    }
+  }
+});
+
+test('an active hunt can replace an idle seat but yields to a clash, without changing the replay score', () => {
+  const { w, film, pilot, foes: [enemy] } = watch();
+  const animal = w.neutrals.find(c => c.kind === 'flood_ape');
+  const hunter = w.mechs.find(m => m.team === pilot.team && m !== pilot);
+  Object.assign(w, { mechs: [pilot, hunter, enemy], structures: [], neutrals: [animal] });
+  Object.assign(hunter, { x: animal.x + 170, y: animal.y });
+  animal.hp -= 20;
+  film.held = 5;
+  film.select(w);
+  assert.equal(film.current.x, pilot.x);
+  animal.aggroTargetId = hunter.id;
+  film.select(w);
+  assert.ok(film.current.x > animal.x && film.current.x < hunter.x);
+  assert.equal(film.current.objectiveId, animal.id);
+  const reel = { score: -1 };
+  rateClash(w, hunter, reel, film);
+  assert.ok(reel.score < 4);
+  Object.assign(enemy, { x: pilot.x + 240, y: pilot.y });
+  film.held = 5;
+  film.select(w);
+  assert.equal(film.current.x, pilot.x + 120);
+  assert.equal(film.current.objectiveId, null);
 });
 
 test('screenings and repeat handoffs leave records alone, ordinary AI assistance still counts', () => {

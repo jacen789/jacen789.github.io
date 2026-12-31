@@ -1331,6 +1331,79 @@ test('a spring caption stays on its marker or disappears as a whole at the edge 
   assert.deepEqual(fillTextCalls.map(call => call.txt), ['归泉']);
 });
 
+test('automatic shots and combat share anchored strips for gates, trees, bosses, adults and young', t => {
+  const { ctx, fillRectCalls, fillTextCalls } = createFieldCtx(t);
+  const w = new SimulationWorld();
+  const local = w.startSolo({ team: TEAM_BLUE });
+  const view = {
+    team: local.team, world: w, local, visible: [local], time: 0, towers: [true, true],
+    textScale: 1.45, cssScale: .33, heroes: [], tags: [], inView: () => true,
+  };
+  const widths = {};
+  for (const kind of ['base', 'turret', 'tyrant', 'overlord', 'flood_ape', 'blue_buff', 'fledgling']) {
+    const building = kind === 'base' || kind === 'turret';
+    const subject = (building ? w.structures : w.neutrals).find(m => m.kind === kind);
+    const draw = building ? drawStructure : drawWild;
+    if (!building) subject.alive = true;
+    Object.assign(local, { x: 3600 - subject.x, y: 3600 - subject.y });
+    const paint = (director, clean, hp) => {
+      Object.assign(view, { director, clean, crowded: true });
+      subject.hp = hp;
+      view.tags.length = 0;
+      draw(ctx, subject, view);
+      fillRectCalls.length = fillTextCalls.length = 0;
+      drawTags(ctx, view);
+      if (clean) assert.equal(fillTextCalls.length, 0);
+      const strips = view.bars.filter(b => b.objective === subject);
+      assert.ok(strips.length <= 1);
+      if (!strips.length) return;
+      return [strips[0].x, strips[0].y, fillRectCalls[1].w];
+    };
+    const full = paint(true, true, subject.maxHp);
+    assert.ok(full, kind);
+    widths[kind] = full[2];
+    const half = paint(true, true, subject.maxHp / 2);
+    assert.deepEqual(half, paint(true, false, subject.maxHp / 2));
+    assert.deepEqual(half, paint(false, false, subject.maxHp / 2));
+    assert.deepEqual(half, [full[0], full[1], full[2] / 2]);
+    assert.ok(paint(true, true, 1)[2] > 0);
+    assert.equal(paint(false, true, subject.maxHp), undefined, 'cutaway or ending');
+    if (building) {
+      subject.obscured = true;
+      assert.equal(paint(true, true, 1), undefined);
+      subject.obscured = false;
+      subject.destroyed = true;
+      assert.equal(paint(true, true, 0), undefined);
+    }
+  }
+  assert.ok(widths.tyrant > widths.blue_buff && widths.turret > widths.blue_buff);
+  assert.ok(widths.fledgling < widths.blue_buff);
+});
+
+test('a crossing yields to the subject of a live shot without moving either strip or revealing a missing target', () => {
+  const { ctx } = createFakeCtx();
+  const tree = { id: 'grain', x: 0, y: 0, kind: 'base', hp: 1, maxHp: 4000 };
+  const ally = { x: 0, y: (-199 + 69) / GROUND_SCALE, hp: 100, maxHp: 200 };
+  const view = {
+    clean: true, director: true, objectiveId: tree.id, textScale: 1, cssScale: 1,
+    heroes: [{ target: ally, size: 1, height: 0, tier: { level: 1 } }],
+    tags: [{ target: tree, y: -199, large: true }],
+  };
+  const strips = () => {
+    drawTags(ctx, view);
+    return view.bars.map(b => [b.x, Math.round(b.y), b.objective || b.unit]);
+  };
+  assert.deepEqual(strips(), [[0, -199, tree]]);
+  ally.x = 140;
+  assert.deepEqual(strips(), [[0, -199, tree], [140, -199, ally]]);
+  ally.x = 0;
+  view.objectiveId = null;
+  assert.deepEqual(strips(), [[0, -199, ally]]);
+  view.objectiveId = tree.id;
+  view.tags = [];
+  assert.deepEqual(strips(), [[0, -199, ally]]);
+});
+
 test('a distant small camp shows its reward only on inspection, approach or combat', t => {
   const w = new SimulationWorld();
   const local = w.startSolo({ team: TEAM_BLUE });

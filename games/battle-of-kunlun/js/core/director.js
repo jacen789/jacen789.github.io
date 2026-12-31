@@ -3,7 +3,7 @@ import { hiddenFrom } from './observations.js';
 import { currentStride, soilSlip } from './water-surface.js';
 import { GROUND_SCALE } from './valley.js';
 import { CANVAS_H, CANVAS_W, HERO_ROSTER, WORLD_H, WORLD_W } from './constants.js';
-import { cutaway, ease, pairedZoom, scenicFrame, trackScenery } from './valley-shots.js';
+import { cutaway, ease, engagesGate, frameObjective, pairedZoom, scenicFrame, trackScenery } from './valley-shots.js';
 
 export { ease };
 
@@ -67,7 +67,7 @@ function shot(x, y, zoom = 1) {
 
 // Sample small neighbourhoods around actual participants. A clump leaving
 // the fountain must never outscore two enemies about to meet.
-export function rateClash(world, center, out, film, impact = 0) {
+export function rateClash(world, center, out, film, impact = 0, cameraTeam = null) {
   let partner, closing = false;
   let n = 0, x = 0, y = 0, rivals = 0, peril = 0, cast = 0, fighting = 0;
   for (const m of world.mechs) {
@@ -94,9 +94,18 @@ export function rateClash(world, center, out, film, impact = 0) {
     else if (closing && world.isMechInBush?.(center) && world.isMechStealthedFrom?.(center, partner.team)) score += 8;
   }
   score += impact;
-  let focus = null, wide = false;
+  // Only the live director can reframe a shot. A recording continues
+  // to judge witnessed impacts, never a distant hunter's activity.
+  const live = cameraTeam != null;
+  let focus = null, wide = false, hunt = null;
   for (const camp of world.neutrals) {
-    if (!camp.isBoss || !camp.alive || camp.obscured || !nearby(center, camp, 445)) continue;
+    if (!camp.alive || camp.obscured) continue;
+    if (!camp.isBoss) {
+      if (live && !rivals && camp.aggroTargetId === center.id && !camp.parentId && !camp.returning &&
+          (camp.strike || camp.hp < camp.maxHp) && nearby(center, camp, 445)) hunt = camp;
+      continue;
+    }
+    if (!nearby(center, camp, 445)) continue;
     if (camp.hp < camp.maxHp || rivals) {
       score += 30 + (camp.hp < camp.maxHp * .35 ? 26 : 0) + (rivals ? 12 : 0);
       focus = camp;
@@ -104,31 +113,49 @@ export function rateClash(world, center, out, film, impact = 0) {
       break;
     }
   }
+  // The grain and the high gate can both be in reach. Frame the
+  // structure taking hits before a lock or a nearby defensive line.
+  let gate;
   for (const s of world.structures) {
-    if (s.destroyed || s.obscured || s.team === center.team || !nearby(center, s, 405)) continue;
-    if (s.kind !== 'base' && s.role !== 'high') continue;
-    score += (s.kind === 'base' ? 42 : 22) + (s.hp < s.maxHp * .4 ? 18 : 0);
-    focus = s;
-    break;
+    if (s.destroyed || s.obscured || s.team === center.team) continue;
+    if (live && engagesGate(s, center)) {
+      gate = s;
+      if (s.underAttackCd > 0) break;
+    } else if (!gate && (s.kind === 'base' || s.role === 'high') && nearby(center, s, 405)) {
+      gate = s;
+      if (!live) break;
+    }
   }
+  if (gate) {
+    score += gate.kind === 'base' ? 42 : gate.role === 'high' ? 22 : 16;
+    if (gate.hp < gate.maxHp * .4) score += 18;
+    focus = gate;
+  }
+  if (hunt && !focus) {
+    focus = hunt;
+    score += 10;
+  }
+  const objective = live && focus;
   if (film?.event && nearby(center, film.event, 440)) {
     score += film.event.weight;
-    focus = film.event;
+    if (!objective) focus = film.event;
   }
   if (score <= out.score) return;
+  if (live) out.objectiveId = objective?.id ?? null;
   out.x = x / n;
   out.y = y / n;
-  if (n === 2 && partner && !wide && film?.pure !== false) {
+  if (n === 2 && partner && !wide && !objective && film?.pure !== false) {
     out.zoom = pairedZoom(world, center, partner);
     out.score = score;
     return;
   }
-  if (focus) {
+  if (focus && !objective) {
     out.x += (focus.x - out.x) * .38;
     out.y += (focus.y - out.y) * .38;
   }
   out.score = score;
   out.zoom = wide || (n >= 5 && rivals) ? .82 : n > 3 ? .91 : rivals || cast ? 1.12 : 1;
+  if (objective) frameObjective(world, out, cameraTeam, center, objective);
 }
 
 export class Director {
@@ -264,9 +291,10 @@ export class Director {
 
   select(world) {
     const { here, there, current } = this;
+    const team = world.getLocalMech().team;
     here.score = there.score = -1;
     for (const m of world.mechs) {
-      if (!m.dead) rateClash(world, m, nearby(m, current, 580) ? here : there, this);
+      if (!m.dead) rateClash(world, m, nearby(m, current, 580) ? here : there, this, 0, team);
     }
     if (this.held >= HOLD && !(this.clock < this.stayUntil) && there.score > 0 &&
         (here.score < 0 || there.score > here.score * 1.18 + 5)) {

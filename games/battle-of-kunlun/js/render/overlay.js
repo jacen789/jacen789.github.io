@@ -1,14 +1,9 @@
-import { GROUND_SCALE, RISE_SCALE, projectGround, teamPoint } from '../core/valley.js';
-import { teamPalette } from '../core/roster.js';
+import { projectGround, teamPoint } from '../core/valley.js';
 import { halo } from './space.js';
 import { CURTAIN, ease } from '../core/director.js';
 import { damageSourceName } from '../core/death-recap.js';
 import { activeEffect, OWN_EFFECTS, timeLeft } from '../core/combat-status.js';
-import {
-  BEAST_SPACING,
-  CANVAS_H,
-  CANVAS_W,
-} from '../core/constants.js';
+import { CANVAS_H, CANVAS_W } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { drawEdgeRadar, drawThumbZoneAlerts } from './edge-indicators.js';
 import { drawMinimap } from './minimap.js';
@@ -367,44 +362,6 @@ function writePlate(line) {
   c.restore();
   brush = y + 75;
   lastLine = line;
-}
-
-// Use the already projected cast, never the match roster. A seal stays
-// legible at one HP and the rail follows the stance, not wing beats.
-export function drawDirectorHealth(ctx, view) {
-  const { camX, camY, camZoom } = view.camera;
-  const css = view.cssScale / camZoom;
-  const width = view.width * css, height = view.height * css;
-  const matte = clamp(height * .09, 24, 110);
-  const size = clamp(height / 580, 1, 1.35);
-  const span = clamp(Math.round(BEAST_SPACING * .82 * view.cssScale / size), 16, 44);
-  ctx.save();
-  ctx.scale(size / css, size / css);
-  ctx.font = 'bold 11px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const actor of view.heroes) {
-    const m = actor.target;
-    const x = width / 2 + (m.x - camX) * view.cssScale;
-    const y = height / 2 + ((m.y - camY) * GROUND_SCALE -
-      (actor.nameHeight ?? actor.height) * RISE_SCALE) * view.cssScale;
-    if (x < 0 || x > width || y < matte || y - 42 * actor.size * view.cssScale > height - matte) continue;
-    const mid = Math.round(x / size);
-    const left = mid - Math.round(span / 2);
-    const top = Math.round(Math.max(matte + 15 * size, y - 57 * actor.size * view.cssScale - 6 * size) / size);
-    const ink = teamPalette(m.team, view.team, view.highContrast);
-    const hp = clamp(m.hp / m.maxHp, 0, 1);
-    ctx.fillStyle = '#081522';
-    ctx.fillRect(mid - 8, top - 14, 16, 14);
-    ctx.fillRect(left - 1, top, span + 2, 6);
-    ctx.fillStyle = ink.dark;
-    ctx.fillRect(mid - 7, top - 13, 14, 13);
-    ctx.fillStyle = ink.color;
-    if (hp > 0) ctx.fillRect(left, top + 1, Math.max(2, span * hp), 4);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(m.team === view.team ? '蓝' : '红', mid, top - 6);
-  }
-  ctx.restore();
 }
 
 export function drawInscription(ctx, view, line, age, duration) {

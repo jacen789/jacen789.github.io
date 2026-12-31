@@ -4,19 +4,13 @@ import { hasSiegeWave, isTankingTower } from '../core/siege.js';
 import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { habitText, resting } from '../core/wild-habits.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
-import { GROUND_SCALE } from '../core/valley.js';
+import { GROUND_SCALE, objectiveRise } from '../core/valley.js';
 import { beaconHeight, beaconX, drawGate, objectiveOpacity } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, extendPlate, plateAt, plateContrast, roundRectPath } from './nameplate.js';
 import { CONTRAST_ENEMY } from '../core/roster.js';
 import { ALLY, ENEMY, enemyColor, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand } from './space.js';
-
-// Leave room for the awns of the grain and the fan of faces.
-function roofTagY(s) {
-  if (s.kind === 'base') return -199;
-  return s.role === 'outer' ? -145 : -203;
-}
 
 export function drawTowerReach(ctx, s, view) {
   if (s.destroyed) return;
@@ -178,7 +172,7 @@ export function drawStructureBeam(ctx, s, team, highContrast = false) {
 // siege or a deliberate map peek always restores the information.
 function showHealth(view, target, range = 520) {
   const hero = view.local;
-  return !hero || hero.dead || view.world._camPeek?.active || target.hp < target.maxHp ||
+  return view.director || !hero || hero.dead || view.world._camPeek?.active || target.hp < target.maxHp ||
     Math.hypot(target.x - hero.x, target.y - hero.y) <= range;
 }
 
@@ -206,21 +200,21 @@ export function drawStructure(ctx, s, view) {
   const shielded = base && view.towers[s.team];
   stand(ctx, s.x, s.y);
   drawGate(ctx, s, view, red, exposed, shielded, color);
-  if (!view.clean && !ruined) {
+  if ((!view.clean || view.director) && !ruined && !s.obscured) {
     const locked = red && s.lockedTargetId != null && s.lockedTargetId === view.local?.id;
-    const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
+    const armour = view.clean ? '' : exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
     // The tree has no separate gate-lock instruction in the HUD.
     const showLock = locked && (base || !view.objectiveVisible);
     const title = showLock ? '锁定你' : base ? shielded ? '木禾 · 有盾' : '木禾'
       : armour ? s.name + ' · ' + armour : s.name;
     // Keep the bar visible between shots, including a distant allied gate.
     const engaged = exposed || s.lockedTargetId != null || s.laserBeamTimer > 0 || s.underAttackCd > 0;
-    const quietAlly = !red && view.local && !view.local.dead && !view.world._camPeek?.active &&
+    const quietAlly = !view.director && !red && view.local && !view.local.dead && !view.world._camPeek?.active &&
       s.hp >= s.maxHp && (view.crowded || (!base && !inTowerRing(s, view.local)));
-    if (!s.obscured && (engaged || (!quietAlly && showHealth(view, s)))) {
+    if (engaged || (!quietAlly && showHealth(view, s))) {
       tags.push({
-        target: s, title, color, y: roofTagY(s), large: base || exposed, exposed,
-        idleGate: !engaged && !red && !view.world._camPeek?.active && s.hp >= s.maxHp,
+        target: s, title, color, y: -objectiveRise(s), large: base || exposed, exposed,
+        idleGate: !view.director && !engaged && !red && !view.world._camPeek?.active && s.hp >= s.maxHp,
         compactTitle: !showLock && armour ? armour : title,
         value: shielded && !locked && s.hp >= s.maxHp ? null : Math.ceil(s.hp),
       });
@@ -315,13 +309,14 @@ export function drawWild(ctx, camp, view, motion = drawWildShadow(ctx, camp, vie
     if (!drawSmallFigure(ctx, frame)) gem(ctx, 0, -25, 19, 26, col);
   }
   if (camp.hitFlashTimer > 0) halo(ctx, 0, -30, 38, 29, '#ffffbc', .9);
-  if (view.clean) {
+  if (view.clean && !view.director) {
     ctx.restore();
     return;
   }
+  const color = view.highContrast ? '#fff5da' : SELF;
   if (camp.parentId) {
-    if (camp.hp < camp.maxHp) {
-      view.tags.push({ target: camp, young: true, color: camp.accent, y: kind === 'fledgling' ? -47 : -54 });
+    if (view.director || camp.hp < camp.maxHp) {
+      view.tags.push({ target: camp, young: true, color, y: kind === 'fledgling' ? -47 : -54 });
     }
   } else if (watching || big || camp.strike || camp.aggroTargetId != null || showHealth(view, camp, camp.leashDist)) {
     const idle = camp.hp >= camp.maxHp;
@@ -332,7 +327,7 @@ export function drawWild(ctx, camp, view, motion = drawWildShadow(ctx, camp, vie
       ctx.restore();
       return;
     }
-    const state = watching && kind === 'heluo' ? shoalLabels[activity]
+    const state = view.clean ? '' : watching && kind === 'heluo' ? shoalLabels[activity]
       : resting(camp) || watching || camp.habit === 'calm' || camp.habit === 'listen' ? habitText(camp, view.world.weather) : '';
     if (view.world.practice?.observation && !watching && camp.habit && idle) {
       ctx.restore();
@@ -340,8 +335,9 @@ export function drawWild(ctx, camp, view, motion = drawWildShadow(ctx, camp, vie
     }
     const title = state ? name + ' · ' + state : CAMP_LABELS[kind];
     view.tags.push({
-      target: camp, title: idle ? title : name, color: SELF,
-      y: big ? -95 : watching && camp.hasYoung ? (kind === 'blue_buff' ? -99 : -119) : -70, large: big, value: idle ? null : Math.ceil(camp.hp),
+      target: camp, title: idle ? title : name, color,
+      y: watching && camp.hasYoung ? (kind === 'blue_buff' ? -99 : -119) : -objectiveRise(camp),
+      large: big, value: idle ? null : Math.ceil(camp.hp),
     });
   }
   ctx.restore();
@@ -357,14 +353,14 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
   const normal = fang ? 14 : 13;
   // The impact spring can change the lens by trillionths until it settles.
   // Measure and paint at the same eighth-pixel size, rounding up for legibility.
-  const size = fieldTextSize(view, normal * scale, fang ? 11 : 10.5) / scale;
+  const size = view.clean || young ? normal : fieldTextSize(view, normal * scale, fang ? 11 : 10.5) / scale;
   const font = Math.ceil(size * 8 - 1e-8) / 8;
   const label = tower && font > normal ? tag.compactTitle ?? title : title;
-  const text = value == null ? label : label + ' ' + value;
+  const text = view.clean || young ? '' : value == null ? label : label + ' ' + value;
   const boost = fang ? font / normal : 1;
   // Only the tooth uses text to size the strip. Don't shape covered labels.
   const width = fang ? Math.max(104 * boost, captionWidth(ctx, text, font) + 34 * boost)
-    : young ? 32 : tower ? TOWER_BAR : large ? 112 : 88;
+    : young ? 26 : tower ? TOWER_BAR : large ? 112 : 44;
   const offset = fang ? FANG_TAKE_RADIUS * GROUND_SCALE + 21 * scale * boost : tag.y;
   const top = fang ? 13 * boost : font + 10;
   const plate = plateAt(view, s, offset, width / 2 + 2, fang ? top : 4, fang ? top : 9, fang);
@@ -373,10 +369,10 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
   const strip = { ...plate, objective: s };
   bars.push(strip);
   const paint = () => {
-    const opacity = plate.opacity * (fang ? 1 : objectiveOpacity(view, strip, tag.idleGate));
+    const opacity = plate.opacity * (view.clean || fang ? 1 : objectiveOpacity(view, strip, tag.idleGate));
     if (!opacity) return;
     let shown = '';
-    if (!fang && !young) {
+    if (text && !fang) {
       const captionHalf = captionWidth(ctx, text, font) / 2 + Math.max(3, font * .2);
       if (extendPlate(view, strip, Math.max(strip.halfWidth, captionHalf), top, s)) shown = text;
       else if (value != null && captionHalf > strip.halfWidth && extendPlate(view, strip, strip.halfWidth, top, s)) {
@@ -400,21 +396,27 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
       caption(ctx, text, 8, 0, '#fff1ba', normal);
     } else {
       const ratio = Math.max(0, Math.min(1, (tower ? Math.ceil(s.hp) : s.hp) / Math.max(1, s.maxHp)));
+      const muted = !tower && !large && ratio === 1 && !s.strike && s.aggroTargetId == null;
+      const barAlpha = ctx.globalAlpha;
+      if (muted) ctx.globalAlpha *= .72;
       ctx.fillStyle = INK;
       ctx.fillRect(-width / 2 - 2, -1, width + 4, young ? 7 : 9);
       ctx.fillStyle = color;
-      ctx.fillRect(-width / 2, 1, width * ratio, young ? 3 : 5);
+      if (ratio > 0) ctx.fillRect(-width / 2, 1, Math.max(2.5, width * ratio), young ? 3 : 5);
       const accent = tag.exposed ? '#ffe183' : '#fff9e5';
-      const contrast = young ? 1 : plateContrast(view, s, shown);
-      const barAlpha = ctx.globalAlpha;
+      const contrast = view.clean || young ? 1 : plateContrast(view, s, shown);
+      ctx.globalAlpha = barAlpha;
       if (shown) {
         ctx.globalAlpha *= contrast;
         caption(ctx, shown, 0, -12 - (font - 13) / 2, accent, font);
       }
       if (tower && (!shown || contrast < 1)) {
         ctx.globalAlpha = barAlpha * (shown ? 1 - contrast : 1);
-        for (const end of [-width / 2 + 3, width / 2 - 3]) {
-          polygon(ctx, [end - 4, 2, end, -3, end + 4, 2, end + 2, 2, end + 2, 7, end - 2, 7, end - 2, 2], accent, INK, 1.5);
+        // Keep the gate posts outside the fill, even at one HP.
+        for (const side of [-1, 1]) {
+          const end = side * width / 2;
+          const post = end + side * 2;
+          polygon(ctx, [end - side * 5, 0, end, -3, post, 0, post, 7, end, 7, end, 0], accent, INK, 1);
         }
       }
     }

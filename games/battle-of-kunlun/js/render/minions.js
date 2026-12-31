@@ -85,7 +85,7 @@ export function drawMinion(ctx, unit, view, motion = drawMinionShadow(ctx, unit,
     }
   }
   ctx.restore();
-  if (!view.clean && unit.hp < unit.maxHp) {
+  if ((!view.clean || view.director) && unit.hp < unit.maxHp) {
     const top = ranged ? -59 : -45;
     ctx.fillStyle = INK;
     ctx.fillRect(-17, top, 34, 6);

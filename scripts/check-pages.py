@@ -3121,30 +3121,53 @@ def check_cinema(browser, base):
         press(page, '#film-play', True)
         page.wait_for_function(APP + '.world.state === "paused"')
         pause_at = page.evaluate(APP + '.world.simTime')
-        # Read one actual wide shot. The dark matte and missing combat
-        # HUD must not hide either side at one HP. Restore before following.
-        assert page.evaluate("""() => {
-            const a = window.__BATTLE_OF_KUNLUN__, w = a.world, ctx = a.renderer.ctx;
-            const pair = [0, 1].map(t => w.mechs.find(m => m.team === t));
-            const old = pair.map(({ x, y, hp }) => ({ x, y, hp }));
+        # Compare real painted widths at fixed positions, across both teams
+        # and an entire nest. No extra layer or text may identify a side.
+        health = page.evaluate("""() => {
+            const a = window.__BATTLE_OF_KUNLUN__, w = a.world, r = a.renderer, ctx = r.ctx;
+            const actors = [w.neutrals.find(c => c.parentId), w.mechs.find(m => m.team === 0),
+                w.structures.find(s => s.role === 'outer'), w.mechs.find(m => m.team === 1),
+                w.neutrals.find(c => c.kind === 'blue_buff')];
+            const old = actors.map(({ x, y, hp }) => ({ x, y, hp }));
             const labels = new Set(), text = ctx.fillText;
             const camera = { camX: w.camX, camY: w.camY, camZoom: w.camZoom };
+            const rect = ctx.fillRect, rounded = ctx.roundRect;
+            let spans;
+            const watch = draw => function(x, y, width, height, ...rest) {
+                if (width > 0 && height >= 2 && height < 12) {
+                    const {e, f} = this.getTransform();
+                    const key = [Math.round(e), Math.round(f), x, y, height, this.fillStyle].join();
+                    spans.set(key, width);
+                }
+                return draw.call(this, x, y, width, height, ...rest);
+            };
+            const paint = ratio => {
+                spans = new Map();
+                actors.forEach(m => { m.hp = ratio ? m.maxHp * ratio : 1; });
+                a.renderWorld();
+                return spans;
+            };
             try {
                 Object.assign(w, { camX: 1800, camY: 1800, camZoom: .82 });
-                pair.forEach((m, i) => Object.assign(m, { x: 1660 + 280 * i, y: 1800, hp: 1 }));
+                actors.forEach((m, i) => Object.assign(m, {x: 1800 + (i-2) * 270, y: 1800}));
                 ctx.fillText = function(s, ...params) {
                     labels.add(s);
                     return text.call(this, s, ...params);
                 };
-                a.renderWorld();
-                return labels.has('蓝') && labels.has('红');
+                ctx.fillRect = watch(rect);
+                ctx.roundRect = watch(rounded);
+                const low = paint(0), half = paint(.5), full = paint(1);
+                const bars = [...full].filter(([k, w]) => low.get(k) < half.get(k) && half.get(k) * 2 === w);
+                return {count: bars.length, positions: new Set(bars.map(([k]) => k.split(',')[0])).size,
+                    words: labels.has('蓝') || labels.has('红')};
             } finally {
-                ctx.fillText = text;
+                Object.assign(ctx, { fillText: text, fillRect: rect, roundRect: rounded });
                 Object.assign(w, camera);
-                pair.forEach((m, i) => Object.assign(m, old[i]));
+                actors.forEach((m, i) => Object.assign(m, old[i]));
                 a.renderWorld();
             }
         }""")
+        assert health == dict(count=5, positions=5, words=False), health
         press(page, '#film-choose', True)
         check_hits(page, [f'#film-cast [data-hero="{idx}"]' for idx in first], minimum=44)
         rival = page.locator('#film-cast button').nth(5)
@@ -3429,6 +3452,12 @@ def check_cinema(browser, base):
         }""")
         assert not page.locator('#film-skip').is_visible()
         resize(page, 568, 320)
+        # A busy resize can outlast the three-second playback bar. Check
+        # the real idle state and wake it with one tap before hit testing.
+        page.wait_for_function("""() => document.querySelector('#theater[data-idle]') &&
+            getComputedStyle(document.querySelector('#playback')).pointerEvents === 'none'""")
+        page.touchscreen.tap(284, 160)
+        assert page.evaluate(APP + '.world.cinema?.automatic && !document.querySelector("#theater[data-idle]")')
         check_hits(page, buttons, minimum=44)
         press(page, '#film-speed', True)
         press(page, '#film-mode', True)

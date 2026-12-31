@@ -34,7 +34,7 @@ import {
   drawEdgeRadar,
   drawMinimap,
   drawMultiplayerCanvasOverlay,
-  drawCurtain, drawDirectorHealth, drawScreenVignette,
+  drawCurtain, drawScreenVignette,
   drawInscription, drawThumbZoneAlerts,
 } from './overlay.js';
 
@@ -261,6 +261,9 @@ export class GameRenderer {
     const film = directorView(world);
     const projection = viewState.projection && !world.duelMode && world.presentation;
     const clean = film?.pure || world.finale || projection;
+    // Only a live, automatic shot can look past the seated pilot. Use
+    // the same projected nameplates in both frames of the theater.
+    const director = !!film && !film.intro && !film.scenery && !world.finale && !projection;
     const shake = this._reducedMotion || world.cinema || world.finale ? 0 : guided ? 0.3 : 1;
     const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
     const surveyed = projection ? world : observedField(world, myTeam, local);
@@ -315,18 +318,21 @@ export class GameRenderer {
     const scale = lw / this.cssWidth;
     const cssScale = zoom / scale;
     const { bounds = [], map, notice, status, pads, cancel } = viewState.hudLayout || {};
-    const stick = stickBounds(viewState.hudLayout, viewState.joyOrigin);
+    const stick = clean ? null : stickBounds(viewState.hudLayout, viewState.joyOrigin);
     const uiScale = Math.max(1, scale);
     const panel = clean ? null : layoutStatusPanel(this._statusPanel,
       world, local, status || map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
     // Drills have a single live prompt in the score slot.
     const banner = !world.practice && world.banner !== viewState.inlineSiege && world.banner;
     const hasNotice = !local?.dead && (banner || world._camPeek?.active);
-    const hudBounds = [...bounds, map || this.minimapRect];
-    if (hasNotice && notice) hudBounds.push(notice);
-    if (panel) hudBounds.push(panel);
-    if (viewState.showThumbAlerts && stick) hudBounds.push(stick);
-    if (viewState.touchAiming && cancel) hudBounds.push(cancel);
+    // A hidden map or controller must not mask health in the live shot.
+    const hudBounds = clean ? [] : [...bounds, map || this.minimapRect];
+    if (!clean) {
+      if (hasNotice && notice) hudBounds.push(notice);
+      if (panel) hudBounds.push(panel);
+      if (viewState.showThumbAlerts && stick) hudBounds.push(stick);
+      if (viewState.touchAiming && cancel) hudBounds.push(cancel);
+    }
     // Keep alert slots in the label exclusion list, just like controls.
     const thumbAlerts = !clean && viewState.showThumbAlerts && !local?.dead
       ? planThumbAlerts(field, myTeam, camX, camY, zoom, lw, lh, { bounds: hudBounds, stick, pads, unit: uiScale })
@@ -338,7 +344,7 @@ export class GameRenderer {
     this._minimapState.highContrast = this.highContrast;
     this._minimapState.pixelScale = this.scaleX;
     const view = {
-      clean, cinema: !!(film?.pure || projection), detail: this.qualityScale === 1, highContrast: this.highContrast,
+      clean, director, cinema: !!(film?.pure || projection), detail: this.qualityScale === 1, highContrast: this.highContrast,
       light: Math.max(field.weather?.night || 0, (field.weather?.rain || 0) * .74,
         field.weather?.condition === 'storm' ? field.weather.strength : 0),
       // Practice can freeze its simulation while the player aims.
@@ -349,7 +355,7 @@ export class GameRenderer {
       world: field, local: observer, localInBrush: Boolean(!film && local && (world.isMechInBush?.(local) || coverAt(world, local))),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.min(1.45, .94 / cssScale),
-      hudBounds, thumbAlerts,
+      hudBounds, thumbAlerts, objectiveId: director ? film.current?.objectiveId : null,
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
     const accent = film?.pure && !view.reduced && film.accent;
@@ -394,6 +400,7 @@ export class GameRenderer {
       drawAimGuides(ctx, world, local, aim, plan, view);
       ctx.restore();
     }
+    if (!clean || director) drawTags(ctx, view);
     if (clean) {
       ctx.restore();
       if (world.finale) {
@@ -401,13 +408,11 @@ export class GameRenderer {
         if (world.finale.wide) drawInscription(ctx, view, '木禾倾倒', world.finale.time, 2);
       } else {
         drawForeground(ctx, view);
-        if (film?.pure && !film.intro && !film.scenery && !projection) drawDirectorHealth(ctx, view);
         if (film?.title && !film.intro) drawInscription(ctx, view, film.title, 3 + film.clock - film.ends, 3);
       }
       ctx.restore();
       return;
     }
-    drawTags(ctx, view);
     if (field.popups?.length) drawPopups(ctx, field.popups, view);
 
     ctx.restore();

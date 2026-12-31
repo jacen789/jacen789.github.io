@@ -268,8 +268,10 @@ export function drawNameplate(ctx, x, y, opts) {
       ctx.fillRect(tx, barY + 1, 1, barH - 2);
     }
 
-    ctx.strokeStyle = relation === 'self' ? '#fde047b8' : team.light + '99';
-    ctx.lineWidth = 0.9;
+    // At low zoom a sliver of life is narrower than a screen pixel.
+    // Keep the side visible in the outline, independent of the fill.
+    ctx.strokeStyle = relation === 'self' ? '#fde047b8' : team.color;
+    ctx.lineWidth = relation === 'self' ? .9 : 1.26 * boost;
     roundRectPath(ctx, barX, barY, barW, barH, 3);
     ctx.stroke();
 

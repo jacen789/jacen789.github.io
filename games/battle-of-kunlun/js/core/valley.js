@@ -16,6 +16,13 @@ export const GROUND_SCALE = 0.86;
 export const RISE_SCALE = Math.sqrt(1 - GROUND_SCALE * GROUND_SCALE);
 export { VALLEY_MARGIN };
 
+// Projected height to the health strip, shared with the live camera.
+export function objectiveRise(target) {
+  if (target.kind === 'base') return 199;
+  if (target.kind === 'turret') return target.role === 'outer' ? 145 : 203;
+  return target.isBoss ? 95 : 70;
+}
+
 // A rotation, a minimap peek or a training drag can reach a corner before
 // the tracking camera catches up. Frame the real terrain, including enough
 // room for shake, and use this same lens for rendering and pointer picking.

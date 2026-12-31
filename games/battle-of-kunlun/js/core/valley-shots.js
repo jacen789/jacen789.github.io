@@ -1,7 +1,7 @@
 import { CANVAS_H, CANVAS_W, TEAM_RED, WORLD_H, WORLD_W } from './constants.js';
 import { LANDMARKS, MIGU_TREES } from './landmarks.js';
 import { nightInsects } from './river-weather.js';
-import { GROUND_SCALE, viewSign } from './valley.js';
+import { GROUND_SCALE, objectiveRise, viewSign } from './valley.js';
 import { shoalActivity } from './wild-habits.js';
 
 export const ease = u => u * u * (3 - 2 * u);
@@ -24,9 +24,37 @@ export function pairedZoom(world, a, b) {
   return Math.max(.82, Math.min(close, thirds, vertical));
 }
 
+// Only a hero fighting the gate counts here. A wave trading by itself
+// should not drag the camera off a duel or prevent a quiet cutaway.
+export function engagesGate(s, m) {
+  return (s.underAttackCd > 0 || (m.id != null && s.lockedTargetId === m.id)) &&
+    !m.dead && s.team !== m.team && (m.x - s.x) ** 2 + (m.y - s.y) ** 2 <= 440 ** 2;
+}
+
+// Include the roof, not just the bases of both actors. Work in the
+// displayed orientation: a roof always rises towards the top matte.
+export function frameObjective(world, out, team, center, target) {
+  const sy = viewSign(team) * GROUND_SCALE;
+  let left = target.x, right = left;
+  let top = target.y * sy - objectiveRise(target), bottom = target.y * sy + 30;
+  for (const m of world.mechs) {
+    if (m.dead || (m.x - center.x) ** 2 + (m.y - center.y) ** 2 > 510 ** 2) continue;
+    top = Math.min(top, m.y * sy - 100);
+    bottom = Math.max(bottom, m.y * sy + 30);
+    left = Math.min(left, m.x);
+    right = Math.max(right, m.x);
+  }
+  out.x = (left + right) * .5;
+  out.y = (top + bottom) * .5 / sy;
+  out.zoom = Math.max(.82, Math.min(out.zoom, .7 * (world._viewLogicalH || CANVAS_H) / (bottom - top),
+    .86 * (world._viewLogicalW || CANVAS_W) / (right - left + 180)));
+}
+
 function quiet(world) {
   for (const s of world.structures) {
-    if (!s.destroyed && (s.underAttackCd > 0 && (s.kind === 'base' || s.role === 'high'))) return false;
+    if (s.destroyed || !(s.underAttackCd > 0 || s.lockedTargetId != null)) continue;
+    if (s.underAttackCd > 0 && (s.kind === 'base' || s.role === 'high')) return false;
+    for (const m of world.mechs) if (engagesGate(s, m)) return false;
   }
   for (const c of world.neutrals) {
     if (c.isBoss && c.alive && (c.aggroTargetId != null || c.hp < c.maxHp)) return false;
