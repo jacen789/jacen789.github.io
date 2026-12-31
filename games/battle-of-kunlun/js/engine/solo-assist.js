@@ -4,7 +4,7 @@ import { canTradeOutside, canTargetStructure, clearStructureShot, hasSiegeWave, 
 import { closestLane, laneWaypoint } from '../core/lanes.js';
 import { leaveLastHit } from './team-play.js';
 import { damageMinion, nearestMinion, pushMinion, pushNeutral } from './minions.js';
-import { battleGoal, openingHunt, inFangRing, hasBlessing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
+import { backingHome, RECOVERY_FRACTION, battleGoal, openingHunt, inFangRing, hasBlessing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { getHeroRole } from '../core/roster.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
@@ -153,11 +153,12 @@ export function assistPilot(world, unit, dt) {
   if (held && !unit.huntTarget) {
     unit.huntTarget = world.neutrals.find(camp => inFangRing(camp, unit)) ?? null;
   }
+  if (unit.autoFollow && backingHome(unit)) unit.autoFollow = false;
   unit.assistHold = held ? (unit.assistHold || 0) + dt : 0;
   unit.following = Boolean((unit.autoFollow || (held && !unit.huntTarget && unit.assistHold >= .32)) && !unit.aimingSkill);
   const walking = unit.moveThrottle > 0;
   if ((!walking && !unit.following) || unit.aimingSkill || (unit.aimingAttack && !input.attackHeld)) return null;
-  if (unit.recoverCd <= 0 && unit.hp < unit.maxHp * .46) activateRecover(world, unit);
+  if (unit.recoverCd <= 0 && unit.hp < unit.maxHp * RECOVERY_FRACTION) activateRecover(world, unit);
   // A manual approach through reeds is an ambush, not permission to
   // reveal the pilot to a passing wave. The attack button still fires.
   if (!unit.following && (input.attackHeld || unit.attackCd > 0 ||
@@ -172,7 +173,7 @@ export function assistPilot(world, unit, dt) {
     ? findCompanion(world, unit) : null;
   // Following must never spend a combat skill. Lushu can share the
   // existing emergency recovery with a wounded ally, at its usual cost.
-  if (companion && unit.recoverCd <= 0 && woundedCompanion(world, unit)?.ratio < .46) {
+  if (companion && unit.recoverCd <= 0 && woundedCompanion(world, unit)?.ratio < RECOVERY_FRACTION) {
     activateRecover(world, unit);
   }
   if ((engaged || building) && unit.attackCd <= 0 && world.state === 'playing') {

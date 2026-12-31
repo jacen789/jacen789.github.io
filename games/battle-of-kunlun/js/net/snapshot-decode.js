@@ -320,6 +320,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
 
     const h = readHuman();
     const r = readHuman();
+    r.beat = u16();
     h.rm = u8();
     r.rm = u8();
     if (!validHero(h.rm) || !validHero(r.rm)) return null;
@@ -908,6 +909,7 @@ export function validWorld(w) {
     w &&
     mech(w.h) &&
     mech(w.r) &&
+    (w.r.beat == null || (Number.isInteger(w.r.beat) && w.r.beat >= 0 && w.r.beat <= 65535 && (w.r.beat & 3) < 3)) &&
     Array.isArray(w.en) &&
     w.en.length <= MAX_ARENA_MECHS - 2 &&
     w.en.every(

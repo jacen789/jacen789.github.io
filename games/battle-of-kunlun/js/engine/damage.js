@@ -1,3 +1,4 @@
+import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
 import { recordDamage } from '../core/death-recap.js';
 import { creditDamage, creditGuard } from './contribution.js';
 import { heroDamage, softenFocus } from './hero-combat.js';
@@ -7,6 +8,7 @@ import { emitShockwave } from './world-vfx.js';
 import {
   BEAST_SPACING,
   CORE_MODULES,
+  currentBasicAttack,
   HEAD_R,
   MOBA_BUFF_CONFIG,
   SEG_R,
@@ -229,6 +231,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   const dmg = Math.max(1, Math.round(scaled));
   const exchange = world?.practice?.exchange;
   const before = target.hp ?? target.maxHp;
+  const contact = attacker !== target && witnessed(world, attacker, target);
   if (ground?.normal && (dmg >= before) !== (ground.normal >= before)) {
     recordNote(world, attacker, ground.wet ? 'wetted' : 'dried', target, {
       defender: target.heroIdx, hp: Math.ceil(before), damage: dmg, normal: ground.normal,
@@ -321,9 +324,11 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
       }
     }
   }
-  if (world && (isLocalTarget || isLocalAttacker)) {
-    const heavy = dmg >= 28 || Boolean(opts.empowered) || Boolean(opts.spellblade);
-    world.pushSound(heavy ? 'hitHeavy' : 'hit');
+  const heavy = dmg >= 28 || Boolean(opts.empowered) || Boolean(opts.spellblade);
+  if (contact) markImpact(world, attacker, heavy || target.hp <= 0 ? IMPACT.HEAVY :
+    opts.dmgSource === 'basic' && currentBasicAttack(attacker).melee ? IMPACT.CUT : IMPACT.HIT);
+  if (world && (isLocalTarget || (isLocalAttacker && contact))) {
+    if (isLocalTarget) world.pushSound(heavy ? 'hitHeavy' : 'hit');
     const popCol = isLocalTarget
       ? '#fda4af'
       : (opts.spellblade ? '#fde047' : opts.ambush ? '#7dd3fc' : opts.empowered ? (opts.color || '#f59e0b') : (opts.color || '#fde047'));

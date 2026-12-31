@@ -143,3 +143,99 @@ test('a new lock sounds once at the gate that acquired the local hero', () => {
   assert.deepEqual(w.soundEvents.filter(e => e.type === 'turretLock'),
     [{ type: 'turretLock', arg: { x: 400, y: 590 } }]);
 });
+
+test('a counter waits for an incoming visible arrow, and a volley needs actual overlap', () => {
+  for (const [skill, cueText] of [['frenzy', '截箭'], ['shield', '反弹']]) {
+    const { w, me, enemy, cue } = setup(skill);
+    const shot = { x: me.x + 140, y: me.y, ownerTeam: enemy.team, dirX: -1, dirY: 0 };
+    w.barrageArrows.push(shot);
+    assert.equal(cue(1), cueText);
+    shot.dirX = 1;
+    assert.equal(cue(1), '');
+    shot.dirX = -1;
+    w.hasSight = () => false;
+    assert.equal(cue(1), '');
+    w.hasSight = () => true;
+    // Guests receive heading instead of the velocity components.
+    delete shot.dirX;
+    delete shot.dirY;
+    shot.angle = Math.PI;
+    assert.equal(cue(1), cueText);
+    shot.y += 50;
+    assert.equal(cue(1), skill === 'shield' ? '' : cueText);
+    shot.y = me.y;
+    shot.stopDist = 62;
+    assert.equal(cue(1), skill === 'shield' ? '' : cueText);
+    shot.stopDist = 250;
+    shot.pierce = true;
+    assert.equal(cue(1), skill === 'shield' ? '' : cueText);
+  }
+  for (const [skill, cueText] of [['ghost', '交点'], ['decoy', '叠影'], ['hunt', '再扑']]) {
+    const { w, me, enemy, cue } = setup(skill);
+    const slot = skill === 'hunt' ? 2 : 1;
+    const echo = { x: enemy.x + 12, y: me.y, owner: me.id };
+    assert.equal(cue(slot), '');
+    enemy.x = me.x + 188;
+    enemy.lastSpeed = 0;
+    enemy.hp = enemy.maxHp / 2;
+    if (skill === 'decoy') w.decoys.push(echo);
+    assert.equal(cue(slot), cueText, skill);
+    w.isMechStealthedFrom = u => u === enemy;
+    assert.equal(cue(slot), '');
+    w.isMechStealthedFrom = () => false;
+    enemy.spawnProtectTimer = 1;
+    assert.equal(cue(slot), '');
+    enemy.spawnProtectTimer = 0;
+    if (skill === 'decoy') echo.owner = 'someone-else';
+    else enemy.x += 400;
+    assert.equal(cue(slot), '');
+  }
+});
+
+test('the dragon only promises extra travel on water if the victim can actually slide that far', () => {
+  const { w, me, enemy, cue } = setup('frost');
+  me.y = enemy.y = 1700;
+  assert.equal(cue(1), '');
+  const pool = { x: enemy.x, y: enemy.y, team: me.team, radius: 200, delay: 0, life: 10, kind: 'flood' };
+  w.zones.push(pool);
+  assert.equal(cue(1), '推远');
+  w.isMechStealthedFrom = u => u === enemy;
+  assert.equal(cue(1), '');
+  w.isMechStealthedFrom = () => false;
+  w.zones.push({ ...pool, kind: 'ward', team: enemy.team });
+  assert.equal(cue(1), '');
+  w.zones.pop();
+  w.obstacles.push({ x: enemy.x + 70, y: enemy.y, r: 32 });
+  assert.equal(cue(1), '');
+});
+
+test('only a real second singer, a wounded ally or a partner in combat asks for assistance', () => {
+  for (const [skill, cueText] of [['greed', '接力'], ['warden', '护阵'], ['longevity', '护命']]) {
+    const { w, me, enemy, cue } = setup(skill);
+    assert.equal(cue(1), '');
+    const friend = { ...me, id: 'friend', x: me.x + 150, combatDelay: 2, hp: 18 };
+    w.mechs.push(friend);
+    if (skill === 'greed') {
+      assert.equal(cue(1), '');
+      w.mechs.push({ ...friend, id: 'far', x: me.x + 420 });
+    }
+    assert.equal(cue(1), cueText, skill);
+    friend.dead = true;
+    assert.equal(cue(1), '');
+    assert.notEqual(enemy.team, me.team);
+  }
+});
+
+test('the return must beat the expiry of the pins and a dance step needs a living dance', () => {
+  for (const [skill, kind, slot, label] of [['dance', 'dance', 0, '踏拍'], ['quill', 'pin', 2, '收毫']]) {
+    const { w, me, enemy, cue } = setup(skill);
+    const z = { kind, life: 2, caster: me, team: me.team, x: me.x, y: me.y };
+    w.zones.push(z);
+    assert.equal(cue(slot), label);
+    z.caster = enemy;
+    assert.equal(cue(slot), '');
+    z.caster = me;
+    z.life = kind === 'pin' ? .5 : 0;
+    assert.equal(cue(slot), '');
+  }
+});

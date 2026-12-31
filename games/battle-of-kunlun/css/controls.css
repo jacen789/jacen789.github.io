@@ -288,6 +288,14 @@
     background: radial-gradient(circle at 40% 30%, rgba(250, 204, 21, 0.52), rgba(40, 24, 8, 0.94) 78%);
     box-shadow: 0 0 24px rgba(250, 204, 21, 0.68), inset 0 0 14px rgba(254, 240, 138, 0.35);
   }
+  #btn-attack.attack-btn.combined {
+    --ink-light: #57370e;
+    color: #33220a;
+    background: radial-gradient(circle at 36% 23%, #fff7ce, #ffc35a 82%);
+    box-shadow: 0 0 14px #facc2166, inset 0 0 0 3px #52390f;
+  }
+  #btn-attack.combined #attack-title { color: #382207; text-shadow: none; }
+  #btn-attack.attack-btn.combined .aa-combo-pip.lit { background: #543614; box-shadow: none; }
   .phase-btn.attack-btn.holding { transform: scale(0.92); }
   .aa-combo-pips {
     display: inline-flex;

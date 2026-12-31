@@ -2,7 +2,7 @@
 importScripts('../../shared/sw-shell.js?v=15733eccba86a145');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v318`;
+const CACHE_NAME = `${CACHE_PREFIX}v319`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,11 +10,11 @@ const APP_SHELL = [
   './manifest.webmanifest',
   '../../shared/fx.css',
   '../../shared/mobile.js',
-  './dist/js/activities-v44rxqvy.js',
+  './dist/js/activities-or56blnb.js',
   './dist/js/app.js',
-  './dist/js/battle-runtime-obrzjd6p.js',
-  './dist/js/chunk-kmo7hxvk.js',
-  './dist/js/chunk-ldwv6655.js',
+  './dist/js/battle-runtime-jr2jgpbt.js',
+  './dist/js/chunk-hfovlv2v.js',
+  './dist/js/chunk-u53n3hws.js',
   './dist/app.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,12 +23,12 @@ const APP_SHELL = [
   './vendor/third-party-notices.html',
 ];
 const BUNDLES = {
-  './dist/js/activities-v44rxqvy.js': '0d5e90f4ed3afc2b7277365475d03af2eeb2ce0be01837162e8e39483e876834',
-  './dist/js/app.js?v=318': '0281c02a745f738d5740e27c44bd2e5d188347ea07c6839bfba1d56b247cbf16',
-  './dist/js/battle-runtime-obrzjd6p.js': '04abf10a4ca5a3418ef2c40beb355a6f350a6a25bd8a4b46cb26f70e784cb451',
-  './dist/js/chunk-kmo7hxvk.js': '76021be29f34b2fd3195dc7a81bc9168009cb84ead5bf311f69551915616e7bc',
-  './dist/js/chunk-ldwv6655.js': 'f52d021091a1c3e4c8aef649295445cda7924d39e8ab2782d35ae6f55dab1075',
-  './dist/app.css?v=318': '789e53ecb9062d8a50c4dd29538cff7e0b924bafd537574fd07226d108cd530f',
+  './dist/js/activities-or56blnb.js': 'fd17df3114e7eb1c3e0cbef7696370a4e27af49b280a5a44c7e69aefe7245b55',
+  './dist/js/app.js?v=319': 'b171dfe3e3a518bdaf775656ba824abe3be162874bd093034d36533c79e42cf6',
+  './dist/js/battle-runtime-jr2jgpbt.js': '884ed5b46df1802d9535e653d2b81bc934933a4f18aa39d281d63a6c287e0f1e',
+  './dist/js/chunk-hfovlv2v.js': 'ca1a31e5c08c0b8a72409f36f996868885b5e4a6bde7f6670cdf835c2459cb5e',
+  './dist/js/chunk-u53n3hws.js': '71c564252b7f5dc5ed7f11a66c8bab30050cf5d5b241bd92e8b1a5ecc36c951e',
+  './dist/app.css?v=319': 'a1be6dfa1d00769605741a129cb43cab5c3c6331d181c527bc5648b2976ea9eb',
 };
 const MEDIA = {
   './art/channel-beds.webp': ['c66e383426e146f227890f4975b8a8f1fe1e63381240f923a594de29ff03bb72', 117746],

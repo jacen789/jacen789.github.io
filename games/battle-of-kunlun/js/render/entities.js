@@ -8,6 +8,7 @@ import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, getFrostRadius, isOnWater } from '../core/valley.js';
 import { feather, leaves } from './impacts.js';
 import { drawNameplate, extendPlate, plateAt, plateContrast, reserveEffect, reserveLevel } from './nameplate.js';
+import { activeImpact, IMPACT, IMPACT_SECONDS } from '../core/pilot-impact.js';
 import { drawFigure, drawSunShadow } from './sprites.js';
 import { ridgeCover } from './terrain-cover.js';
 import { enemyColor, markOpponent, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
@@ -234,10 +235,16 @@ export function drawFootprint(ctx, actor, view) {
   }
   if (view.highContrast && m.team !== view.team) markOpponent(ctx, 39 * size, 2.3 * size);
   if (!view.clean && (self || m.attackCombo >= 2)) {
+    // Keep the two familiar foot marks outside the scrum. A successful
+    // contact opens the notches briefly, independently of the swing.
+    const beat = self && (activeImpact(view.world, m) & 7);
+    const kick = beat && !view.reduced ? (beat >= IMPACT.HEAVY ? 10 : 6) *
+      Math.max(0, 1 - (view.world.simTime - m.impactAt) / IMPACT_SECONDS) : 0;
+    const ink = beat ? (beat === IMPACT.AID ? '#98ffe1' : '#fffef0') :
+      m.attackCombo >= 2 || (self && m.spellbladeTimer > 0) ? '#fff69a' : col;
     for (const sign of [-1, 1]) {
-      const x = 30 * size * sign;
-      polygon(ctx, [x * 1.32, 7, x, 27, x * .34, 35, x * .83, 22],
-        m.attackCombo >= 2 ? '#fff69a' : col, '#0e1f29b0', 2);
+      const x = ((self && view.crowded ? 36 : 30) * size + kick) * sign;
+      polygon(ctx, [x * 1.32, 7, x, 27, x * .34, 35, x * .83, 22], ink, '#0e1f29b0', self ? 3 : 2);
     }
   }
   const armed = m.tailReadyTimer > 0;
@@ -543,7 +550,8 @@ export function drawHeroTags(ctx, actors, view, queue) {
         nameOpacity: self && view.localInBrush ? 1 : plateContrast(view, m, full),
         brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
         level: tier.level, hp: m.hp, maxHp: m.maxHp,
-        attackCombo: self ? m.attackCombo : 0, unit: m.worldActor ?? m,
+        attackCombo: self ? m.attackCombo : 0, imbued: self && m.spellbladeTimer > 0,
+        unit: m.worldActor ?? m,
       });
       if (self) {
         polygon(ctx, [1 - pointer, 1 - pointer, 0, -1, pointer - 1, 1 - pointer, 0, 4 - pointer], SELF, '#432e18', 2);

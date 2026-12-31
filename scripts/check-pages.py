@@ -1118,6 +1118,28 @@ def check_split_aim(page, touch):
     assert not page.evaluate(mech + '.moveThrottle || ' + mech + '.input.attackHeld')
     assert not page.evaluate(APP + '.renderer._skillAim')
     assert page.evaluate(APP + '._basicAim') is None
+    # The strike rhythm reuses one button, including in the narrow touch layout.
+    assert page.evaluate('''() => {
+        const {hud, practice: {world}} = window.__BATTLE_OF_KUNLUN__;
+        const m = world.getLocalMech(), btn = document.querySelector('#btn-attack');
+        const name = btn.querySelector('#attack-title');
+        const {attackCombo, spellbladeTimer} = m;
+        try {
+            Object.assign(m, {attackCombo: 2, spellbladeTimer: 1});
+            hud.syncSkillPads(world);
+            const bar = btn.getBoundingClientRect(), label = name.getBoundingClientRect();
+            const fits = name.textContent === '双强化' && btn.classList.contains('combined')
+                && btn.querySelectorAll('.aa-combo-pip.lit').length === 3
+                && label.width && label.left >= bar.left && label.right <= bar.right
+                && label.bottom <= bar.bottom && name.scrollWidth <= name.clientWidth + 1;
+            m.spellbladeTimer = m.attackCombo = 0;
+            hud.syncSkillPads(world);
+            return !!fits && !btn.classList.contains('combined') && !btn.querySelector('.aa-combo-pip.lit');
+        } finally {
+            Object.assign(m, {attackCombo, spellbladeTimer});
+            hud.syncSkillPads(world);
+        }
+    }''')
     press(page, '#practice-close', touch)
 
 

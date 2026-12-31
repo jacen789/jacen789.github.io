@@ -4,6 +4,7 @@ import { trampleSite } from './reeds.js';
 import { seamAt } from './mountain-passes.js';
 import { cutsFord } from './stone-ford.js';
 import { isNight } from './river-weather.js';
+import { visibleZone } from './observations.js';
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
@@ -332,11 +333,12 @@ function massFactor(body) {
   return body.isBoss ? .35 : body.kind === 'minion' ? .82 : .78;
 }
 
-function anchored(world, body) {
+function anchored(world, body, viewer) {
   if (body.shieldTimer > 0 && SKILL_TYPES[body.ownSkill]?.anchorsShield) return true;
   for (let i = 0; i < world?.zones?.length; i++) {
     const z = world.zones[i];
-    if (z.kind === 'ward' && z.team === body.team && zoneContains(z, body)) return true;
+    if (z.kind === 'ward' && z.team === body.team && zoneContains(z, body) &&
+        (viewer == null || visibleZone(world, viewer, z))) return true;
   }
   return false;
 }
@@ -396,7 +398,7 @@ export function impactSeam(world, path, foot, radius, viewer = null) {
 export function nextImpulse(world, motion, contact, viewer = null) {
   const other = motion.blocker;
   if (!motion.strong || motion.depth >= MAX_TRANSFERS || !other || !holdsGround(other) ||
-      other.alive === false || anchored(world, other) || other.spawnProtectTimer > 0) return null;
+      other.alive === false || anchored(world, other, viewer) || other.spawnProtectTimer > 0) return null;
   const dx = other.x - contact.x, dy = other.y - contact.y;
   if (!canTouch(world, contact.x, contact.y, other)) return null;
   const normal = Math.atan2(dy, dx);
@@ -445,7 +447,7 @@ export function refreshImpulse(world, unit) {
 // Preview and combat must agree even when a push starts in rain, grazes a
 // wall or ends against an intact tower. No side effects during aiming.
 export function predictKnockback(world, mech, source, strength, radius, viewer = null, departing = null) {
-  if (anchored(world, mech)) return null;
+  if (anchored(world, mech, viewer)) return null;
   let nearest = mech;
   const hdx = mech.x - source.x;
   const hdy = mech.y - source.y;

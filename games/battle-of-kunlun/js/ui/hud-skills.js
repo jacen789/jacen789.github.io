@@ -1,11 +1,6 @@
 import { keyLabel } from './key-layout.js';
-import { isRaining } from '../core/river-weather.js';
-import { glideSource, isOnWater, zoneContains } from '../core/valley.js';
-import { hiddenFrom } from '../core/team-sight.js';
-import { MOUNTAIN_PASSES, blocksRepair } from '../core/mountain-passes.js';
-import { dryReeds } from '../core/reeds.js';
-import { artContacts, planArt } from '../core/art-targets.js';
-import { canFlyOverWall, fireSteps, getSkillAimSpec, isMechIntangible, planCast, salvoTarget } from '../core/skill-targeting.js';
+import { skyCue } from './skill-opportunities.js';
+export { skyCue };
 import { canStartRecall } from '../engine/recall.js';
 import { drawEmblem } from './emblems.js';
 import { SKILL_TIPS } from './battle-tips.js';
@@ -25,57 +20,6 @@ import { skillCooldown } from '../core/roster.js';
 function cooldownText(seconds) {
   if (seconds > 3) return Math.ceil(seconds) + 's';
   return (Math.ceil(seconds * 10) / 10).toFixed(1) + 's';
-}
-
-// Reuse the tap plan, including intervening walls and visible blockers.
-// No hint from a concealed or invulnerable opponent.
-function wetContact(world, local, skill) {
-  let plan;
-  for (const enemy of world.mechs || []) {
-    if (enemy.team === local.team || isMechIntangible(enemy)) continue;
-    const reach = (skill.dashDist || skill.range || 0) + skill.radius;
-    if (Math.hypot(enemy.x - local.x, enemy.y - local.y) > reach ||
-        hiddenFrom(world, enemy, local.team) || !isOnWater(world, enemy)) continue;
-    plan ||= planArt(world, local, skill.slot, null, true);
-    const hits = point => !(enemy.shieldTimer > (point.delay || skill.dashDur || 0)) &&
-      artContacts(enemy, plan.sk.radius, point, plan.lines);
-    if (plan.end ? hits(plan.end) : plan.points.some(hits)) return true;
-  }
-  return false;
-}
-
-// Trade the icon for one short, actionable cue inside the same button.
-// The original name, key, hit box and cooldown all remain in place.
-export function skyCue(world, local, skill) {
-  if (skill.id === 'sniper_q' && canFlyOverWall(world, local, skill)) return '越墙';
-  if (skill.id === 'sniper' && world.mechs) {
-    const target = salvoTarget(world, local, getSkillAimSpec(local, 2, world).range, true);
-    if (target && (target.voltStunTimer > 0 || isOnWater(world, target))) return '拉回';
-  }
-  if (skill.id === 'blaze_e' && world.mechs) {
-    const { angle } = planCast(world, local, skill);
-    if (fireSteps(world, local, skill, angle).some(p => dryReeds(world, p, local.team))) return '烧草';
-  }
-  if (skill.id === 'stone_q' && world.openPasses && MOUNTAIN_PASSES.some(pass =>
-    (world.openPasses & pass.bit) && Math.hypot(pass.x - local.x, pass.y - local.y) <= skill.range &&
-    world.hasSight?.(local.team, pass) && !world.mechs.some(m => !m.dead &&
-      !hiddenFrom(world, m, local.team) && blocksRepair(pass, m)))) return '补山';
-  if (skill.id === 'stone_e' && world.zones?.some(z => z.kind === 'bank')) {
-    const { target, end } = planArt(world, local, skill.slot, null, true);
-    if (target && target.life > skill.dashDur && zoneContains(target, end)) return '石盾';
-  }
-  if (skill.id === 'drought_e' && wetContact(world, local, skill)) return '蒸伤';
-  if (skill.id === 'flood_q' && wetContact(world, local, skill)) return '水盾';
-  if (skill.id === 'venom_e' && wetContact(world, local, skill)) return '强拉';
-  if (skill.id === 'venom' && wetContact(world, local, skill)) return '增伤';
-  if (skill.id === 'barrage_e') {
-    const source = glideSource(world, local);
-    return source === 'night' ? '夜飞' : source === 'water' ? '借水' : '';
-  }
-  if (skill.id === 'frost_q' && isRaining(world.weather, local)) return '蓄水';
-  if (skill.id === 'pulse_e' && !local.landing && isRaining(world.weather, local) && !(local.skillCooldowns?.[0] > 0)) return '借雨';
-  if (skill.id === 'pulse_q' && local.landing?.skill.id === 'pulse_e' && !local.landing.charged) return '接鼓';
-  return '';
 }
 
 export function clearHudKillFeed(hud) {
@@ -191,6 +135,7 @@ export function syncHudSkillPads(hud, world) {
   const showCooldowns = !world.practice || world.practice.liveCooldowns;
   const disabled = world.state !== 'playing' || Boolean(local?.dead);
 
+  let prompted = disabled || !local || local.aimingSkill || world._camPeek?.active;
   for (const ui of hud.skillSlots) {
     if (!ui?.btn) continue;
     const s = ui.slot;
@@ -204,7 +149,8 @@ export function syncHudSkillPads(hud, world) {
     const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
     const coiled = sk.id === 'coil_q' && !disabled && !cooling && local?.tailReadyTimer > 0;
-    const cue = local && !disabled && !cooling ? skyCue(world, local, sk) : '';
+    const cue = prompted || cooling || queued ? '' : coiled ? '长钩' : skyCue(world, local, sk);
+    if (cue || coiled) prompted = true;
     const status = cooling ? cooldownText(cdVal) : coiled ? '已盘尾，长钩就绪' : cue || '就绪';
     const flags =
       (coiled ? 1 : 0) |
@@ -227,7 +173,7 @@ export function syncHudSkillPads(hud, world) {
     }
     if (c.skillStatuses[s] !== status) {
       c.skillStatuses[s] = status;
-      if (ui.status) ui.status.textContent = status;
+      if (ui.status) ui.status.textContent = coiled ? '长钩' : status;
       ui.btn.setAttribute('aria-description', cooling ? '冷却 ' + status : status);
     }
     if (c.skillFlags[s] !== flags) {
@@ -286,9 +232,11 @@ export function syncHudSkillPads(hud, world) {
     const cfg = hero.attack;
     const aaCd = local ? (local.attackCd || 0) : 0;
     const aaCombo = local ? (local.attackCombo || 0) : 0;
-    const empowered = !disabled && aaCombo >= 2;
+    const third = !disabled && aaCombo >= 2;
+    const imbued = !disabled && local?.spellbladeTimer > 0;
+    const empowered = third || imbued;
     const cooling = !disabled && aaCd > 0.04;
-    const aaFlags = (empowered ? 1 : 0) | (cooling ? 2 : 0) | (disabled ? 4 : 0);
+    const aaFlags = (third ? 1 : 0) | (imbued ? 8 : 0) | (cooling ? 2 : 0) | (disabled ? 4 : 0);
     const assisted = isAssisted(world, local);
     const blessed = hasBlessing(world, local);
     const aaKey = keyLabel('J') + `${hero.idx}:${role}:${assisted}:${blessed}:${world.awaitingPilot}`;
@@ -299,23 +247,29 @@ export function syncHudSkillPads(hud, world) {
       drawEmblem(ui.icon, 'attack');
       ui.btn.classList.toggle('assisted', assisted);
       ui.btn.classList.toggle('ready-to-start', Boolean(assisted && world.awaitingPilot));
-      if (ui.title) ui.title.textContent = assisted ? '普攻' : cfg.name || '普攻';
       const hint = assisted ? '按住普攻或 J 自动前进，松手停下。' : `J / 鼠标左键 · ${cfg.name} · ${cfg.desc || ''}`;
       ui.btn.setAttribute('title', keyLabel(hint) + (blessed ? '新手护佑 · 每四击触发灵爆。' : ''));
       if (ui.pips[3]) ui.pips[3].hidden = !blessed;
       c.attackCombo = -1;
+      c.attackFlags = null;
     }
     const count = blessed ? local.starCharge || 0 : aaCombo;
-    if (c.attackCombo !== count) {
-      c.attackCombo = count;
+    const lit = !blessed && imbued ? count | 4 : count;
+    if (c.attackCombo !== lit) {
+      c.attackCombo = lit;
       for (let p = 0; p < ui.pips.length; p++) {
-        ui.pips[p].classList.toggle('lit', p < count);
+        ui.pips[p].classList.toggle('lit', p < count || (!blessed && p === 2 && imbued));
       }
-      ui.btn.setAttribute('aria-description', blessed ? '新手护佑 · 灵爆已蓄能 ' + count + ' 格'
-        : `${cfg.name}（${keyLabel('J')} / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
+      c.attackFlags = null;
     }
     if (c.attackFlags !== aaFlags) {
       c.attackFlags = aaFlags;
+      const title = imbued ? (third ? '双强化' : '接普攻') : third ? '第三击' : assisted ? '普攻' : cfg.name;
+      if (ui.title && ui.title.textContent !== title) ui.title.textContent = title;
+      const state = imbued ? (third ? '第三击叠加招后强化' : '招后强化') : third ? '第三击强化' : '普攻';
+      ui.btn.setAttribute('aria-description', cfg.name + ' · ' + state + (cooling ? ' · 冷却中' : ' · 就绪') +
+        (blessed ? ' · 灵爆已蓄能 ' + count + ' 格' : ''));
+      ui.btn.classList.toggle('combined', third && imbued);
       ui.btn.classList.toggle('empowered', empowered);
       ui.btn.classList.toggle('cooling', cooling);
       ui.btn.setAttribute('aria-disabled', String(disabled));

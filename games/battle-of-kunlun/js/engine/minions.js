@@ -1,3 +1,4 @@
+import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
 import { walkingStride } from '../core/water-surface.js';
 import { windReach } from '../core/river-weather.js';
 import { enterCombat, hiddenInAir } from '../core/team-sight.js';
@@ -226,6 +227,7 @@ export function deployWave(world) {
 export function damageMinion(world, unit, amount, team, attacker = null) {
   if (!unit.alive || unit.team === team || !(amount > 0)) return 0;
   const dmg = Math.min(unit.hp, Math.max(1, Math.round(amount)));
+  if (witnessed(world, attacker, unit)) markImpact(world, attacker, dmg === unit.hp ? IMPACT.CLEAR : IMPACT.WAVE);
   unit.hp -= dmg;
   enterCombat(unit);
   if (attacker && attacker.team !== unit.team && !attacker.dead) {

@@ -93,6 +93,10 @@ export function applyMagneticAimAssist(world, caster, angle, maxRange = 560, pro
   return assisted;
 }
 
+export function canReflectShot(shot) {
+  return !shot.pierce && !shot.explosive && shot.style !== 'scute';
+}
+
 export function basicShotRadius(unit, attack) {
   const enhanced = unit.attackCombo >= 2 || unit.spellbladeTimer > 0;
   return (attack.radius || 7) + (enhanced ? 2 : 0);

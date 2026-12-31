@@ -1,3 +1,4 @@
+import { readPilotBeat } from '../core/pilot-impact.js';
 import { appendCue, CUE_STYLES } from '../core/field-cues.js';
 import { updatePasses } from '../engine/mountain-work.js';
 import { campAlive, ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
@@ -174,6 +175,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   const prevStride = me.redBuffTimer || 0;
   applyTimers(me, r.t);
   applyMotion(me, r.motion);
+  readPilotBeat(world, me, r.beat, hadLocal);
   me.brushExposed = Boolean(r.ex);
 
   me.aiAuto = Boolean(r.ai);
@@ -485,6 +487,10 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
         wallPierce: Boolean(meta & 32768),
         ownerIdx: oi,
         ownerTeam: arTeam,
+        // The compact projectile carries style and heading, not the full
+        // cast definition. Preserve the two exceptions to reflection.
+        pierce: !beast && style === 'javelin',
+        explosive: !beast && style === 'fireball',
         style,
         isBasicAttack: Boolean(beast), aaHero: beast?.skill, aaHeroIdx: beast?.idx, empowered, spellblade,
         color: color || ARROW_STYLE_COLORS[style] || caster?.skin?.main || teamPalette(arTeam, me.team).color,

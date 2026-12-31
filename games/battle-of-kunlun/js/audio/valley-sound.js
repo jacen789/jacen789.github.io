@@ -33,6 +33,13 @@ export function scorePhase(world, me) {
   if (!world || !me || world.practice) return 0;
   if (world.simTime >= FINAL_MARCH) return 2;
   const full = me.full;
+  // A close race can come before the seventh minute. Use the sustained
+  // alarm, not individual hits, so a quiet interval can breathe again.
+  if (world.structures) for (const s of world.structures) {
+    if (s.kind !== 'base' || s.destroyed || !(s.underAttackCd > 0) ||
+        (s.x - me.x) ** 2 + (s.y - me.y) ** 2 > 560 ** 2) continue;
+    if (full || s.team === me.team || world.hasSight?.(me.team, s)) return 2;
+  }
   let fighters = 0;
   if (world.mechs) for (const m of world.mechs) {
     if (m.dead || !(m.combatDelay > 0) || !full && m.team !== me.team) continue;

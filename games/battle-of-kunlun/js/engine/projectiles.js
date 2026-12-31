@@ -14,7 +14,7 @@ import {
 import { lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq } from '../core/math.js';
 import { showShotContact } from './world-vfx.js';
 import { isOnWater } from '../core/valley.js';
-import { shotEnd, shotOrigin } from '../core/skill-targeting.js';
+import { canReflectShot, shotEnd, shotOrigin } from '../core/skill-targeting.js';
 import { getMechTier, isMechIntangible } from './unit.js';
 import {
   damageMech,
@@ -102,7 +102,7 @@ export function stepBarrageArrows(world, dt) {
   const deflect = (ar, target, arDmgBase) => {
     // A returning scute is a new, dodgeable shot along the incoming
     // ray. It carries no stolen effects, homing, splash or second bounce.
-    if (target.ownSkill === 'shield' && !ar.pierce && !ar.explosive && ar.style !== 'scute') {
+    if (target.ownSkill === 'shield' && canReflectShot(ar)) {
       returns ??= [];
       const angle = Math.atan2(-ar.dirY, -ar.dirX);
       returns.push({

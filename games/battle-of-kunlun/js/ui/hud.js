@@ -194,15 +194,9 @@ export class HudView {
       pips: attackPipsWrap ? Array.from(attackPipsWrap.querySelectorAll('.aa-combo-pip')) : [],
     };
 
+    // Check immediate reactions (E), then finishers (F), before passive
+    // opportunities (Q). DOM order, hotkeys and aim slots stay unchanged.
     this.skillSlots = [
-      {
-        slot: 0,
-        btn: this._el('btn-skill-1'),
-        icon: this._el('skill1-icon'),
-        title: this._el('skill1-title'),
-        status: this._el('skill1-status'),
-        ring: this._el('skill1-ring-fill'),
-      },
       {
         slot: 1,
         btn: this._el('btn-skill-2'),
@@ -218,6 +212,14 @@ export class HudView {
         title: this._el('phase-title'),
         status: this._el('phase-status'),
         ring: this._el('phase-ring-fill'),
+      },
+      {
+        slot: 0,
+        btn: this._el('btn-skill-1'),
+        icon: this._el('skill1-icon'),
+        title: this._el('skill1-title'),
+        status: this._el('skill1-status'),
+        ring: this._el('skill1-ring-fill'),
       },
     ];
   }
@@ -500,7 +502,7 @@ export class HudView {
       const goal = battleGoal(world.structures, local, world);
       // A pilot can cross a lane while heading for a boss. During auto
       // play the dock already names that plan, not the road underfoot.
-      if (goal?.alert) weatherHint = '';
+      if (goal?.alert || goal?.action) weatherHint = '';
       const label = weatherHint || (aiVisible && local && !local.dead && !goal?.alert ? '' : goal?.label || '查看战绩');
       if (this.elForecast) {
         const chip = goal?.alert || label.length > 6 ? '' : nextMark;

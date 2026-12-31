@@ -286,6 +286,7 @@ export function encodeStateBin(m, opts = {}) {
 
   writeHuman(w.h);
   writeHuman(w.r);
+  u16(w.r?.beat || 0);
   u8(w.h?.rm || 0);
   u8(w.r?.rm || 0);
   u16(w.tk0 || 0);

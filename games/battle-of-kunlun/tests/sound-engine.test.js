@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { fieldMix, hearsCall } from '../js/audio/valley-sound.js';
+import { IMPACT } from '../js/core/pilot-impact.js';
+import { drainAppWorldAudioAndHaptics } from '../js/game-session.js';
+import { fieldMix, hearsCall, scorePhase } from '../js/audio/valley-sound.js';
 import { fieldSamples } from '../js/audio/field-samples.js';
 import { SoundEngine, battleMix } from '../js/audio/sound-engine.js';
 import { HudView } from '../js/ui/hud.js';
@@ -861,4 +863,54 @@ test('a camera cast is mirrored and a distant lock cannot duck the score for a s
   assert.ok(!warning);
   engine.recordings = null;
   engine.dispose();
+});
+
+test('only the strongest contact in a volley sounds, without silencing a separate danger signal', () => {
+  const heard = [];
+  const world = { drainEvents: () => ({
+    soundEvents: [{ type: 'impact', arg: IMPACT.AID }, { type: 'turretLock', arg: 'gate' },
+      { type: 'impact', arg: IMPACT.HEAVY }, { type: 'impact', arg: IMPACT.WAVE }],
+    vibrateEvents: [],
+  }) };
+  drainAppWorldAudioAndHaptics({ world, playSound: (...args) => heard.push(args) });
+  assert.deepEqual(heard, [['turretLock', 'gate'], ['impact', IMPACT.HEAVY]]);
+  const { ctx, sources } = createStrictAudioContext();
+  const engine = new SoundEngine();
+  engine.ctx = ctx;
+  engine._ensureGraph();
+  for (const kind of Object.values(IMPACT)) {
+    ctx.currentTime += .25;
+    const before = sources.length;
+    engine.playImpact(kind);
+    const sounded = sources.length;
+    assert.ok(sounded > before, kind);
+    engine.playImpact(kind);
+    engine.playImpact(IMPACT.WAVE);
+    assert.equal(sources.length, sounded);
+  }
+  engine.enabled = false;
+  ctx.currentTime += .25;
+  const count = sources.length;
+  engine.playImpact(IMPACT.HEAVY);
+  assert.equal(sources.length, count);
+});
+
+test('an early race only reaches the foreground near a known tree under attack', () => {
+  const me = { team: 0, x: 50, y: 50 };
+  const base = { kind: 'base', team: 1, x: 120, y: 110, underAttackCd: .7 };
+  const w = { simTime: 205, structures: [base], hasSight: () => false };
+  assert.equal(scorePhase(w, me), 0);
+  w.hasSight = () => true;
+  assert.equal(scorePhase(w, me), 2);
+  base.x = 930;
+  assert.equal(scorePhase(w, me), 0);
+  base.x = 120;
+  base.underAttackCd = 0;
+  assert.equal(scorePhase(w, me), 0);
+  base.underAttackCd = 1;
+  base.team = me.team;
+  w.hasSight = () => false;
+  assert.equal(scorePhase(w, me), 2);
+  w.practice = true;
+  assert.equal(scorePhase(w, me), 0);
 });

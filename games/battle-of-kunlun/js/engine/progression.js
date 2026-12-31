@@ -1,3 +1,4 @@
+import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
 import {
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
@@ -62,6 +63,7 @@ export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster
     const healer = caster || mech;
     if (healer !== mech && healer.team === mech.team) {
       creditAid(world, healer, mech, gained);
+      if (witnessed(world, healer, mech)) markImpact(world, healer, IMPACT.AID);
     }
     healer.healingDone = (healer.healingDone || 0) + gained;
     if (Number.isInteger(healer.heroIdx)) {
@@ -78,8 +80,6 @@ export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster
       world.pushSound('heal');
       world.addPopup(mech.x, mech.y, '+' + gained, popupColor, 1, .68,
         { channel: 'heal', targetId: mech.id, amount: gained });
-    } else if (caster && caster.id === world.localMechId) {
-      world.pushSound('heal');
     }
   }
   return gained;

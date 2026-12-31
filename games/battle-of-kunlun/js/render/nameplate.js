@@ -273,19 +273,17 @@ export function drawNameplate(ctx, x, y, opts) {
     roundRectPath(ctx, barX, barY, barW, barH, 3);
     ctx.stroke();
 
-    if (relation === 'self' && attackCombo > 0) {
+    // The first two ticks are the combo. The third was always empty
+    // (a third attack resets the chain). Reserve it for the post-cast hit.
+    if (relation === 'self' && (attackCombo > 0 || opts.imbued)) {
       const pipGap = 3;
       const pipW = (barW - pipGap * 2) / 3;
       const pipY = barY + barH + 2.5;
       for (let p = 0; p < 3; p++) {
         const px = barX + p * (pipW + pipGap);
-        const lit = p < attackCombo;
-        const ready = attackCombo >= 2;
-        ctx.fillStyle = lit
-          ? (ready ? '#fde047' : '#38bdf8')
-          : 'rgba(148, 163, 184, 0.28)';
-        roundRectPath(ctx, px, pipY, pipW, 2.8, 1.4);
-        ctx.fill();
+        const lit = p === 2 ? opts.imbued : p < attackCombo;
+        ctx.fillStyle = lit ? (attackCombo >= 2 ? '#fde047' : '#a7fffb') : '#12273288';
+        ctx.fillRect(px, pipY, pipW, 2.8);
       }
     }
 

@@ -1,3 +1,4 @@
+import { pilotBeat } from '../core/pilot-impact.js';
 import { CUE_STYLES, visibleCue } from '../core/field-cues.js';
 import { ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
 import { submergedEmber } from '../core/valley.js';
@@ -361,7 +362,10 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   const hObj = encodeHuman(hostMech, hb, hOrig, hStride, hVisible);
   const rObj = encodeHuman(rival, rb, rOrig, rStride, true);
   if (hostMech) hObj.motion = motionOf(hostMech);
-  if (rival) rObj.motion = motionOf(rival);
+  if (rival) {
+    rObj.motion = motionOf(rival);
+    rObj.beat = pilotBeat(world, rival);
+  }
   if (screened && hostMech && !hostMech.dead && hostMech.team !== rival.team &&
       hiddenInAir(world, hostMech, rival.team)) maskBody(hObj);
 

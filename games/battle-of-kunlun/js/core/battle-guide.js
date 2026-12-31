@@ -1,7 +1,7 @@
 import { ARENA_FOUNTAINS, currentBasicAttack, ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
 import { closestLane, lanePoint, laneProjection } from './lanes.js';
 import { hiddenFrom, structureSight } from './team-sight.js';
-import { canTradeOutside, siegeHint, towerCover } from './siege.js';
+import { canTradeOutside, hasSiegeWave, siegeBonus, siegeHint, towerCover } from './siege.js';
 import { lineBlockedByWalls } from './math.js';
 import { isMechIntangible } from './skill-targeting.js';
 
@@ -36,6 +36,22 @@ export function isAssisted(world, pilot) {
 export function hasBlessing(world, pilot) {
   return Boolean(pilot && world.soloBlessing && !world.duelMode && !world.practice &&
     !world.aiEnabled && pilot.id === world.localMechId);
+}
+
+// The same threshold drives emergency recovery and the retreat affordance.
+export const RECOVERY_FRACTION = .46;
+
+function underPressure(unit) {
+  return unit.hp > 0 && unit.hp < unit.maxHp * RECOVERY_FRACTION && unit.combatDelay > 0;
+}
+
+// Release the march only for a deliberate pull towards the spring. Brief
+// sidesteps, offensive movement and health alone never steer the player.
+export function backingHome(unit) {
+  if (!(unit.moveThrottle > .25) || !underPressure(unit)) return false;
+  const home = ARENA_FOUNTAINS[unit.team];
+  const dx = home.x - unit.x, dy = home.y - unit.y;
+  return dx * Math.cos(unit.targetAngle) + dy * Math.sin(unit.targetAngle) > .65 * Math.hypot(dx, dy);
 }
 
 export function pilotTimeScale(world) {
@@ -224,6 +240,24 @@ function startingGoal(world, local, structures) {
   return null;
 }
 
+// Never let a distant gate arrow ask the pilot to walk through a live
+// wave. Solo pathfinding calls battleGoal without a world and stays separate.
+function firstWave(world, local, lane) {
+  if (world.simTime >= 60 || local.openingCamp || world.awaitingPilot) return false;
+  for (const m of world.minions || []) {
+    if (!m.alive || m.team === local.team || m.lane !== lane ||
+        (m.x - local.x) ** 2 + (m.y - local.y) ** 2 > 415 ** 2) continue;
+    if (world.hasSight?.(local.team, m) !== false &&
+        !lineBlockedByWalls(local.x, local.y, m.x, m.y, world.obstacles)) return true;
+  }
+  return false;
+}
+
+function atExposedTree(world, local, tree) {
+  return world && !world.practice && tree && (local.x - tree.x) ** 2 + (local.y - tree.y) ** 2 < 560 ** 2 &&
+    world.hasSight?.(local.team, tree) !== false;
+}
+
 function exposedOpponent(world, local) {
   const attack = currentBasicAttack(local);
   if (!attack || local.hp < local.maxHp * .35) return null;
@@ -255,7 +289,18 @@ export function battleGoal(structures, local, world = null) {
   }
   const base = structures.find(s => s.team === local.team && s.kind === 'base');
   const defend = jadeWarning(structures, base, local, world);
-  if (defend) return defend;
+  if (defend) {
+    // Both life bars already carry the numbers. When both trees are
+    // under fire leave the choice of racing or recalling to the pilot.
+    if (world && base.underAttackCd > 0 && !protectsJade(structures, local.team) &&
+        !protectsJade(structures, 1 - local.team)) {
+      const other = structures.find(s => s.team !== local.team && s.kind === 'base' && intact(s));
+      if (other?.underAttackCd > 0 && atExposedTree(world, local, other)) {
+        return { target: base, label: '双方抢攻', wait: true, alert: true };
+      }
+    }
+    return defend;
+  }
   const lane = closestLane(local);
   const open = breachedLane(structures, 1 - local.team);
   const tower = frontTower(structures, 1 - local.team, lane);
@@ -287,11 +332,23 @@ export function battleGoal(structures, local, world = null) {
       }
       return { target: tower, label: siegeHint(world, tower, local, cover), wait: !cover };
     }
+    if (world && !world.practice && !world.aiEnabled) {
+      if (underPressure(local)) {
+        return { target: tower, label: '拉开回血', wait: true, action: true };
+      }
+      if (tower.role === 'outer' && firstWave(world, local, lane)) {
+        return { target: tower, label: '先清小兵', wait: true, action: true };
+      }
+    }
     const label = lane === 'mid' ? '攻破' : laneName(lane, local.team);
     const high = lane === 'mid' ? '攻上高地' : label + '高地';
     return { target: tower, label: tower.role === 'high' ? high : label + tower.name };
   }
-  return crystal ? { target: crystal, label: '斩断木禾' } : null;
+  if (!crystal) return null;
+  if (open && atExposedTree(world, local, crystal) && siegeBonus(world, true) > 0 && hasSiegeWave(world, crystal)) {
+    return { target: crystal, label: '带兵强攻', action: true };
+  }
+  return { target: crystal, label: '斩断木禾' };
 }
 
 export function streakLabel(count) {
@@ -310,9 +367,12 @@ export function assistPrompt(world, pilot, touch) {
   // the first input, then use the same space for the current state.
   if (world.awaitingPilot && world.simTime > 0) return '点此跟队\n或移动继续';
   const meter = hasBlessing(world, pilot) ? '灵爆 ' + (pilot.starCharge || 0) + '/' + STAR_HITS
-    : pilot.attackCombo >= 2 ? '强化普攻' : '自动普攻';
+    : pilot.attackCombo >= 2 || pilot.spellbladeTimer > 0 ? '强化普攻' : '自动普攻';
   if (pilot.autoFollow) {
     if (pilot.coverUntil > world.simTime && !pilot.moveThrottle) return '点此停下\n正在撤回';
+    if (!pilot.moveThrottle && underPressure(pilot)) {
+      return touch ? '停止跟队\n摇杆后撤' : '停止跟队\n移动后撤';
+    }
     return '停止跟队\n' + (pilot.moveThrottle ? '你来带路' : meter);
   }
   if (pilot.coverUntil > world.simTime) {
@@ -325,6 +385,7 @@ export function assistPrompt(world, pilot, touch) {
   }
   if (pilot.input?.attackHeld && pilot.huntTarget?.alive) return '打野中\n松手停攻';
   if (pilot.input?.attackHeld) return '普攻中\n' + meter;
+  if (backingHome(pilot)) return '跟队\n松手停步';
   if (pilot.moveThrottle && world.simTime < 7 && !pilot.damageDealt) return '跟队\n自动普攻';
   if (!world.simTime) return touch ? '点此跟队\n或长按普攻' : '点此跟队\n或按住 J';
   return '跟队\n' + meter;
@@ -386,7 +447,7 @@ export function pilotSummary(local, victory, assisted = false, foe = null) {
   if (!scores.length && local.damageDealt > 0) scores.push('造成 ' + Math.round(local.damageDealt) + ' 点伤害');
   let advice = '';
   if (!victory || !scores.length) {
-    if (!local.damageDealt) advice = assisted ? '按住普攻或 J，可以自动走向目标。' : '试试跟队友一起沿金箭头攻门。';
+    if (!local.damageDealt) advice = assisted ? '按住普攻跟队前进，松手就停。' : '试试跟队友一起沿金箭头攻门。';
     else if (!victory && foe?.hp > 0 && foe.hp <= foe.maxHp * .15) {
       advice = '敌方木禾只剩 ' + Math.ceil(foe.hp / foe.maxHp * 100) + '%。下次跟小兵进门，直接打木禾。';
     } else if (!local.siegeDamage && local.deaths < 3) advice = '等小兵吸引火力，再跟上破门。';

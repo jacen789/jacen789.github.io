@@ -1,3 +1,4 @@
+import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
 import { growPlants } from './vegetation.js';
 import { advanceFieldImpulse } from './impulse.js';
 import { creditBoss, creditDamage, creditFang } from './contribution.js';
@@ -181,8 +182,9 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     camp.lastHitByTeam = attacker.team;
     (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
     creditDamage(world, attacker, dmg, 'wildDamage');
-    if (attacker.id === world.localMechId) {
-      world.pushSound?.('hit');
+    const contact = witnessed(world, attacker, camp);
+    if (contact) markImpact(world, attacker, camp.hp <= 0 ? IMPACT.CLEAR : IMPACT.HIT);
+    if (attacker.id === world.localMechId && contact) {
       world.addPopup?.(
         camp.x + (Math.random() - 0.5) * 14,
         camp.y - (camp.r || 28) - 10,

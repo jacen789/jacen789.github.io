@@ -362,13 +362,28 @@ function popupPosition(view, p, occupied, w, h) {
   return choice;
 }
 
+// In a scrum a fan should read as one decisive hit, not hide the
+// pilot's incoming damage and healing behind the last four pellets.
+function strongestHit(pops, view) {
+  let pick, best = 0;
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i];
+    if (p.channel !== 'dealt' || !view.inView(p.x, p.y)) continue;
+    const weight = Math.abs(p.amount || 1) * Math.min(1, 4 * p.life / p.maxLife);
+    if (weight > best) { best = weight; pick = p; }
+  }
+  return pick;
+}
+
 export function drawPopups(ctx, pops, view) {
+  const focus = view.crowded && pops.length > 1 && strongestHit(pops, view);
   const seen = new Set();
   const occupied = [];
   const scale = view.textScale;
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i];
     if (!view.inView(p.x, p.y)) continue;
+    if (focus && p.channel === 'dealt' && p !== focus) continue;
     const key = p.channel ? p.channel + p.targetId : 'notice';
     if (seen.has(key) || (p.channel && occupied.length >= 4)) continue;
     seen.add(key);

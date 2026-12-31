@@ -678,9 +678,12 @@ export function closeAppCareerModal() {
 
 export function drainAppWorldAudioAndHaptics(app) {
   const ev = app.world.drainEvents();
+  let impact = 0;
   for (const s of ev.soundEvents) {
-    app.playSound(s.type, s.arg);
+    if (s.type === 'impact') impact = Math.max(impact, s.arg);
+    else app.playSound(s.type, s.arg);
   }
+  if (impact) app.playSound('impact', impact);
   for (const pat of ev.vibrateEvents) {
     app.vibrate(pat);
   }

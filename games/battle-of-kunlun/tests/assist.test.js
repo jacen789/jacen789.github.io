@@ -611,3 +611,31 @@ test('opponent difficulty changes thinking time and targeting, never health or f
   assert.equal(solo({ difficulty: '__proto__' }).w.difficulty, 'standard');
   assert.equal(solo({ aiEnabled: true, difficulty: 'casual', blessing: true }).w.soloBlessing, false);
 });
+
+test('a wounded pilot pulling towards home releases follow on either side. A dodge or a low health bar alone does not', () => {
+  for (const team of [0, 1]) {
+    const { w, p } = solo({ team });
+    const home = ARENA_FOUNTAINS[team];
+    const retreat = Math.atan2(home.y - 1800, home.x - 1800);
+    Object.assign(p, { x: 1800, y: 1800, moveThrottle: 1, targetAngle: retreat, combatDelay: 2, recoverCd: 1 });
+    assert.ok(w.toggleFollow());
+    assistPilot(w, p, .05);
+    assert.ok(p.autoFollow);
+    p.hp = p.maxHp * .4;
+    p.targetAngle = retreat + Math.PI / 2;
+    assistPilot(w, p, .05);
+    assert.ok(p.autoFollow);
+    p.targetAngle = retreat;
+    p.moveThrottle = 0;
+    assert.match(assistPrompt(w, p, true), /摇杆后撤/);
+    assert.ok(assistPilot(w, p, .05));
+    assert.ok(p.autoFollow);
+    p.moveThrottle = 1;
+    assert.equal(assistPilot(w, p, .05), null);
+    assert.ok(!p.autoFollow && !p.following);
+    p.moveThrottle = 0;
+    assert.equal(assistPilot(w, p, .05), null);
+    assert.ok(w.toggleFollow());
+    assert.ok(p.autoFollow);
+  }
+});

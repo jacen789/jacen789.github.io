@@ -1511,3 +1511,22 @@ test('a gate or creek beast dims its whole health strip over the pilot without m
     assert.equal(centre.width, away.width);
   }
 });
+
+test('a crowded volley yields to the strongest visible hit, incoming damage and recovery', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const view = { inView: x => x >= 0, textScale: 1, cssScale: 1, bars: [], crowded: true };
+  const hit = (channel, x, amount) => ({ x, y: 100, channel, text: String(amount),
+    targetId: String(x), life: 1, maxLife: 1, scale: 1, amount });
+  const volley = [hit('dealt', -125, 99), hit('dealt', 120, 60), hit('dealt', 280, 6),
+    hit('taken', 410, -19), hit('heal', 580, 20)];
+  function labels() {
+    fillTextCalls.length = 0;
+    drawPopups(ctx, volley, view);
+    return fillTextCalls.map(v => v.txt);
+  }
+  assert.deepEqual(labels(), ['20', '-19', '60']);
+  volley[1].life = .01;
+  assert.deepEqual(labels(), ['20', '-19', '6']);
+  view.crowded = false;
+  assert.deepEqual(labels(), ['20', '-19', '6', '60']);
+});

@@ -1,3 +1,4 @@
+import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
 import { recordNote } from '../core/battle-log.js';
 import { getTeamBase } from '../core/match-score.js';
 export { getTeamBase, remainingJadeHp } from '../core/match-score.js';
@@ -208,8 +209,9 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
 
   if (attacker) {
     enterCombat(attacker);
-    if (attacker.id === world.localMechId) {
-      world.pushSound?.(shielded ? 'hit' : 'hitHeavy');
+    const contact = witnessed(world, attacker, struct);
+    if (contact) markImpact(world, attacker, shielded ? IMPACT.HIT : IMPACT.BREACH);
+    if (attacker.id === world.localMechId && contact) {
       world.addPopup?.(
         struct.x + (Math.random() - 0.5) * 18,
         struct.y - (struct.r || 36) - 10,

@@ -1,3 +1,4 @@
+import { IMPACT } from '../core/pilot-impact.js';
 import { isFieldCue, visibleCue } from '../core/field-cues.js';
 import { projectGround } from '../core/valley.js';
 import { ValleyRecordings, routeEffect } from './valley-recordings.js';
@@ -124,7 +125,8 @@ export class SoundEngine extends Synth {
     this._iosUnlocked = false;
     this._lastExplosionAt = -1;
     this._lastArrowAt = -1;
-    this._lastHitAt = -1;
+    this._lastHitAt = this._lastImpactAt = -1;
+    this._lastImpact = 0;
 
     this._bgmTimer = null;
     this._bgmWanted = false;
@@ -635,6 +637,33 @@ export class SoundEngine extends Synth {
     this.playTone(base * 1.5, 0.18, 'sine', 0.11, base * 2, 0.12);
   }
 
+  // The transient belongs to a confirmed contact, not the button press.
+  // No extra oscillator under a heavy hit, and only one accent per volley.
+  playImpact(kind) {
+    if (!this._canPlaySfx()) return;
+    const now = this.ctx.currentTime;
+    if (now - this._lastImpactAt < .105 && kind <= this._lastImpact) return;
+    this._lastImpactAt = now;
+    this._lastImpact = kind;
+    if (kind === IMPACT.AID) return this._playRecipe('heal');
+    if (kind === IMPACT.WAVE) return this.playTone(325, .038, 'triangle', .046, 147);
+    if (kind === IMPACT.CLEAR) {
+      this.playTone(315, .09, 'triangle', .096, 110);
+      return this.playTone(910, .058, 'sine', .048, 1150, .024);
+    }
+    if (kind === IMPACT.CUT) {
+      this._playGust(now, 2200, 420, .045);
+      return this.playTone(175, .098, 'triangle', .12, 62);
+    }
+    if (kind === IMPACT.BREACH) {
+      this._playGust(now, 1150, 255, .084);
+      this.playTone(112, .17, 'sine', .14, 48);
+      return this.playTone(357, .09, 'triangle', .072, 128, .017);
+    }
+    if (kind === IMPACT.HEAVY) return this.playHit(true);
+    this.playTone(510, .068, 'triangle', .082, 164);
+  }
+
   playHit(isHeavy = false) {
     if (!this._canPlaySfx()) return;
     const now = this.ctx.currentTime;
@@ -685,6 +714,7 @@ export class SoundEngine extends Synth {
     if (ev === 'sniper') return this.playSniper();
     if (ev === 'cut' && this.throttle('blade', 90)) this._playGust(this.ctx.currentTime, 1300, 260, .05);
     if (ev === 'arrow') return this.playArrow();
+    if (ev === 'impact') return this.playImpact(arg);
     if (ev === 'hit') return this.playHit(false);
     if (ev === 'hitHeavy') return this.playHit(true);
     this._playRecipe(EVENT_ALIASES[ev] || ev);

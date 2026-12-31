@@ -254,6 +254,8 @@ export function restoreAt(world, mech, pt) {
   mech.streak = 0;
   mech.attackCd = 0;
   mech.attackCombo = 0;
+  mech.impactCode = 0;
+  mech.impactAt = -Infinity;
   mech.attackAnimTimer = 0;
   mech.basicAfterCast = false;
   mech.attackAimAngle = angle;
