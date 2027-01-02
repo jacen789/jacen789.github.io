@@ -10,14 +10,14 @@ function smallScreenSize(resizeWidth, resizeHeight) {
   if (shortEdge > 0 && shortEdge <= 510) return { resizeWidth, resizeHeight, resizeQuality: 'low' };
 }
 
-const grove = new SpriteSheet(new URL('../../art/wild-habits.webp?v=220', import.meta.url),
+const grove = new SpriteSheet(new URL('../../art/wild-habits.webp?v=333', import.meta.url),
   { shared: 'guide', deferred: true, decodeSize: smallScreenSize(1280, 1800) });
 // The shoal sheet packs 5 × 10 coloured views, followed by five rows
 // of half-size shadows for both directions of the fixed sun.
-const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=227', import.meta.url), { shared: 'guide', deferred: true });
+const shoal = new SpriteSheet(new URL('../../art/heluo.webp?v=333', import.meta.url), { shared: 'guide', deferred: true });
 const SHOAL_ROW = 10 * 5;
 const SHOAL_POSES = 10;
-const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=196', import.meta.url), { shared: 'guide', deferred: true });
+const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=333', import.meta.url), { shared: 'guide', deferred: true });
 const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=303', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
@@ -124,8 +124,8 @@ const figureUrls = [
 ];
 const figures = new Map();
 const wilds = {
-  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=224', import.meta.url), { shared: 'guide', deferred: true }),
-  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=224', import.meta.url), { shared: 'guide', deferred: true }),
+  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=333', import.meta.url), { shared: 'guide', deferred: true }),
+  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=333', import.meta.url), { shared: 'guide', deferred: true }),
 };
 
 function dropFigure(id) {
@@ -187,9 +187,9 @@ export function prepareFigures(mechs, local) {
 const strideSize = smallScreenSize(12 * 96, 11 * 96);
 const turnSize = smallScreenSize(18 * 96, 11 * 96);
 const valleySizeHint = smallScreenSize(2944, 2532);
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=312', import.meta.url),
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=333', import.meta.url),
   { shared: valleySizeHint ? false : 'guide', decodeSize: valleySizeHint, deferred: true });
-const passes = new SpriteSheet(new URL('../../art/passes.webp?v=312', import.meta.url), { deferred: true });
+const passes = new SpriteSheet(new URL('../../art/passes.webp?v=333', import.meta.url), { deferred: true });
 // Do not spend the first half of a short demonstration drawing
 // silhouettes. A missing atlas still leaves the fallback playable.
 export function prepareLessonArt(mechs) {
@@ -206,8 +206,8 @@ export function prepareLessonArt(mechs) {
 export function passSheet() {
   return ready(passes) ? passes.source : null;
 }
-const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=240', import.meta.url), { deferred: true });
-const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=240', import.meta.url), { deferred: true });
+const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=333', import.meta.url), { deferred: true });
+const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=333', import.meta.url), { deferred: true });
 
 // One reduced image per static sheet, independent of camera and team.
 // Store pixels only. Which opponents are visible changes every frame.
@@ -271,6 +271,9 @@ export function smallFrame(type, angle, pose) {
 // both sun projections at half resolution for each ground pose.
 export function wildFrame(type, angle, pose, habit) {
   const frame = smallFrame(type, angle, pose);
+  // Heluo has its own sheet. Wingfish on the shared sheet use the same
+  // row numbers, so a large row alone can no longer identify a river fish.
+  if (frame.row >= SHOAL_ROW) frame.shoal = true;
   if (habit !== null && ready(grove)) {
     const row = frame.row - (type >= 6 ? 4 * 5 : 0);
     frame.daily = {
@@ -282,7 +285,7 @@ export function wildFrame(type, angle, pose, habit) {
 }
 
 export function drawSmallShadow(ctx, x, y, frame, height = 0, scale = 1) {
-  const fish = frame.row >= SHOAL_ROW;
+  const fish = frame.shoal;
   const sheet = frame.daily ? grove : fish ? shoal : shadows;
   if (!ready(sheet) || (!fish && !ready(props))) return;
   const s = sheet.width / (frame.daily ? 32 : fish ? 2 * SHOAL_POSES : 12);
@@ -435,13 +438,12 @@ export class SpriteAtlas {
   }
 }
 
-// Terrain embellishments and units have the same camera and foot pivot as
-// the arena. One row of large props sits above the six small figures.
-const props = new SpriteSheet(new URL('../../art/shrines.webp?v=196', import.meta.url),
-  { shared: 'guide', deferred: true, decodeSize: smallScreenSize(960, 2320) });
+// Four square prop rows, then twelve figures with five bearings and six poses.
+const props = new SpriteSheet(new URL('../../art/shrines.webp?v=333', import.meta.url),
+  { shared: 'guide', deferred: true, decodeSize: smallScreenSize(960, 2720) });
 // Two root beds, the portal's plinth and arch. Fourteen half-height
 // cells hold the complete plants sorted by their actual root depth.
-const garden = new SpriteSheet(new URL('../../art/garden.webp?v=262', import.meta.url),
+const garden = new SpriteSheet(new URL('../../art/garden.webp?v=333', import.meta.url),
   { deferred: true, decodeSize: smallScreenSize(896, 672) });
 export function drawGardenBase(ctx, index, size = 1) {
   if (!ready(garden)) return false;
@@ -485,7 +487,7 @@ export function drawGardenRow(ctx, palette, row, pack = 0) {
   }
 }
 
-const roots = new SpriteSheet(new URL('../../art/reed-roots.webp?v=242', import.meta.url), { deferred: true });
+const roots = new SpriteSheet(new URL('../../art/reed-roots.webp?v=333', import.meta.url), { deferred: true });
 
 export function drawRootStage(ctx, growth, size) {
   if (!ready(roots)) return false;
@@ -515,8 +517,7 @@ export function drawProp(ctx, id, size = 1) {
   return true;
 }
 
-export function drawSmallFigure(ctx, { row, pose, flip, daily }) {
-  const fish = row >= SHOAL_ROW;
+export function drawSmallFigure(ctx, { row, pose, flip, daily, shoal: fish }) {
   const sheet = daily ? grove : fish ? shoal : props;
   if (!ready(sheet)) return false;
   const tile = sheet.width / (daily ? 16 : fish ? SHOAL_POSES : 12);

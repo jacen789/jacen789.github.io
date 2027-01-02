@@ -10,7 +10,7 @@ import { coverAt } from '../core/world-reactions.js';
 import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { defenseDamage, hasSiegeWave, siegeBonus, towerCover, isTankingTower, provokesTower } from '../core/siege.js';
-import { canSiegeFrom } from '../core/lanes.js';
+import { canSiegeFrom, isShellGuard } from '../core/lanes.js';
 import { teamPalette } from '../core/roster.js';
 import { frontTower, protectsJade } from '../core/battle-guide.js';
 import { damageMinion, nearestMinion, stepLane } from './minions.js';
@@ -421,7 +421,7 @@ export function stepStructuresAndNeutrals(world, dt) {
 
         // The fire turtle's white shell sheds the extra heat of a
         // sustained tower lock. A new target always starts cold.
-        if (s.kind === 'turret' && target.kind === 'minion' && !target.ranged && s.targetHeatStacks > 1) {
+        if (s.kind === 'turret' && target.kind === 'minion' && isShellGuard(target) && s.targetHeatStacks > 1) {
           s.targetHeatStacks = 1;
           emitShockwave(world, target.x, target.y, 34, '#fff4b3', 'shellHeat');
         }

@@ -147,6 +147,7 @@ export function drawMultiplayerCanvasOverlay(ctx, world, mpView, canvasW = CANVA
 // Keep the advice on that same line when there is no second row.
 const FIELD_TIPS = [
   ['举父', '石出手再横移'],
+  ['蠃鱼', '侧身离开浅水'],
   ['蛫', '拉开距离'],
   ['灌灌', '横移躲羽线'],
   ['烛龙', '横移躲火线'],

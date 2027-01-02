@@ -7,8 +7,8 @@ import { VALLEY_MARGIN, WORLD_H, WORLD_W, riverPoint } from '../core/constants.j
 import { halo, polygon } from './space.js';
 import { GROUND_SCALE, hasWaterPath, isOnWater } from '../core/valley.js';
 
-const shelf = new SpriteSheet(new URL('../../art/stone-ford.webp?v=211', import.meta.url), { deferred: true });
-const relief = new SpriteSheet(new URL('../../art/headwater.webp?v=207', import.meta.url), { deferred: true });
+const shelf = new SpriteSheet(new URL('../../art/stone-ford.webp?v=333', import.meta.url), { deferred: true });
+const relief = new SpriteSheet(new URL('../../art/headwater.webp?v=333', import.meta.url), { deferred: true });
 const angle = Math.atan2(GULLY.y - POOL.y, GULLY.x - POOL.x);
 
 // Warm the two views when a match opens. Waiting for camera contact

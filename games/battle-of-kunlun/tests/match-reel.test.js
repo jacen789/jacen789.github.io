@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isWingfish, WINGED_FILE } from '../js/core/lanes.js';
 import { leaveCue } from '../js/core/field-events.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { observedField } from '../js/render/scouting.js';
@@ -292,11 +293,14 @@ test('replay preserves the observed dive, current, minion and thrown stone in th
   const water = { x1, y1, x2: x1 + 50, y2: y1, team: 1, radius: 72, life: 4, remaining: 200 };
   w.swoops = [cast];
   w.streams = [water];
-  w.minions = [{ serial: 233, team: 1, ranged: true, alive: true, x: x1, y: y1, flash: .14 }];
+  w.minions = [{ serial: 233, team: 1, ranged: true, alive: true, x: x1, y: y1, flash: .14 },
+    { serial: WINGED_FILE | 231, team: 0, ranged: false, alive: true, x: x1, y: y1 + 50,
+      flash: .23, hitX: x1 + 60, hitY: y1 }];
   w.barrageArrows.push({ x: x1, y: y1, angle: 0, ownerTeam: 1, ownerIdx: STONE_SOURCE, empowered: true });
   save(0);
   Object.assign(cast, { windup: 0, fired: true, life: .19 });
   water.x2 += 64;
+  w.minions[1].flash = 0;
   save(.1);
   w.swoops.length = w.streams.length = w.barrageArrows.length = 0;
   w.minions.length = 0;
@@ -311,11 +315,21 @@ test('replay preserves the observed dive, current, minion and thrown stone in th
   assert.equal(red.remaining, 200);
   assert.equal(scene.barrageArrows[0].ownerIdx, STONE_SOURCE);
   assert.equal(scene.barrageArrows[0].empowered, true);
-  const [minion] = scene.minions;
+  const minion = scene.minions.find(m => m.ranged);
   assert.deepEqual([minion.serial, minion.team, minion.ranged], [233, 1, true]);
+  assert.equal(isWingfish(minion), false);
+  const fish = scene.minions.find(isWingfish);
+  assert.equal(fish.serial, WINGED_FILE | 231);
+  assert.ok(Math.abs(fish.flash - .18) < .001);
+  assert.ok(Math.hypot(fish.hitX - x1 - 60, fish.hitY - y1) < 9);
+  const turned = sceneForTeam(scene, 1).minions.find(isWingfish);
+  assert.equal(turned.team, 0);
+  assert.equal(turned.hitX, WORLD_W - fish.hitX);
+  assert.equal(minion.hitX, undefined);
   assert.ok(Math.abs(minion.flash - .09) < .001);
   projectMemory(scene, .09, true);
   assert.equal(scene.swoops[0].fired, true);
+  assert.equal(scene.minions.find(isWingfish).hitX, undefined);
   assert.ok(Math.abs(scene.swoops[0].life - .15) < .001);
   projectMemory(scene, .07, true);
   assert.equal(scene.swoops.length + scene.streams.length, 0);

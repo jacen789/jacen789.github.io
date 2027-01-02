@@ -3,6 +3,7 @@ import { AIR } from '../core/world-reactions.js';
 import { STUBBLE } from '../core/reeds.js';
 import { FORD } from '../core/stone-ford.js';
 import { RIVERBED } from '../core/riverbed.js';
+import { isWingfish, FISH_WAKE } from '../core/lanes.js';
 import { RAIN_POOL } from '../core/river-weather.js';
 import { validHabit, WILD_ACTIONS } from '../core/wild-habits.js';
 import { WILD_GROUND_BONUS_SECONDS, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
@@ -57,11 +58,17 @@ export const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 // Five bits identify the cast or wild strike. The next two hold
 // blue, red, or neutral. Only the exposed offering can set the top bit.
 const wildFields = Object.keys(WILD_STRIKES).filter(id => WILD_STRIKES[id].field);
-export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED), STUBBLE.id, ...Object.keys(AIR)];
-const fieldKind = id => AIR[id] ? id : id === STUBBLE.id ? STUBBLE.field : id === RAIN_POOL.id ? RAIN_POOL.field : (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
+export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields, RAIN_POOL.id, ...Object.keys(RIVERBED), STUBBLE.id, ...Object.keys(AIR), FISH_WAKE.id];
+function fieldKind(id) {
+  if (AIR[id]) return id;
+  if (id === STUBBLE.id) return STUBBLE.field;
+  if (id === RAIN_POOL.id) return RAIN_POOL.field;
+  if (id === FISH_WAKE.id) return FISH_WAKE.field;
+  return (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
+}
 // Nine jaws, one poison pool and one settled pool per caster, plus
 // one notch per natural crossing and at most one scar per clump.
-export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 + ARENA_BUSHES.length +
+export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 + ARENA_BUSHES.length + FISH_WAKE.limit +
   Object.values(AIR).reduce((n, spec) => n + spec.limit, 0) +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer', 'coilRest'];
@@ -106,7 +113,8 @@ const validHero = (id) => Number.isInteger(id) && id >= 0 && id < HERO_ROSTER.le
 function validMinion(unit) {
   return unit && (unit.team === 0 || unit.team === 1) && typeof unit.ranged === 'boolean' &&
     Number.isInteger(unit.serial) && unit.serial >= 0 && unit.serial <= 65535 &&
-    num(unit.x) && num(unit.y) && unit.hp > 0 && unit.hp <= minionHealth(unit.ranged) &&
+    num(unit.x) && num(unit.y) && unit.hp > 0 && unit.hp <= minionHealth(unit) &&
+    !(unit.ranged && isWingfish(unit)) &&
     typeof unit.moving === 'boolean' && Number.isInteger(unit.hp) &&
     ((unit.hitX === undefined && unit.hitY === undefined && unit.strike === undefined) ||
       (num(unit.hitX) && num(unit.hitY) && Number.isInteger(unit.strike) && unit.strike > 0 && unit.strike <= 15));
@@ -158,7 +166,7 @@ function validArea(a) {
     a.twig === undefined && ARENA_BUSHES.some(b => a.x === b.x && a.y === b.y && a.radius === b.r);
   if (a.artId === 'notch' && !((a.x === FORD.x && a.y === FORD.y) ||
       (a.x === WORLD_W - FORD.x && a.y === WORLD_H - FORD.y))) return false;
-  const bed = RIVERBED[a.artId];
+  const bed = a.artId === FISH_WAKE.id ? FISH_WAKE : RIVERBED[a.artId];
   if (bed) return a.team === -1 && a.delay === 0 && a.radius === bed.radius &&
     a.maxLife === bed.duration && a.twig === undefined;
   if (a.maxLife > 10) return false;
@@ -171,10 +179,11 @@ function validArea(a) {
     (a.twig === undefined || (a.twig === true && a.artId === 'stone_q' && a.delay === 0 && a.life <= 2));
 }
 function validAreas(areas) {
-  let notches = 0;
+  let notches = 0, wakes = 0;
   let roots, air;
   for (const area of areas) {
     if (!validArea(area)) return false;
+    if (area.artId === FISH_WAKE.id && ++wakes > FISH_WAKE.limit) return false;
     if (AIR[area.kind]) {
       air ??= {};
       air[area.kind] = (air[area.kind] || 0) + 1;

@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STONE_SOURCE, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
+import { FISH_WAKE, WINGED_FILE } from '../js/core/lanes.js';
 import { drawSwoops, drawShot } from '../js/render/projectiles.js';
 import { dangerEdge } from '../js/render/space.js';
 import { drawStructureBeam, drawWildRange } from '../js/render/structures.js';
-import { drawShellImpact, drawMinion } from '../js/render/minions.js';
+import { drawMinionImpact, drawMinion } from '../js/render/minions.js';
 import { paintStrike } from '../js/render/strikes.js';
 import { brush } from '../js/render/pigment.js';
 import { guideStroke } from '../js/render/aim-marks.js';
@@ -118,11 +119,24 @@ test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills,
 
   // 3. Fire turtle scutes and a separate stone in flight
   const meleeMinionCtx = createMockCanvasCtx();
-  drawShellImpact(meleeMinionCtx, {
+  drawMinionImpact(meleeMinionCtx, {
     x: 800, y: 800, hitX: 836, hitY: 812, flash: 0.16, ranged: false,
     team: TEAM_BLUE, hp: 140, maxHp: 146, serial: 1, lastSpeed: 0,
   }, view);
   assert.ok(meleeMinionCtx.ops.some(([op]) => op === 'arc' || op === 'quadraticCurveTo'), 'paired scutes lead a ram');
+
+  const wing = { x: 800, y: 800, hitX: 800, hitY: 860, flash: .12, team: TEAM_RED, serial: WINGED_FILE | 3 };
+  for (const mode of ['fresh', 'dry', 'later', 'elsewhere', 'reduced', 'crowded']) {
+    const ctx = createMockCanvasCtx();
+    const patch = { artId: FISH_WAKE.id, x: mode === 'elsewhere' ? 840 : 800, y: 830,
+      life: mode === 'later' ? 2 : 3.08, maxLife: FISH_WAKE.duration };
+    drawMinionImpact(ctx, wing, { ...view, crowded: mode === 'crowded', reduced: mode === 'reduced',
+      world: { zones: mode === 'dry' ? [] : [patch] } });
+    assert.equal(ctx.ops.filter(([op]) => op === 'bezierCurveTo').length, 2, mode);
+    const drops = ctx.ops.filter(([op]) => op === 'arc');
+    assert.equal(drops.length, mode === 'fresh' ? 2 : 0, mode);
+    if (drops.length) assert.ok(drops.every(([, x]) => Math.abs(x) < 1e-5), 'lift stays vertical in a southbound strike');
+  }
 
   const throwerCtx = createMockCanvasCtx();
   drawMinion(throwerCtx, {

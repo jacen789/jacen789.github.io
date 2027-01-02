@@ -399,7 +399,9 @@ export class SoundEngine extends Synth {
     const effects = this.enabled && this.sfxVolume > 0;
     const ambience = this.bgmEnabled && this.musicVolume > 0;
     if ((!effects && !ambience) || !this._audioRunning() || this.fieldFailed || pilot?.dead) {
-      for (const wave of world?.shockwaves || []) if (wave.style === 'hunt_q') this._heardBeats.add(wave);
+      for (const wave of world?.shockwaves || []) {
+        if (wave.style === 'hunt_q' || wave.style === 'skip') this._heardBeats.add(wave);
+      }
       this._cueWorld = null;
       this.field?.stop();
       this.recordings?.stopLayer('canopy', .08);

@@ -76,8 +76,10 @@ const encounters = new Map([
     '穷奇昼伏夜巡。击败后双方都能夺牙。把人推出金圈，再带兵去破门。']],
   ['gui', ['中山经', '其状如龟，而白身赤首，名曰蛫，是可以御火。',
     '蛫（guǐ）只能近身顶撞。攻门时让它先扛，第三发起白甲能卸掉叠加的热力。']],
+  ['wingfish', ['西山经', '蠃鱼，鱼身而鸟翼，音如鸳鸯，见则其邑大水。',
+    '郭璞注「蠃」音螺。蠃鱼第一次扑击会留下浅水。举父能在上面弹石，你也能借它引雷。']],
   ['jufu', ['西山经', '其状如禺而文臂，豹虎而善投，名曰举父。',
-    '留意斑纹长臂，石头离手再横移。遇水再弹，遇土就停。去「攻门」里练水漂。']],
+    '前方有水，举父会把石头投到你身前。石头离手就横移，补土坡也能截住水漂。去「攻门」里练水漂。']],
 ]);
 
 const youngSpecies = new Map([['fledgling', 'blue_buff'], ['young_ape', 'red_buff']]);
@@ -225,6 +227,7 @@ export function practiceForNote(note, local) {
   if (Object.hasOwn(SITE_NOTES, note.target)) {
     return drill('river', '夔 · 试击退', { heroIdx: HERO_ROSTER.findIndex(h => h.skill === 'pulse'), subject: note.target });
   }
+  if (note.species === 'wingfish') return drill('defense', '练守门');
   if (note.species === 'jufu') return drill('skip', '躲水漂');
   if (note.species === 'gui') return drill('siege', '练攻门');
   if (note.species) return drill('jungle', '练打' + note.name, { campKind: note.species });

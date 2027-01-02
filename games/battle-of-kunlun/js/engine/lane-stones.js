@@ -42,6 +42,7 @@ function flyLaneStone(world, stone, step) {
   stone.dist += travel;
   if (!victim) return null;
 
+  if (stone.skipped) world.onLaneStone?.('contact', stone, victim);
   let impact = color;
   if (victim.kind === 'minion') {
     damageMinion(world, victim, 25, ownerTeam);
@@ -98,9 +99,11 @@ export function advanceLaneStone(world, stone, dt) {
     }
     emitShockwave(world, stone.x, stone.y, 37, '#b7fff6', 'skip');
     dt = Math.max(0, dt - step / stone.speed);
+    world.onLaneStone?.('skip', stone);
     stone.skipped = true;
     stone.dist = 0;
-    stone.maxRange = 102;
+    // The low throw trades air for water, never extra total reach.
+    stone.maxRange = 102 + (stone.lowCast || 0);
     stone.speed = STONE_SKIP_SPEED;
     stone.stopDist = null;
     if (dt <= 1e-8) return null;

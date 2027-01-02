@@ -167,7 +167,7 @@ function veil(ctx, world, view, t) {
   ctx.drawImage(canvas, 0, 0, cols, rows, left * step, top * step, cols * step, rows * step);
 }
 
-const frost = new SpriteSheet(new URL('../../art/frost.webp?v=312', import.meta.url), { deferred: true });
+const frost = new SpriteSheet(new URL('../../art/frost.webp?v=333', import.meta.url), { deferred: true });
 const sideX = WORLD_W + 2 * VALLEY_MARGIN, sideY = WORLD_H + 2 * VALLEY_MARGIN;
 const texelX = sideX / 2048, texelY = sideY / 1761;
 // The coverage channel comes from the terrain normals and heights.

@@ -248,7 +248,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   if (w.od && !world.overdrivePhaseActive && hadLocal) announceClosingPhase(world);
   world.overdrivePhaseActive = Boolean(w.od);
   world.minions = (w.minions || []).map((unit) => ({
-    ...unit, kind: 'minion', alive: true, masked: false, maxHp: minionHealth(unit.ranged),
+    ...unit, kind: 'minion', alive: true, masked: false, maxHp: minionHealth(unit),
     r: unit.ranged ? 15 : 19, flash: (unit.strike || 0) * MINION_STRIKE_SECONDS / 15,
   }));
   if (world.duelStats?.[localId]) {

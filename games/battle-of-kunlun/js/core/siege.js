@@ -1,4 +1,4 @@
-import { canSiegeFrom, inTowerRing, lanePoint, laneProjection, onTowerRoad } from './lanes.js';
+import { canSiegeFrom, isShellGuard, inTowerRing, lanePoint, laneProjection, onTowerRoad } from './lanes.js';
 import { ARENA_OBSTACLES, BEAST_SPACING, COMBAT_DEPTH_CONFIG, HEAD_R, TURRET_HEAT_CONFIG, WORLD_H, WORLD_W } from './constants.js';
 import { hiddenInAir } from './team-sight.js';
 import { holdsGround } from './valley.js';
@@ -23,7 +23,7 @@ export function siegeBonus(world, isHero) {
 export function bracedSiege(world, target, stone) {
   const { lane, ownerTeam } = stone;
   if (!world.overdrivePhaseActive || !lane || (target.lane && target.lane !== lane)) return false;
-  return world.minions?.some(u => u.alive && !u.ranged && u.lane === lane &&
+  return world.minions?.some(u => u.alive && isShellGuard(u) && u.lane === lane &&
     u.team === ownerTeam && u.team !== target.team && inTowerFire(target, u, world.obstacles) && !hiddenInAir(world, u, target.team)) ?? false;
 }
 
@@ -274,7 +274,7 @@ export function siegeHint(world, tower, pilot, cover = towerCover(world, tower))
   }
   if (!cover) {
     if (!outside) return drill ? '先退圈等小兵' : '退圈等兵';
-    if (drill && world.minions?.some(u => u.alive && !u.ranged && u.team === pilot.team && u.lane === tower.lane)) {
+    if (drill && world.minions?.some(u => u.alive && isShellGuard(u) && u.team === pilot.team && u.lane === tower.lane)) {
       return '让蛫先顶住';
     }
     return drill ? '等小兵进圈' : '等兵进圈';

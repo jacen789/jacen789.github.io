@@ -6,7 +6,7 @@ import { damageMech } from '../js/engine/damage.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
 import { damageStructure } from '../js/engine/objectives.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
-import { isFieldNote, selectFieldNotes } from '../js/ui/field-notes.js';
+import { isFieldNote, practiceForNote, selectFieldNotes } from '../js/ui/field-notes.js';
 import { localBattleLog, recordHunt, validBattleEntry } from '../js/core/battle-log.js';
 import { handleMechDeath } from '../js/engine/death-respawn.js';
 import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
@@ -158,17 +158,19 @@ test('reliable side-specific batches have no gaps after unseen hunts or duplicat
 
 test('real charges, direct stones and skipped stones tell both teams who struck the last blow', () => {
   for (const seat of [0, 1]) for (const [code, name, action] of [
-    ['ram', '蛫', '顶撞'], ['throw', '举父', '掷石'], ['skip', '举父', '水漂'],
+    ['ram', '蛫', '顶撞'], ['sweep', '蠃鱼', '扑击'], ['throw', '举父', '掷石'], ['skip', '举父', '水漂'],
   ]) {
     const w = game(seat);
     const hero = w.getLocalMech();
     const foe = 1 - hero.team;
     Object.assign(hero, { x: 1800, y: 1800, hp: 1, spawnProtectTimer: 0, lastSpeed: 0 });
     Object.assign(w, { nextWave: Infinity, minions: [], state: 'playing' });
+    w.wave = 1;
     deployFormation(w, foe, 1700);
-    const attacker = w.minions.find(u => u.ranged === (code !== 'ram'));
+    const attacker = w.minions[code === 'ram' ? 0 : code === 'sweep' ? 1 : 2];
     w.minions = [attacker];
-    Object.assign(attacker, { x: code === 'ram' ? 1740 : 1590, y: 1800 });
+    // A close stone connects directly even in the river.
+    Object.assign(attacker, { x: code === 'skip' ? 1590 : attacker.ranged ? 1710 : 1740, y: 1800 });
     stepLane(w, 1 / 60, damageMech, damageStructure);
     if (code === 'skip') hero.x += 89;
     stepBarrageArrows(w, .8);
@@ -257,6 +259,7 @@ test('the first personal last hit on each species opens a page without broadcast
     const teamLog = w.battleLogs[killer.team];
     for (let i = 0; i < 3; i++) {
       w.simTime = 12 + i * 10;
+      w.wave = 1;
       deployFormation(w, enemy, 1200);
       for (const soldier of w.minions.slice(-3)) {
         const target = { x: soldier.x, y: soldier.y, spawnProtectTimer: 0 };
@@ -267,7 +270,7 @@ test('the first personal last hit on each species opens a page without broadcast
         damageMinion(w, soldier, 1000, killer.team, i === 0 ? null : killer);
         assert.ok(!soldier.alive);
       }
-      assert.equal(teamLog.length, i ? 2 : 0);
+      assert.equal(teamLog.length, i ? 3 : 0);
     }
     assert.ok(teamLog.every(row => row.at === 22 && row.kind === 'note' && validBattleEntry(row, 0)));
     assert.ok(!teamLog.some(row => matchFilter(row, 'all')));
@@ -275,7 +278,9 @@ test('the first personal last hit on each species opens a page without broadcast
     assert.equal(selectFieldNotes(teamLog, friend).length, 0);
     assert.equal(selectFieldNotes(teamLog, { ...killer, team: enemy }).length, 0);
     const entries = selectFieldNotes(teamLog, killer);
-    assert.deepEqual(entries.map(e => e.name), ['蛫', '举父']);
+    assert.deepEqual(entries.map(e => e.name), ['蛫', '蠃鱼', '举父']);
+    assert.match(entries[1].quote, /鱼身而鸟翼/);
+    assert.equal(practiceForNote(entries[1], killer).scene, 'defense');
     assert.ok(entries.every(e => e.event === '你完成了补刀' && e.side === '兵线'));
   }
   const allyRows = w.battleLogs[owner.team];
@@ -289,7 +294,7 @@ test('the first personal last hit on each species opens a page without broadcast
   handleMechDeath(w, owner, null, '被举父的水漂击倒', 'cut',
     { fieldSource: 'minion', minionStrike: 'skip', ownerTeam: guest.team });
   const notes = selectFieldNotes(allyRows, owner);
-  assert.equal(notes.length, 2);
+  assert.equal(notes.length, 3);
   assert.match(notes[0].event, /水漂/);
   assert.equal(notes[0].time, formatElapsed(52));
   assert.equal(allyRows.filter(row => matchFilter(row, 'all')).length, 1);

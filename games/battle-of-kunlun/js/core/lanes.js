@@ -1,6 +1,14 @@
 import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_HALF_LIMIT, LANE_PATHS, TEAM_RED, middleHalfWidth } from './constants.js';
 import { clamp } from './math.js';
 
+// The serial already follows a soldier through a reconnect and a replay.
+// Its upper bit names the winged file, leaving 1,820 distinct three-lane
+// waves before wrap. No position, team, or attack can change the species.
+export const WINGED_FILE = 1 << 15;
+export const isWingfish = unit => !!(unit.serial & WINGED_FILE);
+export const isShellGuard = unit => !unit.ranged && !isWingfish(unit);
+export const FISH_WAKE = Object.freeze({ id: 'wingwash', field: 'flood', radius: 88, duration: 3.2, limit: LANES.length * 2 });
+
 export const MARCH_SPEED = 148;
 export const FINAL_MARCH = 7 * 60;
 

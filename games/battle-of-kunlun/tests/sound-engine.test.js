@@ -565,6 +565,49 @@ test('a single visible hoof impact pans with the team, never replaying when sigh
   engine.dispose();
 });
 
+test('only a fresh visible skip sounds, once per volley, independently of wading and the thrower', () => {
+  for (const team of [0, 1]) {
+    const { me, w, voices, step, engine } = shore();
+    me.team = team;
+    const bounce = (x = me.x + 80, alpha = .88) => {
+      w.shockwaves = [{ style: 'skip', x, y: me.y, alpha }];
+      step();
+    };
+    const quiet = () => assert.ok(!voices.has('skip') && !engine.fieldFailed);
+    w.hasSight = () => false;
+    bounce();
+    w.hasSight = () => true;
+    step();
+    quiet();
+    engine.setEnabled(false);
+    bounce();
+    engine.setEnabled(true);
+    step();
+    quiet();
+    bounce(me.x + 420);
+    bounce(me.x + 86, .33);
+    w.obstacles = [{ x: me.x + 45, y: me.y, r: 12 }];
+    bounce();
+    w.obstacles = [];
+    step();
+    quiet();
+    engine.field.play('splash', .1, false);
+    bounce();
+    const bell = voices.get('skip');
+    assert.equal(Math.sign(bell.pan.pan.value), team ? -1 : 1);
+    assert.ok(bell.source.playbackRate.value > 1.5);
+    assert.equal(bell.source.buffer, voices.get('splash').source.buffer);
+    bell.source.onended();
+    bounce();
+    quiet();
+    for (let i = 0; i < 13; i++) step();
+    quiet();
+    bounce();
+    assert.ok(voices.has('skip'));
+    engine.dispose();
+  }
+});
+
 test('splashes follow actual travel on water, skipping banks, wings, leaps and teleportation', () => {
   const { me, w, voices, step, engine } = shore();
   const walk = () => {

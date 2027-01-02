@@ -98,7 +98,8 @@
   left: -30px;
   --cell-x: 10; --cell-y: 10;
 }
-.lane-beasts > div + div::before { --cell-x: 4; --cell-y: 13 }
+.lane-beasts > div:nth-child(2)::before { --cell-x: 10; --cell-y: 30 }
+.lane-beasts > div:last-child::before { --cell-x: 4; --cell-y: 13 }
 #reading-play:not([hidden]) {
   display: grid;
   align-content: start;
@@ -239,7 +240,7 @@
 :is(.wild-trials, .field-note) [data-camp]::before {
   content: '';
   aspect-ratio: 1;
-  background: url(../art/spirits.webp?v=196) 33.333% 100% / 1000% 1100% no-repeat;
+  background: url(../art/spirits.webp?v=333) 33.333% 100% / 1000% 1100% no-repeat;
 }
 .wild-trials .river-duel[data-camp] {
   grid-column: span 2;
@@ -257,14 +258,14 @@
   .wild-trials .river-duel[data-camp]::before { display: none }
 }
 :is(.wild-trials, .field-note) [data-camp="heluo"]::before {
-  background: url(../art/heluo.webp?v=227) 44.444% 15.385% / 1000% auto no-repeat;
+  background: url(../art/heluo.webp?v=333) 44.444% 15.385% / 1000% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="overlord"]::before { background-position-x: 88.889% }
-/* One square cell in the 12 × 29 atlas. Use the same crop in the
+/* One square cell in the 12 × 34 atlas. Use the same crop in the
    manual and journal, including the opposing lane file. */
 .lane-beasts > div::before,
-:is(.wild-trials, .field-note) :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"], [data-camp="gui"], [data-camp="jufu"])::before {
-  background: url(../art/shrines.webp?v=196) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 28) / 1200% auto no-repeat;
+:is(.wild-trials, .field-note) :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"], [data-camp="gui"], [data-camp="jufu"], [data-camp="wingfish"])::before {
+  background: url(../art/shrines.webp?v=333) calc(100% * var(--cell-x) / 11) calc(100% * var(--cell-y) / 33) / 1200% auto no-repeat;
 }
 :is(.wild-trials, .field-note) [data-camp="blue_buff"]::before { --cell-x: 11; --cell-y: 5 }
 :is(.wild-trials, .field-note) [data-camp="red_buff"]::before { --cell-x: 4; --cell-y: 8 }
@@ -272,15 +273,16 @@
 :is(.wild-trials, .field-note) [data-camp="earth_boar"]::before { --cell-x: 4; --cell-y: 23 }
 /* On watch, show the feeding and resting poses from the field. */
 .wild-trials [data-trial="observe"]:is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"])::before {
-  background: url(../art/wild-habits.webp?v=220) calc(100% * var(--column) / 15) calc(100% * var(--row) / 21.5) / 1600% auto no-repeat;
+  background: url(../art/wild-habits.webp?v=333) calc(100% * var(--column) / 15) calc(100% * var(--row) / 21.5) / 1600% auto no-repeat;
 }
 .wild-trials [data-trial="observe"][data-camp="blue_buff"]::before { --column: 13; --row: 1 }
 .wild-trials [data-trial="observe"][data-camp="red_buff"]::before { --column: 4; --row: 4 }
 .wild-trials [data-trial="observe"][data-camp="flood_ape"]::before { --column: 14; --row: 6 }
 .wild-trials [data-trial="observe"][data-camp="earth_boar"]::before { --column: 7; --row: 9 }
 .wild-trials [data-trial="observe"][data-camp="heluo"]::before { background-position-x: 88.889% }
-.wild-trials [data-trial="observe"][data-camp="tyrant"]::before { background: url(../art/torch-dragon.webp?v=224) 90.909% 60% / 1200% auto no-repeat }
-.wild-trials [data-trial="observe"][data-camp="overlord"]::before { background: url(../art/winged-tiger.webp?v=224) 90.909% 60% / 1200% auto no-repeat }
+.wild-trials [data-trial="observe"][data-camp="tyrant"]::before { background: url(../art/torch-dragon.webp?v=333) 90.909% 60% / 1200% auto no-repeat }
+.wild-trials [data-trial="observe"][data-camp="overlord"]::before { background: url(../art/winged-tiger.webp?v=333) 90.909% 60% / 1200% auto no-repeat }
+.field-figure[data-camp="wingfish"]::before { --cell-x: 4; --cell-y: 33 }
 .field-figure[data-camp="gui"]::before { --cell-x: 10; --cell-y: 15 }
 .field-figure[data-camp="jufu"]::before { --cell-x: 4; --cell-y: 18 }
 #manual-map {
@@ -483,7 +485,7 @@
   min-height: 0;
   aspect-ratio: 4096 / 3523;
   border-radius: 10px;
-  background: linear-gradient(#06141e40, #06141e22), url('../art/valley.webp?v=312') center / 100% 100% no-repeat;
+  background: linear-gradient(#06141e40, #06141e22), url('../art/valley.webp?v=333') center / 100% 100% no-repeat;
   box-shadow: inset 0 0 30px #00121fb0;
 }
 #valley-atlas #atlas-spots button {

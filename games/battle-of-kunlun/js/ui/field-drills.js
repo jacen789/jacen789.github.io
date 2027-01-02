@@ -1,6 +1,7 @@
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
 import { aboveWater } from '../core/stone-ford.js';
 import { campGround, inWildStrike, waveConnected, WILD_GROUND_BONUS_SECONDS } from '../core/wild-strike.js';
+import { isWingfish } from '../core/lanes.js';
 import { siegeHint } from '../core/siege.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { planArt } from '../core/art-targets.js';
@@ -217,7 +218,10 @@ export function drillHint(ground, pilot) {
       if (tower.lockedTargetId != null) return '断兵了 · 击退敌人';
       return '守住了 · 门余 ' + Math.ceil(tower.hp);
     }
-    return world.minions.some(u => u.ranged && u.alive) ? '先打后排举父' : '清掉蛫 · 断兵线';
+    if (world.minions.some(u => u.ranged && u.alive)) return '先打后排举父';
+    const fish = world.minions.find(u => u.alive && isWingfish(u));
+    if (fish) return fish.hasSplashed ? '清掉蠃鱼 · 断兵线' : '先清蠃鱼 · 防它拍水';
+    return '清掉蛫 · 断兵线';
   }
   if (tower.destroyed) return '已破外门 · 归位再练';
   if (!world.minions.length && (camp || tower.lockedTargetId !== pilot.id)) {

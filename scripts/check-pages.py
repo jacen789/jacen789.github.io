@@ -430,7 +430,7 @@ def check_guide(page, touch):
             assert page.locator('#manual-map [data-trail]').count() == 4
             page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
             names = page.locator('#reading-lane .lane-beasts b').all_text_contents()
-            assert len(names) == 2 and names[0].startswith('蛫') and names[1] == '举父'
+            assert [name.split()[0] for name in names] == ['蛫', '蠃鱼', '举父']
             assert page.locator('#reading-lane').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
         if tab == 'wild':
             marks = [page.locator('#manual-map [data-nest=' + kind + '] path').get_attribute('d')

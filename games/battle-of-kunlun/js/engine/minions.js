@@ -1,6 +1,6 @@
 import { IMPACT, markImpact, witnessed } from '../core/pilot-impact.js';
 import { screenSubject } from '../core/director.js';
-import { walkingStride } from '../core/water-surface.js';
+import { isOnWater, walkingStride, waterSealed } from '../core/water-surface.js';
 import { windReach } from '../core/river-weather.js';
 import { enterCombat, hiddenInAir } from '../core/team-sight.js';
 import { recordNote } from '../core/battle-log.js';
@@ -14,19 +14,25 @@ import {
   HEAD_R, LANES, MINION_ALERT_RADIUS, MINION_INTERCEPT_LIMIT, MINION_STRIKE_SECONDS,
   TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W,
 } from '../core/constants.js';
-import { canMarchFast, canSiegeFrom, lanePoint, laneProjection, MARCH_SPEED, onLane, openRoadSpeed } from '../core/lanes.js';
+import {
+  canMarchFast, canSiegeFrom, lanePoint, laneProjection, MARCH_SPEED, onLane, openRoadSpeed,
+  FISH_WAKE, isWingfish, WINGED_FILE,
+} from '../core/lanes.js';
 import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, sightBlocked, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getFrostRadius, holdsGround } from '../core/valley.js';
 
 const WAVE_SIZE = LANES.length * 6;
+// Land short of a standing target, with room for a stone and both bodies.
+const SKIP_LEAD = 58;
+const MIN_LOB = 60;
 export const MAX_MINIONS = WAVE_SIZE * 4;
 // Dispatch sets the next departure once. A sunrise cannot double the wave.
 function waveInterval(elapsed) {
   if (elapsed < MATCH_DAY_SECONDS) return 24;
   return elapsed < COMBAT_DEPTH_CONFIG.overdrivePhaseSec ? 18 : 12;
 }
-export const minionHealth = ranged => ranged ? 80 : 146;
+export const minionHealth = unit => unit.ranged ? 80 : isWingfish(unit) ? 128 : 146;
 
 export function resetLane(world) {
   world.minions = [];
@@ -208,13 +214,15 @@ function isMinionChilled(world, unit) {
 export function deployFormation(world, team, lead, lane = 'mid') {
   for (const file of [-1, 1, 0]) {
     const ranged = file === 0;
-    const hp = minionHealth(ranged);
-    const serial = (world.wave * WAVE_SIZE + LANES.indexOf(lane) * 6 + team * 3 + 1 + file) & 65535;
+    const index = world.wave * WAVE_SIZE + LANES.indexOf(lane) * 6 + team * 3 + 1 + file;
+    const wing = file === 1 && world.wave % 2 === 1;
+    const serial = (index & (WINGED_FILE - 1)) | (wing ? WINGED_FILE : 0);
     const unit = {
       serial, kind: 'minion', id: 'wave_' + serial, team, lane, ranged, file,
-      r: ranged ? 15 : 19, hp, maxHp: hp, alive: true, cooldown: 0, flash: 0,
+      r: ranged ? 15 : 19, alive: true, cooldown: 0, flash: 0,
       lastSpeed: 0, slowTimer: 0, pushX: 0, pushY: 0, pushTime: 0, driftX: 0, driftY: 0,
     };
+    unit.hp = unit.maxHp = minionHealth(unit);
     deployAt(world, unit, lead - (ranged ? 108 : 0), 0);
     world.minions.push(unit);
   }
@@ -251,7 +259,7 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
     let allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
       (ally === attacker || nearWave(world, unit, ally)));
     const lastHit = allies.includes(attacker);
-    if (lastHit) recordNote(world, attacker, unit.ranged ? 'jufu' : 'gui');
+    if (lastHit) recordNote(world, attacker, unit.ranged ? 'jufu' : isWingfish(unit) ? 'wingfish' : 'gui');
     // Keep the value of a hero's last hit, even when the hunter dealt
     // it. Remove the guest before computing the pool or cooperation bonus.
     if (farming(world) && allies.some(m => m.role === 'assassin') && allies.some(m => holdsLane(unit, m))) {
@@ -360,6 +368,20 @@ function intercept(world, unit, target, dt, speed) {
   return true;
 }
 
+// The first wingbeat leaves one short-lived, ownerless patch per file.
+// Replace the mark, never the target. Killing the fish cannot dry the lane.
+function beatWater(world, unit, target) {
+  unit.hasSplashed = true;
+  const { radius, duration, id, field } = FISH_WAKE;
+  const x = (unit.x + target.x) / 2, y = (unit.y + target.y) / 2;
+  const wake = { x, y, radius, artId: id, kind: field, team: -1,
+    delay: 0, life: duration, maxLife: duration, wakeFile: unit.team + unit.lane };
+  if (waterSealed(world, wake)) return;
+  const prior = world.zones.findIndex(z => z.wakeFile === wake.wakeFile);
+  if (prior < 0) world.zones.push(wake);
+  else world.zones[prior] = wake;
+}
+
 // Do not hold a target reference. A stone keeps flying after its thrower falls,
 // and a defender may step across the line between the thrower and a tower.
 function throwLaneStone(world, unit, target) {
@@ -377,13 +399,27 @@ function throwLaneStone(world, unit, target) {
   }
   const dx = unit.hitX - unit.x, dy = unit.hitY - unit.y;
   const angle = Math.atan2(dy, dx);
-  world.barrageArrows.push({
+  const dirX = Math.cos(angle), dirY = Math.sin(angle);
+  const reach = windReach(world.weather, unit, angle, Math.min(minionReach(unit), Math.hypot(dx, dy)));
+  let maxRange = reach;
+  // Cast low onto a visible stretch of water ahead of the runner. An
+  // interceptor still wins and the surface can change during the flight.
+  // Keep close throws and siege arcs intact, including over low ridges.
+  if (reach >= MIN_LOB + SKIP_LEAD && target.kind !== 'base' && target.kind !== 'turret' &&
+      !lineBlockedByWalls(unit.x, unit.y, unit.hitX, unit.hitY, world.obstacles)) {
+    const drop = reach - SKIP_LEAD;
+    const skim = { x: unit.x + dirX * drop, y: unit.y + dirY * drop };
+    if (world.hasSight?.(unit.team, skim) !== false && isOnWater(world, skim, null, unit.team)) maxRange = drop;
+  }
+  const stone = {
     owner: unit.id, ownerIdx: STONE_SOURCE, ownerTeam: unit.team, lane: unit.lane, origin: { x: unit.x, y: unit.y },
-    x: unit.x, y: unit.y, angle, dirX: Math.cos(angle), dirY: Math.sin(angle),
+    x: unit.x, y: unit.y, angle, dirX, dirY,
     style: 'stone', color: teamPalette(unit.team, screenSubject(world)?.team).color,
-    speed, dist: 0, maxRange: windReach(world.weather, unit, angle, Math.min(minionReach(unit), Math.hypot(dx, dy))), radius: 7,
+    speed, dist: 0, maxRange, lowCast: reach - maxRange, radius: 7,
     dmg: 5, empowered: ledByFang(unit, world.mechs),
-  });
+  };
+  world.barrageArrows.push(stone);
+  world.onLaneStone?.('release', stone);
 }
 
 // Resolve attacks from the same frame together. A symmetric wave cannot win
@@ -449,6 +485,12 @@ export function stepLane(world, dt, damageMech, damageStructure) {
       syncAnchor(world, unit);
     }
   }
+  // Resolve all first wingbeats together before either rear file takes aim.
+  for (const { unit, target } of shots) {
+    if (isWingfish(unit) && !unit.hasSplashed && target.kind !== 'turret' && target.kind !== 'base') {
+      beatWater(world, unit, target);
+    }
+  }
   for (const { unit, target } of shots) {
     if (unit.ranged) {
       throwLaneStone(world, unit, target);
@@ -460,8 +502,9 @@ export function stepLane(world, dt, damageMech, damageStructure) {
         ownerTeam: unit.team, empoweredSiege: ledByFang(unit, world.mechs),
       });
     } else if (!target.dead) {
-      damageMech(world, target, 3, null, '被蛫撞倒', {
-        ownerTeam: unit.team, dmgSource: 'env', fieldSource: 'minion', minionStrike: 'ram',
+      const wing = isWingfish(unit);
+      damageMech(world, target, 3, null, wing ? '被蠃鱼扑倒' : '被蛫撞倒', {
+        ownerTeam: unit.team, dmgSource: 'env', fieldSource: 'minion', minionStrike: wing ? 'sweep' : 'ram',
       });
     }
     if (world.state !== 'playing') return;

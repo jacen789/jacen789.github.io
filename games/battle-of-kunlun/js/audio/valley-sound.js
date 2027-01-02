@@ -171,7 +171,7 @@ export class ValleySound {
     if (!loop && !this.effectsEnabled) return;
     const destination = loop ? this.ambience : this.bus;
     const cut = weatherLoops[kind];
-    const buffer = cut || kind === 'snow' ? this.recordings?.buffers.get('weather') : this.buffers.get(kind);
+    const buffer = cut || kind === 'snow' ? this.recordings?.buffers.get('weather') : this.buffers.get(kind === 'skip' ? 'splash' : kind);
     if (!buffer || this.voices.has(kind)) return;
     const source = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
@@ -242,14 +242,21 @@ export class ValleySound {
     if (this.listener !== me || now < this.last) {
       this.stop();
       this.listener = me;
-      this.nextRattle = now;
+      this.nextRattle = this.nextSkip = now;
       this.x = me.x;
       this.y = me.y;
     }
     for (const wave of world.shockwaves || []) {
-      if (wave.style !== 'hunt_q' || heard.has(wave)) continue;
+      if ((wave.style !== 'hunt_q' && wave.style !== 'skip') || heard.has(wave)) continue;
       heard.add(wave);
-      if (hearsHoof(world, me, wave)) {
+      if (wave.style === 'skip') {
+        // A short, high plip on actual contact. The whole nearby wave
+        // shares one voice, separate from walking in the shallows.
+        if (effects && now >= this.nextSkip && wave.alpha >= .6 && inEarshot(world, me, wave)) {
+          this.nextSkip = now + .58;
+          this.play('skip', me.combatDelay > 0 ? .098 : .15, false, viewSign(me.team) * (wave.x - me.x) / 330, 1.85);
+        }
+      } else if (hearsHoof(world, me, wave)) {
         const mine = me.ownSkill === 'hunt' && me.team === wave.hoof.team;
         this.play('hoof', .24, false, mine ? 0 : viewSign(me.team) * (wave.x - me.x) / 310);
       }

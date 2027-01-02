@@ -5,7 +5,9 @@ import { STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED } from './config.js';
 // or changing its state never restarts the original flight.
 function stoneBend(shot) {
   const seconds = (shot.maxRange || 0) / (shot.speed || (shot.skipped ? STONE_SKIP_SPEED : STONE_SPEED));
-  return 960 * seconds * seconds;
+  // A longer skim travels forward, not higher than the ordinary rebound.
+  const bend = 960 * seconds * seconds;
+  return shot.skipped ? Math.min(78, bend) : bend;
 }
 
 export function projectileHeight(shot, distance = shot.dist || 0) {

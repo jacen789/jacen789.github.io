@@ -5,7 +5,7 @@ import { createMulberry32 } from '../../../shared/rng.js';
 import { pointToSegmentDistSq } from '../js/core/math.js';
 import { HERO_ROSTER, LANES, RIDGE_TRAILS } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
-import { onLane } from '../js/core/lanes.js';
+import { FISH_WAKE, onLane } from '../js/core/lanes.js';
 import { MOUNTAIN_PASSES, passSide, PASS_WIDTH } from '../js/core/mountain-passes.js';
 import { rainfall } from '../js/core/river-weather.js';
 import { currentStride, isOnWater, soilSlip, zoneContains } from '../js/core/water-surface.js';
@@ -69,6 +69,13 @@ function trackTerrain(w, m, trail, routes) {
   trail.y = m.y;
 }
 
+// A skip in a naturally wet lane does not count as a fish-assisted skip.
+function isOnWaterOutsideWakes(world, stone) {
+  const surface = { weather: world.weather, openPasses: world.openPasses, streams: world.streams, mechs: world.mechs,
+    zones: world.zones.filter(z => z.artId !== FISH_WAKE.id) };
+  return isOnWater(surface, stone);
+}
+
 // Four ordinary spectator starts. The seed chooses the leading beast and
 // roster, never the weather, lanes, tactics, locations, targets or spells.
 // Keep this outside the fast suite. The listener only counts settled effects.
@@ -83,6 +90,16 @@ function watchMatch(seed) {
   const opening = { live: 0, road: 0, wild: 0, levels: [] };
   let checkAt = 0;
   const counts = {};
+  const stones = { release: 0, skip: 0, contact: 0, wake: 0, pilot: 0, seen: 0 };
+  world.onLaneStone = (event, stone, unit) => {
+    stones[event]++;
+    if (event === 'skip') {
+      if (inShot(world, stone)) stones.seen++;
+      if (world.zones.some(z => z.artId === FISH_WAKE.id && zoneContains(z, stone)) &&
+          !isOnWaterOutsideWakes(world, stone)) stones.wake++;
+    }
+    if (event === 'contact' && unit.heroIdx != null) stones.pilot++;
+  };
   const lit = new Set(), strides = new Map();
   const channels = new Set(), away = new Set(), recalls = { started: 0, arrived: 0, saved: 0, walked: 0 };
   const drain = { hero: 0, minion: 0, wild: 0, favored: 0, retreat: 0, saved: 0, field: 0 };
@@ -258,7 +275,7 @@ function watchMatch(seed) {
   }
   const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
   for (const kind of ['hero', 'minion', 'wild']) drain[kind] = Math.round(drain[kind]);
-  return { seed, clip, strokes, opening, feats, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
+  return { seed, clip, strokes, opening, feats, stones, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
     roster: world.mechs.map(m => m.heroIdx), recalls, drain, clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
@@ -282,6 +299,11 @@ if (isMainThread) {
       assert.ok(row.won === 0 || row.won === 1, 'finish a real match, seed ' + row.seed);
       assert.ok(row.opening.wild > 0 && row.opening.road < row.opening.live * .5, 'early hunters work off the roads');
       assert.equal(row.roster.length, 10);
+      const { release, skip, contact, seen, wake, pilot } = row.stones;
+      assert.ok(wake > 0 && wake <= skip, 'a wingbeat allows a real dry-land skip');
+      assert.ok(pilot > 0 && pilot <= contact, 'a hero meets a skipped stone');
+      assert.ok(contact > 0 && contact <= skip && seen > 0, 'distinct, visible second flights');
+      assert.ok(skip > release * .1 && skip < release * .6, 'both direct and banked throws remain common');
       assert.ok(row.clouds <= 6);
       assert.ok(row.strokes.peak <= CUE_LIMIT);
       assert.ok(row.strokes.count < row.seconds / 2, 'leave open space between physical accents');

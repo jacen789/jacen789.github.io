@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { drillHint } from '../js/ui/field-drills.js';
+import { isWingfish } from '../js/core/lanes.js';
 import { hasSiegeWave } from '../js/core/siege.js';
 import { battleGoal, fangControl, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
 import { ARENA_WILDLIFE, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/core/skill-targeting.js';
 import { basicAttackPlan } from '../js/engine/basic-attack.js';
+import { deployFormation } from '../js/engine/minions.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
 import { stepDecoys } from '../js/engine/hazards.js';
 import { fireBarrageSalvo, queueSwoop } from '../js/engine/projectiles.js';
@@ -674,6 +677,20 @@ test('every beast defends its own tower against the same three enemies and an ou
   }
 });
 
+test('the remaining fish is never mistaken for the shell guard in a defense drill', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const world = createPracticeWorld({ heroIdx: 2, team, coreMod: 0, scene: 'defense' });
+    const tower = getTeamTurret(world, team);
+    const hint = () => drillHint({ world, tower }, world.mechs[0]);
+    world.swoops.length = 0;
+    assert.match(hint(), /举父/);
+    world.minions = world.minions.filter(m => !m.ranged);
+    assert.match(hint(), /蠃鱼/);
+    world.minions.find(isWingfish).alive = false;
+    assert.match(hint(), /蛫/);
+  }
+});
+
 test('[slow] sidestepping saves the tower by a sliver and clearing the wave saves over a third of the starting health', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const hz of [24, 60]) for (const style of ['idle', 'dodge', 'clear']) {
     const w = createPracticeWorld({ heroIdx: 2, team, coreMod: 1, scene: 'defense' });
@@ -702,21 +719,32 @@ test('[slow] sidestepping saves the tower by a sliver and clearing the wave save
     if (style === 'idle') assert.equal(home.hp, 0);
     else {
       assert.equal(w.minions.length, 0);
-      if (style === 'dodge') assert.equal(home.hp, 3);
+      // In a first wave the second guard has no heat-resistant shell.
+      // The fish falls one 15-point gate strike earlier than a second turtle.
+      if (style === 'dodge') assert.equal(home.hp, 18);
       else assert.equal(home.hp, 479);
     }
   }
 });
 
-test('the unescorted training wave leaves just 3 health on the damaged tower and grants no free tower experience', () => {
+test('an unescorted mixed wave leaves 18 health and a second turtle leaves 3 without granting free experience', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
-    const w = createPracticeWorld({ heroIdx: 6, team, coreMod: 0, scene: 'siege' });
-    const tower = getTeamTurret(w, 1 - team);
-    advance(w, 60 * 20);
-    assert.equal(tower.maxHp, 3000);
-    assert.equal(tower.hp, 3);
-    assert.equal(tower.destroyed, false);
-    assert.equal(w.minions.length, 0);
-    assert.equal(w.getLocalMech().powerLen, 5);
+    for (const wave of [1, 2]) {
+      const w = createPracticeWorld({ heroIdx: 6, team, coreMod: 0, scene: 'siege' });
+      const tower = getTeamTurret(w, 1 - team);
+      if (wave === 2) {
+        const lead = w.minions[0].along;
+        w.minions.length = 0;
+        w.wave = wave;
+        deployFormation(w, team, lead);
+      }
+      assert.equal(w.minions.some(isWingfish), wave === 1);
+      advance(w, 60 * 20);
+      assert.equal(tower.maxHp, 3000);
+      assert.equal(tower.hp, wave === 1 ? 18 : 3);
+      assert.equal(tower.destroyed, false);
+      assert.equal(w.minions.length, 0);
+      assert.equal(w.getLocalMech().powerLen, 5);
+    }
   }
 });

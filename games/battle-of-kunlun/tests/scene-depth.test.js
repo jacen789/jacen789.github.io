@@ -17,7 +17,7 @@ import { drawWildWarning } from '../js/render/wild-warning.js';
 import { WILD_STRIKES } from '../js/core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../js/core/valley.js';
 import { drawShockwaves } from '../js/render/impacts.js';
-import { drawShellImpact } from '../js/render/minions.js';
+import { drawMinionImpact } from '../js/render/minions.js';
 import { stageShots } from '../js/render/projectiles.js';
 import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { ridgeCover } from '../js/render/terrain-cover.js';
@@ -595,7 +595,7 @@ for (const team of [0, 1]) {
         const ctx = context(), stamps = [];
         ctx.translate = (left, top) => stamps.push({ left, top, mask: ctx.mask });
         if (style === 'ram') {
-          drawShellImpact(ctx, { x: px - 31, y: py, team, hitX: px + 19, hitY: py, flash: .05 },
+          drawMinionImpact(ctx, { x: px - 31, y: py, team, hitX: px + 19, hitY: py, flash: .05 },
             { ...view, reduced: true, visible: [] });
         } else {
           drawShockwaves(ctx, [{ style, x: px, y: py, radius, maxRadius: 200,

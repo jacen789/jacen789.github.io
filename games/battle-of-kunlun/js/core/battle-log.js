@@ -14,6 +14,7 @@ const fieldNames = new Map([
 // partners retain the same attribution, even without a named strike.
 const laneStrikes = new Map([
   ['ram', { species: 'gui', name: '蛫', action: '顶撞' }],
+  ['sweep', { species: 'wingfish', name: '蠃鱼', action: '扑击' }],
   ['throw', { species: 'jufu', name: '举父', action: '掷石' }],
   ['skip', { species: 'jufu', name: '举父', action: '水漂' }],
 ]);

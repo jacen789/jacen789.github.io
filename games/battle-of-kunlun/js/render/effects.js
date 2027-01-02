@@ -344,6 +344,16 @@ function strongestHit(pops, view) {
   return pick;
 }
 
+// A volley can change both size and amount on the same frame. Reserve
+// space for its sign and digits without a synchronous canvas measurement
+// for every new number. Words (including named restores) still use real
+// glyph metrics, as do map labels. Keep the same margin for the outline.
+const signedAmount = /^[+-]\d+$/;
+function popupHalfWidth(ctx, popup, size) {
+  if (popup.channel && signedAmount.test(popup.text)) return size * (.46 + .36 * (popup.text.length - 1));
+  return captionWidth(ctx, popup.text, size) / 2 + size * .16;
+}
+
 export function drawPopups(ctx, pops, view) {
   const focus = view.crowded && pops.length > 1 && strongestHit(pops, view);
   const seen = new Set();
@@ -358,7 +368,7 @@ export function drawPopups(ctx, pops, view) {
     seen.add(key);
     const base = (p.channel ? 16 : 14) * Math.min(1.24, p.scale || 1);
     const font = fieldTextSize(view, base * scale, p.channel ? 9.5 : 10.5);
-    const w = captionWidth(ctx, p.text, font) / 2 + font * .16;
+    const w = popupHalfWidth(ctx, p, font);
     const h = font * .67;
     const point = popupPosition(view, p, occupied, w, h);
     if (!point) continue;

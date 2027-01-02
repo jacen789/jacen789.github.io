@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HEAD_R, MATCH_DAY_SECONDS, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { isWingfish, WINGED_FILE } from '../js/core/lanes.js';
 import { isOnWater, projectileHeight } from '../js/core/valley.js';
 import { damageMech } from '../js/engine/damage.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
@@ -196,7 +197,7 @@ test('a defender or soldier crossing a siege stone takes the correct damage even
 });
 
 test('a living front rank doubles the stone only on its own road and on arrival after the three-minute mark', () => {
-  for (const team of [0, 1]) for (const mode of ['opening', 'escort', 'arriving', 'fallen', 'far', 'enemy', 'back', 'road', 'wall', 'fang', 'intercept']) {
+  for (const team of [0, 1]) for (const mode of ['opening', 'escort', 'arriving', 'fallen', 'far', 'enemy', 'back', 'fish', 'road', 'wall', 'fang', 'intercept']) {
     const { w, shield, mate, pilot, tower, shoot, fly } = firingLine({ team, siege: true });
     const escort = { x: tower.x, y: tower.y - 140 };
     if (mode === 'fang') {
@@ -221,6 +222,7 @@ test('a living front rank doubles the stone only on its own road and on arrival 
     if (mode === 'far') shield.y = tower.y - tower.attackRange - 1;
     if (mode === 'enemy') shield.team = team;
     if (mode === 'back') shield.ranged = true;
+    if (mode === 'fish') shield.serial |= WINGED_FILE;
     if (mode === 'road') shield.lane = 'top';
     if (mode === 'wall') w.obstacles = [{ x: tower.x, y: tower.y - 70, r: 18 }];
     if (mode === 'intercept') Object.assign(pilot, { x: 1440, y: roadY });
@@ -294,7 +296,7 @@ test('a redirected siege shot still needs an origin in both the tower ring and i
     assert.ok(stone);
     if (side === 'inside') assert.equal(thrower.hitX, tower.x);
     else assert.notEqual(thrower.hitX, tower.x);
-    assert.ok(stone.maxRange >= gap - tower.r - stone.radius);
+    assert.ok(stone.maxRange + stone.lowCast >= gap - tower.r - stone.radius);
     // The pilot phases out, and the thrower is moved to the opposite
     // side of the eligibility boundary before the stone lands.
     pilot.ghostTimer = 2;
@@ -373,6 +375,29 @@ test('both seats see the same airborne stone on fast and full snapshots after th
       ar[3] |= bit;
       assert.equal(validWorld({ ...state, ar }), false);
     }
+  }
+});
+
+test('a low throw seeks visible water on either side, a live mound or body can still stop it', () => {
+  for (const team of [0, 1]) for (const mode of ['wet', 'dry', 'bank', 'catch', 'hidden']) {
+    const { w, pilot, thrower, shoot, fly } = firingLine({ team });
+    const point = { x: pilot.x - 58, y: pilot.y, radius: 33, team: -1, delay: 0, life: 2 };
+    const water = { ...point, kind: 'flood' };
+    w.zones.push(water);
+    if (mode === 'hidden') w.hasSight = (side, p) => !(side === 1 - team && p.x === point.x);
+    const shot = shoot();
+    assert.equal(shot.maxRange + shot.lowCast, pilot.x - thrower.x);
+    assert.equal(shot.lowCast, mode === 'hidden' ? 0 : 58);
+    const hp = pilot.hp;
+    fly(.12);
+    if (mode === 'dry') water.life = 0;
+    if (mode === 'bank') w.zones.push({ ...point, kind: 'bank' });
+    if (mode === 'catch') pilot.x -= 90;
+    fly(1);
+    assert.equal(hp - pilot.hp, ['bank', 'dry'].includes(mode) ? 0 : 5);
+    assert.equal(!!shot.skipped, mode === 'wet');
+    assert.equal(w.barrageArrows.length, 0);
+    assert.equal(w.shockwaves.filter(z => z.style === 'skip').length, mode === 'wet' ? 1 : 0);
   }
 });
 
@@ -505,6 +530,26 @@ test('no tower damage from a skip launched outside the ring or across the road e
     assert.equal(stone.skipped, true);
     assert.equal(w.barrageArrows.length, 0);
     assert.equal(hp - tower.hp, origin === 'legal' ? 56 : 0, origin);
+  }
+});
+
+test('a wingfish can draw fire but neither sheds heat nor floods a building', () => {
+  for (const team of [0, 1]) {
+    const w = createPracticeWorld({ team, heroIdx: 10, coreMod: 0, scene: 'siege' });
+    const tower = getTeamTurret(w, 1 - team, 'mid');
+    const fish = w.minions.find(isWingfish);
+    const side = team ? -1 : 1;
+    Object.assign(fish, { x: tower.x - side * 52, y: tower.y + side * 52 });
+    Object.assign(w, { mechs: [], neutrals: [], obstacles: [], structures: [tower], minions: [fish], nextWave: Infinity });
+    for (let i = 0; i < 3; i++) {
+      tower.atkCd = 0;
+      stepStructuresAndNeutrals(w, .02);
+      assert.equal(tower.targetHeatStacks, i);
+    }
+    assert.ok(tower.hp < 960);
+    assert.ok(fish.flash > 0 && !fish.hasSplashed);
+    assert.ok(!w.shockwaves.some(z => z.style === 'shellHeat'));
+    assert.equal(w.zones.length, 0);
   }
 });
 

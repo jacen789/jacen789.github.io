@@ -59,20 +59,26 @@ export function stageShots(ctx, arrows, view, bodies) {
   }
 }
 
-// A short team-coloured wake and the two pale facets read at phone
-// scale. One independent stone, with the real height from the host.
-function drawStone(ctx, outline, height, quiet) {
+// A river stone like the one in the thrower's hand. The mineral seam
+// catches light at the turn, with the army colour on the trailing face.
+const pebble = [-12,-2, -6,-9, 1,-10, 10,-6, 13,1, 9,7, 0,10, -9,6];
+const glint = [-11,-3, -5,-9, 2,-9, 9,-5, 6,1, -4,3];
+const seam = [-8,0, -4,-3, -2,-3, 1,-7, 6,-7, 1,-5, -1,-1];
+const chip = [6,1, 9,-5, 12,1, 8,6, 0,9];
+const facet = [-11,-2, -4,3, 6,1, -1,8, -9,5];
+function drawStone(ctx, outline, height, quiet, marked) {
   if (!quiet) {
-    brush(ctx, -4, 0, 38, 16, outline);
-    halo(ctx, -4, 0, 14, 12, outline, .56);
+    brush(ctx, -5, 0, 38, 9, outline);
+    halo(ctx, -6, 0, 23, 15, outline, .63);
+    ctx.rotate((height - 7) * .038);
   }
-  ctx.rotate(height * .042);
-  ctx.scale(1.21, 1.21);
-  polygon(ctx, [-10,-3, -5,-9, 5,-8, 11,0, 5,8, -5,8], INK, INK, 5.7);
-  polygon(ctx, [-10,-3, -5,-9, 5,-8, 11,0, 5,8, -5,8], '#283142', outline, 2.8);
-  polygon(ctx, [-8,-3, -5,-8, 5,-7, 8,-1, 0,3], '#879f9d');
-  polygon(ctx, [-6,-4, -4,-8, 4,-7, -1,-3], '#fffad6');
-  polygon(ctx, [0,3, 8,-1, 4,6, -4,7], '#5e7580');
+  polygon(ctx, pebble, '#293845', INK, marked ? 6 : 3.3);
+  polygon(ctx, glint, '#acbdbe');
+  polygon(ctx, facet, '#687d85');
+  polygon(ctx, chip, '#4b5763');
+  polygon(ctx, seam, '#fff1cc');
+  if (marked) polygon(ctx, pebble, null, outline, 2.8);
+  else fleck(ctx, -9, 3, 5, 5, .46, outline);
 }
 
 // Give a scale a bright leading edge and a single team-coloured notch.
@@ -231,7 +237,7 @@ export function drawShot(ctx, a, view, height = projectileHeight(a)) {
     strokeDanger(ctx, view);
   }
   if (a.ownerIdx === STONE_SOURCE || style === 'arrow') {
-    if (a.ownerIdx === STONE_SOURCE) drawStone(ctx, a.empowered && !marked ? '#ffe484' : outline, height, view.crowded || view.reduced);
+    if (a.ownerIdx === STONE_SOURCE) drawStone(ctx, a.empowered && !marked ? '#ffe484' : outline, height, view.crowded || view.reduced, marked);
     else flyingScale(ctx, hostile, outline, view.crowded || view.reduced, view);
     ctx.restore();
     return;

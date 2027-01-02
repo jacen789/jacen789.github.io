@@ -20,7 +20,7 @@ import { stagePebble } from './strikes.js';
 import { drawBuildingShadow } from './sprites.js';
 import { stageWildStrike } from './wild-strike.js';
 import { canWindUp, drawWildWarning, raisedRim } from './wild-warning.js';
-import { drawShellImpact, drawMinion, drawMinionShadow } from './minions.js';
+import { drawMinionImpact, drawMinion, drawMinionShadow } from './minions.js';
 import { clipGround, ridgeCover } from './terrain-cover.js';
 
 // A creature samples movement once. The ground receives its shadow
@@ -183,7 +183,7 @@ export function drawBattlefield(ctx, w, view) {
   for (const camp of strikes) if (raisedRim(camp, view)) drawWildWarning(ctx, camp, view, true);
   if (contact) drawFieldCues(ctx, w.vfxArcs, view, true);
   for (const unit of w.minions || []) {
-    if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawShellImpact(ctx, unit, view);
+    if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawMinionImpact(ctx, unit, view);
   }
   for (const s of w.structures) {
     if (s.destroyed || !inView(s.x, s.y, 480)) continue;

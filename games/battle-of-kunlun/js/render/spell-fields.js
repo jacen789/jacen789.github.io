@@ -1,5 +1,6 @@
 // Persistent ground changes paint first, then strike warnings, then bodies.
 // Overlapping stepping stones and waves share one edge, including on a guest.
+import { FISH_WAKE } from '../core/lanes.js';
 import { WILD_IMPACT_SECONDS } from '../core/wild-strike.js';
 import { valleyWind } from '../core/river-weather.js';
 import { AIR } from '../core/world-reactions.js';
@@ -251,7 +252,7 @@ function paintTile(ctx, group, index, view) {
   ctx.save();
   // The footing changes on contact. Only the inner details settle as
   // the thrown earth and spray fall. Never animate the playable edge.
-  if (!view.reduced && (z.artId === 'earth_boar' || z.artId === 'flood_ape')) {
+  if (!view.reduced && (z.artId === 'earth_boar' || z.artId === 'flood_ape' || z.artId === FISH_WAKE.id)) {
     const age = z.maxLife - z.life;
     if (age < WILD_IMPACT_SECONDS) {
       const settle = ease(age / WILD_IMPACT_SECONDS);

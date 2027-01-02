@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { artRevision, sheetReady, SpriteSheet } from '../js/render/sprite-sheet.js';
 import { drawBeast, drawFigure, prepareFigures, releaseFigures, terrainSheet } from '../js/render/sprites.js';
 
-const url = new URL('../art/five-tails.webp?v=196', import.meta.url);
+const url = new URL('../art/five-tails.webp?v=333', import.meta.url);
 
 // Before the service worker takes control these are regular HTTP cache
 // keys. A separate release number on a preview downloads the whole atlas again.
@@ -87,7 +87,12 @@ test('the lobby requests only portraits and each battlefield sheet loads on firs
     lineTo() {}, closePath() {}, fill() {}, stroke() {} };
   scene.terrainSheet();
   scene.drawSmallFigure({}, { row: 0, pose: 0 });
-  scene.drawSmallFigure({}, { row: 60, pose: 0 });
+  const wingfish = scene.smallFrame(10, 0, 0);
+  const heluo = scene.wildFrame(10, 0, 0, null);
+  assert.equal(wingfish.row, heluo.row);
+  assert.ok(!wingfish.shoal && heluo.shoal);
+  scene.drawSmallFigure({}, wingfish);
+  scene.drawSmallFigure({}, heluo);
   scene.drawFigure(ctx, 'overlord', 0, 0);
   scene.drawFigure(ctx, 'tyrant', 0, 0);
   assert.ok(!paths().includes(routine));
@@ -413,8 +418,8 @@ test('fresh camp atlases decode compressed bytes once while previously displayed
   load(scene);
   load(scene);
   await settle();
-  assert.deepEqual(jobs, [['shrines.webp', 960, 2320], ['wild-habits.webp', 1280, 1800]]);
-  for (const [key, initiatorType] of [['shrines.webp?v=196', 'css'], ['wild-habits.webp?v=220', 'img']]) {
+  assert.deepEqual(jobs, [['shrines.webp', 960, 2720], ['wild-habits.webp', 1280, 1800]]);
+  for (const [key, initiatorType] of [['shrines.webp?v=333', 'css'], ['wild-habits.webp?v=333', 'img']]) {
     seen.set(new URL('../art/' + key, import.meta.url).href, { initiatorType });
   }
   const warm = await import('../js/render/sprites.js?from-guide');

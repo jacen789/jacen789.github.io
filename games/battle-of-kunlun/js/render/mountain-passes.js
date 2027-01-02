@@ -5,7 +5,8 @@ import { hashCoords } from '../../../../shared/rng.js';
 import { polygon } from './space.js';
 
 // Same projected camera, crop origin and rounding as the Blender ground.
-// Keep the two states in one sheet; only visible outcrops get a blit.
+// The complete ridge already lives in the valley. Only stamp the cuts.
+// After a repair the next terrain pass restores the exact original face.
 const PHOTO = 416;
 const span = WORLD_W + 2 * VALLEY_MARGIN;
 const pixelX = span / 4096, pixelY = span / 3523;
@@ -48,12 +49,11 @@ export function drawPasses(ctx, world, view, atlas) {
     const open = !!(mask & bit);
     if (changed & bit) motion.times[slot] = time;
     if (!inView(x, y, 342)) continue;
-    if (atlas) {
+    if (open && atlas) {
       const tile = tiles[slot];
-      const index = slot + (open ? 8 : 0);
-      ctx.drawImage(atlas, index % 4 * PHOTO, (index >> 2) * PHOTO, PHOTO, PHOTO,
+      ctx.drawImage(atlas, slot % 4 * PHOTO, (slot >> 2) * PHOTO, PHOTO, PHOTO,
         tile.x, tile.y, PHOTO * pixelX, PHOTO * pixelY);
-    } else if (!open) {
+    } else if (!open && view.survey) {
       // A low-bandwidth connection can still identify the active face.
       ctx.save();
       ctx.translate(x, y);

@@ -23,6 +23,7 @@ import { createMech } from '../js/engine/unit.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
+import { drawPasses } from '../js/render/mountain-passes.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 
 const beast = skill => HERO_ROSTER.findIndex(h => h.skill === skill);
@@ -38,6 +39,29 @@ function ridge(skill = 'pulse', team = 0) {
   }
   return { w, pass, pilot: w.getLocalMech(), cast };
 }
+
+test('only an open, on-screen pass needs a stamp and repair reveals the original face', () => {
+  const marks = [], atlas = { width: 1664, height: 832 };
+  const ctx = { drawImage: (...args) => marks.push(args) };
+  const view = { inView: () => true, reduced: true, survey: false, passMotion: { times: [] } };
+  const world = { openPasses: 0 };
+  drawPasses(ctx, world, view, atlas);
+  assert.equal(marks.length, 0);
+  for (const pass of MOUNTAIN_PASSES) {
+    world.openPasses = pass.bit;
+    view.inView = () => false;
+    drawPasses(ctx, world, view, atlas);
+    assert.equal(marks.length, 0);
+    view.inView = () => true;
+    drawPasses(ctx, world, view, atlas);
+    assert.equal(marks.length, 1);
+    assert.deepEqual(marks.pop().slice(0, 5),
+      [atlas, pass.slot % 4 * 416, Math.floor(pass.slot / 4) * 416, 416, 416]);
+    world.openPasses = 0;
+    drawPasses(ctx, world, view, atlas);
+    assert.equal(marks.length, 0);
+  }
+});
 
 test('a charged hoof opens only its own lip, in both views, and a late stone closes it again', () => {
   for (const team of [0, 1]) {

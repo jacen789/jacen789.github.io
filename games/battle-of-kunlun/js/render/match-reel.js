@@ -73,14 +73,25 @@ function paletteCode(palette, value) {
   return palette.length < 192 ? palette.push(value) - 1 : missing;
 }
 
+// A visible attack occupies the spare nine bits of the marching word.
+// 32 headings and 15 steps of reach reproduce its pose and contact,
+// without following a victim or spending another slot in every frame.
+function marchWord(u) {
+  const flash = Math.max(0, Math.min(31, Math.round(u.flash * 100)));
+  const word = u.team | (u.ranged ? 2 : 0) | (flash << 2);
+  if (!flash || !Number.isFinite(u.hitX) || !Number.isFinite(u.hitY)) return word;
+  const dx = u.hitX - u.x, dy = u.hitY - u.y;
+  const heading = Math.round(Math.atan2(dy, dx) * 16 / Math.PI) & 31;
+  const steps = clamp(Math.round(Math.hypot(dx, dy) / (u.ranged ? 20 : 6)), 1, 15);
+  return word | (heading << 7) | (steps << 12);
+}
+
 function quantize(u, column, index, palette) {
   const { name, scale } = column;
   let value = u[name];
   switch (name) {
     case 'beast': return beastKey(u);
-    // Pack team and unit class under the centisecond flash timer.
-    // The saved words pay for both teams' rivers and dives.
-    case 'march': return u.team | (u.ranged ? 2 : 0) | (Math.round(u.flash * 100) << 2);
+    case 'march': return marchWord(u);
     case 'shot': return Math.max(0, paletteCode(palette, u.aaHero) + 1) |
       (u.empowered ? HEAVY : 0) | (u.ownerIdx === STONE_SOURCE ? STONE : 0);
     case 'swing': return Math.max(0, paletteCode(palette, u.style) + 1) |
@@ -425,7 +436,14 @@ function readUnits(scene, section, frame, next, ratio) {
       u.kind = 'minion';
       u.ranged = !!(u.march & 2);
       u.team = u.march & 1;
-      u.flash = Math.max(0, (u.march >> 2) / 100 - age);
+      u.flash = Math.max(0, ((u.march >> 2) & 31) / 100 - age);
+      const steps = (u.march >> 12) & 15;
+      if (steps && u.flash > 0) {
+        const angle = ((u.march >> 7) & 31) * Math.PI / 16;
+        const distance = steps * (u.ranged ? 20 : 6);
+        u.hitX = u.x + Math.cos(angle) * distance;
+        u.hitY = u.y + Math.sin(angle) * distance;
+      } else u.hitX = u.hitY = undefined;
       u.r = u.ranged ? 15 : 19;
     }
     list.push(u);

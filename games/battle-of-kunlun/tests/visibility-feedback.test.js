@@ -322,6 +322,19 @@ test('small-screen camp, jade and fang labels reserve their displayed size, even
   }
 });
 
+test('a burst of changing damage and healing never measures digits, labels still use real metrics', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const view = { inView: () => true, textScale: 1.45, cssScale: .44, bars: [] };
+  const measured = [];
+  ctx.measureText = text => { measured.push(text); return { width: 64 }; };
+  for (const text of ['-1', '-15', '-109', '+9', '+55', '回气+5']) {
+    drawPopups(ctx, [{ x: 50, y: 65, text, channel: text[0] === '-' ? 'taken' : 'heal',
+      life: .7, maxLife: 1, scale: text.length > 3 ? 1.24 : 1 }], view);
+  }
+  assert.deepEqual(measured, ['回气+5']);
+  assert.deepEqual(fillTextCalls.map(call => call.txt), ['-1', '-15', '-109', '+9', '+55', '回气+5']);
+});
+
 test('damage numbers give up their spot to health bars and still fit when the camera pulls back', () => {
   const { ctx, fillTextCalls } = createFakeCtx();
   const view = { inView: () => true, textScale: 1.45, cssScale: .28, bars: [] };

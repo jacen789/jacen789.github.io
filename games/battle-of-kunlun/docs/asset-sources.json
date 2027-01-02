@@ -10,131 +10,140 @@
     "source": "原创山石树木模型与八道开口的可见深度。使用同一相机在局部地表上投影。",
     "review": "核对原始网格、两种山墙状态与发布数据摘要",
     "files": {
-      "games/battle-of-kunlun/art/relief.json": "42e6160290e7b409cfe597db2a90ed80db97a6f5d1288e0f3aec8ac96490b982"
+      "games/battle-of-kunlun/art/relief.json": "009ab732fb65ca402fb5f0577fe6d2cf4dc6a68ebd123480c569f9457499b907"
     },
     "reference": {
-      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     }
   },
   "kunlun-valley-models": {
-    "source": "山谷、建筑及神兽动作 · Blender 工程包中交付的渲染图",
-    "review": "已核对导出图字节，保留工程和创作记录",
+    "source": "原创 Blender 神兽的平移、出招、转身与背光投影，包括共享的首帧图集。",
+    "review": "二十套重新出图，核对同姿态、动作边距及导出图摘要。",
     "reference": {
-      "kunlun-valley-models.zip": "d61e0d8c27c7257437f667b14fffce665bd0f2345d91718f0cc8a717c01cae46"
+      "kunlun-valley-models.zip": "d61e0d8c27c7257437f667b14fffce665bd0f2345d91718f0cc8a717c01cae46",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/coil-leopard.webp": "c5c09e1222b6cd8a6ce8f67960225c1d0a1322347496ac19b310aa41a9b4ffaa",
-      "games/battle-of-kunlun/art/dancing-sun.webp": "dd48ab10a087e2214ee08407c6ef021a9aae3d62378245416880449155f28710",
-      "games/battle-of-kunlun/art/fire-crane.webp": "a5ffaf4295bb1e11f86454d67b17cfdf8101640e4154940f07ad750fc82cbd06",
-      "games/battle-of-kunlun/art/five-tails.webp": "cf3eb3172c3c960cccd1a21e706bed1bb0d255538531992ce184acdca115a1d9",
-      "games/battle-of-kunlun/art/flood-stag.webp": "692983cd8bedfb7c99508f4a2304f79af62f13ea48047c31aee644d07908ae38",
-      "games/battle-of-kunlun/art/flying-fish.webp": "9b4506a1bc8660457f9952f381fc8bec229eb4503b0e6985d66950e1271ad101",
-      "games/battle-of-kunlun/art/gate-tiger.webp": "82854aa6467bc5b138dd0704efcf2c562c95a69d1829e38d0bb2f9a8fe70011e",
-      "games/battle-of-kunlun/art/horned-eagle.webp": "7a0395a450f5ccfda05bc19e3ffd6a9ca05c59a113f533bce6e4936f12804529",
-      "games/battle-of-kunlun/art/horned-fox.webp": "3bc5933ddf5998dcfece9e447c7d3fb4874990e6acba82c2b8a1443a918cc179",
-      "games/battle-of-kunlun/art/nine-heads.webp": "0d2d0ac3c03d59843a7a291efaa6f9e875de4b4fb04222d3aac52fb6b5045c9a",
-      "games/battle-of-kunlun/art/nine-tails.webp": "1b45d97cdf291e726f448c59910d46a778894f12e155b38fd53a25e0ab28c98e",
-      "games/battle-of-kunlun/art/quill-boar.webp": "aa651a17596cb8ab49e6d32ff1336649aba8f83dc98ae0c57829c7fa6470186f",
-      "games/battle-of-kunlun/art/rain-dragon.webp": "dda8172c7330d813cf17a7008b9a5e1708c5b9e1bdda7ba3ef91d87cbb4add27",
-      "games/battle-of-kunlun/art/scarlet-bird.webp": "ed77444ea9f625543fa69e46c8f342da0ecf0fb870e8e78c41ee379581dad0e3",
-      "games/battle-of-kunlun/art/shield-turtle.webp": "b106c7e91490b39405569c7c2f6c27551829f2ca553c0f32a3c92501fb5a51e2",
-      "games/battle-of-kunlun/art/spirits.webp": "4d940baeb69f373ec796e078263125b60b5d1b245ea7038fffc417d334e6b392",
-      "games/battle-of-kunlun/art/stone-crow.webp": "dfbe2fe9c575e105a98dedc5fad8c347f391dfff002064e027ea535f602130b0",
-      "games/battle-of-kunlun/art/striped-horse.webp": "9ae1184f88c3e9c5111d4cfd5d254f19a345e1a4e680c2c126c505e4c22bd2ed",
-      "games/battle-of-kunlun/art/thunder-bull.webp": "613b00cd2abb6d5bbee91d4b22db1c78ee77198a1907ba2e09cab58204839d0e",
-      "games/battle-of-kunlun/art/tiger-horse.webp": "0a08b44821f1bc51b43d1bbc42f25a6471fb7e3e69a7621ba55774922a210ce1",
-      "games/battle-of-kunlun/art/turns/coil-leopard.webp": "502748dda4ccabc19372ee3f5c3c06d5b60800a4424d29b3102e704d597549b4",
-      "games/battle-of-kunlun/art/turns/dancing-sun.webp": "1975d0638dd4ae5fcba487c0ff3402583571d028f8a5c650a3065898ba3d6b0c",
-      "games/battle-of-kunlun/art/turns/fire-crane.webp": "a783ce0b213f5d26c308ed391b01215ce058b42246fc2c68a20d1e77eb336557",
-      "games/battle-of-kunlun/art/turns/five-tails.webp": "98dd1c4cb1a9cdaed5061235c9524a206dbfd703f59451172aeb832d79b34e18",
-      "games/battle-of-kunlun/art/turns/flood-stag.webp": "fb0e138a7e0a394756d6d1ce047817a4e3c23e26d40796e373c2fdee58a32d21",
-      "games/battle-of-kunlun/art/turns/flying-fish.webp": "bc509c128db995bf3036ebf5fe08a004958d782b88f7419f7db854d7bb7b3a7d",
-      "games/battle-of-kunlun/art/turns/gate-tiger.webp": "ca6af7fe35b372c91aa575f7d8060543f29fb7b302b8053653bf2970b8b05247",
-      "games/battle-of-kunlun/art/turns/horned-eagle.webp": "2e1060f511e1bb29b0edb4cb626e4fe760170358845bb106f372d7237458a024",
-      "games/battle-of-kunlun/art/turns/horned-fox.webp": "2e12d1c5cec081db1cf56d01feac62df3390afec72198df438114deda3cba01e",
-      "games/battle-of-kunlun/art/turns/nine-heads.webp": "cade9f2fa8ca256df17dd3b37361e7002b6cba43cc723ba14335630846fe8c59",
-      "games/battle-of-kunlun/art/turns/nine-tails.webp": "8425d3d6c540b5c7b9e5368c639dbe6528fd6a1cb150dc7e3aa268018ddd7b06",
-      "games/battle-of-kunlun/art/turns/quill-boar.webp": "9f172c2acc2d2e15299e33b939f2e6b7c9337047a96b2dc89ba7a0bdbb545f43",
-      "games/battle-of-kunlun/art/turns/rain-dragon.webp": "222438459567ad42dbe37a62e38f16d47344cb771cc2f83b73497e037f0d9a8c",
-      "games/battle-of-kunlun/art/turns/scarlet-bird.webp": "19576f209b360253410ebc7246200530381e96f7c57169828cf80fb97c2e4edb",
-      "games/battle-of-kunlun/art/turns/shield-turtle.webp": "2f64e98c689e416cb4b155a8d3969b58fca89de93e221eeca20d334d4c4df029",
-      "games/battle-of-kunlun/art/turns/stone-crow.webp": "c9d46d791fd10f7d09a1bb5dffdacca682b9c26603ce49583b70ef1a931c28fd",
-      "games/battle-of-kunlun/art/turns/striped-horse.webp": "a7468012ceb7f3f6a06076446df35060dee64e019c84472eda66daa11d96292d",
-      "games/battle-of-kunlun/art/turns/thunder-bull.webp": "cbae753a27fbf20db21cb0f1623fe52a5f82426eb3377e9ccbc8fed53c195950",
-      "games/battle-of-kunlun/art/turns/tiger-horse.webp": "5c06065a56eef9991c6ea844d2db47d81c301d1e290ab7efaa9166f6f14ac779",
-      "games/battle-of-kunlun/art/turns/twin-serpent.webp": "783b221157dbeb4b0b840cbef12ab66385829a73fba5f3afee1f635dba56c8d6",
-      "games/battle-of-kunlun/art/twin-serpent.webp": "567654b75cf37714ee4eaa813c4dec4bcc7903189495f0603d19cbe89852c947"
+      "games/battle-of-kunlun/art/coil-leopard.webp": "676c04ed686d69390b5091c3d9dce4f45db307b9a546b0f6ff72b918e84d3eac",
+      "games/battle-of-kunlun/art/dancing-sun.webp": "104da653856ef4506e47a745ea5a9bd6f09a752d7338903ef922ddf230866511",
+      "games/battle-of-kunlun/art/fire-crane.webp": "60d8b53c3fa64704fff6f52913b3eb304f4348194e0683b2ea74d2348c76595a",
+      "games/battle-of-kunlun/art/five-tails.webp": "f87737d7aeca61c65674abdba06dae766a77c8f92c1aaa1198b79f3e7c7ec50c",
+      "games/battle-of-kunlun/art/flood-stag.webp": "ff544b69f0d6594653c77b5c143359da083901e35ada73a082d4a22a3000f1c2",
+      "games/battle-of-kunlun/art/flying-fish.webp": "e76267b8a0300e5d344e5ae87784736b59953e1d8418c54a197c072edc46a1b2",
+      "games/battle-of-kunlun/art/gate-tiger.webp": "3e797591ccaa6b00de0f7c3ce817251513e70b2adc75810429615f5a1de1b880",
+      "games/battle-of-kunlun/art/horned-eagle.webp": "afabd1680eae8114a3523ebc7c7183ce9b6a66aa54f1e54cf6e6e7636c3030af",
+      "games/battle-of-kunlun/art/horned-fox.webp": "2035cb25fc876376a7c2a225c80f1285eaadb7d9352307f78e658e5d409b41aa",
+      "games/battle-of-kunlun/art/nine-heads.webp": "0bf34532d1f244b46165077065b9e203d891c6f3488473e55bd9d685fa759f6f",
+      "games/battle-of-kunlun/art/nine-tails.webp": "6ffc31ce330eb31ba1a74f32cefe353ca00b9ce0f17e529269cfc71bb1fc22d4",
+      "games/battle-of-kunlun/art/quill-boar.webp": "e40a50e9a46403701dfeefeb3bee9e8939e30ee0ea291aa75d6e2ddecdb2f161",
+      "games/battle-of-kunlun/art/rain-dragon.webp": "e08204a79d936fcfda8187b9292936878f90b3602064d3d131dbe611e68ee86d",
+      "games/battle-of-kunlun/art/scarlet-bird.webp": "ab69c5558874e8d92c8a685041d0540b705f18b56d4bd5ed3214a7ec51f8a59e",
+      "games/battle-of-kunlun/art/shield-turtle.webp": "b95023513f85543a6fcb9c2839969352a8f2953c5ceeaea438e03eed22e9046a",
+      "games/battle-of-kunlun/art/spirits.webp": "0514400d6a96a1302daf336f0aa1e6873afb16b09a89e8cadc465950bc242d39",
+      "games/battle-of-kunlun/art/stone-crow.webp": "e046d8a227e47b0b274c2d75f63736cc0868345e7457d3c6a2298d97a004004d",
+      "games/battle-of-kunlun/art/striped-horse.webp": "5290b85053649ace60b83550287e5ea0a7e787fb7a770a0123694263a8b7b7cb",
+      "games/battle-of-kunlun/art/thunder-bull.webp": "7b13840c8038f629a8383fe8c1793f1d4141b86e30fc3d66c9987c18847c7775",
+      "games/battle-of-kunlun/art/tiger-horse.webp": "1cb1d04f7dc0f6103cad542de88700c358081f6fdb90010dac87e46e9d4c4012",
+      "games/battle-of-kunlun/art/turns/coil-leopard.webp": "ebb3761df09015ca2c118bd141a4c04c792d2b620d02dce7bb67d57e33315add",
+      "games/battle-of-kunlun/art/turns/dancing-sun.webp": "4bf222f8e9b43112c78df63ca9b7a614636bc9fd4a3cbba65359d88cc51b6437",
+      "games/battle-of-kunlun/art/turns/fire-crane.webp": "0ae79bf2f90a78e627de0510b9fa7385204997c50b7d0f71e3b5d606003be613",
+      "games/battle-of-kunlun/art/turns/five-tails.webp": "a348b35914d3a3acec2c82f23a60b49f2bb8cd5b064b77fa2f57228033d4d2fb",
+      "games/battle-of-kunlun/art/turns/flood-stag.webp": "26557df67dd58ad1f998755165b44776e268fcfbfdd6dd5ee37295f5151f2f28",
+      "games/battle-of-kunlun/art/turns/flying-fish.webp": "38647a30739e8aebaedfb3f410128ed3b5cef7790c01244570017d5ee6d3af5b",
+      "games/battle-of-kunlun/art/turns/gate-tiger.webp": "8a08d33f62d69c5814ade641ccaf835c80a3e3e23525dfce85fb9a497ecef866",
+      "games/battle-of-kunlun/art/turns/horned-eagle.webp": "01b061c01223e1aa7ee37951cc8a2c020324c44b54d9a4a2ee17d5253796d894",
+      "games/battle-of-kunlun/art/turns/horned-fox.webp": "863b2090ae54c4040fd32c362a0262e7aa9d12035c1e35ae84fc3409e953a81f",
+      "games/battle-of-kunlun/art/turns/nine-heads.webp": "ac8db5c71c361757919dbb2746fd858a2e4c2764cc46c9dc575c3489cdcdd726",
+      "games/battle-of-kunlun/art/turns/nine-tails.webp": "88e04c4ab8bafbc8569d1b6230cc98ae7339bac8fdb208026bf7899bb89bc1d9",
+      "games/battle-of-kunlun/art/turns/quill-boar.webp": "e38ba6a598fa2f86776e1b9b0558676478f91d55158e5936b19d391a6a39d34f",
+      "games/battle-of-kunlun/art/turns/rain-dragon.webp": "3067cc52123ab384cdbc2fca9e67e430911137aaebbbf7adbdc12b933497ac20",
+      "games/battle-of-kunlun/art/turns/scarlet-bird.webp": "527c54cda2e7788c81b7b0f7fe4b209c6419b442bcb6878fd63f8b92ef5729fb",
+      "games/battle-of-kunlun/art/turns/shield-turtle.webp": "23ee4b3542f70bce8d8f28750a5e2166be52f92d0b19d84786cf3dba02610e64",
+      "games/battle-of-kunlun/art/turns/stone-crow.webp": "9c104c3e28fc4a1311c0a86e6c71ba1937a7597fa8c90aec0975fddde01b8b5c",
+      "games/battle-of-kunlun/art/turns/striped-horse.webp": "5e1d6b5da09edda12350356e73c70f789fdd26a0de8f0096b106bd042724f6e9",
+      "games/battle-of-kunlun/art/turns/thunder-bull.webp": "e2fcc1164f023daefb96b56dda54d50bdff0c311a35417754aa086d3d178ec22",
+      "games/battle-of-kunlun/art/turns/tiger-horse.webp": "4e56c19e47488b0bebbbc9448c962ba108b8c5a4c2e466d77e18910cbf5b29ab",
+      "games/battle-of-kunlun/art/turns/twin-serpent.webp": "ea160d9c1d0bc2d1278e346cd16d34cce4b2756f0e2bcf3f9ebf7412eb7371dd",
+      "games/battle-of-kunlun/art/twin-serpent.webp": "1d45a3d20a989750121fbdf7db8ff8932f7cc1ab1f14377d9b9aa45fbf7207e0"
     }
   },
   "kunlun-wild-families": {
-    "source": "群居营地与姿态投影 · Blender 工程包中交付的渲染图",
-    "review": "已核对导出图字节，保留工程和创作记录",
+    "source": "群居营地及蛫、蠃鱼、举父的双阵营战斗姿态 · 本作 Blender 模型与动作脚本",
+    "review": "核对十二类形体的五个朝向、六个姿态、足点和图鉴取格，蠃鱼的原典与演绎分列在原创性说明。",
     "reference": {
-      "kunlun-wild-families.zip": "47072a0f259ffcb63b1d8f6221aed8838cdd91104df62d10b82f81ab508e5494"
+      "kunlun-wild-families.zip": "47072a0f259ffcb63b1d8f6221aed8838cdd91104df62d10b82f81ab508e5494",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/shrines.webp": "3d78c2bf9c194d5f4b6a5e8ee86f2cc5b6db369b12ad90a157cf6e9469a5b0dd"
+      "games/battle-of-kunlun/art/shrines.webp": "6612c849760dbdebf7f24ec50a2fb74f1c265dd0b494a0cebce73e67fe2d75aa"
     }
   },
   "kunlun-wild-habits": {
     "source": "灌灌、狌狌、幼鸟、幼猿、长右与狸力的作息动作及投影 · 自制 Blender 工程与生成脚本",
     "review": "五个朝向各八姿态与两套投影，已从工程重新渲染并核对发布文件字节",
     "reference": {
-      "kunlun-wild-habits.zip": "6f249a1a84f6e058a36ede6d8b0ce06a80ad5480a8d48c3d145786e0513ed3f2"
+      "kunlun-wild-habits.zip": "6f249a1a84f6e058a36ede6d8b0ce06a80ad5480a8d48c3d145786e0513ed3f2",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/wild-habits.webp": "31d347a96fde17ba827d7a08bfa4f03b3426072f031738c1c6f07d704238b3e1"
+      "games/battle-of-kunlun/art/wild-habits.webp": "81423c4399e80e570313f979a4bccad51573f5022d4bfb1fd2e6f9a279131f16"
     }
   },
   "kunlun-guardians": {
     "source": "烛龙与穷奇的巡守、攻击、瞑目和伏眠动作及投影 · 自制 Blender 工程与生成脚本",
     "review": "九个朝向各十二姿态与两套投影，已重新渲染并核对两份发布文件字节",
     "reference": {
-      "kunlun-guardians.zip": "9c753dc79dfc3d9b4a1b58217921813fe7bea97d5decaeda06fd3a383360b0cb"
+      "kunlun-guardians.zip": "9c753dc79dfc3d9b4a1b58217921813fe7bea97d5decaeda06fd3a383360b0cb",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/torch-dragon.webp": "f685c0162e74c9f891052ec53ce0a787d7dd52e8db43624868bb33b61b3f4604",
-      "games/battle-of-kunlun/art/winged-tiger.webp": "31a8c3a388a1f062cf144bfdeb927f707db02a74f30ce731a65ecb6162b48dcf"
+      "games/battle-of-kunlun/art/torch-dragon.webp": "d53e29c9ac5fddb7c220ba04316b4d8f4ea2622cadaa1e731a2ada60f35396e5",
+      "games/battle-of-kunlun/art/winged-tiger.webp": "7c73de889246033a8943cb88ae9e9d10b27b27ea1e28b275d5a1c72390310c33"
     }
   },
   "kunlun-heluo": {
     "source": "何罗鱼游姿、衔果、蓄势与双向投影 · 原创 Blender 程序建模与光照渲染",
     "review": "已核对导出图字节，保留工程和创作记录",
     "reference": {
-      "kunlun-heluo-forage.zip": "5fefd9279eae4c7eb589358b67b3aec72de0a0604ea5488b75d7d8faef63b796"
+      "kunlun-heluo-forage.zip": "5fefd9279eae4c7eb589358b67b3aec72de0a0604ea5488b75d7d8faef63b796",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/heluo.webp": "eb1e0a3caf4aafc3c43a1df8d8d4b1e9af86b010ae3924fddb19347316307a07"
+      "games/battle-of-kunlun/art/heluo.webp": "1d1476a011ea03dd0a15f919e9a58921f07faaf496a29bb25df9eb34b66b3c34"
     }
   },
   "kunlun-headwater": {
     "source": "河湾双向枯水与涨水地势 · 原创 Blender 程序建模与日照渲染",
     "review": "已核对采样与导出图，保留地形剖面、脚本和可复现工程",
     "reference": {
-      "kunlun-headwater.zip": "8bc520211c13f752ccf4f26b5b62ea0535c57a1996ebc471bee9a99ea0654cde"
+      "kunlun-headwater.zip": "8bc520211c13f752ccf4f26b5b62ea0535c57a1996ebc471bee9a99ea0654cde",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/headwater.webp": "9a107ccf145dce8febd0db1bbe1aefc684694c1dbba61444756a5325871c48ed"
+      "games/battle-of-kunlun/art/headwater.webp": "fc57de2542ab52c7a0283e0c8dd3ae691df903ba0c73367b6bea9433059e8534"
     }
   },
   "kunlun-stone-ford": {
     "source": "双向石梁及水下暗礁 · 原创 Blender 程序建模与日照渲染",
     "review": "已核对采样与导出图，保留地形剖面、脚本和可复现工程",
     "reference": {
-      "kunlun-stone-ford.zip": "615a6e2b274d60886ae761a7c45a935f646329b98ea82098bfdc9e0386a2e0f0"
+      "kunlun-stone-ford.zip": "615a6e2b274d60886ae761a7c45a935f646329b98ea82098bfdc9e0386a2e0f0",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/stone-ford.webp": "725626457c5485cf7348aa21398a2cfbcf86355e9e9fb03dee543460503a9a91"
+      "games/battle-of-kunlun/art/stone-ford.webp": "ceed011256ae8e445c326d520280d15833a367e4cfd3b50488b348083a96b7c2"
     }
   },
   "map-reduction": {
-    "source": "地图预览 · 来自战场谷地",
-    "review": "已对照构图，保留缩放与压缩记录",
+    "source": "门户地图从游戏谷地俯视图缩放输出。",
+    "review": "核对投影、构图与导出摘要。",
     "reference": {
-      "art/valley.webp": "73ac45dbf58e6b03f97668834c7680e50f7b70917af039807171e095256552ab"
+      "art/valley.webp": "4a64df9e467351f7cc3004a9787210021ae1a431ca5e7e5355c8aa6ca3b9f9a0",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "portal/images/valley.webp": "db7738d84bf4a340357ea8a5a25a1d10d8936e2fd492968bdd46032623267eec"
+      "portal/images/valley.webp": "055d318f63b0858522c7c9c2bde3cadef75fe7bfbaa7d709e937f302e516c98e"
     }
   },
   "portrait-art": {
@@ -203,28 +212,29 @@
     "source": "本作 Web Audio 混音、原有合成器、音效调度和声部管理。",
     "review": "核对项目源码与发布授权。旧设备音色与战术信号均由本作合成器生成。剧场低通、分段混音与声像控制沿用已登记音轨。跟兽时地形音效受本队视野约束。命中、补兵、助疗与破门提示复用本作合成器及既有山谷拟音。",
     "files": {
-      "games/battle-of-kunlun/js/audio/sound-engine.js": "ba477a2b954a9c7dabc01aca72a3e02cf1cc5d1aba08145ac26b9ca88b6d0b56",
+      "games/battle-of-kunlun/js/audio/sound-engine.js": "42ed851c56b344a4c2ae7a0acd9df1a881c0909e6f8933c8bb48c3e3a847bfc8",
       "shared/synth.js": "10faad8394ceeed956b7e813002d80301092ca9d060094a899092efad3ff4908",
       "games/battle-of-kunlun/js/audio/valley-recordings.js": "dd31e2ef7634a8367c4ee7873ba7744ab1c6844eeba5b086bab869b126e0e4f0"
     }
   },
   "field-sound": {
     "source": "按水面、振动、碎石、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。程序合成与混音代码为自有，风、雷和踏雪拟音另列。",
-    "review": "木禾受击只改变已有音轨的混音。导播听镜头中心，跟兽听神兽所在处。水声随高度差和水位改变，背风面收弱谷风。雨声、鸟鸣按当地雨量混合，虫鸟声只取可见长势。核对发布授权，未增加外部声源。",
+    "review": "木禾受击只改变已有音轨的混音。导播听镜头中心，跟兽听神兽所在处。水声随高度差和水位改变，背风面收弱谷风。雨声、鸟鸣按当地雨量混合，虫鸟声只取可见长势。核对发布授权，未增加外部声源。举父水漂借用本作已有落水切片，按可见落点和距离播放。",
     "files": {
       "games/battle-of-kunlun/js/audio/field-samples.js": "4bc0e66ec155444bd7e1cdf2b3d1c12532bf304745eb4c815131a60b09f526b6",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "30d4ac24a32a7821f62c8c5fbbc9a780cbb3cc3a0ef84267ca33c8515bf230b3"
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "c747599766454d1f51276bce213b1cff460b105faff9c2a571fb23ab6dcfc57a"
     }
   },
   "kunlun-regions": {
-    "source": "原创 Blender 地形、阶地与河床，含崖道、招摇林径、石脉、林冠、祭山遗迹与扶桑。延续本作山谷建模工程。",
-    "review": "保留三维脚本、输入地图、实际导出和前景遮挡投影。镜头与碰撞使用同一套世界坐标。",
+    "source": "本作谷地、层岩、山林、河床、苇岸及人行道，经 Blender 正交投影。",
+    "review": "共用地图采样和两态渲染，核对石坡、完整山口与开口、林冠和岸线。",
     "reference": {
       "kunlun-regions.zip": "c9e6e4a70f019ddce34f3953cf39f242af0a4177f0c04e0ce58a73a7923c65d0",
-      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/valley.webp": "73ac45dbf58e6b03f97668834c7680e50f7b70917af039807171e095256552ab"
+      "games/battle-of-kunlun/art/valley.webp": "4a64df9e467351f7cc3004a9787210021ae1a431ca5e7e5355c8aa6ca3b9f9a0"
     }
   },
   "mountain-recordings": {
@@ -238,46 +248,50 @@
     }
   },
   "kunlun-gates": {
-    "source": "本作自建 Blender 开明门、开明兽、木禾、遗址与投影。三种城门和两队木禾采用独立模型，沿用本作兵线与野兽投影脚本。",
-    "review": "使用 Blender 4.3.2 重建两张图集并逐字节比对。检查投影边界与兵线、兽群的透明通道，保留工程和脚本。",
+    "source": "原创三阶开明门、开明兽、木禾、遗址与行兽投影。",
+    "review": "从 Blender 4.3.2 工程导出，核对穗粒、门楣、透明边界和双向投影。",
     "reference": {
-      "kunlun-gates.zip": "5d908f07e8e5cedbd766eb586143b4856b4e4000272c6c1a6d2c8fc0db8a1208"
+      "kunlun-gates.zip": "5d908f07e8e5cedbd766eb586143b4856b4e4000272c6c1a6d2c8fc0db8a1208",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/sanctuaries.webp": "a6985a91ddaf1982f655a3839713890f30b4f5f7ca1e8c89ec042e1931216de9",
-      "games/battle-of-kunlun/art/sun-cast.webp": "8dccc72e69659ce1046cb6237fff64d760a49c260aacd12e8dbc357fc046acd0"
+      "games/battle-of-kunlun/art/sanctuaries.webp": "c24f34fe719628768adae14ab054cf60a65c3a38e60065204db84f810d5a13a6",
+      "games/battle-of-kunlun/art/sun-cast.webp": "316d78de7e9d4ce50b124ec1a43a5068832a91e8effa0b42914aea0dd781a67e"
     }
   },
   "kunlun-reeds": {
     "source": "芦苇烧低后的五段根茬与新芽图集，原创 Blender 程序建模及正交渲染。",
     "review": "同一组根与河石，已核对投影边缘并从交付的脚本重建发布图。",
     "reference": {
-      "kunlun-reeds.zip": "0052830b4d79b9baa17e3bb59595a88018ba15ec5d23d173c2273d7038a14acd"
+      "kunlun-reeds.zip": "0052830b4d79b9baa17e3bb59595a88018ba15ec5d23d173c2273d7038a14acd",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/reed-roots.webp": "e53cc3d33b64dbf768e5a11d0c725df88a6d7f5b7f9c8d47341e38f4157cfb15"
+      "games/battle-of-kunlun/art/reed-roots.webp": "0d5ae6c47878353c7ebcce35bd6c06785b8f05904bd985f58e3fc52ec557e838"
     }
   },
   "kunlun-passes": {
-    "source": "以本作新山势和壁厚为准，为八条石脉建造可切换的完整面和矿石断面。",
-    "review": "保留模型源码、输入、全图与轮廓提取脚本。贴图用同一正交相机渲染，半径与通行逻辑另作验证。",
+    "source": "八条石脉的完整面和开口面，由对应谷地投影一一裁切。",
+    "review": "使用同一相机、像素尺寸与蒙版，核对图集和地形深度。",
     "reference": {
       "kunlun-passes.zip": "bf600b063b630ca948a4f360fd5a1ef07481af8eb976af3cf133301beae65b9e",
-      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/passes.webp": "dff1b0620f3c24d5ab35e64ecf0e5ae3a4b27e73f67575b4a7141ad3b019cdcc"
+      "games/battle-of-kunlun/art/passes.webp": "0bdc75e005a81fa5e5a40e1e42648c1d9fe1247b09532bd7f495fee0d1ff832f"
     }
   },
   "kunlun-snowpack": {
-    "source": "依据重建山谷的地势、材质、坡度、树冠和山口两种状态，使用 Blender Cycles 生成透明雪盖。",
-    "review": "保留三维建模源文件、两次正交投影和打包脚本。核对林冠、石壁、水面及可通行的缺口。",
+    "source": "本作谷地两种开口状态的积雪与复合蒙版，依据坡度和材质单独出图。",
+    "review": "复用此次山石与树木几何体，核对固定地表和八处开口。",
     "reference": {
       "kunlun-snowpack.zip": "9391f507ab4d26759ef1719becaabe0d2799eb0597169ab8e02508092d024212",
-      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5"
+      "kunlun-ridges.zip": "bca99f207d7b95115ec14261e8707cd91e1095de41d7986b85d4d6966435a5b5",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/frost.webp": "91e708eac5c8077bb62f5f9682f624a705f9cc74ce65f6e9148cb97856dbeeb2"
+      "games/battle-of-kunlun/art/frost.webp": "ec5486df26384292cc48e1ae9ef34af78dcecf9d78df01f15df84c33976258eb"
     }
   },
   "kunlun-weather": {
@@ -291,13 +305,14 @@
     }
   },
   "kunlun-garden": {
-    "source": "源自本项目昆仑山谷的苇丛与云门模型，Blender 分离根石、七排植株、石台和门拱。",
-    "review": "按整株坐标重新排布并渲染，核对分层工程包与发布件一致。",
+    "source": "源自本作山谷的苇丛与云门模型，按植株和建筑结构分层。",
+    "review": "用新材质重绘各排植株及门框，按导出图核对摘要。",
     "reference": {
-      "kunlun-garden.zip": "5765a5b5a63f4c6cea59ce894216f40c29e75faf25b19d0b8d2097db9cbd834e"
+      "kunlun-garden.zip": "5765a5b5a63f4c6cea59ce894216f40c29e75faf25b19d0b8d2097db9cbd834e",
+      "kunlun-atelier.zip": "a668dc1a69d7f27de2635b0893302035e78691e1275853967033194840489637"
     },
     "files": {
-      "games/battle-of-kunlun/art/garden.webp": "8b1dfd7e78b3a4ee7963680c254936a8e6773b7fa9119ca6f67d33aa0746dc9c"
+      "games/battle-of-kunlun/art/garden.webp": "767a40015bfebcefbf6db1ddc1d3039b77b205e5a8d38053dc627c2666dc0007"
     }
   }
 }

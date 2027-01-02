@@ -6,7 +6,7 @@ import { lessonWeather, openClearing } from './observation.js';
 import { openBend } from './weather-trial.js';
 import { createMulberry32 } from '../../../../shared/rng.js';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, LENGTH_TIERS, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
-import { laneProjection } from '../core/lanes.js';
+import { isShellGuard, laneProjection } from '../core/lanes.js';
 import { clamp } from '../core/math.js';
 import { holdsGround, resolveObstacleCollision, resolveStructureCollision, teamPoint } from '../core/valley.js';
 import { spawnPortals } from './world-events.js';
@@ -196,7 +196,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
   }
   if (scene === 'siege') {
     // Use the normal lane and aggro rules. The pilot has time to go first
-    // or to wait for the two guards to enter the firing circle.
+    // or to wait for the two front units to enter the firing circle.
     const tower = getTeamTurret(world, 1 - TEAM_BLUE);
     const along = laneProjection(tower, tower.lane, TEAM_BLUE).along;
     addUnit(heroIdx, false, tower.x - 182, tower.y + 302);
@@ -257,7 +257,7 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     if (escorted) {
       world.wave = 1;
       deployFormation(world, rival.team, laneProjection(rival, 'mid', rival.team).along);
-      const guard = world.minions.find(u => !u.ranged);
+      const guard = world.minions.find(isShellGuard);
       world.minions = [guard];
       const sign = flip ? -1 : 1;
       guard.x = rival.x - sign * 54;
@@ -279,9 +279,11 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', t
     deployFormation(world, enemy, laneProjection(pilot, 'mid', enemy).along - 121);
     world.minions = world.minions.filter(unit => unit.ranged);
     atFord(other('shield', 'pulse'), false, -72, 89);
-    if (bank) world.zones.push(wildFootprint('earth_boar', 'practice', pilot));
     stepLane(world, 0, damageMech, damageStructure);
     world.practice.firstStone = world.barrageArrows[0];
+    // Freeze the same release. Raising the bank now changes only the
+    // landing, not the thrower's decision or either defender's position.
+    if (bank) world.zones.push(wildFootprint('earth_boar', 'practice', pilot));
     return world;
   }
   const role = HERO_ROSTER[heroIdx].skill;

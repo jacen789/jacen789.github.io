@@ -443,20 +443,26 @@ function waterSpark(ctx, { radius, style, x, y }, t, quiet, view) {
 // Two narrow fans of spray show the single touch on water. Nothing
 // remains on the ground for a player to mistake for a damage zone.
 function skip(ctx, sw, t, quiet) {
-  const d = Math.max(22, sw.radius);
-  for (const side of [-1, 1]) {
+  const d = quiet ? 24 : Math.max(20, sw.radius);
+  const kick = quiet ? 0 : Math.sin(Math.PI * ease(t));
+  halo(ctx, 0, 1, d * 1.16, d * .56, '#75e4f2', .79);
+  for (let side = -1; side <= 1; side += 2) {
+    const span = d * (side < 0 ? .89 : 1);
+    const peak = (side < 0 ? 22 : 30) * kick;
     ctx.save();
     ctx.scale(side, 1);
     ctx.beginPath();
-    ctx.moveTo(3, 3);
-    ctx.quadraticCurveTo(d * .56, 1, d * .93, -d * .29);
-    ctx.quadraticCurveTo(d * .63, 6, 3, 6);
-    ctx.fillStyle = sw.color;
+    ctx.moveTo(-2, 3);
+    ctx.bezierCurveTo(span * .32, 4, span * .38, -peak * .8, span * .74, -peak - 5);
+    ctx.quadraticCurveTo(span * .56, -peak * .51, span, -2);
+    ctx.quadraticCurveTo(span * .36, 10, -2, 3);
+    ctx.fillStyle = '#6edddd';
     ctx.fill();
+    fleck(ctx, span * .6, 2, span * .54, -4, .29, sw.color);
     if (!quiet) {
-      const y = -Math.sin(Math.PI * t) * 27 - 4;
-      polygon(ctx, [2, 0, d * .36, y * .66, d * .58, y - 4, d * .44, y * .35], '#6be3ed');
-      disk(ctx, d * .71, y - 8, 2.6, '#edfffc');
+      fleck(ctx, span * .42, -peak * .52, 7, -peak * .39, .39, '#edfffc');
+      fleck(ctx, span * .94, -peak - 10, 2.4, t * 9 - 6, .89, '#e8fffc');
+      disk(ctx, span * .64, -peak * .94 - 13, 1.9, '#ceffff');
     }
     ctx.restore();
   }
