@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="337" />
+  <meta name="application-version" content="338" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,12 +13,12 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=337" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=338" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=337" />
+  <link rel="manifest" href="manifest.webmanifest?v=338" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=337" />
-  <link rel="modulepreload" href="./dist/js/chunk-6xzbf5nr.js" />
+  <link rel="stylesheet" href="./dist/app.css?v=338" />
+  <link rel="modulepreload" href="./dist/js/chunk-gycjvfke.js" />
   <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=12"></script>
 </head>
 <body>
@@ -255,7 +255,7 @@
                   <h1><svg aria-hidden="true" viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8c5 0 8-3 10-6 2 3 5 6 10 6M4 9v11M20 9v11M2 21h20M2 13h20M8 21v-5h8v5M9 9h6"/></svg>昆仑对战</h1>
                   <div class="mission">
                     <strong>5v5</strong>
-                    <button id="quick-guide" type="button" aria-controls="controls-guide" aria-haspopup="dialog">规则<span>指南</span></button>
+                    <button id="quick-guide" type="button" aria-controls="controls-guide" aria-haspopup="dialog" aria-label="对局规则"><span>对局</span>规则</button>
                     <button id="quick-compare" type="button" aria-controls="controls-guide" aria-haspopup="dialog" aria-label="选兽对照"><span>选兽</span>对照</button>
                     <p>一路破三门，斩断木禾</p>
                   </div>
@@ -443,8 +443,8 @@
                           <button type="button" data-tour="siege">练攻门</button>
                         </div>
                         <div class="first-goal">
-                          <h3>兵来再攻，兵尽就撤</h3>
-                          <p>开明门越打越痛。看蓝色路标，先等蛫扛门。对面兵线到了，就去自家门前拦。</p>
+                          <h3>守门先清兵</h3>
+                          <p>敌兵进门，先打扛门的白甲蛫。没了兵线掩护，敌方神兽再往前，就得自己挨打。</p>
                           <button type="button" data-tour="defense">练守门</button>
                         </div>
                         <div class="first-goal">
@@ -463,7 +463,7 @@
                         </div>
                         <div>
                           <h3>连招与反制</h3>
-                          <p>在备战页点「单招」「连招」或「特性」，进演示后也可以「换课」。看完可点「看原速」。点「跟练」自动帮你瞄准。电脑按亮起的键，手机点亮起的招式。按错会等你。</p>
+                          <p>在备战页点「单招」（触屏为「当前招」）、「连招」或「特性」，进演示后也可以「换课」。看完可点「看原速」。点「跟练」自动帮你瞄准。电脑按亮起的键，手机点亮起的招式。按错会等你。</p>
                           <p>施法后 3 秒内的下一次普攻会强化。同一人接招能打足伤害。同轮齐射的后几发和多人集火超出阈值的部分会减伤，单次命中神兽最多造成其三成生命的伤害。</p>
                           <p>示范中点「自由练」，在原场景自己打。点「练单挑」切回满血对手。「换对手」可选任一神兽和双方等级，对手受伤后会还击。</p>
                         </div>
@@ -606,6 +606,7 @@
                         <div id="book-index">
                           <div class="book-filters">
                             <select id="book-role" aria-label="按职业筛选神兽"></select>
+                            <select id="book-topic" aria-label="按特性筛选神兽" hidden></select>
                             <div id="book-topics" role="group" aria-label="按特性筛选神兽"></div>
                           </div>
                           <div class="book-progress">
@@ -1023,6 +1024,6 @@
   </div>
 
   <output id="activity-status" hidden></output>
-  <script type="module" src="./dist/js/app.js?v=337"></script>
+  <script type="module" src="./dist/js/app.js?v=338"></script>
 </body>
 </html>

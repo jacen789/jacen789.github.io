@@ -812,6 +812,7 @@ export class BattleOfKunlunApp {
       this.selectHero(HERO_ROSTER.find(hero => hero.skill === 'stone').idx, false);
       return openAppPractice(this, 'thunder');
     }
+    if (params.get('drill') === 'skip') return openAppPractice(this, 'skip');
     if (params.get('sight') === '1') return openAppPractice(this, 'sight');
     if (params.has('roam')) {
       const name = params.get('roam');

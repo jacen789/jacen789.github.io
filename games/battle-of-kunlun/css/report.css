@@ -80,6 +80,10 @@
 .report-sort { color: #ffdfa0; padding-inline: 9px }
 #go-stats summary { list-style: none; display: grid; place-items: center }
 #go-stats summary::-webkit-details-marker { display: none }
+#go-stats:not([open]) #report-extra { display: none }
+#go-stats:not([open]):has(#go-awards:not([hidden]), #go-new-best:not(.hidden)) summary {
+  color: #ffe0a2; border-color: #d3a358;
+}
 #go-stats[open] summary span:first-child, #go-stats:not([open]) summary span:last-child { display: none }
 .report-heading .screen-mode-btn { min-width: 44px; min-height: 44px }
 #go-lineups, #go-mvp-table {
@@ -228,7 +232,7 @@
   .match-report .screen-mode-btn { padding-inline: 6px }
   .go-actions #btn-go-replay::before { content: none }
   #go-note-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-  #go-note-lesson { display: none }
+  #go-note-lesson { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden }
 }
 @container result (height < 300px) {
   .match-report { --seat: max(21px,(100cqh - 136px) / 5) }

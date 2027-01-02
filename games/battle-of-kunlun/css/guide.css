@@ -1,5 +1,9 @@
 /* Keep the tabs and return action in reach even in a short landscape view. */
 #controls-guide {
+  /* Keep edge controls under the finger during the first tap, even if
+     the comparison data arrives before the opening fade has finished. */
+  scale: none;
+  transition-property: opacity, display, overlay;
   --paper: #d3e2e8;
   --guide-edge: clamp(10px, 2.2vw, 22px);
   --guide-title: #f6da9d;
@@ -592,7 +596,8 @@
   font: 400 14px/1.5 var(--fx-font-sans); color: #c2d5de; border-bottom: 1px solid var(--guide-line);
 }
 #book-count { color: #a5e9d6; font-weight: bold; flex: none }
-#book-clear { margin-left: auto }
+#book-clear { margin-left: auto; flex: none }
+@media (min-width: 600px) { #reading-annals #book-topic { display: none } }
 #beast-index { list-style: none; margin: 0; padding: 0 0 8px }
 #beast-index li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--guide-line) }
 #beast-index li:has([aria-pressed=true]) { background: linear-gradient(90deg,#186e613d,transparent) }
@@ -622,6 +627,7 @@
 .book-duo b { margin-bottom: 4px }
 .book-duo .book-axis { background: #8cd9be09; color: #c9e2ee; display: grid; align-items: center; font-size: 13px }
 .book-duo .book-actions { display: flex; align-items: center; gap: 5px }
+.book-actions button:not([data-beast]) { flex: none }
 #book-pair button[data-beast]:has(.book-identity) { flex: 0 1 auto; justify-content: center; padding-block: 4px }
 .book-focus { display: flex; gap: 8px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--guide-line) }
 .book-focus > button { margin-left: auto; flex: none }
@@ -661,7 +667,7 @@
   #reading-annals .manual-portrait { width: 43px }
   #beast-index li { padding-block: 3px; gap: 4px }
   #reading-annals button[data-beast]:has(.book-identity) { gap: 7px; padding-inline: 1px }
-  .book-duo > * { font-size: 14px; padding: 6px 5px }
+  .book-duo > * { font-size: 14px; line-height: 1.42; padding: 5px }
   .book-duo b { margin: 0 }
   .book-difference { line-height: 1.42 }
   .book-difference b { font-size: 14px; display: inline; margin-right: .55em }
@@ -689,12 +695,15 @@
   .book-focus > button { max-width: 134px }
   #book-pair button[data-beast]:has(.book-identity) { padding-block: 4px }
 }
+@media (max-width: 599px) {
+  #book-topics, #book-pair .manual-portrait { display: none }
+  #reading-annals .book-filters select { flex: 1; max-width: none; padding-inline: 12px; font-size: 14px }
+}
 @media (max-width: 543px) {
-  #reading-annals select { font-size: 12px; max-width: 71px }
-  #book-topics [data-topic] { padding: 0; font-size: 12px; letter-spacing: 0 }
   #reading-annals .manual-portrait { display: none }
   .book-duo > * { padding: 5px 2px }
-  .book-duo .book-actions { gap: 2px }
+  .book-duo .book-actions { gap: 2px; padding-inline: 0 }
+  #book-pair .book-actions [data-beast] { gap: 1px }
   #reading-annals .book-filters { gap: 3px }
   .book-study { grid-template-columns: 1fr }
   #book-hero .book-nav { gap: 3px }

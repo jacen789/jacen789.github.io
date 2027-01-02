@@ -557,7 +557,7 @@ export class RoomViewController {
           hdr.className = 'duel-room-table-hdr';
           for (const label of ['我方', '敌方']) {
             const side = this._span('duel-stat-row');
-            side.append(this._span('', label + ' · 点行查详情'), this._span('duel-stat-label', 'K/D/A'),
+            side.append(this._span('', label + ' · 点行查详情'), this._span('duel-stat-label', '击/亡/助'),
               this._span('duel-stat-val right', REPORT_SORT[metric] + ' / 治疗'));
             hdr.append(side);
           }

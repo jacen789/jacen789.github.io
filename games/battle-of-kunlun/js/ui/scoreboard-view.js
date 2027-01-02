@@ -92,7 +92,7 @@ export function bindReportSort(doc, select, draw) {
 function reportColumn(doc, rows, side, label, metric) {
   const head = domNode(doc, 'div', 'report-row report-head',
     domNode(doc, 'b', '', label), domNode(doc, 'span', '', '等级'),
-    domNode(doc, 'span', '', 'K / D / A'), domNode(doc, 'span', '', REPORT_SORT[metric]));
+    domNode(doc, 'span', '', '击/亡/助'), domNode(doc, 'span', '', REPORT_SORT[metric]));
   const group = domNode(doc, 'section', 'report-side ' + side, head);
   group.setAttribute('aria-label', label);
   for (const e of rows) {

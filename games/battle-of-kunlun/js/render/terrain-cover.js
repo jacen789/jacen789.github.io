@@ -36,6 +36,7 @@ function contour(section, surface, plane) {
   for (let start = width; start < depth.length - width; start++) {
     if (depth[start] <= plane || depth[start - 1] > plane || edges[start]) continue;
     let index = start, side = 0;
+    let ax, ay, bx, by;
     do {
       if (!side) edges[index] = 1;
       const vx = x + (index % width) * STEP;
@@ -48,8 +49,20 @@ function contour(section, surface, plane) {
       right = Math.max(right, px);
       top = Math.min(top, py);
       bottom = Math.max(bottom, py);
-      if (index === start && !side) path.moveTo(px, py);
-      else path.lineTo(px, py);
+      // Merge straight runs of the sampled silhouette, not its corners.
+      // Fractional depth cuts still keep every intermediate vertex.
+      if (index === start && !side) {
+        path.moveTo(px, py);
+        ax = px;
+        ay = py;
+      } else if (plane) path.lineTo(px, py);
+      else if ((px - bx) * (by - ay) !== (py - by) * (bx - ax)) {
+        path.lineTo(bx, by);
+        ax = bx;
+        ay = by;
+      }
+      bx = px;
+      by = py;
       const forward = (side + 1) % 4;
       const next = index + step[forward];
       if (depth[next] <= plane) {
@@ -59,6 +72,7 @@ function contour(section, surface, plane) {
         side = (side + 3) % 4;
       } else index = next;
     } while (index !== start || side);
+    if (!plane) path.lineTo(bx, by);
     path.closePath();
   }
   return { behind: path, left, top, right, bottom };

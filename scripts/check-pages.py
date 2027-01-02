@@ -409,12 +409,33 @@ def check_overview(page, touch):
     assert page.locator('#beast-index .book-empty').is_visible()
     press(page, '#beast-index [data-reset]', touch)
     press(page, '#beast-index [data-compare="17"]', touch)
+    assert '驳' in page.locator('#book-clear').inner_text()
+    if touch:
+        size = page.viewport_size
+        resize(page, 480, 320)
+        compact = page.locator('#book-topic')
+        assert compact.is_visible() and compact.input_value() == 'drain'
+        assert not page.locator('#book-topics').is_visible()
+        check_hits(page, ['#book-role', '#book-topic', '#book-clear'], 44)
+        compact.select_option('weather')
+        assert '余雷' in page.locator('#beast-index').inner_text()
+        assert '驳' in page.locator('#book-clear').inner_text()
+        compact.select_option('drain')
+        resize(page, **size)
+        assert not compact.is_visible()
+        assert page.locator('[data-topic=drain]').get_attribute('aria-pressed') == 'true'
     page.locator('#book-role').select_option('assassin')
     assert page.locator('#beast-index li').count() == 2
     press(page, '#beast-index [data-compare="7"]', touch)
     duo = page.locator('#book-pair')
     assert '驳 与 九尾狐' in duo.inner_text() and 'undefined' not in duo.inner_text()
-    check_hits(page, ['#book-pair [data-choose="7"]', '#book-pair [data-choose="17"]'], 44)
+    if touch:
+        size = page.viewport_size
+        resize(page, 480, 320)
+    check_hits(page, [f'#book-pair [data-{kind}="{hero}"]' for kind in ('choose', 'actor') for hero in (7, 17)], 44)
+    assert duo.evaluate('p => p.scrollWidth <= p.clientWidth + 1')
+    if touch:
+        resize(page, **size)
     assert duo.locator('.book-identity').evaluate_all('([a,b]) => a.offsetTop === b.offsetTop && a.offsetLeft < b.offsetLeft')
     press(page, '#book-pair [data-beast="7"]:has(.book-identity)', touch)
     assert page.locator('#manual-hero').inner_text() == '九尾狐'
@@ -935,6 +956,7 @@ def check_rematch_layout(page, touch):
     }""", page.evaluate_handle(APP))
     table = page.locator('#duel-stats-body')
     assert table.locator('.duel-stat-row.blue').count() == table.locator('.duel-stat-row.red').count() == 5
+    assert '击/亡/助' in table.locator('.duel-room-table-hdr').inner_text()
     assert '乘黄' in table.locator('.duel-stat-player.lead').inner_text()
     assert table.locator('.duel-stat-row.blue:has(.lead) .duel-stat-heal').inner_text() == '11245'
     assert table.locator('.duel-stat-entry').evaluate_all("""rows => rows.every((r, i) => {
@@ -951,6 +973,7 @@ def check_rematch_layout(page, touch):
     if touch:
         for width, height in [(844, 390), (855, 641), (699, 512), (568, 320), (480, 320)]:
             resize(page, width, height)
+            assert page.locator('#duel-status').evaluate('el => el.clientWidth > 100 && el.clientHeight > 12')
             assert table.evaluate('''el => {
                 const bottom = el.getBoundingClientRect().bottom;
                 const top = el.querySelector('.duel-room-table-hdr').getBoundingClientRect().bottom;
@@ -2616,10 +2639,14 @@ def check_cold_lobby(browser, base):
         }''')
         assert not any('/beast-traits-' in path for path in paths)
         press(page, '#quick-compare', True)
+        # The close target must stay fixed even during a cold, lazy import.
+        assert page.locator('#controls-guide').evaluate(
+            "el => !el.getAnimations().some(a => a.transitionProperty === 'scale')")
         page.locator('#beast-index li').first.wait_for()
         assert any('/beast-traits-' in path for path in paths)
         assert [path for path in paths if '/art/' in path] == media
         press(page, '#manual-close', True)
+        page.locator('#controls-guide[open]').wait_for(state='detached')
         press(page, '#training-menu', True)
         assert not page.locator('#offline-media').is_visible()
         page.wait_for_load_state('networkidle')
@@ -2947,6 +2974,11 @@ def check_river_trial(browser, base):
         assert page.evaluate(APP + '.world.getLocalMech().ownSkill') == 'pulse'
         page.locator('#practice-close').tap()
         assert page.locator('#hero-spot-name').inner_text() == '精卫'
+        page.goto(base + GAME + '?drill=skip')
+        page.wait_for_function(APP + '?.world?.practice?.firstStone?.dist === 0')
+        assert page.locator('#practice-scene').inner_text() == '换土坡'
+        page.locator('#practice-scene').tap()
+        assert page.locator('#practice-title').inner_text() == '土坡首投'
         assert not errors, errors
     finally:
         page.close()
@@ -4005,9 +4037,9 @@ def run_groups(groups):
                                 step(browser, base)
                             print(f'PASS {step.__name__} {monotonic()-start:.1f}s', flush=True)
                 except Exception:
-                    print('FAIL', device or 'site', [step.__name__ for step in steps], flush=True)
+                    print('FAIL', device or 'site', [fn.__name__ for fn in steps] if device else step.__name__, flush=True)
                     traceback.print_exc()
-                    errors.append(device or steps[0].__name__)
+                    errors.append(device or step.__name__)
             assert not errors, f'Failed groups: {errors}'
         finally:
             browser.close()

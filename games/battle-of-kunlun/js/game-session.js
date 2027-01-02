@@ -100,7 +100,8 @@ export async function openAppPractice(app, scene, campKind, lessonMode, reviewHe
       (initial && app.world !== initial) || app.state !== state || document.querySelector('dialog[open]')) return;
   app.practice = new features.TrainingGround(app);
   const actor = Number.isInteger(reviewHero) && HERO_ROSTER[reviewHero] ? reviewHero : app.soloHeroIdx;
-  app.practice.open(actor, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind, lessonMode, subject);
+  const slot = actor === app.soloHeroIdx ? app.lobby.activeSkillSlot : 0;
+  app.practice.open(actor, TEAM_BLUE, app.soloCoreMod, slot, scene, campKind, lessonMode, subject);
 }
 
 export function bindToolbarAndOverlayButtons(app) {

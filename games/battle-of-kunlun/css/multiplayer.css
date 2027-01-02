@@ -561,12 +561,10 @@
       & .duel-stat-row { min-height: max(20px,min(54px,(100cqh - 22px) / 5)) }
     }
     @container room (height < 370px) {
-      grid-template-areas: "heading heading heading" "score outcome emotes" "stats stats stats"
-                           "footer footer footer";
-      grid-template-rows: auto auto minmax(0,1fr) auto;
-      & #duel-status, & #duel-awards { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-      & .duel-emote-toast { grid-area: score; z-index: 1; background: #0a2432 }
-      & .duel-stats-table:has(.duel-stat-entry) { height: calc(100cqh - 148px) }
+      & #duel-status, & #duel-awards, & .duel-emote-toast {
+        max-height: 1.4em; overflow-y: auto; overscroll-behavior: contain;
+      }
+      & .duel-stats-table:has(.duel-stat-entry) { height: calc(100cqh - 168px) }
     }
     @container room (width < 615px) {
       & #duel-title { font-size: 14px; text-wrap: balance }

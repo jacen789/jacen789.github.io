@@ -20,6 +20,7 @@ export function setupBook(dialog, selectedHero, onPick) {
   const list = byId('beast-index');
   const role = byId('book-role');
   const topics = byId('book-topics');
+  const compactTopic = byId('book-topic');
   const clear = byId('book-clear');
   clear.dataset.clear = '';
   const hint = byId('book-hint');
@@ -82,7 +83,8 @@ export function setupBook(dialog, selectedHero, onPick) {
   }
   function annotate() {
     clear.hidden = !first;
-    hint.textContent = first ? '已选 ' + first.name + ' 做对照，再挑一只' : data.TOPICS[topic][1];
+    if (first) clear.textContent = '取消' + first.name;
+    hint.textContent = data.TOPICS[topic][1];
     for (const el of list.querySelectorAll('[data-compare]')) {
       const match = first?.idx === Number(el.dataset.compare);
       el.setAttribute('aria-pressed', String(match));
@@ -91,6 +93,7 @@ export function setupBook(dialog, selectedHero, onPick) {
   }
   function render() {
     const [, , notes] = data.TOPICS[topic];
+    compactTopic.value = topic;
     const ordered = HERO_ROSTER.filter(h => (!role.value || h.role === role.value) && (!notes || notes[h.skill]));
     const rank = h => h.idx === selected ? -1 : ROLE_ORDER.indexOf(h.role);
     ordered.sort((a, b) => rank(a) - rank(b));
@@ -114,13 +117,13 @@ export function setupBook(dialog, selectedHero, onPick) {
       node('h3', '', first.name + ' 与 ' + second.name), button('clear', '', '重新挑选两只神兽', '重新选'));
     const grid = node('div', 'book-duo');
     const add = (name, read) => grid.append(read(first), node('small', 'book-axis', name), read(second));
-    add('神兽', h => node('div', 'book-actions', button('beast', h.idx, '看' + h.name + '的招式', portrait(h), profile(h), '›'), pick(h)));
+    add('神兽', h => node('div', 'book-actions',
+      button('beast', h.idx, '看' + h.name + '的招式', portrait(h), profile(h), '›'),
+      tour(h, 'trait', '特性', '演示'), pick(h)));
     add('拿手', h => node('div', '', node('b', '', data.TRAITS[h.skill][0]), data.TRAITS[h.skill][1]));
     add('留意', h => node('div', '', data.TRAITS[h.skill][2]));
     add('普攻', h => node('div', '', h.attack.name + ' · ' + (h.attack.melee ? '近战' : '远程') + ' ' + h.attack.range));
     add('初始', h => node('div', '', getHeroMaxHp(h.idx) + ' 生命 · ' + h.attack.cd + ' 秒一击'));
-    add('研习', h => node('div', 'book-actions', tour(h, 'trait', '特性', '看演示'),
-      button('beast', h.idx, '查看' + h.name + '招式', '招式')));
     pair.replaceChildren(title, grid);
     openPage(pair, trigger);
   }
@@ -194,6 +197,10 @@ export function setupBook(dialog, selectedHero, onPick) {
     }
   }, options);
   role.addEventListener('change', render, options);
+  compactTopic.addEventListener('change', () => {
+    topic = compactTopic.value;
+    render();
+  }, options);
   dialog.addEventListener('cancel', e => {
     if (panel.hidden || !trail.length) return;
     e.preventDefault();
@@ -224,7 +231,10 @@ export function setupBook(dialog, selectedHero, onPick) {
         data = result;
         role.hidden = index.hidden = false;
         role.replaceChildren(...['', ...ROLE_ORDER].map(r => new Option(r ? SKILL_ROLES[r].name : '全部职业', r)));
-        topics.replaceChildren(...Object.entries(data.TOPICS).map(([id, [label]]) => button('topic', id, label, label)));
+        const choices = Object.entries(data.TOPICS);
+        topics.replaceChildren(...choices.map(([id, [label]]) => button('topic', id, label, label)));
+        compactTopic.replaceChildren(...choices.map(([id, [label]]) => new Option(id === 'all' ? '全部特性' : label, id)));
+        compactTopic.hidden = false;
       }
       role.value = '';
       render();

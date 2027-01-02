@@ -29,16 +29,17 @@ function shareImage(sheet) {
     e.initiatorType === 'css' || e.initiatorType === 'img');
 }
 
-// Fetch independently. Two visible bodies may decode together. Start
-// a heavier turn only when both slots are free, leaving one for arrivals.
-// The pilot, demonstrations and shared scenery don't join this queue.
+// Network reads overlap. Leave the compositor a core when a crowd first
+// enters a narrow device. Unknown capacity keeps the two-body default.
+// A heavier turn waits for all poses. The pilot never enters this queue.
+const poseSlots = (globalThis.window?.navigator?.hardwareConcurrency || 8) <= 4 ? 1 : 2;
 const waitingPoses = [], waitingTurns = [];
 let decoding = 0;
 
 async function decodeSheet(sheet, blob) {
   if (!sheet.decodeGroup) return createImageBitmap(blob, sheet.decodeSize);
   const pose = sheet.decodeGroup === 'pose';
-  if (decoding >= (pose ? 2 : 1)) {
+  if (decoding >= (pose ? poseSlots : 1)) {
     await new Promise(done => (pose ? waitingPoses : waitingTurns).push(done));
   } else decoding++;
   try {

@@ -269,6 +269,35 @@ test('the pilot bypasses the crowd, poses precede turns and an aborted or failed
   assert.equal(turn.width, 216);
 });
 
+test('a small CPU serializes first sightings without blocking the pilot or losing a waiting turn', async t => {
+  const { requests } = browser(t);
+  install(t, 'window', { navigator: { hardwareConcurrency: 4 } });
+  const { SpriteSheet: Limited } = await import('../js/render/sprite-sheet.js?four-cores');
+  const jobs = [];
+  install(t, 'createImageBitmap', key => new Promise(resolve => jobs.push({ key, resolve })));
+  const load = (name, decodeGroup) => new Limited(new URL(name + '.webp', url), { decodeGroup });
+  const first = load('first', 'pose'), turn = load('turn', 'turn');
+  const second = load('next', 'pose'), own = load('own');
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const order = () => jobs.map(job => job.key.split('/').at(-1));
+  await settle();
+  assert.equal(requests.length, 4);
+  assert.deepEqual(order(), ['first.webp', 'own.webp']);
+  jobs[1].resolve({ width: 132 });
+  await own.prepare();
+  first.release();
+  jobs[0].resolve({ width: 132 });
+  await settle();
+  assert.deepEqual(order(), ['first.webp', 'own.webp', 'next.webp']);
+  jobs[2].resolve({ width: 132 });
+  await second.prepare();
+  await settle();
+  assert.equal(order().at(-1), 'turn.webp');
+  jobs[3].resolve({ width: 144 });
+  await turn.prepare();
+  assert.equal(turn.width, 144);
+});
+
 test('terrain chooses a single decode size up front and never resizes during a fight', async t => {
   const { images, native, requests } = browser(t);
   const jobs = [];
