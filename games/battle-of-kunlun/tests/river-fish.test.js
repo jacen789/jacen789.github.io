@@ -7,6 +7,8 @@ import { laneProjection } from '../js/core/lanes.js';
 import { hasWaterPath, isOnWater } from '../js/core/valley.js';
 import { alertRadius, inWildStrike, waveConnected } from '../js/core/wild-strike.js';
 import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
+import { drawWildWarning } from '../js/render/wild-warning.js';
+import { stageWildStrike } from '../js/render/wild-strike.js';
 import { wildFootprint } from '../js/engine/wild-hunt.js';
 import { castPracticeSkill, createPracticeWorld } from '../js/engine/practice.js';
 import { updateMatchWeather } from '../js/core/river-weather.js';
@@ -73,6 +75,12 @@ test('cutting water after the tell cancels the whole crest, even with both endpo
         w.zones.push(wildFootprint('flood_ape', fish.id, middle));
         assert.ok(isOnWater(w, fish) && isOnWater(w, pilot));
         assert.equal(waveConnected(w, fish), false);
+        // Both the marker and the travelling crest must stop on this
+        // frame, before the next simulation tick resolves the strike.
+        const bodies = [];
+        drawWildWarning({}, fish, { world: w });
+        stageWildStrike({}, fish, { world: w }, bodies);
+        assert.equal(bodies.length, 0);
         assert.equal(inWildStrike(fish, pilot, w), false);
       }
       for (let i = 0; i < hz * .7; i++) w.simulate(1 / hz);

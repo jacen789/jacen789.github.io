@@ -5,6 +5,7 @@ import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { habitText, resting } from '../core/wild-habits.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE, objectiveRise } from '../core/valley.js';
+import { drawWildShock } from './guardian-strike.js';
 import { brush, ease, fade, fleck } from './pigment.js';
 import { beaconHeight, beaconX, drawGate, objectiveOpacity } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
@@ -205,18 +206,6 @@ export function drawWildRange(ctx, camp, view) {
     disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, null, '#ffe08c', 3);
     ctx.restore();
   }
-  if (camp.aoeFlashTimer > 0) {
-    ctx.save();
-    ctx.translate(camp.x, camp.y);
-    ctx.globalAlpha *= Math.min(1, camp.aoeFlashTimer * 5);
-    const col = camp.kind === 'tyrant' ? '#ffd989' : '#c8ffff';
-    for (let i = 0; i < 7; i++) {
-      ctx.rotate(TAU / 7);
-      const r = camp.aoeRadius * (.92 - (i % 3) * .09);
-      polygon(ctx, [26, 1, r * .48, -7, r * .58, 8, r, -6, r * .59, 15, r * .48, 1], col, '#452819a3', 2);
-    }
-    ctx.restore();
-  }
   if (camp.dropTime > 0) {
     const { flight, contested } = fangControl(camp, view.visible);
     const arc = 4 * flight * (1 - flight);
@@ -248,7 +237,8 @@ const wildFrames = { blue_buff: 0, red_buff: 1, fledgling: 8, young_ape: 9, floo
 export function drawWildShadow(ctx, camp, view) {
   const { x, y, r, kind } = camp;
   const motion = wildMotion(camp, view);
-  const { angle, pose, lift, big, habit } = motion;
+  const { angle, pose, lift, big, habit, shock } = motion;
+  if (camp.aoeWindup > 0 || (shock != null && shock < 1)) drawWildShock(ctx, camp, view, motion);
   const frame = big ? null : wildFrame(wildFrames[kind], angle, pose, habit);
   const scale = camp.parentId ? .73 : kind === 'heluo' ? .88 : 1;
   ctx.save();
@@ -275,6 +265,7 @@ export function drawWild(ctx, camp, view, motion = drawWildShadow(ctx, camp, vie
   const col = camp.color || SELF;
   ctx.save();
   stand(ctx, x, y, lift);
+  if (motion.lean) ctx.rotate(motion.lean);
   if (big) {
     // Only soften the guardian when the pilot is actually behind it.
     ctx.globalAlpha *= motion.opacity ?? 1;

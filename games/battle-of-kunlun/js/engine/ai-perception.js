@@ -2,7 +2,7 @@ import { atRiskFromWind } from '../core/world-reactions.js';
 import { leafCover, THICKET } from '../core/reeds.js';
 import { sealsWater } from '../core/water-surface.js';
 import { hiddenFrom } from '../core/team-sight.js';
-import { alertRadius, waveConnected, WILD_STRIKES } from '../core/wild-strike.js';
+import { alertRadius, waveConnected, WILD_SHOCK_WINDUP, WILD_STRIKES } from '../core/wild-strike.js';
 import { protectsJade } from '../core/battle-guide.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround, submergedEmber } from '../core/valley.js';
@@ -341,7 +341,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
         bossAoes.push({ x, y, r: radius + 8, wild: camp });
       }
     }
-    if (!(camp.aoeWindup > 0) || camp.aoeWindup > (camp.aoeWindupDur || .85) - REACTION_SECONDS ||
+    if (!(camp.aoeWindup > 0) || camp.aoeWindup > (camp.aoeWindupDur || WILD_SHOCK_WINDUP) - REACTION_SECONDS ||
         Math.hypot(camp.x - hx, camp.y - hy) > (camp.aoeRadius || 185) + 185) continue;
     bossAoes.push({
       x: camp.x,

@@ -25,6 +25,18 @@ export const WILD_STRIKES = Object.freeze({
 });
 
 export const WILD_IMPACT_SECONDS = .24;
+export const WILD_SHOCK_SECONDS = .28;
+export const WILD_SHOCK_WINDUP = .85;
+
+// Fraction of the tell where a missile leaves the animal. A close
+// strike commits at contact instead. Neither changes the damage tick.
+export function wildLaunch(camp) {
+  if (camp.kind === 'blue_buff' || camp.kind === 'fledgling') return .2;
+  if (camp.kind === 'red_buff' && Math.hypot(camp.strike.x - camp.x, camp.strike.y - camp.y) >
+      WILD_STRIKES.red_buff.reach + 25) return .16;
+  return 1;
+}
+
 export const WILD_GROUND_BONUS_SECONDS = 3;
 export { BOSS_ROAM_RADIUS } from './config.js';
 

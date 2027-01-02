@@ -1,6 +1,7 @@
 import { ARENA_BASES, ARENA_BUSHES, ARENA_FOUNTAINS, ARENA_PORTALS, ARENA_TURRETS, ARENA_WILDLIFE,
   HERO_ROSTER, STONE_SOURCE } from '../core/constants.js';
 import { getMechLength } from '../core/roster.js';
+import { WILD_IMPACT_SECONDS } from '../core/wild-strike.js';
 import { visibleCastTime } from '../core/beast-motion.js';
 import { THICKET, FLOWER, RIPE } from '../core/reeds.js';
 import { CUE_STYLES, TURNS, isFieldCue } from '../core/field-cues.js';
@@ -13,13 +14,14 @@ import { clamp, normalizeAngle } from '../core/math.js';
 // One five-second rolling lead and ONE winning sequence, including its
 // peak and tail. No world references, input log, replay simulation or IO.
 const LEAD = 50, CLIP = LEAD * 2 + 1;
+const WILD_SEATS = 6, PROP_RANGE_SQ = 1070 ** 2;
 const gates = [...ARENA_BASES, ...ARENA_TURRETS];
 const lit = ['ghostTimer', 'frostTimer', 'frenzyTimer', 'hasteTimer', 'greedTimer',
   'voltStunTimer', 'spellbladeTimer', 'spawnProtectTimer', 'overlordBuffTimer',
   'woundTimer', 'tailReadyTimer', 'shellGuardTimer', 'shortGlide', 'overfly'];
 const names = new Set(['style', 'kind', 'artId', 'color']);
 const fractions = new Set(['alpha', 'angle', 'castAimAngle', 'attackAimAngle', 'dashTimer', 'spread',
-  'attackAnimTimer', 'castAnimTimer', 'hitFlashTimer', 'life', 'maxLife', 'delay', 'laserBeamTimer', 'fuse', 'maxFuse']);
+  'castAnimTimer', 'hitFlashTimer', 'life', 'maxLife', 'delay', 'laserBeamTimer', 'fuse', 'maxFuse']);
 
 // A column occupies one signed word. Separate fixed spans let a busy lane
 // shed distant extras without evicting a hero, an impact or the next frame.
@@ -43,9 +45,9 @@ function group(key, limit, fields, stable = false) {
 }
 
 const groups = [
-  group('mechs', 10, 'beast x y angle lastSpeed hp maxHp powerLen castAnimTimer castAimAngle attackAnimTimer attackAimAngle dashTimer shieldCharges hitFlashTimer lights', true),
+  group('mechs', 10, 'beast x y angle lastSpeed hp maxHp powerLen castAnimTimer castAimAngle attackAimAngle dashTimer contact lights', true),
   group('minions', 14, 'serial x y march', true),
-  group('neutrals', 6, 'index x y hp hitFlashTimer', true),
+  group('neutrals', WILD_SEATS, 'index x y hp hitFlashTimer aimX aimY wildTime', true),
   group('shockwaves', 8, 'x y radius maxRadius alpha color style team'),
   group('barrageArrows', 8, 'x y angle height style ownerTeam shot color'),
   group('castFlares', 4, 'x y angle life maxLife kind color team heroIdx radius distance'),
@@ -92,7 +94,21 @@ function quantize(u, column, index, palette) {
     case 'windup': return u.fired ? 0 : Math.max(1, Math.round(u.windup * 100));
     case 'height': return projectileHeight(u);
     case 'angle': value ??= Math.atan2(u.dirY, u.dirX); break;
-    case 'shieldCharges': return u.shieldTimer > 0 ? u.shieldCharges || 1 : 0;
+    // Six bits each for the two short contact clocks (16 and 24 cs)
+    // and three for shield layers. Spend the saved words on wild shots.
+    case 'contact': return Math.min(63, Math.round((u.attackAnimTimer || 0) * 100)) |
+      (Math.min(63, Math.round((u.hitFlashTimer || 0) * 100)) << 6) |
+      ((u.shieldTimer > 0 ? Math.min(7, u.shieldCharges || 1) : 0) << 12);
+    case 'aimX': value = u.strike?.x; break;
+    case 'aimY': value = u.strike?.y; break;
+    case 'wildTime': {
+      // No coordinates on a radial tell. A positive value is always
+      // pending, even at a fraction of a tick before contact.
+      if (!u.strike && !(u.aoeWindup > 0 || u.aoeFlashTimer > 0)) return missing;
+      const clock = u.strike?.remaining ?? (u.aoeWindup || -u.aoeFlashTimer);
+      const ticks = Math.round(clock * 100);
+      return clock > 0 ? Math.max(1, ticks) : ticks;
+    }
     case 'castAnimTimer': value = visibleCastTime(u); break;
     case 'dashTimer': value = u.dashTimer > 0 ? u.dashTimer / u.dashMaxTimer : 0; break;
     case 'lights': {
@@ -156,6 +172,32 @@ function frameTurn(field, focus) {
   }
 }
 
+// Fixed camp order puts idle fish and young last on the map. Reserve
+// space first for visible strikes, then for the closest other animals.
+// Keep the map indices so the same animal interpolates between seats.
+function chooseCamps(tape, units, focus) {
+  const { camps, distances } = tape;
+  let count = 0;
+  for (let i = 0; i < units?.length; i++) {
+    const c = units[i];
+    if (c.obscured || !c.alive) continue;
+    let d = (c.x - focus.x) ** 2 + (c.y - focus.y) ** 2;
+    if (d > PROP_RANGE_SQ) continue;
+    if (c.strike || c.aoeWindup > 0 || c.aoeFlashTimer > 0) d -= PROP_RANGE_SQ;
+    if (count === WILD_SEATS && d >= distances[count - 1]) continue;
+    let at = Math.min(count, WILD_SEATS - 1);
+    while (at && d < distances[at - 1]) {
+      camps[at] = camps[at - 1];
+      distances[at] = distances[at - 1];
+      at--;
+    }
+    camps[at] = i;
+    distances[at] = d;
+    if (count < WILD_SEATS) count++;
+  }
+  return count;
+}
+
 function writeFrame(tape, frame, world, focus) {
   const { data, palette } = tape;
   const start = words * frame;
@@ -176,14 +218,15 @@ function writeFrame(tape, frame, world, focus) {
     const first = key === 'vfxArcs' ? leadStroke(units, focus) : -1;
     let count = 0;
     // Save the chosen stroke first, then the newest remaining ones.
-    const newest = first < 0 ? (units?.length || 0) - 1 : units.length;
-    for (let cursor = newest; cursor >= 0 && count < limit; cursor--) {
+    const wild = key === 'neutrals';
+    const last = wild ? chooseCamps(tape, units, focus) - 1 : (units?.length || 0) - 1;
+    for (let cursor = first < 0 ? last : last + 1; cursor >= 0 && count < limit; cursor--) {
       if (cursor === first) continue;
-      const i = cursor === units.length ? first : cursor;
+      const i = wild ? tape.camps[cursor] : cursor > last ? first : cursor;
       const u = units[i];
       if (u.dead || u.obscured || u.alive === false) continue;
       if (key === 'beams' && !(u.laserBeamTimer > 0)) continue;
-      if (key !== 'mechs' && ((u.x ?? u.x2) - focus.x) ** 2 + ((u.y ?? u.y2) - focus.y) ** 2 > 1070 ** 2) continue;
+      if (!wild && key !== 'mechs' && ((u.x ?? u.x2) - focus.x) ** 2 + ((u.y ?? u.y2) - focus.y) ** 2 > PROP_RANGE_SQ) continue;
       const at = start + base + 1 + width * count++;
       for (let j = 0; j < width; j++) data[at + j] = quantize(u, columns[j], i, palette);
     }
@@ -197,6 +240,8 @@ export class MatchReel {
     this.data = new Int16Array((CLIP + LEAD) * words);
     this.times = new Float32Array(CLIP + LEAD);
     this.palette = CUE_STYLES.slice();
+    this.camps = new Uint8Array(WILD_SEATS);
+    this.distances = new Float32Array(WILD_SEATS);
     this.previous = new Int32Array(HERO_ROSTER.length * 2);
     this.lastSeen = new Int32Array(this.previous.length);
     this.best = { score: 0 };
@@ -341,8 +386,9 @@ function readUnits(scene, section, frame, next, ratio) {
       // Feet, muzzle and hit flash share the effect's clock. A later
       // snapshot may start a new attack and must never start it early.
       u.castAnimTimer = Math.max(0, (u.castAnimTimer || 0) - age);
-      u.attackAnimTimer = Math.max(0, (u.attackAnimTimer || 0) - age);
-      u.hitFlashTimer = Math.max(0, (u.hitFlashTimer || 0) - age);
+      u.attackAnimTimer = Math.max(0, (u.contact & 63) / 100 - age);
+      u.hitFlashTimer = Math.max(0, ((u.contact >> 6) & 63) / 100 - age);
+      u.shieldCharges = u.contact >> 12;
       u.id = id;
       u.team = id & 1;
       u.heroIdx = id >> 1;
@@ -353,16 +399,34 @@ function readUnits(scene, section, frame, next, ratio) {
     } else if (key === 'beams') {
       u.laserBeamTimer = Math.max(0, u.laserBeamTimer - age);
       Object.assign(scene.structures[u.index], u);
-    } else if (key === 'neutrals' || key === 'minions') {
+    } else if (key === 'neutrals') {
       u.alive = true;
-      if (key === 'minions') {
-        u.id = u.serial = id;
-        u.kind = 'minion';
-        u.ranged = !!(u.march & 2);
-        u.team = u.march & 1;
-        u.flash = Math.max(0, (u.march >> 2) / 100 - age);
-        u.r = u.ranged ? 15 : 19;
+      u.hitFlashTimer = Math.max(0, (u.hitFlashTimer || 0) - age);
+      u.aoeWindup = u.aoeFlashTimer = 0;
+      u.strike = null;
+      if (u.wildTime != null) {
+        const left = u.wildTime / 100;
+        // Hold the last instant of a tell until we actually see its
+        // release. A shove, dry bank or loss of sight may cancel it.
+        if (u.aimX != null) {
+          const remaining = left > 0 ? Math.max(.001, left - age) : left - age;
+          if (remaining > -WILD_IMPACT_SECONDS) {
+            u.strike = u.lock;
+            u.lock.x = u.aimX;
+            u.lock.y = u.aimY;
+            u.lock.remaining = remaining;
+          }
+        } else if (left > 0) u.aoeWindup = Math.max(.001, left - age);
+        else u.aoeFlashTimer = Math.max(0, -left - age);
       }
+    } else if (key === 'minions') {
+      u.alive = true;
+      u.id = u.serial = id;
+      u.kind = 'minion';
+      u.ranged = !!(u.march & 2);
+      u.team = u.march & 1;
+      u.flash = Math.max(0, (u.march >> 2) / 100 - age);
+      u.r = u.ranged ? 15 : 19;
     }
     list.push(u);
   }
@@ -404,7 +468,7 @@ export function memoryScene(reel) {
     scene[key] = [];
     scene.pools[key] = {};
   }
-  scene.pools.neutrals = ARENA_WILDLIFE.map(c => ({ ...c, homeX: c.x, homeY: c.y }));
+  scene.pools.neutrals = ARENA_WILDLIFE.map(c => ({ ...c, homeX: c.x, homeY: c.y, lock: {} }));
   scene.plume = reel.best.turn === 'reversal' ? mistLead(scene) : 0;
   scene.zones.length = 0;
   return scene;

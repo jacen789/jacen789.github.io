@@ -31,7 +31,8 @@ import { drawTags } from '../js/render/scene.js';
 import { beastMotion } from '../js/core/beast-motion.js';
 import { drawDomains, drawFootprint, drawHeroTags } from '../js/render/entities.js';
 import { drawCampSigns } from '../js/render/valley-floor.js';
-import { stageWildStrike, drawWildWarning } from '../js/render/wild-strike.js';
+import { stageWildStrike } from '../js/render/wild-strike.js';
+import { drawWildWarning } from '../js/render/wild-warning.js';
 import { alertRadius, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { drawGroundLabel, reserveEffect, roomForLabel } from '../js/render/nameplate.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -139,17 +140,37 @@ test('camp tracks appear only at a visible crossing, measured from the nest even
   assert.equal(arcCalls.length, 0);
 });
 
-test('a locked wild attack keeps one accurate stationary footprint until impact', () => {
+test('every wild warning keeps its exact locked footprint until impact, including in high contrast', () => {
   for (const [kind, strike] of Object.entries(WILD_STRIKES)) {
-    for (const remaining of [strike.windup, .08, -.05]) {
-      const { ctx, arcCalls } = createFakeCtx();
+    for (const remaining of [strike.windup, .08, 0, -.05]) for (const highContrast of [false, true]) {
+      const { ctx, arcCalls, strokeCalls } = createFakeCtx();
       const camp = { x: 460, y: 400, kind, strike: { x: 600, y: 400, remaining } };
-      drawWildWarning(ctx, camp, { cssScale: .35 });
-      assert.deepEqual(arcCalls.map(a => a.r), remaining <= 0 ? [] :
-        // The splash and furrows use a fill and four broken edge strokes at the same radius.
-        // The fish adds two separate foam edges at its leading end.
-        Array(strike.field ? 5 : kind === 'heluo' ? 4 : strike.line ? 2 : 1).fill(strike.radius));
+      const origin = [], dashes = [];
+      ctx.translate = (x, y) => origin.push([x, y]);
+      ctx.setLineDash = p => dashes.push(p);
+      drawWildWarning(ctx, camp, { cssScale: .35, highContrast });
+      const live = remaining > 0;
+      assert.deepEqual(origin, live ? [[600, 400]] : []);
+      assert.deepEqual(arcCalls, !live ? [] : (strike.line ? [0, -140] : [0]).map(x => ({
+        x, y: 0, r: strike.radius,
+      })));
+      assert.equal(strokeCalls.length, !live ? 0 : highContrast ? 2 : 1);
+      assert.equal(dashes.length, Number(live && highContrast));
+      assert.deepEqual(camp.strike, { x: 600, y: 400, remaining });
     }
+  }
+});
+
+test('pure film drops the tactical rim, high contrast keeps it on the true boss radius', () => {
+  for (const aoeRadius of [185, 205]) for (const clean of [false, true]) for (const highContrast of [false, true]) {
+    const { ctx, arcCalls, strokeCalls } = createFakeCtx();
+    const camp = { x: 480, y: 550, aoeRadius, aoeWindup: .3 };
+    drawWildWarning(ctx, camp, { clean, highContrast });
+    const show = !clean || highContrast;
+    assert.deepEqual(arcCalls, show ? [{ x: 0, y: 0, r: aoeRadius }] : []);
+    assert.equal(strokeCalls.length, highContrast ? 2 : show ? 1 : 0);
+    drawWildWarning(ctx, { ...camp, aoeWindup: 0, aoeFlashTimer: .21 }, { clean, highContrast });
+    assert.equal(arcCalls.length, Number(show));
   }
 });
 

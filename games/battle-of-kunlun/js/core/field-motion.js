@@ -3,15 +3,20 @@ import { closestLane, lanePoint, laneProjection } from './lanes.js';
 import { normalizeAngle } from './math.js';
 import { RUN } from './river-weather.js';
 import { feedingChannel, feedingSite, resting, shareMoment, shoalActivity } from './wild-habits.js';
+import { wildLaunch, WILD_IMPACT_SECONDS, WILD_SHOCK_SECONDS, WILD_SHOCK_WINDUP, WILD_STRIKES } from './wild-strike.js';
 import { teamAngle } from './valley.js';
 
 // A guest gets new minion objects on each snapshot. Keep the stride on
 // the renderer, keyed by the wave serial or the original camp, never by x.
 function sample(unit, view, key) {
-  const time = view.world?.elapsed ?? view.time;
+  const time = view.world?.elapsed ?? view.time ?? 0;
   let state = view.march?.get(key);
   if (!state || time < state.time || time - state.time > .25) {
-    state = { time, x: unit.x, y: unit.y, step: (unit.serial || 0) % 4, walking: false };
+    // A stalled frame can outlast the pulse itself. Keep its origin
+    // through that gap, not through a replay seek or a new encounter.
+    const shockAt = unit.aoeFlashTimer > 0 && state && time > state.time && time - state.time < 1
+      ? state.shockAt : null;
+    state = { time, x: unit.x, y: unit.y, step: (unit.serial || 0) % 4, walking: false, shockAt };
     view.march?.set(key, state);
   }
   state.stamp = view.now;
@@ -145,6 +150,19 @@ function feedingPose(time) {
   return Math.floor(time * 4) % 4;
 }
 
+// The host counts down the shock. A guest only receives its presence,
+// so remember the first visible beat on the same clock as the feet.
+// A held packet (or a paused replay) must not restart the burst.
+function shockAge(camp, state) {
+  if (!(camp.aoeFlashTimer > 0)) {
+    state.shockAt = null;
+    return null;
+  }
+  const seen = Math.max(0, WILD_SHOCK_SECONDS - camp.aoeFlashTimer);
+  state.shockAt ??= state.time - seen;
+  return Math.min(1, Math.max(seen, state.time - state.shockAt) / WILD_SHOCK_SECONDS);
+}
+
 export function wildMotion(camp, view) {
   const actor = camp.worldActor ?? camp;
   const s = sample(camp, view, actor);
@@ -171,7 +189,10 @@ export function wildMotion(camp, view) {
         waitingForPosition(s);
     }
   }
-  let aim = camp.strike ?? target;
+  const shock = big ? shockAge(camp, s) : null;
+  const sweeping = camp.aoeWindup > 0 || shock != null;
+  const locked = sweeping && s.angle != null;
+  let aim = camp.strike ?? (locked ? null : target);
   let offer = null;
   if (!camp.parentId && (camp.habit === 'eat' || camp.habit === 'work' || camp.habit === 'carry')) {
     // Keep looking at the last stalk or the bank even after the last
@@ -198,8 +219,12 @@ export function wildMotion(camp, view) {
     } else s.angle = bearing;
   }
   s.angle ??= Math.atan2(WORLD_H / 2 - y, WORLD_W / 2 - x);
-  const striking = camp.aoeWindup > 0 || (camp.strike
-    ? camp.strike.remaining < .14 : camp.atkCd > (camp.atkInterval || 1.25) - .18);
+  const skill = camp.strike && WILD_STRIKES[camp.kind];
+  const release = skill ? wildLaunch(camp) : 1;
+  // Seconds to the snap of the wing/arm, not the projectile's landing.
+  const lead = skill ? camp.strike.remaining - (1 - release) * skill.windup : 0;
+  const striking = skill ? lead < .074 && lead > -.15 :
+    sweeping ? !(camp.aoeWindup > .1 || shock > .57) : camp.atkCd > (camp.atkInterval || 1.25) - .18;
   const walking = s.walking && !view.reduced;
   let pose = big ? 0 : 4;
   const activity = fish ? shoalActivity(view.world, camp) : null;
@@ -214,11 +239,28 @@ export function wildMotion(camp, view) {
   else if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);
   else if (striking || (!big && camp.hitFlashTimer > 0)) pose = big ? 7 : 5;
   else if (bird && !view.reduced) pose = Math.floor(view.time * 5 + phase) % 5;
+  if (!view.reduced && sweeping && !striking && camp.aoeWindup > .1) {
+    // Fold the wings / coil the tail before the outward beat.
+    const t = 1 - camp.aoeWindup / (camp.aoeWindupDur || WILD_SHOCK_WINDUP);
+    pose = t < .13 ? 0 : t < .38 || t > .78 ? 8 : 9;
+  }
   if (big) pose = guardianRest(camp, view, s, phase) ?? pose;
   const habit = !big && !fish ? habitPose(camp, view, s, phase, offer) : null;
   const flying = bird && (habit === null || camp.habit === 'carry');
   const startled = camp.habit === 'scatter' && !view.reduced;
-  const lift = startled ? (bird ? 20 : 6) * Math.sin(Math.PI * Math.min(1, (s.time - s.since) / .84))
+  let lift = startled ? (bird ? 20 : 6) * Math.sin(Math.PI * Math.min(1, (s.time - s.since) / .84))
     : flying && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
-  return { angle: s.angle, pose, lift, big, bird, habit, activity };
+  let lean = 0;
+  if (!view.reduced && (skill || sweeping)) {
+    const until = sweeping ? camp.aoeWindup || -shock * WILD_SHOCK_SECONDS : lead;
+    const time = sweeping ? camp.aoeWindupDur || WILD_SHOCK_WINDUP : skill.windup * release;
+    const swing = Math.min(.14, time * .5);
+    const brace = until > 0 ? Math.sin(Math.PI * Math.max(0, until - swing * .24) / (time - swing * .24)) : 0;
+    const press = until >= 0 ? Math.max(0, 1 - until / swing) : Math.max(0, 1 + until / WILD_IMPACT_SECONDS);
+    const beat = press * press * (3 - 2 * press);
+    lean = Math.cos(s.angle) * (beat - brace * .72) * (sweeping ? .064 : big ? .085 : .15);
+    lift += brace * (sweeping ? 20 : bird || camp.parentId ? 14 : fish ? 2 : 8);
+    if (bird && !striking && until > 0) pose = 1;
+  }
+  return { angle: s.angle, pose, lift, big, bird, habit, activity, lean, shock };
 }

@@ -1,207 +1,11 @@
-import { waveConnected, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { wildLaunch, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { lineBlockedByWalls } from '../core/math.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
-import { brush, ease, fleck } from './pigment.js';
-import { clipReach } from './swing-cover.js';
+import { brush, ease, fade, fleck } from './pigment.js';
+import { dragonBreath, tigerClaws } from './guardian-strike.js';
+import { canWindUp, clipWildReach } from './wild-warning.js';
 import { ridgeCover } from './terrain-cover.js';
-import { disk, enemyColor, halo, INK, polygon, stand, strokeDanger, TAU, telegraph } from './space.js';
-
-// The shared ray test decides which side of a wall can be hit.
-// The locked footprint itself determines the outer edge of danger.
-function clipWildReach(ctx, camp, view, radius) {
-  const d = Math.hypot(camp.strike.x - camp.x, camp.strike.y - camp.y);
-  clipReach(ctx, camp, view, d + radius + 56);
-}
-
-// A capsule for a swept path, a circle for a single impact. The rim is
-// stationary. A moving feather or descending claws time the impact.
-export function drawWildWarning(ctx, camp, view) {
-  // The drawing buffer can be several times wider than the display.
-  // Scale the ink, never the footprint or the time to impact.
-  const ink = Math.max(1, Math.min(2, .56 / (view.cssScale || 1)));
-  if (camp.aoeWindup > 0) {
-    ctx.save();
-    clipReach(ctx, camp, view, camp.aoeRadius + 56);
-    ctx.translate(camp.x, camp.y);
-    ctx.scale(ink, ink);
-    telegraph(ctx, 0, 0, camp.aoeRadius / ink, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || .85), false, false, view);
-    ctx.restore();
-    return;
-  }
-  const { x, y, remaining } = camp.strike;
-  if (remaining <= 0) return;
-  const { radius, line, windup } = WILD_STRIKES[camp.kind];
-  const progress = 1 - remaining / windup;
-  const dx = x - camp.x, dy = y - camp.y;
-  const length = line ? Math.hypot(dx, dy) : 0;
-  ctx.save();
-  clipWildReach(ctx, camp, view, radius);
-  ctx.translate(x, y);
-  ctx.rotate(Math.atan2(dy, dx));
-  if (camp.kind === 'heluo') {
-    drawCrest(ctx, length, radius, progress, ink, !view.world || waveConnected(view.world, camp), view);
-    ctx.restore();
-    return;
-  }
-  if (WILD_STRIKES[camp.kind].field) {
-    drawUplift(ctx, radius, camp.kind === 'flood_ape', progress, ink, view);
-    ctx.restore();
-    return;
-  }
-  ctx.beginPath();
-  if (line) {
-    ctx.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2);
-    ctx.arc(-length, 0, radius, Math.PI / 2, 1.5 * Math.PI);
-    ctx.closePath();
-  } else ctx.arc(0, 0, radius, 0, TAU);
-  ctx.fillStyle = view.highContrast ? '#ffb62740' : '#f44c3033';
-  ctx.fill();
-  const rim = (camp.parentId ? 2.1 : 3.5) * ink;
-  if (view.highContrast) strokeDanger(ctx, view, rim);
-  else {
-    // Break the ink, never the footprint. Each gap stays fixed as the
-    // claws fall, including on a moving camera.
-    const step = (TAU * radius + 2 * length) / (line ? 14 : 8);
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.setLineDash([step * .65, step * .35]);
-    ctx.strokeStyle = '#35191acc';
-    ctx.lineWidth = rim + 2.5 * ink;
-    ctx.stroke();
-    ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : enemyColor(view);
-    ctx.lineWidth = rim;
-    ctx.stroke();
-    ctx.restore();
-  }
-  // Keep one edge. Let the approaching stroke hit the locked point.
-  const t = Math.max(0, Math.min(1, progress));
-  if (line) {
-    const tip = camp.kind === 'tyrant' ? -length * (1 - t) : 0;
-    const fall = Math.min(35, length * t + radius * .55);
-    for (let side = -1; side <= 1; side += 2) {
-      fleck(ctx, tip - fall * .48, side * 8, fall * .46, -side * 8, .42, INK);
-      fleck(ctx, tip - fall * .46, side * 8, fall * .45, -side * 8, .28, '#ffefbe');
-    }
-  } else {
-    ctx.rotate(-.42);
-    const offset = radius * .67 * (1 - t);
-    const span = radius * .27;
-    for (let i = -1; i <= 1; i++) {
-      const y = i * span;
-      const x = -offset - i * i * 7;
-      ctx.beginPath();
-      ctx.moveTo(x - span, y + 4);
-      ctx.quadraticCurveTo(x, y - 8, x + span, y + 2);
-      ctx.quadraticCurveTo(x - 4, y + 2, x + 2, y + 7);
-      ctx.quadraticCurveTo(x - 7, y + 2, x - span, y + 4);
-      ctx.fillStyle = '#ffefbe';
-      ctx.fill();
-      ctx.strokeStyle = '#5a2122ba';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
-
-// A locked wake or a pair of furrows advances only during the wind-up.
-// The four short edges bound damage. The gentler ground left after the
-// strike extends farther, with no second hit.
-// Two banks of foam describe the width of the strike. Warm edges
-// advance towards the fixed tip and vanish when the waterway is cut.
-function drawCrest(ctx, length, radius, t, ink, flowing, view) {
-  const lead = -length * (1 - t);
-  if (flowing) {
-    ctx.beginPath();
-    ctx.moveTo(-length, -radius);
-    ctx.lineTo(0, -radius);
-    ctx.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2);
-    ctx.lineTo(-length, radius);
-    ctx.arc(-length, 0, radius, Math.PI / 2, 1.5 * Math.PI);
-    ctx.fillStyle = view.highContrast ? '#ffb62740' : '#f3573733';
-    ctx.fill();
-  }
-  for (const side of [-1, 1]) {
-    ctx.save();
-    ctx.scale(1, side);
-    if (flowing) {
-      ctx.beginPath();
-      ctx.moveTo(-length, radius);
-      ctx.lineTo(0, radius);
-      ctx.arc(0, 0, radius, Math.PI / 2, .17, true);
-      if (view.highContrast) strokeDanger(ctx, view, 3.2 * ink);
-      else {
-        ctx.setLineDash([23, 13]);
-        ctx.strokeStyle = t > .74 ? '#ffdeb1' : '#ff8560';
-        ctx.lineWidth = 3.2 * ink;
-        ctx.stroke();
-      }
-      const end = Math.min(radius * .62, lead + 18);
-      const trailing = Math.max(-length, end - 79);
-      ctx.beginPath();
-      ctx.moveTo(trailing, radius * .82);
-      ctx.quadraticCurveTo(end - 12, radius * .9, end, radius * .56);
-      ctx.quadraticCurveTo(end - 14, radius * .63, trailing, radius * .82);
-      ctx.fillStyle = '#95f5fac7';
-      ctx.fill();
-      fleck(ctx, end - 4, radius * .6, 10, -5, .76, '#edffff');
-    } else {
-      ctx.strokeStyle = '#ace7eeae';
-      ctx.lineWidth = 2 * ink;
-      ctx.beginPath();
-      ctx.moveTo(-length, 10);
-      ctx.quadraticCurveTo(-length + 10, 15, -length + 22, 27);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-}
-
-function drawUplift(ctx, radius, water, t, ink, view) {
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  disk(ctx, 0, 0, radius, view.highContrast ? '#ffb62740' : '#f5523640');
-  ctx.beginPath();
-  for (let i = 0; i < 4; i++) {
-    const a = i * TAU / 4 + .22;
-    ctx.moveTo(Math.cos(a) * radius, Math.sin(a) * radius);
-    ctx.arc(0, 0, radius, a, a + 1.06);
-  }
-  if (view.highContrast) strokeDanger(ctx, view, 3.5 * ink);
-  else {
-    ctx.strokeStyle = '#572922';
-    ctx.lineWidth = 6.4 * ink;
-    ctx.stroke();
-    ctx.strokeStyle = t > .8 ? '#fff1ac' : enemyColor(view);
-    ctx.lineWidth = 3.5 * ink;
-    ctx.stroke();
-  }
-  ctx.translate(-radius * (1 - t) * .83, 0);
-  if (water) {
-    for (let i = 0; i < 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(-16, -34);
-      ctx.bezierCurveTo(12, -29, -10, -8, 14, 0);
-      ctx.bezierCurveTo(-10, 8, 12, 29, -16, 34);
-      ctx.strokeStyle = '#104459';
-      ctx.lineWidth = 8;
-      ctx.stroke();
-      ctx.strokeStyle = i ? '#a8ffff' : '#53d9df';
-      ctx.lineWidth = 4.5;
-      ctx.stroke();
-      ctx.translate(17, 0);
-    }
-  } else {
-    for (const s of [-1, 1]) {
-      ctx.save();
-      ctx.scale(1, s);
-      polygon(ctx, [-18,26, 4,24, 26,5, -2,13], '#ffe088', '#643222', 2.6);
-      polygon(ctx, [-20,10, 0,5, -6,14], '#c26f38', '#552a1c', 2);
-      ctx.restore();
-    }
-  }
-  ctx.restore();
-}
+import { disk, halo, stand } from './space.js';
 
 // Resolve each airborne piece once. Incoming feathers and stones
 // stay readable over a melee. Spent feathers, spray and soil can pass
@@ -213,207 +17,354 @@ function airborne(bodies, view, draw, piece, incoming = false) {
   bodies.push({ depth, cover, draw, body: piece });
 }
 
-function stageBank(ctx, camp, view, bodies, t) {
-  const water = camp.kind === 'flood_ape';
-  const a = Math.atan2(camp.strike.y - camp.y, camp.strike.x - camp.x);
-  const v = view.reduced ? .48 : t;
-  const alpha = (1 - t * t) * (view.crowded ? .74 : 1);
-  ctx.globalAlpha *= alpha;
-  for (let k = 0; k < (view.crowded ? 4 : 8); k++) {
-    const angle = a + (k - 3.5) * .71;
-    const r = 11 + (46 + k % 3 * 13) * v;
-    const x = camp.strike.x + Math.cos(angle) * r, y = camp.strike.y + Math.sin(angle) * r;
-    const z = 4 * v * (1 - v) * (water ? 58 : 40) * (.54 + .18 * (k % 4));
-    const d = k % 2 ? 6 : 9;
-    disk(ctx, x, y, d * .74, '#14312e59');
-    airborne(bodies, view, drawChip, { x, y, z, d, alpha, water, angle: angle + (water ? -.4 : v * 2.6) });
-  }
-}
-
-function drawChip(ctx, { x, y, z, d, water, angle, alpha }) {
+// A single broken upper vane and a longer, curved lower one. Roll the
+// outer two feathers apart in flight; the young bird keeps one downy tip.
+function drawQuill(ctx, { x, y, z, size, angle, alpha, roll, flight }) {
   ctx.save();
   ctx.globalAlpha *= alpha;
   stand(ctx, x, y, z);
   ctx.rotate(angle);
-  if (water) {
-    polygon(ctx, [-15,0, 1,-6, 10,-2, 7,4, -2,5], '#4dcfdc', '#ceffff', 1.9);
-  } else {
-    polygon(ctx, [-d,1, -2,-d, d,-3, d,6, -2,8], '#a86337', '#673c2a', 2);
-    polygon(ctx, [-d,1, -2,-d, d,-3, 0,2], '#ffe2a0');
+  ctx.scale(size, size * roll);
+  if (flight < 1) {
+    fleck(ctx, -29, -3, 15, 3, .56, '#70e5ff80');
+    fleck(ctx, -40, -7, 9, 2, .32, '#dcffffa3');
   }
+  ctx.beginPath();
+  ctx.moveTo(2, 0);
+  ctx.bezierCurveTo(-9, -10, -15, -9, -24, -10);
+  ctx.lineTo(-21, -6);
+  ctx.quadraticCurveTo(-26, -6, -34, -12);
+  ctx.quadraticCurveTo(-32, -5, -27, -1);
+  ctx.lineTo(-34, -4);
+  ctx.bezierCurveTo(-26, 10, -11, 10, 2, 0);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#153958';
+  ctx.stroke();
+  ctx.fillStyle = '#40b9d4';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(2, 0);
+  ctx.quadraticCurveTo(-14, -2, -32, -10);
+  ctx.quadraticCurveTo(-23, 6, 2, 0);
+  ctx.fillStyle = '#e5fffd';
+  ctx.fill();
+  fleck(ctx, -6, -.5, 17, 2, .18, '#ffe592');
   ctx.restore();
+}
+
+function stageQuills(ctx, camp, view, bodies, flight, spent) {
+  const dx = camp.strike.x - camp.x, dy = camp.strike.y - camp.y;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  const lift = camp.parentId ? 33 : 49;
+  const peak = camp.parentId ? 16 : 23;
+  const z = (1 - flight) * (lift + peak * 4 * flight);
+  const fall = (lift + peak * 4 * (2 * flight - 1)) * RISE_SCALE;
+  const fan = camp.parentId ? 0 : 1;
+  const pitch = Math.atan2(dy * GROUND_SCALE + fall, dx);
+  const alpha = fade(1 - spent) * (view.crowded && flight === 1 ? .74 : 1);
+  const landed = view.reduced ? 0 : ease(spent);
+  const angle = Math.atan2(dy, dx);
+  ctx.globalAlpha *= alpha;
+  for (let i = -fan; i <= fan; i++) {
+    const spread = i * (22 * ease(flight) + landed * 6);
+    const x = camp.x + dx * flight - dy / length * spread;
+    const y = camp.y + dy * flight + dx / length * spread;
+    if (blocked(camp, view, x, y)) continue;
+    const size = (i || camp.parentId ? .8 : 1.1) * (1 - landed * .34);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    fleck(ctx, -11 * size, 0, 17 * size, 0, .86, '#1626357d');
+    ctx.restore();
+    const roll = view.reduced ? 1 : .85 + .23 * Math.sin(7 * flight + i);
+    airborne(bodies, view, drawQuill, {
+      x, y, z, size, roll, alpha, flight, angle: pitch + i * (.22 + landed * .62),
+    }, flight < 1);
+  }
+}
+
+// Test a raised piece at its feet, never at its apparent screen height.
+function blocked(camp, view, x, y) {
+  return view.world?.obstacles?.length && lineBlockedByWalls(camp.x, camp.y, x, y, view.world.obstacles);
+}
+
+// Large stones and small clods share the same warm broken facet.
+function clod(ctx, size) {
+  ctx.scale(size, size);
+  ctx.beginPath();
+  ctx.moveTo(-12, -2);
+  ctx.quadraticCurveTo(-8, -11, -1, -11);
+  ctx.lineTo(9, -7);
+  ctx.quadraticCurveTo(16, 1, 8, 9);
+  ctx.lineTo(-3, 11);
+  ctx.quadraticCurveTo(-12, 8, -12, -2);
+  ctx.fillStyle = '#693e2c';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-12, -2);
+  ctx.lineTo(-5, -10);
+  ctx.lineTo(5, -10);
+  ctx.lineTo(11, -2);
+  ctx.lineTo(4, 5);
+  ctx.lineTo(-6, 4);
+  ctx.fillStyle = '#cf8446';
+  ctx.fill();
+  fleck(ctx, -2, -6, 10, -3, .69, '#ffdc8b');
 }
 
 function drawStone(ctx, { x, y, z, u }) {
   ctx.save();
   stand(ctx, x, y, z);
-  ctx.rotate(4 * u);
-  polygon(ctx, [-10, -4, -5, -12, 7, -9, 12, 1, 5, 10, -7, 9], '#6f4234', '#ffe3a2', 2);
-  polygon(ctx, [-10, -4, -5, -12, 7, -9, 2, -1], '#efb36a');
+  ctx.rotate(5.6 * u);
+  halo(ctx, 0, 0, 26, 26, '#ffbe53', .52);
+  fleck(ctx, 18, 4, 4, 3, .84, '#ffdfa4');
+  fleck(ctx, -12, -15, 5, -3, .9, '#bf7335');
+  clod(ctx, 1.32);
   ctx.restore();
 }
 
-function stageQuills(ctx, camp, view, bodies, flight, fade) {
-  const dx = camp.strike.x - camp.x, dy = camp.strike.y - camp.y;
-  const length = Math.max(1, Math.hypot(dx, dy));
-  const lift = camp.parentId ? 28 : 42;
-  const peak = camp.parentId ? 16 : 23;
-  const z = (1 - flight) * (lift + peak * 4 * flight);
-  const fall = (lift + peak * 4 * (2 * flight - 1)) * RISE_SCALE;
-  const fan = camp.parentId ? 0 : 1;
-  const alpha = (1 - fade) * (view.crowded && flight === 1 ? .74 : 1);
-  ctx.globalAlpha *= alpha;
-  for (let i = -fan; i <= fan; i++) {
-    const spread = i * (21 * flight + fade * 6);
-    const x = camp.x + dx * flight - dy / length * spread;
-    const y = camp.y + dy * flight + dx / length * spread;
-    const size = i || camp.parentId ? .75 : 1;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.atan2(dy, dx));
-    ctx.scale(size, size);
-    polygon(ctx, [-30, 0, -14, -5, 0, 0, -18, 5], '#15252766');
-    ctx.restore();
-    const angle = Math.atan2(dy * GROUND_SCALE + fall, dx) + i * (.13 + fade * .32);
-    airborne(bodies, view, drawQuill, { x, y, z, angle, size, alpha }, flight < 1);
-  }
-}
-
-function drawQuill(ctx, { x, y, z, size, angle, alpha }) {
+function drawChip(ctx, { x, y, z, size, water, angle, alpha, trail }) {
   ctx.save();
   ctx.globalAlpha *= alpha;
   stand(ctx, x, y, z);
   ctx.rotate(angle);
-  ctx.scale(size, size);
-  ctx.lineJoin = 'round';
-  polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -29, 1, -34, 7, -15, 5],
-    '#78dce7', '#154b65', 2);
-  polygon(ctx, [0, 0, -13, -7, -28, -8, -23, -4, -39, -5, -25, 0], '#effffe');
-  polygon(ctx, [0, 0, -13, -2, -34, 1, -15, 1], '#ffecad');
+  if (water) {
+    ctx.scale(size, size);
+    if (trail) {
+      fleck(ctx, -16, 6, 11, -6, .78, '#6ae2e599');
+      fleck(ctx, -14, 7, 5, -3, .88, '#e4ffff');
+    }
+    ctx.beginPath();
+    ctx.moveTo(-14, 1);
+    ctx.bezierCurveTo(12, -12, 13, 4, 3, 6);
+    ctx.quadraticCurveTo(-4, 6, -14, 1);
+    ctx.fillStyle = '#38b7c9';
+    ctx.fill();
+    fleck(ctx, 2, 0, 7, -2, .89, '#dbffff');
+  } else {
+    if (trail) fleck(ctx, -13, 5, 4, -5, .9, '#deb378');
+    clod(ctx, size * .88);
+  }
   ctx.restore();
 }
 
-// Only the ground receives the impact light. The point is locked at
-// wind-up. Breaking or repairing a pass can still change the clear area.
-export function stageWildStrike(ctx, camp, view, bodies) {
-  if (!camp.strike) return;
-  const { x, y, remaining } = camp.strike;
-  const { radius, windup, reach, field } = WILD_STRIKES[camp.kind];
-  const t = 1 - remaining / windup;
-  const quill = camp.kind === 'blue_buff' || camp.kind === 'fledgling';
-  if (remaining > 0) {
-    if (camp.kind === 'heluo') return;
-    if (!view.reduced && camp.kind === 'red_buff' && t > .16 && Math.hypot(x - camp.x, y - camp.y) > reach + 25) {
-      const u = (t - .16) / .84;
-      const sx = camp.x + u * (x - camp.x), sy = camp.y + u * (y - camp.y);
-      const z = (1 - u) * (47 + 344 * u);
-      disk(ctx, sx, sy, 10, '#1420278c');
-      airborne(bodies, view, drawStone, { x: sx, y: sy, z, u }, true);
-    } else if (!view.reduced && quill && t > .2) {
-      ctx.save();
-      stageQuills(ctx, camp, view, bodies, (t - .2) / .8, 0);
-      ctx.restore();
-    } else bodies.push({ depth: Infinity, body: camp, draw: drawWildRelease });
+function stageBank(ctx, camp, view, bodies, t) {
+  const water = camp.kind === 'flood_ape';
+  const a = Math.atan2(camp.strike.y - camp.y, camp.strike.x - camp.x);
+  const quiet = view.reduced || view.crowded || view.detail === false;
+  const alpha = fade((1 - t) * 1.28) * (quiet ? .78 : 1);
+  ctx.globalAlpha *= alpha;
+  // Alternate banks so the four-piece version still opens both ways.
+  for (let k = 0; k < (quiet ? 4 : 8); k++) {
+    const u = view.reduced ? .52 : Math.min(1, t * (1 + .093 * (k % 3)));
+    const angle = a + (k % 2 ? -1 : 1) * (.33 + (k >> 1) * .68 + (k % 3) * .14);
+    const r = (water ? 14 : 24) + (43 + k % 3 * 13) * ease(u);
+    const vx = Math.cos(angle), vy = Math.sin(angle);
+    const x = camp.strike.x + vx * r, y = camp.strike.y + vy * r;
+    if (blocked(camp, view, x, y)) continue;
+    const height = (water ? 77 : 32) * (.54 + .18 * (k % 4));
+    const z = 4 * u * (1 - u) * height;
+    const speed = (43 + k % 3 * 13) * 2 * (1 - u);
+    const pitch = Math.atan2(vy * speed * GROUND_SCALE + 4 * (2 * u - 1) * height * RISE_SCALE, vx * speed);
+    const size = (water ? .71 : .43) + .16 * ((k + 2) % 3);
+    disk(ctx, x, y, size * 5, '#14312e59');
+    airborne(bodies, view, drawChip, {
+      x, y, z, size, alpha, water, trail: !quiet && k % 3 === 0, angle: water ? pitch : angle + u * 3.4,
+    });
+  }
+}
+
+// The long-armed ape scoops water in from either side. Its two raised
+// palms fold together at the lock, then break into separate airborne drops.
+function scoop(ctx, distance, t, quiet) {
+  const swing = fade((t - .16) / .84);
+  const reach = Math.min(26, distance * .4);
+  const x = reach + (distance - reach) * swing;
+  const gap = 13 + 17 * Math.sin(swing * Math.PI) - 8 * swing;
+  for (let side = -1; side <= 1; side += 2) {
+    ctx.save();
+    ctx.scale(1, side);
+    ctx.translate(x, gap);
+    ctx.rotate(.79 - swing * 1.56);
+    const span = 18 + 27 * ease(t);
+    halo(ctx, -6, 0, span * .79, 26, '#309dab', .8);
+    brush(ctx, 0, 0, span, 33, '#148daf');
+    brush(ctx, 4, 2, span * .8, 22, '#75f5e6');
+    if (!quiet) {
+      fleck(ctx, -10, 9, 6, 1, 1.2, '#baffff');
+      fleck(ctx, -23, 3, 4, 3, .98, '#95e4fb');
+    }
+    ctx.restore();
+  }
+}
+
+// A rounded, spilling lip leads the school. Break the two sides at
+// different moments so the wake does not read like a pair of blades.
+function tide(ctx, distance, t, preparing, quiet) {
+  const run = preparing ? fade(t) : 1;
+  const lift = preparing ? 0 : ease(t * 1.28);
+  const lead = distance * (.16 + .84 * run) + 24 * lift;
+  const width = 12 + 13 * run + 9 * lift;
+  const length = Math.min(lead, 66 + lift * 14);
+  halo(ctx, lead - 7, 0, width * 1.6, width * 1.66, '#31cad8', .64);
+  for (let side = -1; side <= 1; side += 2) {
+    const roll = Math.sin((run + lift) * 6.1 + side * 1.7);
+    ctx.save();
+    ctx.translate(lead, 0);
+    ctx.scale(length * (1 + .12 * side), side * width);
+    ctx.beginPath();
+    ctx.moveTo(-1, .88);
+    ctx.bezierCurveTo(-.57, .46, -.27, .8, -.16, -.13);
+    ctx.bezierCurveTo(.05, -.07, .12, .22, -.06, .53);
+    ctx.bezierCurveTo(-.2, 1.03, -.54, .9, -.81, 1.09);
+    ctx.quadraticCurveTo(-.69, .83, -.5, .78);
+    ctx.fillStyle = '#126889cf';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-.77, .97);
+    ctx.bezierCurveTo(-.39, .46, -.2, .78, -.1, .11);
+    ctx.quadraticCurveTo(-.07, -.15, .04, -.03);
+    ctx.bezierCurveTo(.13, .02, -.01, .9, -.38, .83);
+    ctx.quadraticCurveTo(-.46, .71, -.77, .97);
+    ctx.fillStyle = '#49d9d8';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-.51, .94);
+    ctx.bezierCurveTo(-.35, .65, -.23, .87, -.17, .56);
+    ctx.quadraticCurveTo(-.06, .6, -.14, .73);
+    ctx.bezierCurveTo(.05, .49, -.07, .19, .014, -.04);
+    ctx.bezierCurveTo(.13, .04, .05, .63, -.07, .71);
+    ctx.bezierCurveTo(-.22, 1.15, -.26, .66, -.51, .94);
+    ctx.fillStyle = '#d6ffff';
+    ctx.fill();
+    if (!quiet) {
+      const crest = -.23 + roll * .09;
+      disk(ctx, crest, .89, .045, '#f4fff6');
+      fleck(ctx, -.07 + roll * .08, .97, .043, -.11, .9, '#e4ffff');
+      fleck(ctx, -.32, 1.1 + roll * .11, .05, -.04, 1.3, '#a0eee6');
+      fleck(ctx, -.55, .53, .09, -.15, .68, '#9bf9eb');
+    }
+    ctx.restore();
+  }
+}
+
+function uproot(ctx, distance, t, quiet) {
+  const head = distance * (.3 + .7 * t * t);
+  const depth = 10 + t * 10;
+  for (let side = -1; side <= 1; side += 2) {
+    ctx.save();
+    ctx.translate(head, side * depth);
+    ctx.scale(1, side);
+    const reach = Math.min(head, 53);
+    brush(ctx, 0, 0, reach, -37, '#542a19');
+    brush(ctx, 2, -1, reach * .76, -33, '#f4a236');
+    fleck(ctx, -5, -4, 11, 6, .68, '#ffe7a2');
+    if (!quiet) {
+      fleck(ctx, -19, 7, 7, 3, .94, '#925337');
+      fleck(ctx, -19, 5, 6, 2, .7, '#ffda90');
+    }
+    ctx.restore();
+  }
+}
+
+function pound(ctx, distance, t, preparing, young, thrown, quiet) {
+  if (young) {
+    const reach = preparing ? fade((t - .59) / .41) : 1;
+    const p = reach * distance + (preparing ? 0 : t * 22);
+    ctx.translate(p, 0);
+    ctx.rotate(-.6 + (preparing ? 0 : t));
+    for (let side = -1; side <= 1; side += 2) {
+      brush(ctx, 12, side * 6, 19 + reach * 13, -19, '#ed9739');
+      fleck(ctx, 9, side * 6, 8, -3, .45, '#fff6d5');
+    }
     return;
   }
-  if (!quill && !field) bodies.push({ depth: Infinity, body: camp, draw: drawWildRelease });
-  if (camp.kind === 'heluo') return;
-  const fade = Math.min(1, -remaining / WILD_IMPACT_SECONDS);
-  ctx.save();
-  clipWildReach(ctx, camp, view, radius);
-  halo(ctx, x, y, radius * 1.22, radius, camp.accent, (1 - fade) * (view.crowded ? .74 : 1));
-  if (quill) stageQuills(ctx, camp, view, bodies, 1, fade);
-  if (field) stageBank(ctx, camp, view, bodies, fade);
-  ctx.restore();
-}
-
-function drawFire(ctx, camp, x, y, opacity, view) {
-  const lift = 80 * RISE_SCALE / GROUND_SCALE;
-  const dx = x - camp.x, dy = y - camp.y + lift;
-  const reach = Math.hypot(dx, dy);
-  ctx.translate(camp.x, camp.y - lift);
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.globalAlpha *= opacity;
-  const front = reach * (view.reduced ? 1 : ease((1 - opacity) * 2.6));
-  const length = Math.min(front, view.crowded || view.reduced ? 68 : 134);
-  const color = enemyColor(view, '#fa6028');
-  halo(ctx, front - length * .21, 0, length * .6, 43, color, .8);
-  for (let side = -1; side <= 1; side += 2) {
-    brush(ctx, front, 0, length, side * 45, color);
-    fleck(ctx, front - 12, side * 6, 19, -side * 6, .75, '#ffdf73');
-    if (!view.reduced) fleck(ctx, front - length * .8, side * 26, 8, side * 4, .65, '#ffc350');
+  if (preparing) {
+    const u = fade((t - .36) / .64);
+    const x = 20 + (distance - 20) * u;
+    halo(ctx, x, -12, 26, 18, '#ffac42', .65);
+    brush(ctx, x + 8, -12, 27 + u * 34, 19 + u * 22, '#ffaf42', .41 + .5 * t);
+    if (!quiet) fleck(ctx, x - 5, -7, 7, -3, .64, '#fff0ae');
+    return;
   }
-}
-
-function drawClaws(ctx, x, y, angle, opacity, view) {
-  ctx.translate(x, y);
-  ctx.rotate(angle - .35);
-  ctx.globalAlpha *= opacity;
-  for (let i = -1; i <= 1; i++) {
-    const head = view.reduced ? 46 : 98 * ease((1 - opacity) * 2.8 - i * .1) - 42;
-    brush(ctx, head, i * 22, 48 + head, -32, '#49c8f4');
-    fleck(ctx, head, i * 22, 17, -6, .54, '#faffea');
+  ctx.translate(distance, 0);
+  const r = (thrown ? 11 : 16) + ease(t * 1.24) * (thrown ? 26 : 33);
+  for (let i = 0; i < (quiet ? 3 : 6); i++) {
+    const a = i * 2.4 + .34;
+    const d = r * (.75 + .13 * (i % 3));
+    const x = Math.cos(a) * d, y = Math.sin(a) * d;
+    halo(ctx, x, y, 24, 16, i % 2 ? '#b2733c' : '#ffe6a4', .68);
+    fleck(ctx, x * 1.11, y * 1.21, 6, i % 2 ? 4 : -5, .95, '#815233');
+    fleck(ctx, x * 1.11, y * 1.21 - 2, 5, i % 2 ? 3 : -4, .69, '#ffcc70');
+  }
+  if (!thrown) {
+    ctx.rotate(.61);
+    brush(ctx, r, 4, r * 1.6, r * .82, '#ff9631');
+    brush(ctx, r * .45, 14, r * 1.5, -r * .82, '#ffe095');
   }
 }
 
 function drawWildRelease(ctx, camp, view) {
   const { x, y, remaining } = camp.strike;
-  const { radius, reach } = WILD_STRIKES[camp.kind];
-  if (camp.kind === 'heluo') {
-    ctx.save();
-    clipWildReach(ctx, camp, view, radius);
-    ctx.translate(x, y);
-    ctx.rotate(Math.atan2(y - camp.y, x - camp.x));
-    const fade = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
-    ctx.globalAlpha *= fade;
-    const reach = view.reduced ? radius * .7 : radius * (1.4 - fade);
-    for (const side of [-1, 1]) {
+  const preparing = remaining > 0;
+  const dx = x - camp.x, dy = y - camp.y;
+  const a = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
+  const u = preparing ? 1 - remaining / WILD_STRIKES[camp.kind].windup : -remaining / WILD_IMPACT_SECONDS;
+  const t = view.reduced ? (preparing ? .62 : .41) : u;
+  const quiet = view.reduced || view.crowded || view.detail === false;
+  ctx.save();
+  clipWildReach(ctx, camp, view);
+  ctx.translate(camp.x, camp.y);
+  ctx.rotate(a);
+  ctx.globalAlpha *= (quiet ? .79 : 1) * (preparing ? .52 + .45 * u : fade((1 - u) * 1.3));
+  switch (camp.kind) {
+    case 'tyrant': dragonBreath(ctx, d, a, t, preparing, quiet); break;
+    case 'overlord': tigerClaws(ctx, d, t, preparing, quiet); break;
+    case 'flood_ape': scoop(ctx, d, t, quiet); break;
+    case 'heluo': tide(ctx, d, t, preparing, quiet); break;
+    case 'earth_boar': uproot(ctx, d, t, quiet); break;
+    case 'red_buff': case 'young_ape':
+      pound(ctx, d, t, preparing, camp.kind === 'young_ape', wildLaunch(camp) < 1, quiet);
+      break;
+  }
+  ctx.restore();
+}
+
+export function stageWildStrike(ctx, camp, view, bodies, ready = canWindUp(camp, view)) {
+  if (!camp.strike) return;
+  const { x, y, remaining } = camp.strike;
+  const { radius, windup, field } = WILD_STRIKES[camp.kind];
+  const quill = camp.kind === 'blue_buff' || camp.kind === 'fledgling';
+  const t = 1 - remaining / windup;
+  const launch = wildLaunch(camp);
+  if (remaining > 0) {
+    if (!ready) return;
+    if (launch === 1) {
+      bodies.push({ depth: Infinity, body: camp, draw: drawWildRelease });
+    } else if (t > launch || view.reduced) {
+      const u = view.reduced ? .52 : (t - launch) / (1 - launch);
       ctx.save();
-      ctx.scale(1, side);
-      ctx.translate(reach, 0);
-      polygon(ctx, [-39, 31, -11, 25, 7, 15, 12, 2, -8, 12, -7, 4, -20, 19],
-        '#0babc6e6', '#d3fffa', 2.5);
-      polygon(ctx, [-8, 34, 17, 18, 13, 27], '#b7faff');
+      clipWildReach(ctx, camp, view);
+      if (quill) stageQuills(ctx, camp, view, bodies, u, 0);
+      else {
+        const sx = camp.x + u * (x - camp.x), sy = camp.y + u * (y - camp.y);
+        const z = (1 - u) * (47 + 344 * u);
+        if (!blocked(camp, view, sx, sy)) {
+          disk(ctx, sx, sy, 10, '#1420278c');
+          airborne(bodies, view, drawStone, { x: sx, y: sy, z, u }, true);
+        }
+      }
       ctx.restore();
     }
-    ctx.restore();
     return;
   }
-  const slam = camp.kind === 'red_buff' && Math.hypot(x - camp.x, y - camp.y) <= reach + 25;
+  const spent = Math.min(1, -remaining / WILD_IMPACT_SECONDS);
   ctx.save();
-  if (remaining > 0) {
-    const h = camp.isBoss ? 40 : camp.parentId ? 15 : 22;
-    const t = 1 - remaining / WILD_STRIKES[camp.kind].windup;
-    const size = camp.parentId ? 6 + t * 12 : 12 + t * 20;
-    halo(ctx, camp.x, camp.y - h, size, size, camp.accent, .74);
-  } else {
-    const opacity = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
-    ctx.globalAlpha *= view.crowded ? .74 : 1;
-    clipWildReach(ctx, camp, view, radius);
-    if (camp.kind === 'tyrant') drawFire(ctx, camp, x, y, opacity, view);
-    else if (camp.kind === 'young_ape') {
-      ctx.translate(x, y);
-      ctx.rotate(Math.atan2(y - camp.y, x - camp.x));
-      ctx.globalAlpha *= opacity;
-      for (const d of [-1, 0, 1]) {
-        const h = d * 12;
-        fleck(ctx, 4, h, 24, -3, .46, '#ffdd93');
-        fleck(ctx, 7, h - 1, 18, -2, .28, '#fff1c1');
-      }
-    } else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity, view);
-    else {
-      ctx.globalAlpha *= opacity;
-      for (let i = 0; i < 5; i++) {
-        ctx.translate(x, y);
-        ctx.rotate(TAU / 5);
-        ctx.translate(-x, -y);
-        if (slam) {
-          polygon(ctx, [x, y, x + 22, y - 8, x + 17, y, x + 45, y - 4, x + 12, y + 5, x + 16, y - 2], '#ffe5b8', '#6f4234');
-        }
-        const r = view.reduced ? 33 : 44 - opacity * 27;
-        polygon(ctx, [x + r, y - 5, x + r + 7, y + 2, x + r - 3, y + 6], '#dc944e', INK);
-      }
-    }
-  }
+  clipWildReach(ctx, camp, view);
+  halo(ctx, x, y, radius * 1.22, radius, camp.accent, (1 - spent) * (view.crowded ? .74 : 1));
+  if (quill) stageQuills(ctx, camp, view, bodies, 1, spent);
+  else if (field) stageBank(ctx, camp, view, bodies, spent);
+  else bodies.push({ depth: Infinity, body: camp, draw: drawWildRelease });
   ctx.restore();
 }

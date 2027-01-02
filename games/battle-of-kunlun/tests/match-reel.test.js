@@ -320,3 +320,56 @@ test('replay preserves the observed dive, current, minion and thrown stone in th
   projectMemory(scene, .07, true);
   assert.equal(scene.swoops.length + scene.streams.length, 0);
 });
+
+test('a visible wild strike replays at its locked feet, never across a cancel or through fog', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, tape, save } = pair(team);
+    const ape = w.neutrals.find(c => c.kind === 'red_buff');
+    const boss = w.neutrals.find(c => c.kind === 'tyrant');
+    const other = w.neutrals.find(c => c.kind === 'overlord');
+    for (const c of [ape, boss, other]) {
+      Object.assign(c, { alive: true, hp: c.maxHp, x: pilot.x, y: pilot.y });
+    }
+    w.hasSight = (_team, unit) => unit !== other;
+    Object.assign(pilot, { attackAnimTimer: .16, hitFlashTimer: .24, shieldCharges: 3, shieldTimer: .7 });
+    other.strike = { x: 3587, y: 511, remaining: .2 };
+    const point = { x: pilot.x + 159, y: pilot.y - 40 };
+    ape.strike = { ...point, remaining: .0003 };
+    boss.aoeWindup = .02;
+    save(0);
+    ape.strike.remaining = -.07;
+    boss.aoeWindup = 0;
+    boss.aoeFlashTimer = .21;
+    save(.1);
+    ape.strike = { ...point, remaining: .04 };
+    boss.aoeFlashTimer = 0;
+    save(.2);
+    ape.strike = null;
+    save(.301);
+    pilot.kills++;
+    save(.4);
+
+    assert.equal(tape.data.includes(3587), false, 'no coordinates from an unsighted windup');
+    const scene = memoryScene(tape);
+    const onScreen = t => {
+      scene.simTime = t;
+      projectMemory(scene, 0, false);
+      const camps = sceneForTeam(scene, team).neutrals;
+      assert.ok(!camps.some(c => c.id === other.id));
+      return [camps.find(c => c.id === ape.id), camps.find(c => c.id === boss.id)];
+    };
+    let [a, b] = onScreen(.07);
+    const actor = scene.mechs.find(m => m.team === team);
+    assert.equal(actor.shieldCharges, 3);
+    assert.ok(Math.abs(actor.attackAnimTimer - .09) < .001 && Math.abs(actor.hitFlashTimer - .17) < .001);
+    assert.equal(a.strike.x, team ? WORLD_W - point.x : point.x);
+    assert.ok(a.strike.remaining > 0 && b.aoeWindup > 0 && !b.aoeFlashTimer);
+    [a, b] = onScreen(.16);
+    assert.ok(Math.abs(a.strike.remaining + .13) < .011);
+    assert.ok(Math.abs(b.aoeFlashTimer - .15) < .011 && !b.aoeWindup && !b.strike);
+    [a, b] = onScreen(.28);
+    assert.ok(a.strike.remaining > 0 && !b.aoeFlashTimer);
+    [a] = onScreen(.32);
+    assert.equal(a.strike, null);
+  }
+});

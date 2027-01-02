@@ -11,7 +11,9 @@ import { sceneForTeam } from '../js/render/team-view.js';
 import { drawBattlefield } from '../js/render/scene.js';
 import { stagePebble } from '../js/render/strikes.js';
 import { drawWild } from '../js/render/structures.js';
-import { drawWildWarning, stageWildStrike } from '../js/render/wild-strike.js';
+import { stageWildStrike } from '../js/render/wild-strike.js';
+import { drawWildShock } from '../js/render/guardian-strike.js';
+import { drawWildWarning } from '../js/render/wild-warning.js';
 import { WILD_STRIKES } from '../js/core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../js/core/valley.js';
 import { drawShockwaves } from '../js/render/impacts.js';
@@ -457,6 +459,39 @@ test('a thrown stone has one flight and one shadow at every level of detail', ()
 });
 
 for (const team of [0, 1]) {
+  test(`seat ${team} keeps guardian bursts, feathers and thrown stones on the near side of repaired rock`, () => {
+    const { world, hero } = prepare(team);
+    const pass = MOUNTAIN_PASSES[0], ctx = context();
+    const camp = { x: pass.x - 82, y: pass.y, aoeRadius: 185, alive: true };
+    world.neutrals.push(camp);
+    Object.assign(hero, { x: pass.x + 60, y: pass.y });
+    for (const open of [false, true, false]) {
+      setOpenPasses(world, open ? pass.bit : 0);
+      for (const kind of ['tyrant', 'overlord']) {
+        camp.kind = kind;
+        camp.strike = null;
+        const view = fieldView(world, team);
+        const caster = view.world.neutrals[0];
+        for (const windup of [.48, 0]) {
+          let mask;
+          ctx.clip = path => { mask = path; };
+          caster.aoeWindup = windup;
+          drawWildShock(ctx, caster, view, { angle: team * Math.PI, shock: .3 });
+          assert.ok(mask?.contains(caster.x, caster.y));
+          assert.equal(mask.contains(view.local.x, view.local.y), open, kind);
+          assert.equal(ctx.states.length, 0);
+        }
+      }
+      for (const kind of ['blue_buff', 'red_buff']) {
+        Object.assign(camp, { kind, aoeWindup: 0, strike: { x: hero.x, y: hero.y, remaining: .015 } });
+        const view = fieldView(world, team), bodies = [];
+        stageWildStrike(ctx, view.world.neutrals[0], view, bodies);
+        assert.equal(bodies.length > 0, open, kind);
+        assert.equal(ctx.states.length, 0);
+      }
+    }
+  });
+
   test(`seat ${team} matches wild warnings to the same locked attack through a breach and repair`, () => {
     const { world, hero } = prepare(team);
     const pass = MOUNTAIN_PASSES[0];

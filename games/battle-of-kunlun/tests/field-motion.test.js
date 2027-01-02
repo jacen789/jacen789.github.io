@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA_NEUTRAL_CAMPS, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { minionMotion, wildMotion } from '../js/core/field-motion.js';
+import { WILD_STRIKES } from '../js/core/wild-strike.js';
 import { GuestSyncState } from '../js/net/sync.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { smallFrame } from '../js/render/sprites.js';
@@ -171,4 +172,64 @@ test('guest camps interpolate from and back to omitted home coordinates, never a
   assert.equal(middle(home, home).nuP, undefined);
   assert.deepEqual(away.nuP, [x + 24, y - 18]);
   assert.equal(home.nuP, undefined);
+});
+
+test('a wild throw commits before the landing and keeps the same bearing when the quarry doubles back', () => {
+  for (const kind of ['blue_buff', 'fledgling', 'red_buff']) for (const sign of [-1, 1]) {
+    const view = viewFrom(TEAM_BLUE);
+    const { windup } = WILD_STRIKES[kind];
+    const strike = { x: 600 + sign * 140, y: 700, remaining: windup };
+    const camp = { kind, x: 600, y: 700, strike, aggroTargetId: 3 };
+    view.visible.push({ id: 3, x: 600 - sign * 140, y: 700 });
+    const start = wildMotion(camp, view);
+    advance(view);
+    strike.remaining -= .05;
+    advance(view);
+    strike.remaining -= .05;
+    const launch = wildMotion(camp, view);
+    assert.notEqual(start.pose, launch.pose);
+    assert.ok(sign * launch.lean > 0);
+    facing(launch.angle, sign, 0);
+    strike.remaining = .02;
+    advance(view);
+    const landing = wildMotion(camp, view);
+    assert.equal(Math.abs(landing.lean), 0);
+    facing(landing.angle, sign, 0);
+    if (kind === 'red_buff') {
+      strike.x = 600 + sign * 54;
+      assert.ok(sign * wildMotion(camp, view).lean > 0, 'a close punch commits at impact');
+    }
+  }
+});
+
+test('both guardians gather, open and settle once even on repeated guest shock frames', () => {
+  for (const kind of ['tyrant', 'overlord']) {
+    const view = viewFrom(TEAM_BLUE);
+    const camp = { kind, x: 600, y: 700, aoeWindup: .33, aggroTargetId: 3 };
+    view.visible.push({ id: 3, x: 610, y: 700 });
+    const gather = wildMotion(camp, view);
+    assert.equal(gather.pose, 9);
+    assert.ok(gather.lift > 0);
+    view.visible[0].x = 590;
+    advance(view);
+    assert.equal(wildMotion(camp, view).angle, gather.angle);
+    camp.aoeWindup = 0;
+    camp.aoeFlashTimer = .28;
+    const first = wildMotion(camp, view);
+    assert.equal(first.pose, 7);
+    assert.equal(first.shock, 0);
+    advance(view);
+    const next = wildMotion(camp, view);
+    assert.ok(next.shock > 0 && next.shock < .25);
+    assert.deepEqual(wildMotion(camp, view), next, 'a pause holds the same frame');
+    for (let i = 0; i < 6; i++) advance(view);
+    assert.equal(wildMotion(camp, view).shock, 1);
+    camp.aoeFlashTimer = 0;
+    assert.equal(wildMotion(camp, view).shock, null);
+    camp.aoeFlashTimer = .14;
+    assert.ok(Math.abs(wildMotion(camp, view).shock - .5) < .001);
+    const still = wildMotion(camp, { ...view, reduced: true });
+    assert.equal(still.lift, 0);
+    assert.equal(still.lean, 0);
+  }
 });

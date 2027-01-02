@@ -6,6 +6,7 @@ import { creditBoss, creditDamage, creditFang } from './contribution.js';
 import { enterCombat } from '../core/team-sight.js';
 import { recordHunt } from '../core/battle-log.js';
 import { recordRetaliation, advanceStrike, alertNest, engage, moveAnimal, placeAtNest, prolongGround, swimBend, watchTerritory } from './wild-hunt.js';
+import { WILD_SHOCK_SECONDS, WILD_SHOCK_WINDUP } from '../core/wild-strike.js';
 import { stepRoutine } from './wild-routine.js';
 import { settleFooting } from '../core/footing.js';
 import { lineBlockedByWalls } from '../core/math.js';
@@ -382,7 +383,7 @@ export function stepNeutrals(world, dt) {
 
     if (camp.isBoss && camp.aoeCd <= 0 &&
         Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) <= camp.aoeRadius) {
-      camp.aoeWindup = camp.aoeWindupDur || .85;
+      camp.aoeWindup = camp.aoeWindupDur || WILD_SHOCK_WINDUP;
       continue;
     }
     engage(world, camp, aggroTarget, dt);
@@ -412,12 +413,11 @@ function stepShock(world, camp, dt) {
   if (camp.aoeWindup > 0) return;
   const aoeR = camp.aoeRadius || 165;
   const aoeDmg = camp.aoeDmg || 28;
-  camp.aoeFlashTimer = 0.28;
+  camp.aoeFlashTimer = WILD_SHOCK_SECONDS;
   camp.atkCd = Math.max(camp.atkCd, .45);
   camp.aoeCd = camp.aoeCdBase || 7.5;
-  if (!camp.parentId && typeof world.addShockwave === 'function') {
-    world.addShockwave(camp.x, camp.y, aoeR, camp.color || '#f59e0b', 'ring');
-  }
+  // The visible camp already carries the pulse. A second generic wave
+  // would cross solid rock and outlast the impact.
   for (const hero of [...(world.mechs || [])]) {
     if (!hero || hero.dead || isMechIntangible(hero) || !world.mechs.includes(hero)) continue;
     if (Math.hypot(hero.x - camp.x, hero.y - camp.y) <= aoeR && !lineBlockedByWalls(camp.x, camp.y, hero.x, hero.y, world.obstacles)) {
