@@ -10,7 +10,7 @@ import {
   normalizeAngle,
   pointToSegmentDistSq,
 } from '../core/math.js';
-import { walkingStride } from '../core/water-surface.js';
+import { groundValue } from './terrain-tactics.js';
 import { computePredictiveAim, selectStrategicTarget } from './ai-targeting.js';
 import { evaluateSkills } from './ai-skills.js';
 
@@ -246,6 +246,8 @@ export function pickBestAngle(
   let bestScore = -Infinity;
   let bestDanger = 0;
   let straightDanger = 0;
+  const readGround = threats.ground?.active || threats.ride;
+  let ordinary = -Infinity, headingWithoutGround = 0, baseline = 0, avoided = '', benefit = '';
 
   // The furthest sample is LOOKAHEAD away. Cull once for the whole
   // fan, then keep the original wall order for every candidate.
@@ -280,6 +282,8 @@ export function pickBestAngle(
     anglesScratch[k + 1] = normalizeAngle(heading + stepRad * k);
   }
   if (heading !== desiredAngle) anglesScratch.push(heading);
+  // A half step in angle can catch a bank without giving up a lane.
+  if (readGround) anglesScratch.push(desiredAngle - .19, desiredAngle + .19);
 
   const p = threats.waypoint;
   const edgeLeg = p && !threats.strafing && Math.min(hx, hy, worldW - hx, worldH - hy,
@@ -290,10 +294,10 @@ export function pickBestAngle(
     const turnDiff = Math.abs(normalizeAngle(ang - curAngle));
 
     let score = (Math.PI - alignDiff) * 58 - turnDiff * 24;
-    // All samples subtract penalties. Only a ride along the current
-    // can add points. Always finish the straight ray for its danger flag.
-    const prune = i > 1 && dangerWeight >= 0 && (!threats.ride || alignDiff >= .5);
-    if (prune && score <= bestScore) continue;
+    // Only near-forward, unblocked legs can earn a terrain preference.
+    const sample = readGround && alignDiff < (threats.ground?.active && threats.ground.seekWall ? .82 : .5);
+    const prune = i > 1 && dangerWeight >= 0 && !sample;
+    if (prune && score <= (readGround ? ordinary : bestScore)) continue;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     let angleDanger = 0;
@@ -327,13 +331,13 @@ export function pickBestAngle(
     evalPointPenalty(firstX, firstY, 0, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls, alongEdge);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
-    if (prune && score <= bestScore) continue;
+    if (prune && score <= (readGround ? ordinary : bestScore)) continue;
 
     const midStep = Math.min(118, travel);
     evalPointPenalty(hx + ca * midStep, hy + sa * midStep, 1, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls, alongEdge);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
-    if (prune && score <= bestScore) continue;
+    if (prune && score <= (readGround ? ordinary : bestScore)) continue;
 
     const endX = hx + ca * travel;
     const endY = hy + sa * travel;
@@ -345,24 +349,36 @@ export function pickBestAngle(
     const endCenterClear = Math.min(endX, worldW - endX, endY, worldH - endY);
     if (!alongEdge && endCenterClear < 140) score -= (140 - endCenterClear) * 4;
 
-    // A small bend into a stream must actually save travel along a
-    // clear leg. One wet point cannot lure a bot off the direct line.
-    if (threats.ride && !angleDanger && alignDiff < .5 &&
+    let gain = 0;
+    if (sample && !angleDanger && travel >= 170 &&
         !lineBlockedByWalls(hx, hy, endX, endY, walls, WALL_BUFFER)) {
-      const at = penScratch.foot ??= {};
-      at.x = endX;
-      at.y = endY;
-      const end = walkingStride(threats.water, at, ca, sa);
-      if (end !== 1) {
-        at.x = hx + ca * midStep;
-        at.y = hy + sa * midStep;
-        const gain = Math.min(end, walkingStride(threats.water, at, ca, sa)) - 1;
-        score += gain * 130;
+      let safe = true;
+      for (const s of threats.structureHazards) {
+        if (s.hostileRange && pointToSegmentDistSq(s.x, s.y, hx, hy, endX, endY) <= (s.hostileRange + HEAD_R) ** 2) {
+          safe = false;
+          break;
+        }
+      }
+      if (safe) {
+        const foot = penScratch.foot ??= {};
+        const value = groundValue(threats, foot, hx + ca * midStep, hy + sa * midStep, endX, endY, ca, sa, ang);
+        // Only reward an improvement. A dangerous or unsampled leg
+        // must never win just because it has no recorded mud penalty.
+        if (i === 0) {
+          baseline = value;
+          if (value < 0) avoided = foot.reason;
+        } else gain = Math.max(0, value - baseline);
       }
     }
+    if (score > ordinary) {
+      ordinary = score;
+      headingWithoutGround = ang;
+    }
+    score += gain;
     if (i === 1) straightDanger = angleDanger;
     if (score > bestScore) {
       bestScore = score;
+      benefit = gain > 0 ? avoided || penScratch.foot.reason : '';
       bestAngle = ang;
       bestDanger = angleDanger;
     }
@@ -370,6 +386,7 @@ export function pickBestAngle(
 
   return {
     angle: bestAngle,
+    terrain: !bestDanger && Math.cos(bestAngle - headingWithoutGround) < .997 ? benefit : '',
     score: bestScore,
     danger: bestDanger,
     straightDanger,

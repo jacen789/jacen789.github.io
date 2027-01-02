@@ -1,3 +1,4 @@
+import { isShellGuard, isWingfish } from '../js/core/lanes.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FANG_LAND_SECONDS, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
@@ -167,7 +168,7 @@ test('real charges, direct stones and skipped stones tell both teams who struck 
     Object.assign(w, { nextWave: Infinity, minions: [], state: 'playing' });
     w.wave = 1;
     deployFormation(w, foe, 1700);
-    const attacker = w.minions[code === 'ram' ? 0 : code === 'sweep' ? 1 : 2];
+    const attacker = w.minions.find(u => code === 'ram' ? isShellGuard(u) : code === 'sweep' ? isWingfish(u) : u.ranged);
     w.minions = [attacker];
     // A close stone connects directly even in the river.
     Object.assign(attacker, { x: code === 'skip' ? 1590 : attacker.ranged ? 1710 : 1740, y: 1800 });
@@ -261,7 +262,7 @@ test('the first personal last hit on each species opens a page without broadcast
       w.simTime = 12 + i * 10;
       w.wave = 1;
       deployFormation(w, enemy, 1200);
-      for (const soldier of w.minions.slice(-3)) {
+      for (const soldier of w.minions.slice(-5)) {
         const target = { x: soldier.x, y: soldier.y, spawnProtectTimer: 0 };
         Object.assign(killer, target);
         if (killer === owner) Object.assign(friend, target);

@@ -12,7 +12,7 @@ import { FIELD_ARTS } from '../core/beast-arts.js';
 import { brush, ease, fade, fleck } from './pigment.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { artLine } from '../core/art-targets.js';
-import { ALLY, INK, SELF, TAU, dangerEdge, disk, enemyColor, exposedArcs, halo, polygon, stand, warnGround } from './space.js';
+import { ALLY, INK, GUIDE, SELF, TAU, markEdge, dangerEdge, disk, enemyColor, exposedArcs, halo, polygon, stand, warnGround } from './space.js';
 
 const surfaces = ['flood', 'marsh', 'rubble', 'bank', 'dry'];
 const colors = {
@@ -21,14 +21,6 @@ const colors = {
   flood: ['#207ac2ab', '#099eaaa8', '#b7fff8'],
   marsh: ['#314f4cba', '#4b914aaf', '#c2fa71'],
 };
-
-function rim(ctx, radius, start, end, color, weight) {
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, start, end);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = weight;
-  ctx.stroke();
-}
 
 // Low, cut faces show the difference between a stepping stone and a
 // blocking ridge. Keep tops parallel to the terrain, not to the camera.
@@ -216,7 +208,7 @@ function shore(ctx, z, a, b, hostile, light, view) {
       const span = Math.min(.48, 52 / r);
       for (let theta = at - TAU; theta <= at + TAU; theta += TAU) {
         const from = Math.max(a, theta - span), to = Math.min(b, theta + span);
-        if (to > from) rim(ctx, r, from, to, hostile ? enemyColor(view) : light, hostile ? 4.5 : 2.8);
+        if (to > from) markEdge(ctx, 0, 0, r, from, to, hostile ? enemyColor(view) : GUIDE, hostile, true);
       }
     }
   }
@@ -401,8 +393,8 @@ function fieldLight(ctx, z, color, tint, view) {
   const dx = view.local.x - z.x, dy = view.local.y - z.y;
   if (Math.abs(Math.hypot(dx, dy) - r) > 75) return;
   const angle = Math.atan2(dy, dx);
-  rim(ctx, r, angle - .34, angle + .34, INK + '9e', 6);
-  rim(ctx, r, angle - .34, angle + .34, color, 3.5);
+  if (z.team !== view.team) dangerEdge(ctx, view, 0, 0, r, angle - .34, angle + .34);
+  else markEdge(ctx, 0, 0, r, angle - .34, angle + .34, color);
 }
 
 // A banded tail has a solid heel at the real crossing. The striped
@@ -593,7 +585,7 @@ function warning(ctx, z, color, hostile, compact, group, heading, view) {
   const arcs = group?.length > 1 ? exposedArcs(group, group.indexOf(z)) : [[0, TAU]];
   if (hostile) {
     warnGround(ctx, 0, 0, r, true, t, color, view);
-    for (const [a, b] of arcs) dangerEdge(ctx, view, 0, 0, r, a, b, t > .83 ? '#ffac70' : color);
+    for (const [a, b] of arcs) dangerEdge(ctx, view, 0, 0, r, a, b, t > .83 ? '#ff9888' : color);
   }
   switch (z.kind) {
     case 'dry': dryCracks(ctx, r, t, compact); break;
@@ -647,7 +639,7 @@ export function drawFieldWarnings(ctx, zones, view) {
       continue;
     }
     const group = z.delay > 0 ? pending.get(z.artId + z.team) : null;
-    const color = hostile ? enemyColor(view) : own ? SELF : ALLY;
+    const color = hostile ? enemyColor(view) : own ? GUIDE : ALLY;
     ctx.save();
     ctx.translate(z.x, z.y);
     ctx.globalAlpha = faint ? .52 : 1;

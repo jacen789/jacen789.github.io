@@ -1,5 +1,5 @@
 import { GROUND_SCALE, viewSign } from '../core/valley.js';
-import { enemyColor, INK, SELF, TAU, disk, exposedArcs, gem, markEdge, polygon, warnGround } from './space.js';
+import { enemyColor, INK, GUIDE, TAU, disk, exposedArcs, gem, markEdge, polygon, warnGround } from './space.js';
 
 // Long guides breathe between marks. Only small contact ticks are
 // solid. Keep the clipped endpoint and dash spacing independent of zoom.
@@ -34,8 +34,8 @@ export function arrow(ctx, start, end, color, width = 7, dryReach = null, dash =
   const tail = Math.min(26, d * .29);
   const weight = Math.min(6, width * .76);
   if (extra) {
-    guideStroke(ctx, tail, 0, dryReach, 0, SELF, weight, 1);
-    guideStroke(ctx, dryReach, -9, dryReach, 9, SELF, 3, 1);
+    guideStroke(ctx, tail, 0, dryReach, 0, GUIDE, weight, 1);
+    guideStroke(ctx, dryReach, -9, dryReach, 9, GUIDE, 3, 1);
   }
   guideStroke(ctx, extra ? dryReach : tail, 0, d - tip * .5, 0, color, weight, 1, dash);
   polygon(ctx, [d - tip, -.56 * tip, d, 0, d - tip, .56 * tip, d - tip * .74, 0], color, INK, 1.8);
@@ -59,8 +59,8 @@ export function outlineEchoes(ctx, points, radius, color = '#eed7ff') {
 
 export function landingMarker(ctx, end, team, danger, view) {
   if (!danger) {
-    markEdge(ctx, end.x, end.y, 24, 0, TAU, SELF);
-    gem(ctx, end.x, end.y, 8, 14, SELF, INK);
+    markEdge(ctx, end.x, end.y, 24, 0, TAU, GUIDE);
+    gem(ctx, end.x, end.y, 8, 14, GUIDE, INK);
     return;
   }
   ctx.save();
@@ -101,8 +101,8 @@ export function markPushes(ctx, pushes, amount, pilot) {
   for (const { target, dest } of pushes) {
     const extra = (dest.wet || dest.soil > 0) && Math.hypot(dest.x - target.x, dest.y - target.y) > strength + 2;
     const crush = dest.wall;
-    const color = crush ? '#ffbc69' : Math.abs(dest.soil) > .2 ? '#f7d595' : extra ? '#5efff8' : SELF;
-    markEdge(ctx, target.x, target.y, 28, 0, TAU, color);
+    const color = crush ? '#ffbc69' : Math.abs(dest.soil) > .2 ? '#f7d595' : extra ? '#5efff8' : GUIDE;
+    markEdge(ctx, target.x, target.y, 28, 0, TAU, GUIDE);
     arrow(ctx, target, dest, color, 8, extra ? strength : null);
     splitLeaves(ctx, dest);
     if (dest.transfer) {

@@ -191,7 +191,7 @@ export function drillHint(ground, pilot) {
   }
   if (camp?.dropTime > 0) {
     if (pilot.ghostTimer > 0) return '现形后占圈';
-    if (!inFangRing(camp, pilot)) return '走进金圈 · 夺牙';
+    if (!inFangRing(camp, pilot)) return '靠近穷奇牙 · 独占';
     return fangControl(camp, world.mechs).contested ? '把对手逼出圈' : '守住圈 · 等牙落地';
   }
   if (!tower) {
@@ -220,7 +220,7 @@ export function drillHint(ground, pilot) {
     }
     if (world.minions.some(u => u.ranged && u.alive)) return '先打后排举父';
     const fish = world.minions.find(u => u.alive && isWingfish(u));
-    if (fish) return fish.hasSplashed ? '清掉蠃鱼 · 断兵线' : '先清蠃鱼 · 防它拍水';
+    if (fish) return fish.hasSplashed ? '清前排 · 断兵线' : '先清蠃鱼 · 防它拍水';
     return '清掉蛫 · 断兵线';
   }
   if (tower.destroyed) return '已破外门 · 归位再练';
@@ -230,7 +230,7 @@ export function drillHint(ground, pilot) {
   }
   if (camp) {
     if (pilot.overlordBuffTimer > 0) {
-      return world.minions.some(u => ledByFang(u, world.mechs)) ? '金圈小兵 · 攻城翻倍'
+      return world.minions.some(u => ledByFang(u, world.mechs)) ? '牙印小兵 · 攻城翻倍'
         : '持牙靠近' + laneName(tower.lane, pilot.team) + '小兵';
     }
     if (world.mechs.some(m => m.team !== pilot.team && m.overlordBuffTimer > 0)) return '对手夺牙 · 归位再练';

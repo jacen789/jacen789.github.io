@@ -1,6 +1,7 @@
 import { atRiskFromWind } from '../core/world-reactions.js';
 import { leafCover, THICKET } from '../core/reeds.js';
 import { sealsWater } from '../core/water-surface.js';
+import { visibleTrail, visibleWarning, visibleZone } from '../core/observations.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { alertRadius, waveConnected, WILD_SHOCK_WINDUP, WILD_STRIKES } from '../core/wild-strike.js';
 import { protectsJade } from '../core/battle-guide.js';
@@ -81,7 +82,8 @@ export function shelterAhead(world, unit, enemies, bearing) {
 export function createThreatScratch() {
   return {
     cover: null,
-    water: { zones: [] },
+    water: { zones: [], streams: [], mechs: [] },
+    ground: {},
     enemies: [],
     allies: [],
     blockers: [],
@@ -106,6 +108,14 @@ export function nearGateFire(hazards, x, y) {
 export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, expert = false) {
   out.expert = expert;
   out.cover = null;
+  out.ride = false;
+  out.ground.active = false;
+  out.ground.foe = null;
+  const water = out.water;
+  water.weather = snapshot.weather;
+  water.openPasses = snapshot.openPasses;
+  water.zones.length = water.mechs.length = water.streams.length = 0;
+  if (self.frostTimer > 0) water.mechs.push(self);
   const selfTeam = self.team;
   const selfId = self.id;
   const enemies = out.enemies; enemies.length = 0;
@@ -135,6 +145,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
 
     const teammate = isAllyTeam(selfTeam, snTeam);
     if (!teammate && hiddenFrom(snapshot, sn, selfTeam)) return;
+    if (sn.frostTimer > 0) water.mechs.push(sn);
     const dHead = Math.hypot(snX - hx, snY - hy);
     const maxHp = sn.maxHp || 100;
     const hpPct = Number.isFinite(sn.hp) ? clamp(sn.hp / Math.max(1, maxHp), 0, 1) : 1;
@@ -167,7 +178,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     const recFrenzy = (sn.frenzyTimer || 0) > 0;
     const estSpeed = knownSpd !== null && knownSpd < 10 ? 0 : (recFrosted ? 160 : recFrenzy ? 300 : 250);
     const rec = {
-      id: sn.id,
+      id: sn.id, heroIdx: sn.heroIdx,
       role: sn.role,
       x: snX,
       y: snY,
@@ -256,6 +267,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
       x: st.x,
       y: st.y,
       bodyR,
+      hostileRange: st.team !== selfTeam ? range : 0,
       laserR: laserDanger ? range : 0,
     });
   }
@@ -263,18 +275,16 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
   // Read the same warning footprints as a player. A dried-out water
   // channel or the wake behind the front is not an incoming attack.
   for (const mark of snapshot.groundMarks || []) {
-    if (mark.team !== selfTeam && Math.hypot(mark.x - hx, mark.y - hy) < mark.radius + 185) {
+    if (mark.team !== selfTeam && Math.hypot(mark.x - hx, mark.y - hy) < mark.radius + 185 &&
+        visibleWarning(snapshot, selfTeam, mark)) {
       bossAoes.push({ x: mark.x, y: mark.y, r: mark.radius });
     }
   }
   // The tide and breaches are public. Never infer an unseen dam or
   // drought by testing the authoritative zone list while planning.
-  const water = out.water;
-  water.weather = snapshot.weather;
-  water.openPasses = snapshot.openPasses;
-  water.zones.length = 0;
   for (const zone of snapshot.zones || []) {
-    if ((sealsWater(zone) || zone.kind === 'flood' || zone.kind === 'marsh') &&
+    if (zone.artId === 'notch' && snapshot.hasSight?.(selfTeam, zone) !== false) water.zones.push(zone);
+    else if ((sealsWater(zone) || zone.kind === 'flood' || zone.kind === 'marsh') &&
         (zone.x - hx) ** 2 + (zone.y - hy) ** 2 < (zone.radius + 200) ** 2 &&
         snapshot.hasSight?.(selfTeam, zone) !== false) water.zones.push(zone);
     if (zone.team === selfTeam) continue;
@@ -298,7 +308,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     const heat = zone.kind === 'dry' && zone.sk?.id === 'drought' && zone.beats < 2;
     if (!warning && !heat) continue;
     const gap = Math.hypot(zone.x - hx, zone.y - hy) - zone.radius;
-    if (gap < 185) {
+    if (gap < 185 && visibleZone(snapshot, selfTeam, zone)) {
       const path = expert && warning && (zone.artId === 'venom' || zone.artId === 'flood') &&
         !zone.seen?.has(selfId) && snapshot.hasSight?.(selfTeam, zone) !== false;
       // Don't trade a live tower lock for an impossible dodge. A deep
@@ -310,6 +320,8 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
     }
   }
   for (const stream of snapshot.streams || []) {
+    if (!visibleTrail(snapshot, selfTeam, stream)) continue;
+    if (stream.life > 0) water.streams.push(stream);
     if (stream.team === selfTeam || !(stream.remaining > 0)) continue;
     const d = Math.min(stream.remaining, stream.skill.speed * .17);
     arrows.push({ x: stream.x2, y: stream.y2, nx1: stream.x2 + stream.dx * d, ny1: stream.y2 + stream.dy * d,
@@ -366,9 +378,10 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i];
     if (selfId !== undefined && z.owner === selfId) continue;
-    if (isAllyTeam(selfTeam, z.ownerTeam) || submergedEmber(snapshot, z)) continue;
+    if (isAllyTeam(selfTeam, z.ownerTeam)) continue;
     const r = z.r || 96;
-    if (Math.abs(z.x - hx) <= maxRange + r && Math.abs(z.y - hy) <= maxRange + r) {
+    if (Math.abs(z.x - hx) <= maxRange + r && Math.abs(z.y - hy) <= maxRange + r &&
+        visibleWarning(snapshot, selfTeam, z) && !submergedEmber(snapshot, z)) {
       const maxFuse = z.maxFuse || SKILL_CONFIG.blazeFuse || 1.1;
       const remaining = z.fuse ?? 1;
       const armedAge = maxFuse - remaining;

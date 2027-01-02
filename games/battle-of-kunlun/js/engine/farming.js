@@ -1,6 +1,7 @@
 import { ARENA_NEUTRAL_CAMPS, COMBAT_DEPTH_CONFIG, TEAM_BLUE } from '../core/constants.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
+import { crossingRoute } from './crossings.js';
 
 export const farming = world => world.simTime < COMBAT_DEPTH_CONFIG.overdrivePhaseSec;
 
@@ -34,7 +35,7 @@ export function leadsTeam(world, hero) {
 const homes = new Map(ARENA_NEUTRAL_CAMPS.filter(c => !c.isBoss && c.kind !== 'heluo')
   .map(c => [c.id, c]));
 
-export function scoutLairs(world, self, state, consider) {
+export function scoutLairs(world, self, state, consider, enemies) {
   if (!world.hasSight || !state) return;
   const checked = state.checked ??= new Map();
   const now = world.simTime;
@@ -43,18 +44,21 @@ export function scoutLairs(world, self, state, consider) {
     const home = homes.get(animal.id);
     if (!home || (home.x < home.y) !== (self.team === TEAM_BLUE) || checked.get(home) > now) continue;
     const dist = Math.hypot(home.x - self.x, home.y - self.y);
-    if (dist > 1720) continue;
+    const route = dist > 950 && crossingRoute(world, self, home, enemies);
+    const travel = route ? route.distance + 90 : dist;
+    if (travel > 1720) continue;
     // Seeing a farther nest is independent of which one wins the route.
     // The map lists the two river species in opposite order on each bank.
     if (world.hasSight(self.team, home)) {
       checked.set(home, now + home.respawnCd / 2);
       continue;
     }
-    if (next && (dist > nearest || (dist === nearest && home.kind > next.kind))) continue;
+    if (next && (travel > nearest || (travel === nearest && home.kind > next.kind))) continue;
     next = home;
-    nearest = dist;
+    nearest = travel;
   }
   if (next) consider({
-    x: next.x, y: next.y, dist: nearest, kind: 'neutral_buff', label: '探查' + next.name,
+    x: next.x, y: next.y, dist: Math.hypot(next.x - self.x, next.y - self.y),
+    kind: 'neutral_buff', scouting: true, label: '探查' + next.name,
   }, 1170); // Ahead of waiting for a file (1160), below a live defence.
 }

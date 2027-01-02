@@ -3,7 +3,7 @@ import { acrossPass, blocksRepair, MOUNTAIN_PASSES, passSide, seamAt } from '../
 import { lineBlockedByWalls, pointToSegmentDistSq, segmentIntersectsCapsule } from '../core/math.js';
 import { planArt, wetSeam } from '../core/art-targets.js';
 import { hasSiegeWave } from '../core/siege.js';
-import { dashEnd, isOnWater } from '../core/valley.js';
+import { dashEnd, dashRange, isOnWater } from '../core/valley.js';
 import { isRaining, updateMatchWeather } from '../core/river-weather.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -164,6 +164,45 @@ export function openShortcut(world, unit, strategy, threats) {
   if (spring?.delay > 0) {
     return { ...plan, reason: '候涌泉' };
   }
+}
+
+// A walking waypoint points around a ridge. Aim the leap at the far
+// bank instead. Don't spend a defence for a few steps on an open road.
+export function vaultRidge(world, unit, strategy, threats, retreat) {
+  const goal = strategy.target, bend = strategy.waypoint;
+  if (!strategy.blockedByWall || !goal || !bend || goal.home || goal.inPosition ||
+      strategy.silent || strategy.kiting || strategy.wallDist > 260 ||
+      unit.kind !== 'bot' || world.practice || !unit.skillCooldowns || unit.landing ||
+      unit.dashTimer > 0 || unit.castAnimTimer > 0 || unit.voltStunTimer > 0 ||
+      unit.abilityWindup > 0 || unit.recallTimer > 0 || unit.pulsePushTime > 0) return;
+  const rescue = goal.kind === 'defend_base' || goal.kind === 'defend_tower' || goal.defending;
+  if (retreat ? !strategy.nearestOpp || strategy.nearestOppDist > 475 :
+      strategy.nearestOppDist < 315 || !rescue && goal.kind !== 'rally' &&
+      goal.kind !== 'escort' && goal.kind !== 'neutral_boss' && !goal.campObj) return;
+  const kit = getHeroKit(unit.heroIdx);
+  const slot = kit[0].wallPass ? 0 : 1, skill = kit[slot];
+  if (!skill.wallPass || unit.skillCooldowns[slot] > 0) return;
+  const limit = dashRange(threats.water, unit, skill);
+  if (strategy.wallDist > limit - HEAD_R * 2) return;
+  const remaining = distance(unit, goal);
+  const detour = distance(unit, bend) + distance(bend, goal) - remaining;
+  if (detour < (retreat ? 24 : rescue ? 45 : 90)) return;
+
+  const angle = angleTo(unit, goal);
+  // A short drag prevents an automatic lock onto a different rock.
+  const reach = Math.min(remaining, limit - 1);
+  const end = dashEnd(world, unit, angle, reach, skill, true);
+  if (distance(end, goal) > remaining - reach + 1 ||
+      !lineBlockedByWalls(unit.x, unit.y, end.x, end.y, world.obstacles) ||
+      lineBlockedByWalls(end.x, end.y, end.x, end.y, world.obstacles, HEAD_R + 7) ||
+      unsafeLeg(world, unit.team, unit, end, threats) ||
+      threats.fountainHazards.some(n => distance(n, end) < n.r) ||
+      threats.nests.some(n => distance(n, end) < n.r) ||
+      threats.enemies.some(e => distance(e, end) < (retreat ? Math.min(425, e.dist + 62) : 210)) ||
+      threats.allies.some(a => distance(a, end) < HEAD_R * 2 + 6)) return;
+  const cast = { target: goal, angle, throttle: 0, reason: retreat ? '越岭脱身' : '越岭抄近' };
+  if (slot) return { ...cast, skill2: true, skillAim2: angle, skillDistance2: reach };
+  return { ...cast, skill1: true, skillAim1: angle, skillDistance1: reach };
 }
 
 // Use only a pursuer already seen by the team. Keep moving to safety

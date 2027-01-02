@@ -336,7 +336,7 @@ test('[slow] drills use the real arena on both sides and never quietly add bots 
         const tower = w.structures.find(s => s.team !== team && s.lane === 'mid' && s.role === 'outer');
         assert.equal(tower.hp, 960);
         assert.equal(tower.maxHp, 3000);
-        assert.equal(w.minions.length, 3);
+        assert.equal(w.minions.length, 5);
         assert.equal(hasSiegeWave(w, tower), false);
         advance(w, 150);
         assert.ok(hasSiegeWave(w, tower));
@@ -397,7 +397,7 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
       const camp = w.neutrals.find(c => c.kind === 'overlord');
       const tower = w.structures.find(s => s.team !== team && s.lane === 'bottom' && s.role === 'outer');
       assert.ok(camp.alive && camp.hp > 0 && !camp.dropTime && !p.overlordBuffTimer);
-      assert.ok(w.minions.length === 3 && w.minions.every(s => s.team === team && s.lane === tower.lane));
+      assert.ok(w.minions.length === 5 && w.minions.every(s => s.team === team && s.lane === tower.lane));
       assert.equal(tower.hp, 960);
       assert.equal(tower.maxHp, 3000);
       w.setBasicAttackHold(true, p);
@@ -428,7 +428,8 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
         p.moveThrottle = 0;
         assert.ok(w.simTime < 8.8);
       }
-      while (w.simTime < 8.8) advance(w, 1);
+      // The nearer thrower on either curved approach must hit before comparing.
+      while (w.simTime < 9) advance(w, 1);
       results.push(960 - tower.hp);
       assert.ok(!p.siegeDamage && !p.dead);
       assert.equal(w.mechs.length, 2);
@@ -438,7 +439,7 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
       assert.equal(tower.destroyed, collect);
       assert.equal(camp.dropTime, 0);
     }
-    assert.deepEqual(results, [86, 172]);
+    assert.deepEqual(results, [3 * 11 + 39, 2 * (3 * 11 + 39)]);
   }
 });
 
@@ -657,7 +658,7 @@ test('all ten new opening lessons can be completed by tapping their real skills 
   }
 });
 
-test('every beast defends its own tower against the same three enemies and an out-of-ring archer', () => {
+test('every beast defends its own tower against the same five enemies and an out-of-ring archer', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const hero of HERO_ROSTER) {
     const w = createPracticeWorld({ heroIdx: hero.idx, team, coreMod: 1, scene: 'defense' });
     const [pilot, archer] = w.mechs;
@@ -669,9 +670,9 @@ test('every beast defends its own tower against the same three enemies and an ou
     assert.equal(archer.ownSkill, 'sniper');
     assert.ok(archer.sniperTimer > 0);
     assert.ok(Math.hypot(home.x - archer.x, home.y - archer.y) > home.attackRange);
-    assert.equal(w.minions.length, 3);
+    assert.equal(w.minions.length, 5);
     assert.ok(w.minions.every(m => m.team === archer.team));
-    assert.equal(w.minions.filter(m => m.ranged).length, 1);
+    assert.equal(w.minions.filter(m => m.ranged).length, 2);
     assert.ok(!hasSiegeWave(w, home));
     assert.equal(w.simTime, 0);
   }
@@ -719,15 +720,13 @@ test('[slow] sidestepping saves the tower by a sliver and clearing the wave save
     if (style === 'idle') assert.equal(home.hp, 0);
     else {
       assert.equal(w.minions.length, 0);
-      // In a first wave the second guard has no heat-resistant shell.
-      // The fish falls one 15-point gate strike earlier than a second turtle.
-      if (style === 'dodge') assert.equal(home.hp, 18);
-      else assert.equal(home.hp, 479);
+      if (style === 'dodge') assert.equal(home.hp, 22);
+      else assert.equal(home.hp, 551);
     }
   }
 });
 
-test('an unescorted mixed wave leaves 18 health and a second turtle leaves 3 without granting free experience', () => {
+test('an unescorted five leaves the same sliver on consecutive waves without granting free experience', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     for (const wave of [1, 2]) {
       const w = createPracticeWorld({ heroIdx: 6, team, coreMod: 0, scene: 'siege' });
@@ -738,10 +737,10 @@ test('an unescorted mixed wave leaves 18 health and a second turtle leaves 3 wit
         w.wave = wave;
         deployFormation(w, team, lead);
       }
-      assert.equal(w.minions.some(isWingfish), wave === 1);
+      assert.equal(w.minions.filter(isWingfish).length, 1);
       advance(w, 60 * 20);
       assert.equal(tower.maxHp, 3000);
-      assert.equal(tower.hp, wave === 1 ? 18 : 3);
+      assert.equal(tower.hp, 22);
       assert.equal(tower.destroyed, false);
       assert.equal(w.minions.length, 0);
       assert.equal(w.getLocalMech().powerLen, 5);

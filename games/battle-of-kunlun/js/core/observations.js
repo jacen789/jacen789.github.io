@@ -23,6 +23,10 @@ export function threatens(world, team, effect) {
     (m.x - effect.x) ** 2 + (m.y - effect.y) ** 2 < r * r);
 }
 
+export function visibleWarning(world, team, effect) {
+  return knownGround(world, team, effect) || threatens(world, team, effect);
+}
+
 export function visibleZone(world, team, zone) {
   return knownGround(world, team, zone) || (!quietGround(zone) && threatens(world, team, zone));
 }

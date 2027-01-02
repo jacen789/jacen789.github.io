@@ -12,7 +12,7 @@ const modules = [
   'atlas', 'briefing', 'combat-status', 'cast-history', 'environment-cues', 'field-motion', 'lifesteal',
   'difficulty', 'director', 'dash-aim', 'engine', 'field-notes', 'battle-log', 'growth', 'match-score', 'match-reel',
   'ground-note', 'hunt-return', 'recall', 'wild-reflexes', 'impulse', 'world-reactions', 'valley-air', 'swoop', 'team-play', 'team-signals', 'team-view', 'tower-footing',
-  'sky-cycle', 'hillside', 'woodland', 'terrain-profile', 'physical-world', 'thunder', 'river-current', 'river-mouth', 'lane-stones', 'stone-ford', 'footing',
+  'sky-cycle', 'hillside', 'woodland', 'terrain-profile', 'terrain-tactics', 'physical-world', 'thunder', 'river-current', 'river-mouth', 'lane-stones', 'stone-ford', 'footing',
   'cast-sync', 'network', 'network-controls', 'transport', 'ui-platform', 'beast-arts', 'tactical-map',
   'signatures', 'team-sight', 'valley-recordings', 'skip-practice', 'shore-practice', 'combo-practice',
 ];

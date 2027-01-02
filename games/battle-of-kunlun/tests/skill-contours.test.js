@@ -9,6 +9,9 @@ import { drawFieldObjects } from '../js/render/valley-floor.js';
 import { drawValleyLife } from '../js/render/phenology.js';
 import { drawShockwaves } from '../js/render/impacts.js';
 import { CONTRAST_ENEMY } from '../js/core/roster.js';
+import { drawWildWarning } from '../js/render/wild-warning.js';
+import { WILD_STRIKES } from '../js/core/wild-strike.js';
+import { drawAimGuides } from '../js/render/aim-guides.js';
 import { drawShot } from '../js/render/projectiles.js';
 import { paintStrike } from '../js/render/strikes.js';
 import { drawStreams, drawBlazeZones } from '../js/render/ground-effects.js';
@@ -82,6 +85,45 @@ test('only opposing hazards get the contrast keyline, on either side of the vall
       const c = recorder();
       drawShockwaves(c, [{ ...spot, maxRadius: 120, alpha: .9, style: 'blaze' }], view);
       assert.equal(c.fills.includes(color), marked);
+    }
+  }
+});
+
+test('windups never stroke the round mask, even just before impact or in high contrast', () => {
+  const oldGold = new Set(['#ffe0a2', '#ffe5ae', '#ffc577', '#ffac70', '#ffe07c', '#ffe19b']);
+  for (const highContrast of [false, true]) for (const t of [.14, .93]) {
+    const view = { highContrast, cssScale: .44, reduced: t > .5 };
+    function check(draw) {
+      const ctx = recorder();
+      draw(ctx);
+      assert.equal(ctx.arcs.length, 0);
+      assert.ok(ctx.points.length);
+      assert.equal(ctx.fills.concat(ctx.strokes).some(c => oldGold.has(c)), false);
+      ctx.verify();
+    }
+    for (const [kind, sk] of Object.entries(WILD_STRIKES)) {
+      check(ctx => drawWildWarning(ctx, { kind, x: 20, y: 1,
+        strike: { x: 140, y: 1, remaining: (1 - t) * sk.windup } }, view));
+    }
+    for (const r of [185, 205]) {
+      check(ctx => drawWildWarning(ctx, { x: 111, y: 54, aoeWindup: .85 * (1 - t), aoeRadius: r }, view));
+      for (const hostile of [true, false]) {
+        check(ctx => telegraph(ctx, 9, 25, r, hostile, t, true, false, view));
+      }
+    }
+  }
+});
+
+test('manual aim keeps round coverage masks off the stroke path across all twenty kits', () => {
+  for (const hero of HERO_ROSTER) {
+    const w = createPracticeWorld({ team: hero.idx % 2, heroIdx: hero.idx, coreMod: 0 });
+    const local = w.getLocalMech();
+    for (let slot = 0; slot < 3; slot++) {
+      const ctx = recorder();
+      drawAimGuides(ctx, w, local, { slot, manual: true, angle: local.angle, distance: 215 }, undefined,
+        { team: local.team, local, world: w, visible: w.mechs, time: .12, inView: () => true });
+      assert.ok(!ctx.arcs.some(a => a.r >= 28), hero.name + ' ' + slot);
+      ctx.verify();
     }
   }
 });
@@ -172,14 +214,12 @@ test('aim marks stay at the measured radius and omit the seams of a double hit',
   const ctx = recorder();
   const points = [{ x: -60, y: 12 }, { x: 60, y: 12 }];
   outlineEchoes(ctx, points, 90);
-  assert.ok(ctx.arcs.length > 2);
-  for (const { x, y, r, a, b } of ctx.arcs) {
-    assert.equal(r, 90);
-    assert.ok(b > a && b - a < .6);
-    for (const angle of [a, (a + b) / 2, b]) {
-      assert.ok(Math.hypot(2 * x + r * Math.cos(angle), r * Math.sin(angle)) >= r - .01);
-    }
-    assert.equal(y, 12);
+  assert.equal(ctx.arcs.length, 0);
+  for (const point of points) {
+    const other = points.find(p => p !== point);
+    const tips = ctx.points.filter(([x, y]) => Math.abs(Math.hypot(x - point.x, y - point.y) - 90) < .001);
+    assert.ok(tips.length >= 3);
+    for (const [x, y] of tips) assert.ok(Math.hypot(x - other.x, y - other.y) >= 90 - .01);
   }
   ctx.verify();
 });

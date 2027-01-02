@@ -123,7 +123,7 @@ test('hero displacement and chill skills push, pull, and slow lane minions with 
   deployFormation(world, TEAM_RED, 620, 'top');
   const dryMinion = world.minions[0];
   deployFormation(world, TEAM_RED, 1400, 'mid');
-  const wetMinion = world.minions[3];
+  const wetMinion = world.minions.find(u => u.lane === 'mid');
   Object.assign(dryMinion, { x: 800, y: 360 });
   Object.assign(wetMinion, { x: 1400, y: 1400 }); // Inside central river
 
@@ -148,7 +148,7 @@ test('hero displacement and chill skills push, pull, and slow lane minions with 
   deployFormation(world, TEAM_RED, 520, 'top');
   const chilled = world.minions[0];
   deployFormation(world, TEAM_RED, 520, 'bottom');
-  const free = world.minions[3];
+  const free = world.minions.find(u => u.lane === 'bottom');
   const chilledStart = { x: chilled.x, y: chilled.y };
   const freeStart = { x: free.x, y: free.y };
   Object.assign(dragon, { x: chilled.x - 40, y: chilled.y, frostTimer: 4.0 });

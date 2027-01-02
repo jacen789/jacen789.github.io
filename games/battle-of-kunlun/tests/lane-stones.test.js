@@ -25,7 +25,8 @@ function firingLine({ heroIdx = 1, team = 1, siege = false } = {}) {
   Object.assign(w, { state: 'playing', mechs: [pilot], obstacles: [], bushes: [], structures: [], minions: [],
     neutrals: [], nextWave: Infinity, aiEnabled: false, soloAssist: false });
   deployFormation(w, 1 - team, 1280);
-  const [shield, , thrower] = w.minions;
+  const [shield] = w.minions;
+  const thrower = w.minions.find(u => u.ranged);
   w.minions = [thrower];
   Object.assign(thrower, { x: 1300, y: roadY });
   Object.assign(pilot, { x: 1520, y: siege ? roadY + 190 : roadY, spawnProtectTimer: 0, ghostTimer: 0 });
@@ -188,9 +189,9 @@ test('a defender or soldier crossing a siege stone takes the correct damage even
       w.minions.push(shield);
     }
     fly(.5);
-    assert.equal(tower.hp, hp - (block === 'ally' || block === 'none' ? 112 : 0));
+    assert.equal(tower.hp, hp - (block === 'ally' || block === 'none' ? 78 : 0));
     assert.equal(pilot.hp, pilot.maxHp - (block === 'defender' ? 5 : 0));
-    assert.equal(shield.hp, shield.maxHp - (block === 'soldier' ? 25 : 0));
+    assert.equal(shield.hp, shield.maxHp - (block === 'soldier' ? 12 : 0));
     if (block === 'soldier') assert.ok(shot.x < shield.x);
     assert.equal(w.barrageArrows.length, 0);
   }
@@ -231,7 +232,7 @@ test('a living front rank doubles the stone only on its own road and on arrival 
     assert.equal(w.overdrivePhaseActive, mode !== 'opening');
     fly(.5);
     const doubled = ['escort', 'arriving', 'fang'].includes(mode);
-    assert.equal(start - tower.hp, mode === 'intercept' ? 0 : doubled ? 112 : 56, mode);
+    assert.equal(start - tower.hp, mode === 'intercept' ? 0 : doubled ? 78 : 39, mode);
     assert.equal(pilot.maxHp - pilot.hp, mode === 'intercept' ? 5 : 0);
     assert.equal(w.barrageArrows.length, 0);
   }
@@ -248,7 +249,7 @@ test('a stone can land on the frame the phase starts, never early and never twic
     w.simTime = MATCH_DAY_SECONDS * 2 - 1 / hz - offset;
     w.simulate(1 / hz);
     assert.equal(w.overdrivePhaseActive, !offset);
-    assert.equal(tower.maxHp - tower.hp, offset ? 56 : 112);
+    assert.equal(tower.maxHp - tower.hp, offset ? 39 : 78);
     assert.equal(w.barrageArrows.length, 0);
   }
 });
@@ -268,7 +269,7 @@ test('both flanks can protect a stone at the jade without bypassing its shield f
     Object.assign(jade, { x: tower.x, y: tower.y, hp: closed ? 2 : 200 });
     w.structures = closed ? all.structures : [jade];
     fly(.5);
-    assert.equal(jade.hp, closed ? 1 : 88);
+    assert.equal(jade.hp, closed ? 1 : 200 - 2 * 39);
     assert.ok(!jade.destroyed);
   }
 });
@@ -303,7 +304,7 @@ test('a redirected siege shot still needs an origin in both the tower ring and i
     Object.assign(thrower, { x: tower.x + (side === 'inside' ? 250 : 100), y: tower.y - (side === 'inside' ? 250 : 100) });
     fly(.5);
     assert.equal(w.barrageArrows.length, 0);
-    assert.equal(tower.hp, hp - (side === 'inside' ? 56 : 0));
+    assert.equal(tower.hp, hp - (side === 'inside' ? 39 : 0));
   }
 });
 
@@ -529,7 +530,7 @@ test('no tower damage from a skip launched outside the ring or across the road e
     fly(.6);
     assert.equal(stone.skipped, true);
     assert.equal(w.barrageArrows.length, 0);
-    assert.equal(hp - tower.hp, origin === 'legal' ? 56 : 0, origin);
+    assert.equal(hp - tower.hp, origin === 'legal' ? 39 : 0, origin);
   }
 });
 
@@ -553,7 +554,7 @@ test('a wingfish can draw fire but neither sheds heat nor floods a building', ()
   }
 });
 
-test('both teams can read one additional shot from a healthy fire turtle at every tier of tower', () => {
+test('at every tier both teams see the real heat cap and every shot a shield or thrower can take', () => {
   for (const team of [0, 1]) for (const role of ['outer', 'inner', 'high', 'base']) for (const ranged of [false, true]) {
     const w = createPracticeWorld({ team, heroIdx: 10, coreMod: 0, scene: 'siege' });
     const tower = w.structures.find(t => t.team !== team &&
@@ -562,7 +563,7 @@ test('both teams can read one additional shot from a healthy fire turtle at ever
     const sign = team ? -1 : 1;
     Object.assign(w, { mechs: [], neutrals: [], obstacles: [], structures: [tower], minions: [unit], nextWave: Infinity });
     Object.assign(unit, { x: tower.x - sign * 106, y: tower.y + sign * 106, cooldown: 25 });
-    const counts = { outer: [7, 4], inner: [6, 3], high: [6, 3], base: [4, 3] };
+    const counts = { outer: [5, 2], inner: [4, 2], high: [4, 2], base: [3, 2] };
     const shots = counts[role][Number(ranged)];
     const cool = !ranged && role !== 'base';
     let oldHp = unit.hp;

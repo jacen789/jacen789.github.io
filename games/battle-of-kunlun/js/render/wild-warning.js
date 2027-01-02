@@ -1,27 +1,6 @@
 import { waveConnected, WILD_SHOCK_WINDUP, WILD_STRIKES } from '../core/wild-strike.js';
 import { clipReach } from './swing-cover.js';
-import { enemyColor, strokeDanger, TAU } from './space.js';
-
-// Follow the outside of the real footprint. Put the weight of the ink
-// on the inside of each mark and lift the tip. Never move a boundary
-// to indicate time: the beast and its projectile already do that.
-function cap(ctx, x, radius, start, count, weight) {
-  const step = Math.PI / count;
-  const span = step * .28;
-  const cos = Math.cos(span), sin = Math.sin(span);
-  for (let i = 0; i < count; i++) {
-    const a = start + step * (i + .5);
-    const u = Math.cos(a), v = Math.sin(a);
-    const outside = radius * (2 - cos);
-    const inside = outside - weight * 2;
-    const sx = x + radius * (u * cos + v * sin), sy = radius * (v * cos - u * sin);
-    ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo(x + u * outside, v * outside,
-      x + radius * (u * cos - v * sin), radius * (v * cos + u * sin));
-    ctx.quadraticCurveTo(x + u * inside - v * 3, v * inside + u * 3, sx, sy);
-    ctx.closePath();
-  }
-}
+import { edgeStrokes, enemyColor, strokeDanger, TAU } from './space.js';
 
 // A body or a tuft of grass can cover the whole near end of a
 // fledgling's narrow shot. Lift only the ink, always below nameplates.
@@ -29,10 +8,12 @@ export function raisedRim(camp, view) {
   return view.localInBrush || view.highContrast || !!camp.parentId;
 }
 
+// Keep the locked mask independent of the beast's motion. A few
+// inward cuts give scale to the feathers, claws or water in flight.
+// Carry the side strokes along the attack rather than tracing a capsule.
 function footprint(ctx, camp, view, length, r, t) {
-  const small = !!camp.parentId;
-  const ink = Math.max(1, Math.min(2, .56 / (view.cssScale || 1)));
-  const half = Math.PI * .5;
+  const scale = Math.min(1.52, Math.max(1, .55 / (view.cssScale || 1)));
+  const half = Math.PI / 2;
   ctx.beginPath();
   if (length) {
     ctx.arc(0, 0, r, -half, half);
@@ -40,35 +21,39 @@ function footprint(ctx, camp, view, length, r, t) {
     ctx.closePath();
   } else ctx.arc(0, 0, r, 0, TAU);
   if (!raisedRim(camp, view)) {
-    ctx.fillStyle = t > .77 ? '#ff763233' : '#fd512728';
+    const g = length ? ctx.createLinearGradient(-length - r, 0, r, 0)
+      : ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, length ? '#ba321512' : '#f24c3738');
+    g.addColorStop(.66, t > .77 ? '#f0453547' : '#ff4c3030');
+    g.addColorStop(1, length ? '#fc503324' : '#d63e3300');
+    ctx.fillStyle = g;
     ctx.fill();
   }
-  if (view.highContrast) {
-    strokeDanger(ctx, view, (small ? 2.3 : 3.6) * ink);
-    return;
-  }
-  const weight = (small ? 3.7 : r > 100 ? 6.9 : 5.6) * ink;
-  const n = Math.max(2, Math.ceil(r * Math.PI / 66));
   ctx.beginPath();
-  cap(ctx, 0, r, -half, n, weight);
-  cap(ctx, -length, r, half, n, weight);
   if (length) {
-    const count = Math.ceil(length / 60), step = length / count;
+    edgeStrokes(ctx, 0, 0, r, -half, half, true, false, scale);
+    edgeStrokes(ctx, -length, 0, r, half, 3 * half, true, false, scale);
+    const n = Math.ceil(length / 110);
+    const reach = Math.min(36, length / n * .56);
     for (let side = -1; side <= 1; side += 2) {
-      for (let i = 0; i < count; i++) {
-        const p = -step * (i + .53), w = step * .31;
-        ctx.moveTo(p - w, side * r);
-        ctx.quadraticCurveTo(p, side * r, p + w, side * r);
-        ctx.quadraticCurveTo(p + w * .4, side * (r - weight * 2), p - w, side * r);
+      for (let i = 0; i < n; i++) {
+        const x = -length * (i + .26 + side * .125) / n, y = side * r;
+        const h = side * Math.min(.36 * r, 11 * scale);
+        ctx.moveTo(x - reach, y - h);
+        ctx.quadraticCurveTo(x - reach * .32, y - .95 * h, x, y);
+        ctx.quadraticCurveTo(x - reach * .55, y - h * .19, x - reach, y - h);
         ctx.closePath();
       }
     }
-  }
-  ctx.lineWidth = 2.45 * ink;
+  } else edgeStrokes(ctx, 0, 0, r, 0, TAU, true, false, scale);
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#441c19cf';
-  ctx.stroke();
-  ctx.fillStyle = t > .78 ? '#ffe0a2' : enemyColor(view);
+  if (view.highContrast) strokeDanger(ctx, view, (camp.parentId ? 2.1 : 3) * scale);
+  else {
+    ctx.lineWidth = 2.05 * scale;
+    ctx.strokeStyle = '#491421d9';
+    ctx.stroke();
+  }
+  ctx.fillStyle = enemyColor(view, t > .78 ? '#ff9785' : '#ff6557');
   ctx.fill();
 }
 

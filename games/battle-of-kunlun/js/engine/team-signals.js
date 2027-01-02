@@ -1,3 +1,4 @@
+import { crossingRoute } from './crossings.js';
 import { AI_READY_HP_RATIO, ARENA_FOUNTAINS, HERO_ROSTER, WORLD_H, WORLD_W } from '../core/constants.js';
 import { hasSiegeWave } from '../core/siege.js';
 import { clamp } from '../core/math.js';
@@ -24,13 +25,21 @@ export function canSignal(world, sender) {
 
 function responders(world, sender, signal) {
   const retreat = signal.kind === 'retreat';
-  const allies = world.mechs.filter(m => m !== sender && m.team === sender.team && !m.dead &&
-    (m.kind === 'bot' || m.aiAuto || m.linkPilot) && !m.returningToSpring && !m.recallTimer &&
-    (retreat || m.hp >= AI_READY_HP_RATIO * m.maxHp) && gap(m, signal) <= (retreat ? 620 : 1180));
+  const allies = [];
+  for (const m of world.mechs) {
+    if (m === sender || m.team !== sender.team || m.dead || m.returningToSpring || m.recallTimer ||
+        !(m.kind === 'bot' || m.aiAuto || m.linkPilot) || (!retreat && m.hp < AI_READY_HP_RATIO * m.maxHp)) continue;
+    const direct = gap(m, signal);
+    const route = !retreat && direct > 700 && crossingRoute(world, m, signal);
+    const dist = route ? route.distance : direct;
+    if (dist <= (retreat ? 620 : 1180)) allies.push({ id: m.id, dist, crossing: !!route });
+  }
   // Reserve the other lanes. The same seats respond until expiry, so
   // running across the edge of the radius never pulls in a third ally.
-  allies.sort((a, b) => gap(a, signal) - gap(b, signal));
-  return allies.slice(0, retreat ? allies.length : 2).map(m => m.id);
+  allies.sort((a, b) => a.dist - b.dist);
+  // Only the first traveller fits before the shared cooldown.
+  const first = allies.find(m => m.crossing);
+  return allies.filter(m => !m.crossing || first === m).slice(0, retreat ? allies.length : 2).map(m => m.id);
 }
 
 // Solo and host accept orders. Guests display only the host's team-scoped echo.
@@ -87,6 +96,9 @@ export function respondToSignal(world, unit, order, consider) {
     y = gun.y + Math.sin(a) * stop;
   }
   const dist = Math.hypot(x - unit.x, y - unit.y);
+  // If another player spent the crossing, do not walk across the
+  // entire map on the remains of a six-second signal.
+  if (gap(unit, order) > 1180 && !crossingRoute(world, unit, order)) return;
   consider({ x, y, dist, rejoining: true, inPosition: dist < 108,
     kind: 'rally', label: order.kind === 'attack' ? '前往进攻' : '响应集合' }, 1780 - dist * .07);
 }

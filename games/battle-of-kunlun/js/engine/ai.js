@@ -1,6 +1,7 @@
+import { readGround } from './terrain-tactics.js';
 import { readCounter } from './expert-counter.js';
 import { drawPursuit } from './counterplay.js';
-import { openShortcut, closeBehind } from './pass-tactics.js';
+import { openShortcut, vaultRidge, closeBehind } from './pass-tactics.js';
 import { drumReach, escapeGlide, fanFire, pressureAngle, riskyLanding, waveCast } from './ai-skills.js';
 import { retreatPounce } from './beast-tactics.js';
 import { canStartRecall, inHomeSpring } from './recall.js';
@@ -11,7 +12,7 @@ import { canTargetStructure, hasSiegeWave } from '../core/siege.js';
 import { routePastGate, towerFooting, veilStep } from './tower-footing.js';
 import { heroFiringRange } from './team-play.js';
 import { nearestMinion } from './minions.js';
-import { canTravel, portalAt } from '../core/battle-guide.js';
+import { planCrossing } from './crossings.js';
 import {
   AI_READY_HP_RATIO,
   ARENA_OBSTACLES,
@@ -38,27 +39,7 @@ import {
   selectStrategicTarget,
 } from './ai-steering.js';
 
-// Only an independent teammate may choose a gate. Following and AI
-// takeover retain the player's right to decide. Save the shared crossing
-// for an approaching player and don't abandon a fight at the near lair.
-export function planCrossing(world, mech, target, nearestOppDist = Infinity) {
-  if (mech.kind !== 'bot' || mech.combatDelay > 0 || !target || nearestOppDist < 320 ||
-      (target.kind !== 'defend_tower' && target.kind !== 'neutral_boss' && target.kind !== 'escort')) return;
-  if (world.portals?.length !== 2) return;
-  const here = portalAt(world, mech);
-  const entry = here || world.portals.find(g => Math.hypot(mech.x - g.x, mech.y - g.y) < g.r + 320);
-  if (!canTravel(mech, entry)) return;
-  const exit = world.portals[1 - entry.id];
-  const walk = here ? 0 : Math.hypot(mech.x - entry.x, mech.y - entry.y) - entry.r;
-  const saving = Math.hypot(mech.x - target.x, mech.y - target.y) -
-    Math.hypot(exit.x - target.x, exit.y - target.y) - walk;
-  if (exit.cd > 0 || saving < 700 || world.mechs.some(u => !u.dead && u.kind !== 'bot' && u.team === mech.team &&
-      (Math.hypot(u.x - entry.x, u.y - entry.y) < 280 || Math.hypot(u.x - exit.x, u.y - exit.y) < 280))) return;
-  if (here) return { portal: entry.id };
-  if (lineBlockedByWalls(mech.x, mech.y, entry.x, entry.y, world.obstacles || ARENA_OBSTACLES, HEAD_R)) return;
-  // Do not reserve a gate. Recheck the crossing before stepping through.
-  return { angle: Math.atan2(entry.y - mech.y, entry.x - mech.x) };
-}
+export { planCrossing };
 
 function turningIntoFire(world, unit) {
   const x = unit.x + 28 * Math.cos(unit.angle), y = unit.y + 28 * Math.sin(unit.angle);
@@ -367,8 +348,12 @@ export class ArenaAI {
       const escape = veilStep(world, mech, threats.cover, threats);
       if (escape) { escape.target = strat.target; return escape; }
     }
-    const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
-    const shortcut = !counter && !crossing && openShortcut(world, mech, strat, threats);
+    const path = planCrossing(world, mech, strat.target, strat.nearestOppDist, threats.enemies);
+    // A shortcut never takes precedence over dodging an observed attack.
+    const crossing = path && !warned(mech, threats) &&
+      !world.portals.some(site => warned(site, threats)) ? path : null;
+    const shortcut = !counter && !crossing && (openShortcut(world, mech, strat, threats) ||
+      vaultRidge(world, mech, strat, threats, retreat));
     if (shortcut) return shortcut;
     const ignoreHazards = isMechIntangible(mech);
     const goal = strat.target;
@@ -384,15 +369,15 @@ export class ArenaAI {
       (retreat || strat.nearestOppDist > 360) && !world.isMechStealthedFrom?.(mech, -1) &&
       !threats.nests.some(n => Math.hypot(goal.x - n.x, goal.y - n.y) < n.r));
 
-    threats.ride = !isHuman && !retreat && !crossing && !ignoreHazards &&
-      threats.water.weather && !strat.kiting && !strat.lanePressure &&
-      strat.nearestOppDist > 340 && goal?.dist > 260 && !goal.inPosition;
+    if ((!isHuman || world.aiEnabled) && !world.practice && !crossing && !ignoreHazards && !lure && !botState.coverRoute &&
+        !warned(mech, threats, false)) readGround(world, mech, hero, strat, threats, retreat);
 
-    const changedOrder = botState.order !== goal?.kind;
+    const changedOrder = botState.order !== goal?.kind || botState.crossing !== Boolean(crossing);
+    botState.crossing = Boolean(crossing);
     botState.order = goal?.kind;
     if (!retreat || crossing || ignoreHazards) botState.companion = null;
     const urgent =
-      changedOrder || isHuman || retreat || lure ||
+      crossing || changedOrder || isHuman || retreat || lure ||
       mech.x < 130 ||
       mech.x > worldW - 130 ||
       mech.y < 130 ||
@@ -450,7 +435,7 @@ export class ArenaAI {
     }
     const skills = evaluateSkills(world, mech, steerInfo, threats, combat, mech.angle || 0, stance);
 
-    let reason = strat.reason;
+    let reason = crossing ? '借道传送' : steerInfo.terrain || strat.reason;
     if (steerInfo.straightDanger > 0 && steerInfo.danger === 0) {
       reason = '急转避险';
     } else if (skills.wantsUlt) {
@@ -494,7 +479,7 @@ export class ArenaAI {
     const rangedTarget = skills.siegeAim || focus || primaryTarget;
     const skillAim1 = skills.wantsS1 && (skills.siegeAim || skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
       ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760,
-        skills.sk0.loft > 0 || canFlyOverWall(world, mech, skills.sk0), obstacles)
+        skills.sk0.loft > 0 || canFlyOverWall(threats.water, mech, skills.sk0), obstacles)
       : null;
     let skillDistance2 = null;
     let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
@@ -618,7 +603,7 @@ export class ArenaAI {
       return { angle, throttle: wait?.throttle ?? 1, boost: false, target: strat.target,
         attack, attackAim: attack ? this._computePredictiveAim(mech, rear, aaCfg.melee ? 0 : aaCfg.speed, aaPierceWalls, obstacles) : null,
         phase: skills.wantsUlt && ['ghost', 'shield', 'decoy'].includes(mech.ownSkill),
-        skill1: dash, skillAim1: angle, skill2: guard, reason: strat.reason,
+        skill1: dash, skillAim1: angle, skill2: guard, reason: !wait && steerInfo.terrain || strat.reason,
         ...closeBehind(world, mech, strat.nearestOpp) };
     }
     // In a relaxed solo match, leave a beat between offensive skills.

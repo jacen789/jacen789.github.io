@@ -70,6 +70,12 @@ export function walkingStride(world, unit, dx, dy, wind = 1) {
   return wind * (1 - .13 * Math.abs(soilSlip(world, unit)));
 }
 
+// A swimmer can borrow a current and running water, but haste never
+// stacks with a second copy of itself. The same rule prices a future step.
+export function waterHaste(world, actor, point = actor) {
+  return actor.ownSkill === 'flood' && !(actor.hasteTimer > 0) && isOnWater(world, point);
+}
+
 export function terrainStride(world, unit, bearing) {
   return walkingStride(world, unit, Math.cos(bearing), Math.sin(bearing), windStride(world?.weather, unit, bearing));
 }

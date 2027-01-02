@@ -1,5 +1,5 @@
 import { newDamageRecord } from '../core/death-recap.js';
-import { terrainStride } from '../core/water-surface.js';
+import { terrainStride, waterHaste } from '../core/water-surface.js';
 import {
   CONTROL_TUNING,
   CORE_MODULES,
@@ -19,7 +19,7 @@ import {
 import { clamp, normalizeAngle } from '../core/math.js';
 import { getMechLength, getMechTier, skillCooldown } from '../core/roster.js';
 import { slideStride } from '../core/footing.js';
-import { isOnWater, resolveObstacleCollision, resolveStructureCollision } from '../core/valley.js';
+import { resolveObstacleCollision, resolveStructureCollision } from '../core/valley.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import {
   TrailRing,
@@ -263,7 +263,7 @@ export function computeMechSpeed(mech, baseSpeed, frostFx = { frosted: false, sl
   const frenzyMult = (mech.frenzyTimer || 0) > 0 ? tier.frenzyMult : 1;
   // Shared with guest prediction. Running water and haste give the same
   // stride, so stepping out of a pool never multiplies two speed bonuses.
-  const hasted = mech.hasteTimer > 0 || (mech.ownSkill === 'flood' && isOnWater(world, mech));
+  const hasted = mech.hasteTimer > 0 || waterHaste(world, mech);
   const hasteMult = hasted ? (SKILL_CONFIG.hasteSpeedMult || 1.25) : 1;
   const tyrantMult = (mech.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantSpeedMult || 1.12) : 1;
   const modMult = CORE_MODULES[mech.coreMod]?.speedMult || 1;

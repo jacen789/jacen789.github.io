@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canTravel, portalAt } from '../js/core/battle-guide.js';
 import { WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { scoutLairs } from '../js/engine/farming.js';
+import { acceptSignal } from '../js/engine/team-signals.js';
 import { planCrossing } from '../js/engine/ai.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
 import { assistPilot } from '../js/engine/solo-assist.js';
@@ -81,6 +83,10 @@ test('auto-follow and takeover never take a gate. An independent bot can choose 
   stand(bot, a);
   assert.deepEqual(planCrossing(w, bot, target), { portal: a.id });
   assert.equal(planCrossing(w, bot, { ...target, kind: 'intercept' }), undefined);
+  assert.equal(planCrossing(w, bot, { ...target, kind: 'clear_wave' }), undefined);
+  for (const job of [{ kind: 'clear_wave', defending: true }, { kind: 'defend_base' }, { kind: 'rally' }]) {
+    assert.deepEqual(planCrossing(w, bot, { ...target, ...job }), { portal: a.id });
+  }
   assert.equal(planCrossing(w, bot, { ...target, x: a.x, y: a.y }), undefined);
   stand(pilot, a, -96);
   assert.equal(planCrossing(w, bot, target), undefined);
@@ -154,6 +160,11 @@ test('approaching a shortcut only changes a bot’s heading. A contested or bloc
     stand(bot, a, 226);
     w.obstacles = [];
     assert.deepEqual(planCrossing(w, bot, target), { angle: Math.PI });
+    stand(bot, a, 500);
+    assert.deepEqual(planCrossing(w, bot, target), { angle: Math.PI });
+    assert.equal(planCrossing(w, bot, target, Infinity, [b]), undefined);
+    assert.equal(planCrossing(w, bot, { ...target, kind: 'escort' }), undefined);
+    stand(bot, a, 226);
     assert.equal(w.requestPortal(bot, a.id), false);
     assert.equal(a.cd, 0);
     assert.equal(planCrossing(w, bot, target, 235), undefined);
@@ -172,5 +183,95 @@ test('approaching a shortcut only changes a bot’s heading. A contested or bloc
     stand(pilot, b, 199);
     assert.equal(planCrossing(w, bot, target), undefined);
     assert.ok(!a.cd && !b.cd && !portalAt(w, pilot));
+  }
+});
+
+test('public lairs, a distant rally and a threatened pass choose a real crossing before walking', () => {
+  for (const team of [0, 1]) for (const goal of ['neutral_boss', 'rally', 'defend_tower']) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, heroIdx: 1, rosterSeed: 72, assist: false });
+    const scout = w.mechs.find(m => m.role === 'assassin' && m.team === team);
+    const entry = w.portals[team], exit = w.portals[1 - team], s = team ? -1 : 1;
+    const boss = w.neutrals.find(n => n.name === exit.lair);
+    Object.assign(w, { mechs: [pilot, scout], neutrals: [], state: 'playing', simTime: 172, nextWave: Infinity });
+    stand(scout, entry, -131 * s, 50 * s);
+    if (goal === 'neutral_boss') {
+      w.neutrals.push(boss);
+      Object.assign(boss, { hp: boss.maxHp, alive: true, aggroTargetId: null });
+      assert.equal(w.hasSight(team, boss), false);
+    } else if (goal === 'rally') {
+      assert.ok(acceptSignal(w, pilot, { kind: 'rally', x: exit.x + 285 * s, y: exit.y + 225 * s }));
+    } else {
+      const gate = role => w.structures.find(g => g.team === team && g.lane === (team ? 'top' : 'bottom') && g.role === role);
+      gate('outer').destroyed = true;
+      gate('inner').underAttackCd = 2;
+      // A healthy teammate is closer by foot, but further by the crossing.
+      stand(pilot, gate('inner'), 0, -1340 * s);
+      pilot.kind = 'bot';
+    }
+    const plan = w.ai.decideForMech(w, scout);
+    assert.equal(plan.target.kind, goal);
+    assert.equal(plan.reason, '借道传送');
+    if (goal === 'neutral_boss') assert.equal(plan.target.campObj, undefined);
+    for (let i = 0; i < 40 && !entry.cd; i++) w.simulate(1 / 30);
+    assert.ok(entry.cd > 0);
+    assert.equal(portalAt(w, scout), exit);
+  }
+});
+
+test('a signal can use a single shared crossing, honour a visible sentry and still fall for real concealment', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 0, heroIdx: 1, assist: false });
+  const [a, b] = w.portals;
+  const bots = w.mechs.filter(m => m.kind === 'bot' && m.team === pilot.team);
+  const foe = w.mechs.find(m => m.team !== pilot.team);
+  w.mechs = [pilot, bots[0], bots[1], foe];
+  stand(bots[0], a, 5);
+  stand(bots[1], a, -118);
+  stand(foe, b, 14);
+  const mark = { kind: 'rally', x: b.x + 350, y: b.y + 200 };
+  w.hasSight = () => true;
+  w.isMechStealthedFrom = () => false;
+  assert.ok(acceptSignal(w, pilot, mark));
+  assert.deepEqual(w.teamSignals[0].units, []);
+  w.simTime += 6;
+  w.isMechStealthedFrom = unit => unit === foe;
+  assert.ok(acceptSignal(w, pilot, mark));
+  assert.deepEqual(w.teamSignals[0].units, [bots[0].id]);
+  assert.equal(w.ai.decideForMech(w, bots[0]).portal, a.id);
+  w.isMechStealthedFrom = () => false;
+  assert.equal(w.ai.decideForMech(w, bots[0]).portal, undefined);
+  w.isMechStealthedFrom = unit => unit === foe;
+  const tell = { x: b.x, y: b.y, radius: 90, team: 1, delay: .4, life: .9 };
+  w.zones.push(tell);
+  assert.equal(w.ai.decideForMech(w, bots[0]).portal, undefined);
+  w.hasSight = (team, item) => item !== tell;
+  assert.equal(w.ai.decideForMech(w, bots[0]).portal, a.id, 'fog still permits an ambush');
+  a.cd = b.cd = 3;
+  assert.notEqual(w.ai.decideForMech(w, bots[0]).target.kind, 'rally');
+});
+
+test('a scout prices the trail to a public home, never the state of a hidden animal', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    w.startSolo({ team, heroIdx: 1, rosterSeed: 72, assist: false });
+    const scout = w.mechs.find(m => m.team === team && m.role === 'assassin');
+    const camp = w.neutrals.find(n => n.id === 'red_buff_' + team);
+    const gate = w.portals[team];
+    stand(scout, gate);
+    w.neutrals = [camp];
+    w.hasSight = () => false;
+    const scoutOrder = () => {
+      let move;
+      scoutLairs(w, scout, {}, goal => { move = goal; }, []);
+      return move;
+    };
+    const order = scoutOrder();
+    assert.ok(order.scouting && order.dist > 1720);
+    assert.equal(planCrossing(w, scout, order, Infinity, []).portal, gate.id);
+    Object.assign(camp, { alive: false, respawnTimer: 7, x: gate.x, y: gate.y });
+    assert.deepEqual(scoutOrder(), order);
+    gate.cd = 1;
+    assert.equal(scoutOrder(), undefined);
   }
 });

@@ -45,13 +45,13 @@ function flyLaneStone(world, stone, step) {
   if (stone.skipped) world.onLaneStone?.('contact', stone, victim);
   let impact = color;
   if (victim.kind === 'minion') {
-    damageMinion(world, victim, 25, ownerTeam);
+    damageMinion(world, victim, 12, ownerTeam);
   } else if (victim.kind === 'turret' || victim.kind === 'base') {
     // A missed shot at a defender may still clip the roof from the
     // jungle. Apply the same launch-footing rule as a deliberate siege.
     if (canSiegeFrom(victim, stone.origin)) {
       const braced = bracedSiege(world, victim, stone);
-      const hit = damageStructure(world, victim, 56, null, { ownerTeam, empoweredSiege: stone.empowered || braced });
+      const hit = damageStructure(world, victim, 39, null, { ownerTeam, empoweredSiege: stone.empowered || braced });
       if (braced && hit.dmg > 0) impact = '#ffd685';
     }
   } else if (world.mechs.includes(victim)) {

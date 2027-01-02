@@ -170,12 +170,15 @@ test('a clean shot keeps the fang in flight but drops its disk, health bars and 
     drawWildRange(ctx, { kind: 'overlord', alive: false, x: 0, y: 0, dropTime: 4 }, view);
     assert.equal(view.tags.length, clean ? 0 : 1);
     assert.ok(ctx.ops.some(([op]) => op === 'closePath'));
-    assert.equal(ctx.ops.some(([op]) => op === 'arc'), !clean);
+    assert.ok(!ctx.ops.some(([op]) => op === 'arc'), 'fang is not rimmed by a capture circle');
     ctx.ops.length = 0;
     dangerEdge(ctx, view, 0, 0, 72, 0, 2);
     assert.equal(ctx.ops.length > 0, !clean);
     ctx.ops.length = 0;
+    view.visible = [{ x: 0, y: 0, team: TEAM_RED, overlordBuffTimer: 2 }];
     drawMinion(ctx, { x: 0, y: 0, ranged: true, team: TEAM_RED, hp: 14, maxHp: 80, serial: 1 }, view);
+    assert.ok(!ctx.ops.some(([op, x, y, r]) => op === 'arc' && r >= 25), 'no gold circles in a siege file');
+    assert.equal(ctx.ops.some(([op, x, y]) => op === 'lineTo' && x === -8 && y === 41), !clean);
     assert.equal(ctx.ops.some(([op]) => op === 'fillRect'), !clean);
   }
 });

@@ -6,6 +6,7 @@ export const TAU = 2 * Math.PI;
 export const ALLY = '#6de8ff';
 export const ENEMY = '#ff725d';
 export const SELF = '#ffe07c';
+export const GUIDE = '#adffed';
 export const INK = '#0b2026';
 
 // Keep each material's normal palette. Only danger cues change, locally.
@@ -29,11 +30,7 @@ export function strokeDanger(ctx, view, width = 3.5) {
 
 export function dangerEdge(ctx, view, x, y, radius, start, end, normal) {
   if (view?.clean && !view.highContrast) return;
-  if (!view?.highContrast) return markEdge(ctx, x, y, radius, start, end, normal ?? ENEMY, true);
-  if (radius <= 1 || end <= start) return;
-  ctx.beginPath();
-  ctx.arc(x, y, radius, start, end);
-  strokeDanger(ctx, view);
+  markEdge(ctx, x, y, radius, start, end, enemyColor(view, normal), true, false, view);
 }
 
 // Two short broken strokes distinguish a visible opponent even in
@@ -178,73 +175,62 @@ export function caption(ctx, text, x, y, fill = '#fff9dc', size = 14) {
   ctx.fillText(text, x, y);
 }
 
-// Teethed red edges are hazards. Plain blue edges are allied casts.
-// Tapered edge marks stay on the measured outer boundary. A warm,
-// inward tooth distinguishes danger from a guide even without colour.
-export function markEdge(ctx, x, y, r, a, b, color, hostile = false, fine = false) {
+// Only the point of a stroke touches the physical boundary. Lift the
+// brush towards the inside, across the contour rather than along it.
+// Use unequal lengths and spacing. Neither the camera nor time moves a tip.
+export function edgeStrokes(ctx, x, y, r, a, b, hostile, fine, scale = 1) {
   const span = b - a;
-  if (span <= 0 || r <= 1) return;
-  // In a narrow gap a full-size tooth would be wider than the
-  // exposed edge. Scale it into the dangerous side of the seam.
-  const length = r * span;
-  if (hostile && length < 34) {
-    const h = Math.min(length * .24, 4);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate((a + b) / 2);
-    polygon(ctx, [r - Math.min(10, 2 + length * .39), 0, r - 1, -h, r, 0, r - 1, h],
-      '#ffe5ae', '#913627', 1.2);
-    ctx.restore();
-    return;
-  }
-  if (span < .035) return;
-  const n = Math.max(1, Math.ceil(span * Math.min(1.72, Math.max(.78, r / (hostile ? 100 : 142)))));
-  const step = span / n;
-  const width = Math.min(step * (hostile ? .165 : fine ? .14 : .21), .24, (hostile ? 22 : 32) / r);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.lineWidth = fine ? 1.4 : 2.2;
-  ctx.strokeStyle = INK + 'b8';
-  ctx.fillStyle = color;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (let i = 0; i < n; i++) {
-    const at = a + (i + .5) * step;
+  // Even a short-range pounce needs a mark on either side of its victim.
+  const count = Math.min(hostile ? 10 : 8,
+    Math.ceil(span * Math.max(1 / (hostile ? 1.42 : 1.9), r / (hostile ? 103 : 125))));
+  const step = span / count;
+  for (let i = 0; i < count; i++) {
+    const grain = Math.sin(i * 2.4 + .52);
+    const at = a + (i + .5 + grain * .19) * step;
     const u = Math.cos(at), v = Math.sin(at);
-    const len = r * (1 - Math.cos(width)) + (fine ? 3.6 : hostile ? 8.2 : 5.2);
-    ctx.moveTo(r * Math.cos(at - width), r * Math.sin(at - width));
+    const px = x + r * u, py = y + r * v;
+    const size = Math.min(1, r / 68, r * step / 41) * (fine ? .74 : 1);
+    const len = Math.min(r * .51, (hostile ? 23 : 18) * (1 + .28 * grain) * size * scale);
+    const width = Math.min(r * step * .12, (hostile ? 7 : 6) * size * scale);
+    const bend = (i % 3 === 1 ? -1 : 1) * width * (1.45 + grain * .59);
+    const tx = px - u * len - v * bend, ty = py - v * len + u * bend;
+    ctx.moveTo(tx, ty);
+    ctx.quadraticCurveTo(px - u * len * .39 - v * width, py - v * len * .39 + u * width, px, py);
     if (hostile) {
-      ctx.lineTo(u * r, v * r);
-      ctx.lineTo(r * Math.cos(at + width), r * Math.sin(at + width));
-    } else {
-      ctx.arc(0, 0, r, at - width, at + width);
+      // Split claw on the danger side, a single tapered leaf on a guide.
+      ctx.lineTo(px - u * len * .29 + v * width, py - v * len * .29 - u * width);
+      ctx.lineTo(px - u * len * .26, py - v * len * .26);
     }
-    ctx.quadraticCurveTo((r - len * 1.55) * u, (r - len * 1.55) * v,
-      r * Math.cos(at - width), r * Math.sin(at - width));
+    ctx.quadraticCurveTo(px - u * len * .51 + v * width, py - v * len * .51 - u * width, tx, ty);
     ctx.closePath();
   }
-  ctx.stroke();
-  ctx.fill();
-  if (hostile) {
-    for (let i = 0; i < n; i++) {
-      const at = a + (i + .5) * step;
-      const x = Math.cos(at), y = Math.sin(at);
-      const tip = Math.max(0, r - 18), base = r - 3;
-      polygon(ctx, [x * base - y * 6, y * base + x * 6, x * tip, y * tip, x * base + y * 6, y * base - x * 6], '#ffe5ae', '#913627', 1.5);
-    }
+}
+
+export function markEdge(ctx, x, y, r, a, b, color, hostile = false, fine = false, view) {
+  if (b <= a || r <= 1) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  edgeStrokes(ctx, x, y, r, a, b, hostile, fine);
+  if (hostile && view?.highContrast) strokeDanger(ctx, view, 2.7);
+  else {
+    ctx.lineWidth = fine ? 1.3 : hostile ? 2.1 : 1.8;
+    ctx.strokeStyle = hostile ? '#3a1518cc' : '#0c34399e';
+    ctx.stroke();
   }
+  ctx.fillStyle = color;
+  ctx.fill();
   ctx.restore();
 }
 
-// A transparent centre keeps the fight legible. The feathered band
-// tapers to zero at the actual limit without covering it in a hard line.
-export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b', view) {
+// No luminous annulus. Keep a low wash under the action and let the
+// material rising out of the ground show what is about to happen.
+export function warnGround(ctx, x, y, r, hostile, progress, color = GUIDE, view) {
   if (view?.clean && !view.highContrast) return;
-  const g = ctx.createRadialGradient(x, y, r * .12, x, y, r);
-  const ink = hostile ? enemyColor(view, '#fb492c') : color;
-  g.addColorStop(0, ink + '02');
-  g.addColorStop(.68, ink + (hostile ? '22' : '0e'));
-  g.addColorStop(.9, ink + (hostile ? (progress > .77 ? '52' : '38') : '1e'));
+  const ink = hostile ? enemyColor(view, '#ff4438') : color;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, ink + (hostile ? (progress > .77 ? '43' : '32') : '24'));
+  g.addColorStop(.76, ink + (hostile ? (progress > .77 ? '34' : '26') : '19'));
   g.addColorStop(1, ink + '00');
   ctx.fillStyle = g;
   ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -254,32 +240,26 @@ export function warnGround(ctx, x, y, r, hostile, progress, color = '#ffe19b', v
 export function telegraph(ctx, x, y, r, hostile, progress, primary = false, charged = false, view) {
   // Keep the actual forks of the thunderbolt, drop the tactical arrows.
   if (!charged && view?.clean && !view.highContrast) return;
-  const color = hostile ? enemyColor(view) : primary ? SELF : ALLY;
+  const color = hostile ? enemyColor(view) : primary ? GUIDE : ALLY;
   ctx.save();
   ctx.translate(x, y);
   const t = Math.max(0, Math.min(1, progress));
   if (hostile) {
     warnGround(ctx, 0, 0, r, true, t, color, view);
-    dangerEdge(ctx, view, 0, 0, r, 0, TAU, t >= .85 ? '#ffc577' : color);
+    dangerEdge(ctx, view, 0, 0, r, 0, TAU, t >= .85 ? '#ff948c' : color);
   }
   const lead = r * (.28 + .72 * t);
   if (!charged) {
-    const steps = hostile ? 6 : 4;
+    if (!hostile) markEdge(ctx, 0, 0, r, 0, TAU, color, false, !primary);
+    // The falling scatter closes on the strike, independently of the
+    // fixed tips. No radial wheel or target icon under a landing beast.
+    const steps = hostile ? 5 : 3;
     for (let i = 0; i < steps; i++) {
-      ctx.rotate(TAU / steps);
-      const span = Math.min(19, r * .35);
-      if (!hostile) {
-        ctx.beginPath();
-        ctx.moveTo(r - 9, -13);
-        ctx.quadraticCurveTo(r, -3, r, 0);
-        ctx.quadraticCurveTo(r - 1, 7, r - 10, 13);
-        ctx.quadraticCurveTo(r - 4, 0, r - 9, -13);
-        ctx.fillStyle = primary ? SELF : color;
-        ctx.fill();
-      }
-      fleck(ctx, lead - span * .4, 0, span * .72, 0, .87, hostile ? '#ffe8b8' : '#d6fffdbd');
+      const a = i * 2.4 + .32, d = r * (1 - .77 * t) * (.74 + .12 * Math.sin(i * 4));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d;
+      const length = Math.min(16, r * .19) * (1 - .5 * t);
+      fleck(ctx, x, y, -length * Math.cos(a), -length * Math.sin(a), .58, hostile ? '#ffe5da' : '#d6fffd');
     }
-    gem(ctx, 0, 0, 6, 9, color);
   } else {
     ctx.save();
     ctx.rotate(.48);
@@ -292,7 +272,7 @@ export function telegraph(ctx, x, y, r, hostile, progress, primary = false, char
       discharge(ctx, span, (9 + i) * sign, 4, view?.crowded || view?.reduced);
       ctx.restore();
       if (!hostile && !view?.clean) {
-        fleck(ctx, r - 6, 0, 10, 1, 1.07, '#ffe98f');
+        fleck(ctx, r - 6, 0, 10, 1, 1.07, '#b4f6ff');
       }
       ctx.rotate(TAU / 3);
     }

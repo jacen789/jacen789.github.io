@@ -102,8 +102,9 @@ export function drawMinionShadow(ctx, unit, view) {
   drawSmallShadow(ctx, x, y, frame);
   halo(ctx, x, y, 31, 24, '#0b2022', .73);
   if (led) {
-    disk(ctx, x, y, 28, '#ffbf2e40', '#ffdc63', 3.5);
-    polygon(ctx, [x - 9, y + 28, x, y + 21, x + 9, y + 28, x, y + 38], '#fff5ae', '#92591a');
+    // A single small tooth keeps the charge legible even in a double wave.
+    polygon(ctx, [x - 10, y + 20, x + 9, y + 20, x + 7, y + 31, x - 8, y + 41, x - 3, y + 29], '#fff6cc', '#683b27', 2.7);
+    polygon(ctx, [x - 10, y + 20, x + 9, y + 20, x + 9, y + 25, x - 8, y + 26], '#ffc969');
   }
   ctx.restore();
   return { frame, angle, recoil, color, dark };

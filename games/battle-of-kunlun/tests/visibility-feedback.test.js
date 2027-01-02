@@ -32,6 +32,7 @@ import { beastMotion } from '../js/core/beast-motion.js';
 import { drawDomains, drawFootprint, drawHeroTags } from '../js/render/entities.js';
 import { drawCampSigns } from '../js/render/valley-floor.js';
 import { stageWildStrike } from '../js/render/wild-strike.js';
+import { GUIDE } from '../js/render/space.js';
 import { drawWildWarning } from '../js/render/wild-warning.js';
 import { alertRadius, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { drawGroundLabel, reserveEffect, roomForLabel } from '../js/render/nameplate.js';
@@ -215,13 +216,16 @@ test('song follows visible recipients and persistent buffs draw no permanent per
   const render = (m, visible, time = .4) => {
     const { ctx, arcCalls } = createFakeCtx();
     const leaves = [];
-    let offset = 0, curves = 0;
+    let offset = 0, curves = 0, tips = 0;
     ctx.drawImage = () => {};
     ctx.translate = x => { offset = x; };
     ctx.quadraticCurveTo = () => { curves++; };
-    ctx.fill = () => { if (ctx.fillStyle === '#ffd34c') leaves.push(offset); };
+    ctx.fill = () => {
+      if (ctx.fillStyle === '#ffd34c') leaves.push(offset);
+      if (ctx.fillStyle === GUIDE) tips++;
+    };
     drawDomains(ctx, m, { local: m, time, team: 0, visible });
-    return { arcs: arcCalls.length, leaves, curves };
+    return { arcs: arcCalls.length, leaves, curves, tips };
   };
   const alone = render(caster, [caster]);
   assert.deepEqual(render(caster, [caster, other]), alone);
@@ -233,7 +237,10 @@ test('song follows visible recipients and persistent buffs draw no permanent per
   assert.ok(relay.leaves[0] < render(caster, [caster, friend], .2).leaves[0]);
   assert.equal(relay.arcs, 0);
   friend.x = 104;
-  assert.equal(render(caster, [caster, friend]).arcs, 1);
+  const edge = render(caster, [caster, friend]);
+  assert.equal(edge.arcs, 0);
+  assert.equal(relay.tips, 0);
+  assert.equal(edge.tips, 1);
   assert.equal(render({ ...caster, greedTimer: 0, frenzyTimer: 1 }, []).arcs, 0);
   assert.equal(render({ ...caster, greedTimer: 0, frostTimer: 1 }, []).arcs, 0);
 });

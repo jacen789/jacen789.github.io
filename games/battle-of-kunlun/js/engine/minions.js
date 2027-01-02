@@ -22,7 +22,17 @@ import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, rayc
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getFrostRadius, holdsGround } from '../core/valley.js';
 
-const WAVE_SIZE = LANES.length * 6;
+// March two abreast with the wingbeat between the two files. Leave
+// both shoulders of the road open. The nearer thrower can open on either bank.
+const FORMATION = [
+  { file: -1, back: 0 },
+  { file: 1, back: 0 },
+  { file: 0, back: 55, wing: true },
+  { file: -1, back: 108, ranged: true },
+  { file: 1, back: 108, ranged: true },
+];
+const THROW_PERIOD = 1.7;
+const WAVE_SIZE = LANES.length * 2 * FORMATION.length;
 // Land short of a standing target, with room for a stone and both bodies.
 const SKIP_LEAD = 58;
 const MIN_LOB = 60;
@@ -32,7 +42,7 @@ function waveInterval(elapsed) {
   if (elapsed < MATCH_DAY_SECONDS) return 24;
   return elapsed < COMBAT_DEPTH_CONFIG.overdrivePhaseSec ? 18 : 12;
 }
-export const minionHealth = unit => unit.ranged ? 80 : isWingfish(unit) ? 128 : 146;
+export const minionHealth = unit => unit.ranged ? 43 : isWingfish(unit) ? 74 : 92;
 
 export function resetLane(world) {
   world.minions = [];
@@ -212,18 +222,18 @@ function isMinionChilled(world, unit) {
 }
 
 export function deployFormation(world, team, lead, lane = 'mid') {
-  for (const file of [-1, 1, 0]) {
-    const ranged = file === 0;
-    const index = world.wave * WAVE_SIZE + LANES.indexOf(lane) * 6 + team * 3 + 1 + file;
-    const wing = file === 1 && world.wave % 2 === 1;
-    const serial = (index & (WINGED_FILE - 1)) | (wing ? WINGED_FILE : 0);
+  const volley = { readyAt: 0 };
+  const first = world.wave * WAVE_SIZE + (LANES.indexOf(lane) * 2 + team) * FORMATION.length;
+  for (let i = 0; i < FORMATION.length; i++) {
+    const { file, back, wing, ranged = false } = FORMATION[i];
+    const serial = ((first + i) & (WINGED_FILE - 1)) | (wing ? WINGED_FILE : 0);
     const unit = {
       serial, kind: 'minion', id: 'wave_' + serial, team, lane, ranged, file,
-      r: ranged ? 15 : 19, alive: true, cooldown: 0, flash: 0,
+      r: ranged ? 15 : 19, alive: true, cooldown: 0, flash: 0, volley: ranged ? volley : null,
       lastSpeed: 0, slowTimer: 0, pushX: 0, pushY: 0, pushTime: 0, driftX: 0, driftY: 0,
     };
     unit.hp = unit.maxHp = minionHealth(unit);
-    deployAt(world, unit, lead - (ranged ? 108 : 0), 0);
+    deployAt(world, unit, lead - back, 0);
     world.minions.push(unit);
   }
 }
@@ -265,7 +275,9 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
     if (farming(world) && allies.some(m => m.role === 'assassin') && allies.some(m => holdsLane(unit, m))) {
       allies = allies.filter(m => m.role !== 'assassin');
     }
-    shareExperience(world, allies, attacker, lastHit ? 2 : 1);
+    // Four ordinary last hits plus one wingfish still pay six points.
+    const points = isWingfish(unit) ? 2 : 1;
+    shareExperience(world, allies, attacker, lastHit ? points : points / 2);
   }
   return dmg;
 }
@@ -470,7 +482,17 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     if (!target) {
       marching.push(unit);
     } else if (unit.cooldown <= 0 && !(unit.pushTime > 0 || unit.staggerUntil > world.simTime)) {
-      unit.cooldown = Math.max(0, (unit.ranged ? 1.25 : .95) + nextAttack);
+      // Each pair shares only the half-beat between throws. Approaching
+      // from the other bank, losing a partner or changing target is safe.
+      if (unit.volley) {
+        const wait = unit.volley.readyAt - world.simTime;
+        if (wait > 1e-8) {
+          unit.cooldown = wait;
+          continue;
+        }
+        unit.volley.readyAt = world.simTime + nextAttack + THROW_PERIOD / 2;
+      }
+      unit.cooldown = Math.max(0, (unit.ranged ? THROW_PERIOD : .95) + nextAttack);
       enterCombat(unit);
       unit.flash = MINION_STRIKE_SECONDS;
       unit.hitX = target.x;
@@ -496,14 +518,14 @@ export function stepLane(world, dt, damageMech, damageStructure) {
       throwLaneStone(world, unit, target);
       continue;
     }
-    if (target.kind === 'minion') damageMinion(world, target, 16, unit.team);
+    if (target.kind === 'minion') damageMinion(world, target, 10, unit.team);
     else if (target.kind === 'base' || target.kind === 'turret') {
-      damageStructure(world, target, 15, null, {
+      damageStructure(world, target, 11, null, {
         ownerTeam: unit.team, empoweredSiege: ledByFang(unit, world.mechs),
       });
     } else if (!target.dead) {
       const wing = isWingfish(unit);
-      damageMech(world, target, 3, null, wing ? '被蠃鱼扑倒' : '被蛫撞倒', {
+      damageMech(world, target, 2, null, wing ? '被蠃鱼扑倒' : '被蛫撞倒', {
         ownerTeam: unit.team, dmgSource: 'env', fieldSource: 'minion', minionStrike: wing ? 'sweep' : 'ram',
       });
     }

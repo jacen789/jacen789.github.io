@@ -76,14 +76,17 @@ export function pilotTimeScale(world, dt = 0, reduced = false) {
 
 // Bots yield an active hunt. After a boss fight a nearby player gets
 // first refusal only if no opponent is close enough to contest the fang.
-export function leaveCampToAlly(camp, unit, heroes = []) {
+export function leaveCampToAlly(camp, unit, heroes = [], world) {
   if (unit.kind !== 'bot') return false;
   if (camp.alive) return !camp.isBoss && camp.hunterTeam === unit.team && camp.combatDelay > 0;
   if (camp.kind !== 'overlord' || !(camp.dropTime > FANG_DROP_SECONDS - 3)) return false;
   let companion = false;
   for (const m of heroes) {
     if (m.dead || Math.hypot(m.x - camp.x, m.y - camp.y) > 310) continue;
-    if (m.team !== unit.team) return false;
+    if (m.team !== unit.team) {
+      if (world && hiddenFrom(world, m, unit.team)) continue;
+      return false;
+    }
     if (m.kind !== 'bot' && !m.aiAuto) companion = true;
   }
   return companion;

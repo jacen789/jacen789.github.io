@@ -157,7 +157,7 @@ export function showBossEvent(world, camp, { phase, team, enraged }) {
     world.showBanner?.(`${enraged ? '狂怒' : ''}${camp.name}已现身`, camp.accent, 2.2);
   } else if (phase === 'claim') {
     const winner = teamPalette(team, screenSubject(world)?.team);
-    const effect = camp.kind === 'tyrant' ? '全队加速增伤' : '进金圈夺牙';
+    const effect = camp.kind === 'tyrant' ? '全队加速增伤' : '靠近夺牙';
     world.showBanner?.(`${winner.name}击败${camp.name} · ${effect}`, winner.light, 2.4);
   } else if (phase === 'fang') {
     const side = teamPalette(team, screenSubject(world)?.team);

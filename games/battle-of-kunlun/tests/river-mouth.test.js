@@ -72,8 +72,10 @@ function baitAtFord(team, hz, kind, alive) {
   for (let i = 0; i < hz / 2 && !w.barrageArrows.length; i++) tick();
   const stone = w.barrageArrows[0];
   assert.equal(stone?.style, 'stone');
-  assert.equal(stone.owner, w.minions.find(m => m.ranged).id);
-  assert.equal(w.minions.length, 3);
+  const pair = w.minions.filter(m => m.ranged);
+  assert.equal(pair.length, 2);
+  assert.equal(stone.owner, pair.sort((a, b) => distance(a, hero) - distance(b, hero))[0].id);
+  assert.equal(w.minions.length, 5);
   for (let i = 0; i < Math.round(.2 * hz); i++) tick();
   assert.ok(w.barrageArrows.includes(stone));
   walk(1);

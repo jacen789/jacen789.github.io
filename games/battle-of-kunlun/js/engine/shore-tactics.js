@@ -1,6 +1,6 @@
 import { AI_READY_HP_RATIO, BEAST_SPACING, favorsWater, HEAD_R, MECH_BASE_SPEED } from '../core/constants.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../core/math.js';
-import { isOnWater, waterSealed, zoneContains } from '../core/water-surface.js';
+import { isOnWater, waterSealed } from '../core/water-surface.js';
 import { campGround, WILD_STRIKES } from '../core/wild-strike.js';
 import { nearGateFire } from './ai-perception.js';
 
@@ -97,21 +97,24 @@ export function lureStep(world, me, state, strat, threats, attack) {
   return step;
 }
 
-// Break close target ties with a real, visible change under the target.
-// Never infer a pool through a mountain or count water under a bank.
+// Prefer an actual damage or drain advantage, including natural banks.
+// Only use visible surfaces. Never compare two enemies by a hidden patch.
 export function shoreShot(world, me, foe, attack) {
-  if (foe.shield || !world.zones?.length || foe.dist > attack.range) return false;
+  if (foe.shield || foe.dist > attack.range) return false;
   const mage = me.role === 'mage';
   if (!mage && !(attack.prey === 'water' && me.hp < me.maxHp)) return false;
   if (mage && me.skillCooldowns?.every(t => t > .4)) return false;
   const wet = !mage || favorsWater(me.ownSkill);
-  for (const z of world.zones) {
-    if (z.kind !== (wet ? 'flood' : 'bank') || z.life < .3 || !zoneContains(z, foe) ||
-        world.hasSight?.(me.team, z) === false) continue;
-    if (isOnWater(world, foe, null, me.team) === wet &&
-        isOnWater(world, foe, z, me.team) !== wet) return true;
+  // When a pool expires before even the projectile can get there,
+  // don't mark the target on the strength of that pool.
+  const travel = Math.min(.55, foe.dist / (attack.speed || 760));
+  for (const zone of world.zones || []) {
+    if (zone.life < travel && (zone.kind === 'flood' || zone.kind === 'marsh' || zone.kind === 'bank' || zone.kind === 'dry') &&
+        (zone.x - foe.x) ** 2 + (zone.y - foe.y) ** 2 < zone.radius ** 2 &&
+        world.hasSight?.(me.team, zone) !== false &&
+        isOnWater(world, foe, zone, me.team) !== wet) return false;
   }
-  return false;
+  return isOnWater(world, foe, null, me.team) === wet;
 }
 
 // Only bend a route already passing the patch. Do not reverse a retreat

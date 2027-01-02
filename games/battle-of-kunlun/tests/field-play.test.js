@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { createMulberry32 } from '../../../shared/rng.js';
-import { pointToSegmentDistSq } from '../js/core/math.js';
+import { lineBlockedByWalls, pointToSegmentDistSq } from '../js/core/math.js';
 import { HERO_ROSTER, LANES, RIDGE_TRAILS } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { FISH_WAKE, onLane } from '../js/core/lanes.js';
 import { MOUNTAIN_PASSES, passSide, PASS_WIDTH } from '../js/core/mountain-passes.js';
 import { rainfall } from '../js/core/river-weather.js';
-import { currentStride, isOnWater, soilSlip, zoneContains } from '../js/core/water-surface.js';
+import { currentStride, isOnWater, soilSlip, terrainStride, waterHaste, zoneContains } from '../js/core/water-surface.js';
 import { WILD_GROUND_BONUS_SECONDS, WILD_STRIKES } from '../js/core/wild-strike.js';
 import { inBranch, flowStrength } from '../js/core/river-current.js';
 import { litGround } from '../js/core/world-reactions.js';
@@ -76,6 +76,43 @@ function isOnWaterOutsideWakes(world, stone) {
   return isOnWater(surface, stone);
 }
 
+// A turn order is not an outcome. Only count a manoeuvre once the
+// actor has covered ground and reached the relevant surface or cover.
+function observeRoutes(world, uses) {
+  const moves = new Map(), decide = world.ai.decideForMech.bind(world.ai);
+  const kind = new Map([['沿草接近', 'cover'], ['借水赶路', 'ride'], ['顺风赶路', 'ride'],
+    ['越岭脱身', 'vault'], ['越岭抄近', 'vault'], ['借山断追', 'screen'], ['隔岩还击', 'screen'],
+    ['离水避击', 'dry'], ['入水避火', 'wet'], ['借水起飞', 'launch'], ['借水越墙', 'launch']]);
+  world.ai.decideForMech = (w, m, opts) => {
+    const order = decide(w, m, opts);
+    const task = order.portal != null ? 'gate' : kind.get(order.reason);
+    if (task && (!moves.has(m) || task === 'gate' || task === 'vault')) {
+      const foe = w.ai._threatScratch.ground.foe;
+      moves.set(m, { task, x: m.x, y: m.y, angle: order.angle, wet: isOnWater(w, m),
+        until: w.simTime + 1.4, foe: task === 'screen' && w.getMechById(foe?.id) });
+    }
+    return order;
+  };
+  return m => {
+    const step = moves.get(m);
+    if (!step) return;
+    if (m.dead || world.simTime > step.until) return moves.delete(m);
+    const { task, x, y, angle, wet, foe } = step;
+    if (!task || m.dashTimer > 0 || (m.x - x) ** 2 + (m.y - y) ** 2 < 60 ** 2) return;
+    if (task !== 'gate' && Math.cos(angle - Math.atan2(m.y - y, m.x - x)) < .87) return;
+    const arrived = task === 'gate' ? Math.hypot(m.x - x, m.y - y) > 1000 :
+      task === 'cover' ? world.isMechInBush(m) && world.isMechStealthedFrom(m, 1 - m.team) :
+      task === 'ride' ? terrainStride(world, m, m.angle) > 1.03 || waterHaste(world, m) :
+      task === 'vault' ? lineBlockedByWalls(x, y, m.x, m.y, world.obstacles) :
+      task === 'screen' ? foe && !foe.dead && lineBlockedByWalls(foe.x, foe.y, m.x, m.y, world.obstacles) :
+      task === 'dry' ? wet && !isOnWater(world, m) : !wet && isOnWater(world, m);
+    if (arrived) {
+      uses[task] = (uses[task] || 0) + 1;
+      step.task = null;
+    }
+  };
+}
+
 // Four ordinary spectator starts. The seed chooses the leading beast and
 // roster, never the weather, lanes, tactics, locations, targets or spells.
 // Keep this outside the fast suite. The listener only counts settled effects.
@@ -84,6 +121,7 @@ function watchMatch(seed) {
   const world = new SimulationWorld({ random });
   const heroIdx = Math.floor(random() * HERO_ROSTER.length);
   const pilot = world.startSolo({ heroIdx, team: seed & 1, aiEnabled: true });
+  const uses = {}, observe = observeRoutes(world, uses);
   const film = world.cinema = new Director(pilot, false);
   // Reuse the match rather than running a separate balance simulation.
   // The comparison window includes the first respawn and two river visits.
@@ -228,6 +266,7 @@ function watchMatch(seed) {
           else if (m.hp >= m.maxHp * .48) recalls.saved++;
         }
         if (!trails.has(m.id)) trails.set(m.id, {});
+        observe(m);
         trackTerrain(world, m, trails.get(m.id), routes);
         // Crossing the centre of an actual cut is distinct from
         // merely being near the ridge when the water reaches it.
@@ -275,7 +314,7 @@ function watchMatch(seed) {
   }
   const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
   for (const kind of ['hero', 'minion', 'wild']) drain[kind] = Math.round(drain[kind]);
-  return { seed, clip, strokes, opening, feats, stones, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
+  return { seed, clip, strokes, opening, feats, stones, uses, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
     roster: world.mechs.map(m => m.heroIdx), recalls, drain, clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
@@ -292,6 +331,9 @@ if (isMainThread) {
   test('[slow] unscripted standard 5v5 produces bounded reactions and ends by a fallen tree', async t => {
     const games = await Promise.all([1, 2, 3, 4].map(run));
     for (const row of games) t.diagnostic('Valley ' + JSON.stringify(row));
+    for (const task of ['vault', 'cover', 'ride', 'screen', 'gate']) {
+      assert.ok(games.some(g => g.uses[task] > 0), 'the terrain decision led to a real ' + task);
+    }
     for (const kind of ['hero', 'minion', 'wild', 'favored', 'retreat']) {
       assert.ok(games.some(g => g.drain[kind] > 0), 'natural lifesteal: ' + kind);
     }

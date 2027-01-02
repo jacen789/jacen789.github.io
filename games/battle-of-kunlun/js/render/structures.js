@@ -12,7 +12,7 @@ import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
 import { drawGroundLabel, extendPlate, plateAt, plateContrast, roundRectPath } from './nameplate.js';
 import { CONTRAST_ENEMY } from '../core/roster.js';
-import { ALLY, ENEMY, enemyColor, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand } from './space.js';
+import { ALLY, ENEMY, enemyColor, INK, SELF, GUIDE, TAU, caption, captionWidth, dangerEdge, disk, drawFang, fieldTextSize, gem, halo, markEdge, polygon, stand, warnGround } from './space.js';
 
 export function drawTowerReach(ctx, s, view) {
   if (s.destroyed) return;
@@ -44,9 +44,14 @@ export function drawTowerReach(ctx, s, view) {
     (open || isTankingTower(view.world, s));
   const width = Math.min(7, Math.max(3, 1.95 / (view.cssScale || 1)));
   ctx.save();
-  if (!targeted) ctx.setLineDash([12, 9]);
-  disk(ctx, s.x, s.y, r, targeted ? enemyColor(view, '#ef3426') + '27' : open ? '#ffd4510b' : '#6228140b',
-    targeted ? enemyColor(view, '#ff624a') : enemyColor(view, '#ff9a79') + 'd6', width * (targeted ? 1.05 : .68));
+  const wash = targeted ? enemyColor(view, '#ef3426') + '27' : open ? '#78e3ce10' : '#6228140b';
+  if (view.highContrast) {
+    disk(ctx, s.x, s.y, r, wash);
+    dangerEdge(ctx, view, s.x, s.y, r, 0, TAU);
+  } else {
+    if (!targeted) ctx.setLineDash([12, 9]);
+    disk(ctx, s.x, s.y, r, wash, targeted ? '#ff624a' : '#ff9a79d6', width * (targeted ? 1.05 : .68));
+  }
   if (guide) {
     // The full ring can hit you. Only a road crossing is a way in
     // for a normal shot. A broken line leaves the armour in place.
@@ -60,10 +65,10 @@ export function drawTowerReach(ctx, s, view) {
       ctx.arc(0, 0, r, start, end);
     }
     ctx.lineWidth = width * 2.2;
-    ctx.strokeStyle = '#281c0eaa';
+    ctx.strokeStyle = '#0a2029bc';
     ctx.stroke();
     ctx.lineWidth = width;
-    ctx.strokeStyle = '#ffe183';
+    ctx.strokeStyle = GUIDE;
     ctx.stroke();
   }
   ctx.restore();
@@ -201,10 +206,7 @@ export function drawStructure(ctx, s, view) {
 
 export function drawWildRange(ctx, camp, view) {
   if (camp.alive && camp.kind === 'overlord' && view.world.practice?.scene === 'fang') {
-    ctx.save();
-    ctx.setLineDash([10, 8]);
-    disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, null, '#ffe08c', 3);
-    ctx.restore();
+    if (!view.clean) markEdge(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, 0, TAU, GUIDE, false, true);
   }
   if (camp.dropTime > 0) {
     const { flight, contested } = fangControl(camp, view.visible);
@@ -212,7 +214,10 @@ export function drawWildRange(ctx, camp, view) {
     const lift = view.reduced ? 33 : 33 + (flight > 0 ? 112 * arc : Math.sin(view.time * 3.6) * 4);
     const rim = contested ? '#ff8568' : '#ffdf75';
     ctx.save();
-    if (!view.clean) disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, contested ? '#f45a462e' : '#ffce512e', rim, 3.5);
+    if (!view.clean) {
+      warnGround(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, contested, 0, GUIDE, view);
+      markEdge(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, 0, TAU, contested ? enemyColor(view) : GUIDE, contested, false, view);
+    }
     stand(ctx, camp.x, camp.y, lift);
     halo(ctx, 0, 0, 52, 44, '#ffb22b', .9);
     drawFang(ctx, 0, 0, 1);
@@ -369,7 +374,7 @@ export function drawObjectiveTag(ctx, tag, view, queue) {
       ctx.fillRect(-width / 2 - 2, -1, width + 4, young ? 7 : 9);
       ctx.fillStyle = color;
       if (ratio > 0) ctx.fillRect(-width / 2, 1, Math.max(2.5, width * ratio), young ? 3 : 5);
-      const accent = tag.exposed ? '#ffe183' : '#fff9e5';
+      const accent = tag.exposed ? GUIDE : '#fff9e5';
       const contrast = view.clean || young ? 1 : plateContrast(view, s, shown);
       ctx.globalAlpha = barAlpha;
       if (shown) {

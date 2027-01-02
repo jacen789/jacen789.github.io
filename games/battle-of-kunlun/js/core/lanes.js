@@ -2,7 +2,7 @@ import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_HALF_LIMIT, LANE_PATHS, TEAM_RED, 
 import { clamp } from './math.js';
 
 // The serial already follows a soldier through a reconnect and a replay.
-// Its upper bit names the winged file, leaving 1,820 distinct three-lane
+// Its upper bit names the winged file, leaving over a thousand full
 // waves before wrap. No position, team, or attack can change the species.
 export const WINGED_FILE = 1 << 15;
 export const isWingfish = unit => !!(unit.serial & WINGED_FILE);

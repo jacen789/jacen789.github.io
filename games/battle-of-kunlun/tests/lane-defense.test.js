@@ -14,7 +14,8 @@ function setup(team, lane = 'mid') {
   enemy.spawnProtectTimer = 0;
   const distance = laneLength(lane) * .34;
   deployFormation(w, team, distance, lane);
-  const [front, other, bow] = w.minions;
+  const [front, other] = w.minions;
+  const bow = w.minions.find(u => u.ranged);
   const place = (d, across = -42, who = enemy) => Object.assign(who, lanePoint(lane, team, distance + d, across));
   const step = (frames = 1, siege = () => {}) => {
     for (let i = 0; i < frames; i++) {
@@ -114,7 +115,7 @@ test('each lane engages a stationary intruder before being hit, with the turtle 
     assert.ok(Math.hypot(start.x - front.x, start.y - front.y) > 20);
     step();
     assert.equal(w.barrageArrows.length, 0);
-    assert.ok(enemy.hp < afterCharge && enemy.hp < hp - 5, 'both the stone and the shell connected');
+    assert.ok(enemy.hp < afterCharge && hp - enemy.hp >= 5, 'both the stone and the shell connected');
   }
 });
 
@@ -163,7 +164,7 @@ test('a wave passes a hidden pilot at either bend but returns fire on its openin
     }
     if (attack) {
       assert.ok(front.hp < front.maxHp);
-      assert.equal(fired.size, 3);
+      assert.equal(fired.size, 5);
       assert.ok(pilot.hp < pilot.maxHp);
     } else {
       assert.ok(front.along > startingPoint + 116);
@@ -236,7 +237,7 @@ test('throwers stay on siege duty under fire, and neither kind shoots through a 
     step(framesToContact(w.barrageArrows[0], tower.r) - 1);
     assert.equal(tower.hp, 770);
     step();
-    assert.equal(tower.hp, 714);
+    assert.equal(tower.hp, 770 - 39);
     w.structures = [];
     for (const u of [front, bow]) {
       w.minions = [u];

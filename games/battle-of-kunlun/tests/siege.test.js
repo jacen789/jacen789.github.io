@@ -583,7 +583,9 @@ test('each fireball hits its direct target once and still splashes its neighbour
     const { w, me, tower, sign } = setup(5, team, kind !== 'protected');
     Object.assign(me, { x: tower.x, y: tower.y + sign * 168, coreMod: 1, spawnProtectTimer: 0 });
     deployFormation(w, 1 - team, 620, tower.lane);
-    const [soldier, near, far] = w.minions.slice(-3);
+    // Both 27-damage impacts must be measurable. A back-line thrower
+    // cannot survive them, so place the two guards at the test points.
+    const [soldier, near, far] = w.minions.slice(-5);
     const camp = { ...ARENA_NEUTRAL_CAMPS[0], alive: true };
     const target = kind === 'minion' ? soldier : kind === 'camp' ? camp : tower;
     Object.assign(near, { x: tower.x + sign * 76, y: tower.y + sign * 32 });

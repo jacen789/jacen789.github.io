@@ -431,6 +431,7 @@ def check_guide(page, touch):
             page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
             names = page.locator('#reading-lane .lane-beasts b').all_text_contents()
             assert [name.split()[0] for name in names] == ['蛫', '蠃鱼', '举父']
+            assert '每路每波五只' in page.locator('#reading-lane').text_content()
             assert page.locator('#reading-lane').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
         if tab == 'wild':
             marks = [page.locator('#manual-map [data-nest=' + kind + '] path').get_attribute('d')
@@ -1201,6 +1202,8 @@ def check_practice(page, touch):
     # Begin at the same damaged outer tower in all three drills. Wait for
     # actual wave contact, not simply the opening damage on its health bar.
     assert page.evaluate(APP + '.practice.tower?.maxHp === 3000 && ' + APP + '.practice.tower.hp === 960')
+    assert page.evaluate(APP + '.practice.world.minions.length === 5 && ' +
+                         APP + '.practice.world.minions.filter(m => m.ranged).length === 2')
     assert '破甲' not in page.locator('#practice-help').inner_text()
     advance_practice(page, APP + '.practice.tower.hp < 960')
     assert '破甲' in page.locator('#practice-help').inner_text()

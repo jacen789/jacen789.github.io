@@ -49,10 +49,15 @@ test('tower, jade and fountain finishes count as defense, with a clean slate nex
 
 test('three mirrored lanes trade damage, respect pause and restart with the match', () => {
   const world = lane();
-  assert.equal(world.minions.length, 18);
-  assert.equal(world.minions.filter(u => u.ranged).length, 6);
+  assert.equal(world.minions.length, 30);
+  assert.equal(world.minions.filter(u => u.ranged).length, 12);
   assert.equal(world.minions.filter(isWingfish).length, 6);
-  assert.equal(world.minions.filter(isShellGuard).length, 6);
+  assert.equal(world.minions.filter(isShellGuard).length, 12);
+  for (const lane of LANES) for (const team of [0, 1]) {
+    const wave = world.minions.filter(m => m.lane === lane && m.team === team);
+    assert.deepEqual(wave.map(m => m.ranged ? 'stone' : isWingfish(m) ? 'water' : 'shield'),
+      ['shield', 'shield', 'water', 'stone', 'stone']);
+  }
   const before = world.minions[0].x;
   world.state = 'paused';
   world.simulate(.1);
@@ -89,7 +94,18 @@ test('the first and later processions start on the same ground and tighten only 
     world.simTime = world.nextWave = time;
     stepStructuresAndNeutrals(world, .05);
     assert.deepEqual(start(), first);
-    assert.equal(world.minions.filter(isWingfish).length, world.wave % 2 ? 6 : 0);
+    for (const lane of LANES) for (const team of [0, 1]) {
+      const row = world.minions.filter(u => u.lane === lane && u.team === team);
+      assert.equal(row.length, 5);
+      assert.equal(row.filter(isWingfish).length, 1);
+      assert.equal(row.filter(isShellGuard).length, 2);
+      assert.equal(row.filter(u => u.ranged).length, 2);
+      const fish = row.find(isWingfish);
+      for (const u of row) {
+        if (isShellGuard(u)) assert.ok(u.along > fish.along);
+        if (u.ranged) assert.ok(u.along < fish.along);
+      }
+    }
     assert.equal(world.nextWave, time + interval);
   }
 });
@@ -153,7 +169,7 @@ test('hero attacks hit enemy soldiers without friendly fire or hero kills', () =
   world.mechs = [hero];
   stepStructuresAndNeutrals(world, .05);
   const friend = world.minions[0];
-  const enemy = world.minions[3];
+  const enemy = world.minions.find(u => u.team !== hero.team);
   friend.cooldown = enemy.cooldown = 1;
   Object.assign(hero, { x: 1400, y: 1400, attackCd: 0 });
   Object.assign(friend, { x: 1430, y: 1400 });
@@ -165,9 +181,9 @@ test('hero attacks hit enemy soldiers without friendly fire or hero kills', () =
   assert.equal(friend.hp, friend.maxHp);
   const before = hero.powerLen;
   damageFieldTarget(world, enemy, 200, hero.id, { ownerTeam: 0 });
-  assert.equal(hero.powerLen, before + 2);
+  assert.equal(hero.powerLen, before + 1);
   damageFieldTarget(world, enemy, 200, hero.id, { ownerTeam: 0 });
-  assert.equal(hero.powerLen, before + 2, 'a defeated unit cannot grant growth twice');
+  assert.equal(hero.powerLen, before + 1, 'a defeated unit cannot grant growth twice');
   assert.ok(!enemy.alive);
   assert.equal(hero.kills, kills);
 });
@@ -352,11 +368,11 @@ test('each path from both gates has room for the whole formation, including bend
       w.minions.length = 0;
       deployFormation(w, team, distance, lane);
       deployFormation(w, 1 - team, distance, viewLane(lane, 1));
-      for (const [i, unit] of w.minions.slice(0, 3).entries()) {
-        const opposite = w.minions[i + 3];
+      for (const [i, unit] of w.minions.slice(0, 5).entries()) {
+        const opposite = w.minions[i + 5];
         assert.ok(Math.hypot(unit.x + opposite.x - WORLD_W, unit.y + opposite.y - WORLD_H) < 1e-6);
         assert.ok(!lineBlockedByWalls(unit.x, unit.y, unit.x, unit.y, ARENA_OBSTACLES, unit.r));
-        for (const obstacle of w.structures.filter(s => s.team === team).concat(w.minions.slice(i + 1, 3))) {
+        for (const obstacle of w.structures.filter(s => s.team === team).concat(w.minions.slice(i + 1, 5))) {
           assert.ok(Math.hypot(obstacle.x - unit.x, obstacle.y - unit.y) > obstacle.r + unit.r);
         }
       }
@@ -497,7 +513,7 @@ test('a wingbeat and its water survive both snapshot speeds, without exporting a
       const scene = sceneForTeam(guest, team);
       const local = scene.minions.find(isWingfish);
       assert.equal(local.hp, fish.hp);
-      assert.equal(local.maxHp, 128);
+      assert.equal(local.maxHp, 74);
       assert.ok(local.flash > 0);
       const p = teamPoint(wake.x, wake.y, team);
       assert.equal(isOnWater(scene, p), visible);
@@ -523,6 +539,7 @@ test('maximum-size wave and all twenty simultaneous locks survive both kinds of 
     return w;
   });
   assert.equal(host.structures.length, 20);
+  assert.equal(MAX_MINIONS, 120);
   while (host.minions.length < MAX_MINIONS) deployWave(host);
   assert.equal(new Set(host.minions.map(m => m.serial)).size, MAX_MINIONS);
   const sync = new GuestSyncState();
@@ -540,9 +557,9 @@ test('maximum-size wave and all twenty simultaneous locks survive both kinds of 
     sync.applyWorldToSimulation(guest, copy, { localId: 1 });
     assert.equal(guest.minions.length, MAX_MINIONS);
     const fish = guest.minions.filter(isWingfish);
-    assert.equal(fish.length, 12);
-    assert.ok(fish.every(u => !u.ranged && u.hp <= u.maxHp && u.maxHp === 128));
-    assert.equal(validWorld({ ...copy, minions: [{ ...fish[0], ranged: true, hp: 80 }] }), false);
+    assert.equal(fish.length, 24);
+    assert.ok(fish.every(u => !u.ranged && u.hp <= u.maxHp && u.maxHp === 74));
+    assert.equal(validWorld({ ...copy, minions: [{ ...fish[0], ranged: true, hp: 43 }] }), false);
     for (const [i, s] of guest.structures.entries()) {
       assert.equal(s.hp, host.structures[i].hp);
       assert.equal(s.targetHeatStacks, i % 4);
@@ -693,22 +710,23 @@ test('a guest sees the exact armour change when a guard takes half a step across
   }
 });
 
-test('a sustained siege keeps both soldier rhythms through uneven frames without banking shots on the march', () => {
+test('a sustained siege keeps the three ranks in rhythm through uneven frames without banking shots on the march', () => {
   const w = lane();
   const tower = getTeamTurret(w, 1, 'mid');
   w.minions = [];
   w.structures = [tower];
   w.nextWave = Infinity;
-  deployFormation(w, 0, laneProjection(tower, 'mid', 0).along - 90, 'mid');
+  deployFormation(w, 0, laneProjection(tower, 'mid', 0).along - 56, 'mid');
   const times = [[], []];
   let elapsed = 0;
   const count = (world, structure, damage) => {
     assert.equal(structure, tower);
-    assert.equal(damage, 15, 'only the turtle strikes instantly');
+    assert.equal(damage, 11, 'only front and middle ranks hit without a projectile');
     times[0].push(elapsed);
   };
   const rates = [24, 50, 20, 75, 120];
   const advance = dt => {
+    w.simTime = elapsed;
     stepBarrageArrows(w, dt);
     const flights = w.barrageArrows.length;
     stepLane(w, dt, null, count);
@@ -723,7 +741,7 @@ test('a sustained siege keeps both soldier rhythms through uneven frames without
     elapsed += dt;
     advance(dt);
   }
-  for (const [ranged, period, number] of [[0, .95, 2], [1, 1.25, 1]]) {
+  for (const [ranged, period, number] of [[0, .95, 3], [1, .85, 1]]) {
     const shots = times[ranged];
     assert.equal(shots.length, (Math.floor(elapsed / period) + 1) * number);
     shots.forEach((time, i) => {
@@ -731,7 +749,7 @@ test('a sustained siege keeps both soldier rhythms through uneven frames without
       assert.ok(lag >= -1e-8 && lag <= .05 + 1e-8);
     });
   }
-  assert.equal(tower.hp, tower.maxHp - 56 * (times[1].length - w.barrageArrows.length));
+  assert.equal(tower.hp, tower.maxHp - 39 * (times[1].length - w.barrageArrows.length));
   w.structures = [];
   for (let i = 0; i < 80; i++) advance(1 / 30);
   assert.equal(w.barrageArrows.length, 0);

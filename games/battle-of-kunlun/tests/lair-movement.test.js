@@ -91,7 +91,7 @@ test('a healthy hunter on the wrong bank can move the next impact, evade it and 
   }
 });
 
-test('visible pools and banks break equal shot choices only while they actually change the target’s footing', () => {
+test('visible targets on useful ground win a close choice even when drought replaces a dry bank', () => {
   for (const [idx, kind, x, y] of [[4, 'flood_ape', 1580, 2340], [5, 'earth_boar', 1800, 1800], [1, 'flood_ape', 1580, 2340]]) {
     const w = new SimulationWorld();
     const me = w.startSolo({ team: 0, heroIdx: idx, aiEnabled: true, rosterSeed: 21 });
@@ -108,6 +108,8 @@ test('visible pools and banks break equal shot choices only while they actually 
     assert.equal(mark(), a.id);
     w.hasSight = () => true;
     w.zones.push({ ...patch, kind: 'dry' });
+    assert.equal(mark(), kind === 'earth_boar' ? b.id : a.id);
+    w.zones.push({ ...patch, kind: 'dry', x: a.x });
     assert.equal(mark(), a.id);
   }
 });

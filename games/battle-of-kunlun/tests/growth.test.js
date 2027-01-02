@@ -4,6 +4,7 @@ import {
   getHeroMaxHp, HERO_ROSTER, HP_PER_LEVEL, LENGTH_TIERS, levelProgress, MAX_MECH_LENGTH,
   COMBAT_DEPTH_CONFIG, RESPAWN_CONFIG, SKILL_CONFIG, TEAM_BLUE, TEAM_RED,
 } from '../js/core/constants.js';
+import { WINGED_FILE } from '../js/core/lanes.js';
 import { getLengthTier, getMechTier } from '../js/core/roster.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getBasicAttackConfig } from '../js/engine/basic-attack.js';
@@ -66,7 +67,7 @@ test('a gank never taxes the resident laner before decision time, even on a hunt
     Object.assign(mage, { x: 2240, y: 1800 });
     const collect = (by, lane = 'mid') => {
       const before = w.mechs.map(experience);
-      damageMinion(w, { lane, team: 1 - team, x: 1800, y: 1800, alive: true, hp: 1 }, 1, team, by);
+      damageMinion(w, { lane, serial: WINGED_FILE, team: 1 - team, x: 1800, y: 1800, alive: true, hp: 1 }, 1, team, by);
       return w.mechs.map((m, i) => experience(m) - before[i]);
     };
     assert.deepEqual(collect(mage), [0, 200, 0, 0]);
@@ -102,16 +103,16 @@ test('nearby active allies earn lane experience on hero, soldier and tower last 
   dead.dead = true;
   damageFieldTarget(w, victims[0], 1000, hero.id);
   assert.equal(damageMinion(w, victims[0], 1000, 0), 0);
-  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [160, 80, 0, 0, 0]);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [80, 40, 0, 0, 0]);
   damageMinion(w, victims[1], 1000, 0);
   damageMinion(w, victims[2], 1000, 0);
-  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [280, 200, 0, 0, 0]);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [170, 130, 0, 0, 0]);
   assert.equal(getMechTier(hero).level, 1);
   const tower = getTeamTurret(w, TEAM_RED, 'bottom');
   Object.assign(hero, { x: tower.x, y: tower.y + 200 });
   w.minions.push({ alive: true, x: tower.x, y: tower.y + 110, team: hero.team });
   assert.ok(damageStructure(w, tower, 9999, hero.id).destroyed);
-  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [580, 400, 200, 0, 0]);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [470, 330, 200, 0, 0]);
 });
 
 test('solo farming beats clumping and small fractions add up for every seat, including the support', () => {
@@ -121,14 +122,24 @@ test('solo farming beats clumping and small fractions add up for every seat, inc
     const allies = [pilot, ...w.mechs.filter(m => m.team === team && m !== pilot)];
     const group = allies.slice(0, count);
     for (const ally of group) Object.assign(ally, { x: 1800, y: 1800 });
-    const lastHit = () => damageMinion(w, { team: 1 - team, x: 1800, y: 1800, alive: true, hp: 1 }, 1, team, pilot);
-    for (let i = 0; i < 3; i++) lastHit();
+    // Once the jungler's lane exemption has ended, all five roles participate.
+    w.simTime = COMBAT_DEPTH_CONFIG.overdrivePhaseSec;
+    const farm = () => {
+      w.minions.length = 0;
+      deployWave(w);
+      for (const soldier of w.minions) {
+        if (soldier.team === team || soldier.lane !== 'mid') continue;
+        Object.assign(soldier, { x: 1800, y: 1800 });
+        damageMinion(w, soldier, soldier.hp, team, pilot);
+      }
+    };
+    farm();
     assert.equal(getMechTier(pilot).level, count <= 2 ? 2 : 1);
-    for (let i = 3; i < 25; i++) lastHit();
-    assert.equal(experience(pilot), [0, 5000, 4000, 3000, 2400, 2000][count]);
+    for (let i = 1; i < 5; i++) farm();
+    assert.equal(experience(pilot), [0, 3000, 2400, 1800, 1440, 1200][count]);
     for (const ally of group.slice(1)) assert.equal(experience(ally), experience(pilot) / 2);
     for (const away of allies.slice(count)) assert.equal(experience(away), 0);
-    assert.equal(group.reduce((sum, m) => sum + experience(m), 0), count === 1 ? 5000 : 6000);
+    assert.equal(group.reduce((sum, m) => sum + experience(m), 0), count === 1 ? 3000 : 3600);
   }
 });
 
@@ -139,7 +150,7 @@ test('cross-wall bystanders take no lane share and ranged last hits survive the 
   Object.assign(pilot, { x: 1100, y: 1800 });
   Object.assign(ally, { x: 1980, y: 1800 });
   w.obstacles = [{ x1: 1910, y1: 1600, x2: 1910, y2: 2000, r: 24 }];
-  const soldier = () => ({ team: 1, x: 1800, y: 1800, alive: true, hp: 1 });
+  const soldier = () => ({ serial: WINGED_FILE, team: 1, x: 1800, y: 1800, alive: true, hp: 1 });
   damageMinion(w, soldier(), 1, 0, pilot);
   assert.deepEqual([pilot, ally].map(experience), [200, 0]);
   damageMinion(w, soldier(), 1, -1);
@@ -236,7 +247,7 @@ test('a fraction carries through death and fast network frames, never across a c
   damageMinion(host, { team: 1, x: 1800, y: 1800, alive: true, hp: 1 }, 1, 0, local);
   markMechDeadForRespawn(host, ally);
   respawnHumanMech(host, ally);
-  assert.deepEqual([local, ally].map(experience), [160, 80]);
+  assert.deepEqual([local, ally].map(experience), [80, 40]);
   host.getHumanMech(1).xpRemainder = 24;
   for (const id of [1, 2]) for (const includeSlow of [true, false]) {
     const guest = make(id);

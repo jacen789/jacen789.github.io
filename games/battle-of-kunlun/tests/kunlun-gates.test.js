@@ -57,7 +57,12 @@ test('allied gate tips are local, within reach and never through rock, with host
     const view = { team, world: { obstacles: [] }, local: { x: 365, y: 100, id: 'pilot' } };
     function edges() {
       const spans = [];
-      const ctx = new Proxy({ globalAlpha: 1, arc(x, y, r, a, b) {
+      const ctx = new Proxy({ globalAlpha: 1, quadraticCurveTo(cx, cy, x, y) {
+        // The point, not the short return stroke, touches the true limit.
+        if (Math.abs(Math.hypot(x - gate.x, y - gate.y) - gate.attackRange) < 1e-6) {
+          spans.push(Math.atan2(y - gate.y, x - gate.x));
+        }
+      }, arc(x, y, r, a, b) {
         assert.equal(r, gate.attackRange);
         spans.push(b - a);
       } }, { get: (o, k) => o[k] ?? (() => {}) });
@@ -66,7 +71,7 @@ test('allied gate tips are local, within reach and never through rock, with host
     }
     const tips = edges();
     assert.equal(tips.length, 2);
-    assert.ok(tips.every(n => n > 0 && n < .3));
+    assert.ok(tips[0] < -.04 && tips[0] > -.46 && tips[1] > .04 && tips[1] < .46);
     view.world.obstacles = [{ x: 240, y: 100, r: 62 }];
     assert.deepEqual(edges(), []);
     view.world.obstacles = [];
@@ -79,6 +84,10 @@ test('allied gate tips are local, within reach and never through rock, with host
     assert.deepEqual(edges(), [Math.PI * 2]);
     gate.lockedTargetId = view.local.id;
     assert.deepEqual(edges(), [Math.PI * 2]);
+    view.highContrast = true;
+    const danger = edges();
+    assert.equal(danger.filter(x => x === Math.PI * 2).length, 1, 'only the underlying wash');
+    assert.ok(danger.some(x => x < -2) && danger.some(x => x > 2), 'warning tips surround the threat');
   }
 });
 

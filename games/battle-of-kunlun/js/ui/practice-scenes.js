@@ -47,7 +47,7 @@ const scenes = {
   defense: { title: '守门试招', hint: '移动开练 · 躲猎影', next: 'jungle', action: '练打野' },
   skip: { title: '弱水首投', hint: '横移 · 留意队友', action: '换土坡' },
   jungle: { next: 'fang', action: '练夺牙' },
-  fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'portal', action: '练传送' },
+  fang: { title: '夺牙试招', hint: '打穷奇 · 拖敌争牙', next: 'portal', action: '练传送' },
   portal: { title: '云门试招', hint: '点传送 · 路过不触发', next: 'river', action: '回河道' },
 };
 

@@ -159,7 +159,7 @@ const FIELD_TIPS = [
 
 function respawnTip(reason, db) {
   if (/开明兽|木禾/.test(reason)) return '让蛫先入圈，再跟进';
-  if (reason.includes('泉水')) return '留在敌方泉水的金圈外';
+  if (reason.includes('泉水')) return '远离敌方泉水';
   if (reason.includes('反震')) return '等龟甲消退再贴近';
   return db.skillPct >= 50 ? '留意脚下的预警' : '和队友一同出发';
 }

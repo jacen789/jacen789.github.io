@@ -1,6 +1,6 @@
 import { observedGrowth } from '../core/reeds.js';
 import { audience, screenSubject } from '../core/director.js';
-import { knownGround, threatens, visibleTrail, visibleZone } from '../core/observations.js';
+import { knownGround, visibleWarning, visibleTrail, visibleZone } from '../core/observations.js';
 import { hiddenFrom, seesOffering } from '../core/team-sight.js';
 
 // These are render copies. Unknown camps keep a landmark, never a live
@@ -33,7 +33,7 @@ export function observedField(world, team, subject) {
   if (focus) team = focus.team;
   const seen = p => world.hasSight(team, p);
   const known = p => knownGround(world, team, p);
-  const warning = p => known(p) || threatens(world, team, p);
+  const warning = p => visibleWarning(world, team, p);
   const line = s => visibleTrail(world, team, s);
   const out = {
     ...world,

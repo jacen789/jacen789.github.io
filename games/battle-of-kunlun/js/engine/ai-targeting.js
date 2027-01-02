@@ -1,3 +1,4 @@
+import { crossingRoute } from './crossings.js';
 import { onMark, respondToSignal, signalFor } from './team-signals.js';
 import { atRiskFromWind } from '../core/world-reactions.js';
 import { valleyWind } from '../core/river-weather.js';
@@ -37,7 +38,7 @@ import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/la
 // Everyone makes the same choice from the visible field. Account for a
 // player already on site before sending a bot. A single defender cannot
 // cover a second pass while the first one still needs them.
-function assignGuards(world, self, building, assigned, count = 1) {
+function assignGuards(world, self, building, assigned, enemies, count = 1) {
   const radiusSq = structureSight(building) ** 2;
   while (count-- > 0) {
     let chosen = null, least = Infinity;
@@ -46,7 +47,11 @@ function assignGuards(world, self, building, assigned, count = 1) {
       if (building.kind === 'turret' && ally.hp <= ally.maxHp * .28) continue;
       const automatic = ally.kind === 'bot' || (ally.kind === 'local' ? world.aiEnabled : ally.aiAuto);
       if (!automatic && (ally.x - building.x) ** 2 + (ally.y - building.y) ** 2 > radiusSq) continue;
-      const cost = automatic ? guardDistanceSq(ally, building) : -1;
+      let cost = automatic ? guardDistanceSq(ally, building) : -1;
+      if (cost > 700 ** 2) {
+        const route = crossingRoute(world, ally, building, enemies);
+        if (route) cost = (route.distance + 80) ** 2;
+      }
       if (!chosen || cost < least || (cost === least && ally.id < chosen.id)) {
         chosen = ally;
         least = cost;
@@ -87,7 +92,7 @@ function defendJade(world, base, self, { enemies, expert }, assigned, consider) 
   const wave = exposed && visibleApproachingWave(world, base);
   if (!nearest && !wave && !hit && !wounded) return;
   const needed = nearest ? attackers + (wave || hit ? 1 : 0) : 1;
-  if (!world.practice && !assignGuards(world, self, base, assigned, needed)) return;
+  if (!world.practice && !assignGuards(world, self, base, assigned, enemies, needed)) return;
   const watch = !nearest && !wave && !hit;
   const target = watch ? lanePoint(exposed, self.team, base.attackRange * .65) : interception(world, base, nearest, wave, expert);
   const dist = Math.hypot(target.x - self.x, target.y - self.y);
@@ -114,7 +119,7 @@ function defendNextTower(world, self, { enemies, expert }, assigned, consider) {
       if (!structures.some(s => s.role === lost && s.team === tower.team && s.lane === tower.lane &&
           s.destroyed && s.combatDelay > 0)) continue;
     }
-    if (!assignGuards(world, self, tower, assigned)) continue;
+    if (!assignGuards(world, self, tower, assigned, enemies)) continue;
     // A breached gate tells us where to regroup, never where an unseen
     // enemy went. The jade and the tower beat even a contested boss.
     const raider = enemies.find(m => !m.intangible &&
@@ -235,13 +240,15 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const totalCd = (self.skillCooldowns?.[0] || 0) + (self.skillCooldowns?.[1] || 0) + (self.skillCooldowns?.[2] || 0);
   for (const camp of snapshot.neutrals || []) {
     if (!(camp.dropTime > 0) || camp.kind !== 'overlord' ||
-        leaveCampToAlly(camp, self, snapshot.mechs)) continue;
+        leaveCampToAlly(camp, self, snapshot.mechs, snapshot)) continue;
     const d = Math.hypot(camp.x - hx, camp.y - hy);
     const race = threats.expert && !assigned.includes(self) && selfHpPct >= .5 &&
       (nearestOppDist > 320 || d < 230);
-    if (d > (race ? 1120 : 840) || d > camp.dropTime * 150) continue;
+    const travel = d > 840 && selfHpPct > .55 && !assigned.includes(self)
+      ? crossingRoute(snapshot, self, camp, enemies)?.distance ?? d : d;
+    if (travel > (race ? 1120 : 840) || travel > camp.dropTime * 150) continue;
     consider({ x: camp.x, y: camp.y, dist: d, kind: 'drop', label: '抢夺穷奇牙' },
-      race ? 1920 - d * .26 : 1860 - d * .72);
+      race ? 1920 - travel * .26 : 1860 - travel * .72);
   }
 
   const breached = breachedLane(snapshot.structures, enemyTeam);
@@ -447,8 +454,11 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       const dist = Math.hypot(x - hx, y - hy);
       if (isBoss && camp.alive && selfHpPct >= .45 && (hunter || snapshot.practice || throughPass)) {
         const support = countNear(threats.allies, x, y, 520);
-        consider({ x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name },
-          throughPass ? 1280 : 1040 + support * 130 + (selfHpPct > .65 ? 85 : -90) - dist * .26);
+        const point = { x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name };
+        const route = hunter && !pressure && !assigned.includes(self) && selfHpPct > .65 && dist > 1100 &&
+          crossingRoute(snapshot, self, point, enemies);
+        consider(point, throughPass ? 1280 : route ? 1270 - route.distance * .14 :
+          1040 + support * 130 + (selfHpPct > .65 ? 85 : -90) - dist * .26);
       } else if (firstHunt && snapshot.hasSight(selfTeam, { x, y }) === false) {
         consider({ x, y, dist, kind: 'neutral_buff', label: '探查' + camp.name }, 1360 - dist * .1);
       }
@@ -466,16 +476,19 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       if (selfHpPct < 0.45 && camp.aggroTargetId !== self.id) continue;
       const alliesNear = countNear(threats.allies, camp.x, camp.y, 520);
       const engaged = camp.aggroTargetId != null ? 240 : 0;
+      const route = dc > 830 && !pressure && !assigned.includes(self) && selfHpPct > .56 &&
+        (hunter || (alliesNear && engaged && alliesNear < 3)) && crossingRoute(snapshot, self, camp, enemies);
+      const travel = route ? route.distance : dc;
       // Send one nearby helper. Keep a defender on a threatened lane,
       // and never converge on a monster we cannot currently see.
       const contest = threats.expert && alliesNear > 0 && alliesNear < 3 && !pressure &&
-        !assigned.includes(self) && selfHpPct >= .56 && dc < 1110 &&
+        !assigned.includes(self) && selfHpPct >= .56 && travel < 1110 &&
         !threats.allies.some(a => a.hpPct >= .56 && a.dist < 1200 &&
-          nearerHelper(a, camp, dc, self)) &&
+          nearerHelper(a, camp, travel, self)) &&
         countNear(enemies, camp.x, camp.y, 520, true) <= alliesNear + 1;
       if (!contest && !throughPass && !snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
-          (pressure || dc > 830 || !(engaged || alliesNear && dc < 520))) continue;
-      const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26 +
+          (pressure || travel > 830 || !(engaged || alliesNear && travel < 520))) continue;
+      const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - travel * 0.26 +
         (contest ? (camp.hp < camp.maxHp * .4 ? 380 : 220) : 0);
       const stand = campStandPoint(camp, dc, true);
       consider(
@@ -530,7 +543,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
-  if (patrol && bestScore <= 1160) scoutLairs(snapshot, self, botState, consider);
+  if (patrol && bestScore <= 1160) scoutLairs(snapshot, self, botState, consider, enemies);
   const chaseBias = stance === 'aggressive' ? 160 : stance === 'defensive' ? -160 : 0;
   if (healthy || ghostPhasing) {
     contestLane(snapshot, self, threats, aaCfg, consider, {
@@ -547,8 +560,10 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     for (let i = 0; i < bushes.length; i++) {
       const b = bushes[i];
       const db = Math.hypot(b.x - hx, b.y - hy);
+      // The map shows each root. A burn or a grazing family must
+      // change this choice only once our team can see it.
       if (db < bestBushDist && reliableCover(snapshot, b, self.team) && !atRiskFromWind(snapshot, b, self.team)) {
-        const enemyNearBush = nearestOpp && Math.hypot(nearestOpp.x - b.x, nearestOpp.y - b.y) < b.r + 140;
+        const enemyNearBush = enemies.some(e => Math.hypot(e.x - b.x, e.y - b.y) < b.r + 140);
         if (!enemyNearBush) {
           bestBushDist = db;
           bestBush = b;

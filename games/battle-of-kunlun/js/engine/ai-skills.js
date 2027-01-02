@@ -8,7 +8,6 @@ import { planArt } from '../core/art-targets.js';
 import { chooseOpening } from './duel-tactics.js';
 import { chooseBeastArt } from './beast-tactics.js';
 import {
-  ARENA_FOUNTAINS,
   ARENA_OBSTACLES,
   BEAST_SPACING,
   DEFAULT_HERO_IDX,
@@ -16,10 +15,6 @@ import {
   HERO_KITS,
   HERO_ROSTER,
   SKILL_CONFIG,
-  TEAM_BLUE,
-  TEAM_RED,
-  WORLD_H,
-  WORLD_W,
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle } from '../core/math.js';
 import { chosenReach, dashEnd, dashRange, hasLandingImpact, isOnWater, predictKnockback } from '../core/valley.js';
@@ -260,7 +255,6 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
   const allyNear = threats.allies.some((a) => a.dist <= 340);
   const injuredAllyNear = threats.allies.some((a) => a.dist <= 360 && a.hpPct < 0.85 && !a.resting);
   const selfHpPct = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
-  const selfTeam = self.team === 1 ? TEAM_RED : TEAM_BLUE;
   const stanceRange = stance === 'aggressive' ? 70 : stance === 'defensive' ? -60 : 0;
 
   const objectiveSelected = strat.target?.kind === 'siege_turret' || strat.target?.kind === 'siege_base' || Boolean(strat.target?.campObj);
@@ -276,27 +270,14 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
     return chooseBeastArt(world, self, kit, strat, threats, steerInfo, oppBlocked, objective, isUrgentDanger);
   }
 
-  const safeDashLanding = (dist) => {
-    const landX = clamp(self.x + Math.cos(steerInfo.angle) * dist, 50, WORLD_W - 50);
-    const landY = clamp(self.y + Math.sin(steerInfo.angle) * dist, 50, WORLD_H - 50);
-    const enemyF = ARENA_FOUNTAINS?.[1 - selfTeam];
-    if (enemyF && Math.hypot(landX - enemyF.x, landY - enemyF.y) <= (enemyF.r || 140) + 40) {
-      return false;
-    }
-    return true;
-  };
-
   let siegeAim = null;
   const evalSlot = (sk) => {
     if (!sk || !sk.kind) return false;
-    if (sk.wallPass && strat.blockedByWall && strat.wallDist < (sk.dashDist || 200) && safeDashLanding(sk.dashDist || 200) && (strat.target?.kind === 'defend_base' || selfHpPct < 0.35 || (nearestOpp && nearestOpp.hpPct < 0.45))) {
-      return true;
-    }
     switch (sk.kind) {
       case 'current':
       case 'volley': {
         if (sk.teamRadius && allyNear && (nearestOppDist < 520 + stanceRange || threatProjNear >= 1)) return true;
-        const pierces = canFlyOverWall(world, self, sk);
+        const pierces = canFlyOverWall(threats.water ?? world, self, sk);
         const canHitObj = goal && strat.target.dist <= (sk.range || 520) * .9 &&
           (!objBlocked || pierces) && canTargetStructure(world, goal, self, sk.id);
         if (canHitObj && (!nearestOpp || nearestOpp.intangible || nearestOppDist > 520 || (oppBlocked && !pierces))) {
@@ -308,7 +289,9 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
         const reach = sk.windborne ? windReach(world.weather, self, oppAngle, sk.range) : sk.range;
         const maxR = (reach || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
         const coneTol = Math.max(0.24, (sk.spread || 0.2) * 0.95 + 0.22);
-        return nearestOppDist <= maxR && oppAimDiff <= coneTol;
+        // The cast has its own bearing. The detour around the cliff
+        // must not turn a water-borne shot away from a visible target.
+        return nearestOppDist <= maxR && (oppAimDiff <= coneTol || (sk.waterPierce && pierces && oppBlocked));
       }
       case 'dash_nova':
         if (sk.id === 'shield_q' && goal?.kind === 'turret' && nearestOppDist > 500 && !threatProjNear) {

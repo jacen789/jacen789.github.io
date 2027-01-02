@@ -106,7 +106,7 @@ export function clearLane(self, wave, defend, consider) {
   consider({
     x: self.x + (unit.x - self.x) * scale,
     y: self.y + (unit.y - self.y) * scale,
-    dist: step, soldier: unit, inPosition: !step,
+    dist: step, soldier: unit, defending: threatened, inPosition: !step,
     kind: 'clear_wave', label: threatened ? '清兵守门' : '清理兵线',
   }, score - step * .21);
 }

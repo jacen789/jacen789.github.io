@@ -12,7 +12,7 @@ import { activeImpact, IMPACT, IMPACT_SECONDS } from '../core/pilot-impact.js';
 import { brush, discharge, ease, fade, fleck } from './pigment.js';
 import { drawFigure, drawSunShadow } from './sprites.js';
 import { ridgeCover } from './terrain-cover.js';
-import { enemyColor, markOpponent, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
+import { enemyColor, markOpponent, INK, SELF, GUIDE, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const sizes = [
   1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04,
@@ -66,14 +66,7 @@ function showNearEdge(ctx, unit, subject, radius, color) {
   ctx.rotate(Math.atan2(dy, dx));
   ctx.globalAlpha *= Math.min(1, (76 - gap) / 38);
   const span = Math.min(.34, 66 / radius);
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, -span, span);
-  ctx.lineWidth = 5.5;
-  ctx.strokeStyle = '#172b3793';
-  ctx.stroke();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = color;
-  ctx.stroke();
+  markEdge(ctx, 0, 0, radius, -span, span, color, color !== GUIDE);
   ctx.restore();
 }
 
@@ -123,7 +116,7 @@ function drawSong(ctx, m, view, companion) {
   let recipients = 0;
   for (const ally of view.visible || []) {
     if (ally === m || ally.team !== m.team || ally.dead) continue;
-    if (!view.clean && (m === view.local || ally === view.local)) showNearEdge(ctx, m, ally, radius, '#ffde77');
+    if (!view.clean && (m === view.local || ally === view.local)) showNearEdge(ctx, m, ally, radius, GUIDE);
     const dx = ally.x - m.x, dy = ally.y - m.y;
     if (dx * dx + dy * dy > radius * radius || (companion && ally !== view.local)) continue;
     recipients++;
@@ -208,7 +201,7 @@ export function drawFootprint(ctx, actor, view) {
     drawSunShadow(ctx, m.heroIdx, actor.spriteAngle ?? angle, actor.pose, size, height, actor.turn);
   }
   if (!view.clean && self && m.overlordBuffTimer > 0) {
-    markEdge(ctx, 0, 0, FANG_REACH, 0, TAU, '#ffe084a6', false, true);
+    markEdge(ctx, 0, 0, FANG_REACH, 0, TAU, GUIDE + 'b0', false, true);
   }
   halo(ctx, 0, 1, shadow * .84, shadow * .63, '#062126', .8 / (1 + height / 24));
   // A moving beast already draws a wake. In a crowd keep both
