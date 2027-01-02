@@ -5,7 +5,7 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { observedField } from '../js/render/scouting.js';
 import { MatchReel, memoryScene, projectMemory } from '../js/render/match-reel.js';
 import { sceneForTeam } from '../js/render/team-view.js';
-import { WORLD_W } from '../js/core/constants.js';
+import { STONE_SOURCE, WORLD_W } from '../js/core/constants.js';
 import { Director } from '../js/core/director.js';
 
 function pair(team = 0) {
@@ -229,4 +229,94 @@ test('the setup follows the recorded plume, never a missing one or a later cloud
     projectMemory(s, 0, false);
     assert.equal(s.caption, '出雾破敌');
   }
+});
+
+test('slow motion advances sampled strikes, retaining the sweep, wall rule and point-blank shot without looking ahead', () => {
+  const { w, pilot, rival, tape, save } = pair();
+  const { x, y } = pilot;
+  for (let i = 0; i <= 120; i++) {
+    if (i === 60) {
+      pilot.kills++;
+      pilot.castAnimTimer = .22;
+      rival.attackAnimTimer = .16;
+      rival.hitFlashTimer = .06;
+      const arc = w.addSlashArc(x, y, .6, 110, 1.8, '#8765ed', true, .18);
+      Object.assign(arc, { style: 'pulse', wallPierce: true });
+      w.addVfxArc(x, y, rival.x, rival.y, '#ffeeaa', 'fork', .24, pilot.team);
+      w.addVfxArc(x, y, rival.x, rival.y, '#cc6655', 'pebble', .02, pilot.team);
+      const spark = w.addCastFlare(x, y, '#c08056', .4, 'contact', .14);
+      Object.assign(spark, { ownerTeam: pilot.team, aaHeroIdx: pilot.heroIdx, empowered: true, distance: 44 });
+    }
+    if (i === 61) {
+      w.slashArcs.length = w.vfxArcs.length = w.castFlares.length = 0;
+      w.addSlashArc(x, y, .3, 63);
+    }
+    save(i / 10);
+  }
+  const scene = memoryScene(tape);
+  scene.simTime = 5.98;
+  projectMemory(scene, 0, false);
+  assert.equal(scene.vfxArcs.length, 0);
+  scene.simTime = 6.04;
+  projectMemory(scene, 0, false);
+  assert.deepEqual(scene.vfxArcs.map(a => a.style), ['fork'], 'the landed pebble must leave between samples');
+  const caster = scene.mechs.find(m => m.team === pilot.team);
+  const opponent = scene.mechs.find(m => m.team === rival.team);
+  assert.ok(Math.abs(caster.castAnimTimer - .18) < .001);
+  assert.ok(Math.abs(opponent.attackAnimTimer - .12) < .001);
+  assert.ok(Math.abs(opponent.hitFlashTimer - .02) < .001);
+  const [swing] = scene.slashArcs, [hit] = scene.castFlares;
+  assert.equal(swing.style, 'pulse');
+  assert.equal(swing.wallPierce, true);
+  assert.equal(swing.empowered, true);
+  assert.equal(hit.aaHero, pilot.ownSkill);
+  assert.equal(hit.ownerTeam, pilot.team);
+  assert.equal(hit.empowered, true);
+  assert.ok(Math.abs(hit.life - .10) < .001);
+  assert.ok(Math.abs(swing.life - .14) < .001);
+  assert.ok(Math.abs(scene.vfxArcs[0].life - .20) < .001);
+  projectMemory(scene, .04, false);
+  assert.ok(scene.vfxArcs[0].life < .2 && scene.vfxArcs[0].life > .16);
+  scene.simTime = 6.12;
+  projectMemory(scene, 0, false);
+  assert.equal(scene.vfxArcs.length, 0);
+  assert.equal(scene.slashArcs[0].style, undefined);
+  assert.equal(scene.slashArcs[0].wallPierce, false);
+});
+
+test('replay preserves the observed dive, current, minion and thrown stone in the fixed-size reel', () => {
+  const { w, pilot, tape, save } = pair(1);
+  const { x: x1, y: y1 } = pilot;
+  const cast = { x1, y1, x2: x1 + 380, y2: y1, ownerTeam: 1, width: 16,
+    windup: .003, maxLife: .24, life: .24, fired: false };
+  const water = { x1, y1, x2: x1 + 50, y2: y1, team: 1, radius: 72, life: 4, remaining: 200 };
+  w.swoops = [cast];
+  w.streams = [water];
+  w.minions = [{ serial: 233, team: 1, ranged: true, alive: true, x: x1, y: y1, flash: .14 }];
+  w.barrageArrows.push({ x: x1, y: y1, angle: 0, ownerTeam: 1, ownerIdx: STONE_SOURCE, empowered: true });
+  save(0);
+  Object.assign(cast, { windup: 0, fired: true, life: .19 });
+  water.x2 += 64;
+  save(.1);
+  w.swoops.length = w.streams.length = w.barrageArrows.length = 0;
+  w.minions.length = 0;
+  save(.2);
+  save(.3);
+  const scene = memoryScene(tape);
+  projectMemory(scene, .05, true);
+  assert.equal(scene.swoops[0].fired, false);
+  assert.ok(scene.swoops[0].windup > 0);
+  const [red] = sceneForTeam(scene, 1).streams;
+  assert.ok(Math.abs(red.x2 - (WORLD_W - x1 - 82)) < .01);
+  assert.equal(red.remaining, 200);
+  assert.equal(scene.barrageArrows[0].ownerIdx, STONE_SOURCE);
+  assert.equal(scene.barrageArrows[0].empowered, true);
+  const [minion] = scene.minions;
+  assert.deepEqual([minion.serial, minion.team, minion.ranged], [233, 1, true]);
+  assert.ok(Math.abs(minion.flash - .09) < .001);
+  projectMemory(scene, .09, true);
+  assert.equal(scene.swoops[0].fired, true);
+  assert.ok(Math.abs(scene.swoops[0].life - .15) < .001);
+  projectMemory(scene, .07, true);
+  assert.equal(scene.swoops.length + scene.streams.length, 0);
 });

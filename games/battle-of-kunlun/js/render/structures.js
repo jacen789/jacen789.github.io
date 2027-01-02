@@ -5,6 +5,7 @@ import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { habitText, resting } from '../core/wild-habits.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE, objectiveRise } from '../core/valley.js';
+import { brush, ease, fade, fleck } from './pigment.js';
 import { beaconHeight, beaconX, drawGate, objectiveOpacity } from './kunlun-gates.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSunShadow, wildFrame } from './sprites.js';
@@ -107,51 +108,25 @@ export function drawStructureBeam(ctx, s, team, highContrast = false) {
   const gold = enemy ? '#ffb969' : '#ffe38a';
   const heat = Math.min(3, s.targetHeatStacks || 0);
   const timer = Math.max(0, s.laserBeamTimer || 0);
-  const progress = Math.max(0, Math.min(1, 1 - timer / .22));
-  const opacity = Math.min(1, timer / .09);
+  const progress = Math.max(0, Math.min(1, 1 - timer / .24));
   const span = Math.hypot(tx - sx, ty - sy);
   const lift = 22 + Math.min(36, span * .09);
-  const cx = (sx + tx) * .5;
-  const cy = (sy + ty) * .5 - lift;
-  const quadX = u => (1 - u) * (1 - u) * sx + 2 * (1 - u) * u * cx + u * u * tx;
-  const quadY = u => (1 - u) * (1 - u) * sy + 2 * (1 - u) * u * cy + u * u * ty;
-
-  const uHead = Math.min(1, .22 + progress * .88);
-  const uTail = Math.max(0, uHead - .44);
-  const uMid = (uTail + uHead) * .5;
-  const hx = quadX(uHead), hy = quadY(uHead);
-  const lx = quadX(uTail), ly = quadY(uTail);
-  const mx = 2 * quadX(uMid) - .5 * (lx + hx);
-  const my = 2 * quadY(uMid) - .5 * (ly + hy);
-
+  const uHead = Math.min(1, progress * 1.36);
+  const hx = sx + (tx - sx) * uHead;
+  const hy = sy + (ty - sy) * uHead - 2 * lift * uHead * (1 - uHead);
+  const tanX = tx - sx;
+  const tanY = ty - sy + 2 * lift * (2 * uHead - 1);
+  const length = Math.min(88, uHead * span) * fade((1 - progress) * 3);
   ctx.save();
-  ctx.globalAlpha *= opacity;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  // Curved spirit-ribbon wake
-  ctx.beginPath();
-  ctx.moveTo(lx, ly);
-  ctx.quadraticCurveTo(mx, my, hx, hy);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 4.2 + heat * 1.2;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(lx, ly);
-  ctx.quadraticCurveTo(mx, my, hx, hy);
-  ctx.strokeStyle = '#fff5cf';
-  ctx.lineWidth = 1.6 + heat * .4;
-  ctx.stroke();
-
-  // Leading winged jade/vermilion talisman shuttle
-  const tanX = 2 * (1 - uHead) * (cx - sx) + 2 * uHead * (tx - cx);
-  const tanY = 2 * (1 - uHead) * (cy - sy) + 2 * uHead * (ty - cy);
+  ctx.globalAlpha *= fade(timer / .08);
   const scale = 1 + heat * .1;
   ctx.save();
   ctx.translate(hx, hy);
   ctx.rotate(Math.atan2(tanY, tanX));
   ctx.scale(scale, scale);
+  brush(ctx, -2, 0, length, -23, color);
+  // A small gold feather tucked into the curve, brightest at the nose.
+  fleck(ctx, -length * .38, 1, length * .54, -4, .12, gold);
   halo(ctx, -2, 0, 22, 16, gold, .75);
   polygon(ctx, [-20, 0, -8, -7, 13, 0, -8, 7], color, '#fff6d0', 1.4);
   polygon(ctx, [-13, 0, -4, -3.5, 9, 0, -4, 3.5], gold);
@@ -159,11 +134,11 @@ export function drawStructureBeam(ctx, s, team, highContrast = false) {
   gem(ctx, 0, -2, 4.5, 7, '#fffbe0', gold);
   ctx.restore();
 
-  // Impact seal flare on target arrival
-  if (uHead > .68) {
-    const impactAlpha = (uHead - .68) / .32;
-    halo(ctx, tx, ty, 20 + heat * 3, 18 + heat * 3, color, impactAlpha * .72);
-    disk(ctx, tx, ty, 8 + 10 * impactAlpha, null, gold, 1.8);
+  if (uHead > .86) {
+    const impact = ease((uHead - .86) / .14);
+    halo(ctx, tx, ty, 20 + heat * 5, 18 + heat * 4, color, impact * .86);
+    fleck(ctx, tx, ty - 12 * impact, 5, -16, .46, gold);
+    fleck(ctx, tx + 7, ty + 8 * impact, 7, 7, .84, gold);
   }
   ctx.restore();
 }

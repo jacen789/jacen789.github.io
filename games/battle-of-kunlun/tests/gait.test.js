@@ -168,3 +168,25 @@ test('a creature casts with its own posture, leaving the overhead label fixed ev
   assert.notDeepEqual(shapes.get('venom').sequence, shapes.get('drought').sequence);
   assert.notDeepEqual(shapes.get('ghost').sequence, shapes.get('decoy').sequence);
 });
+
+test('attack weight follows the cast shoulder without moving the feet, depth or nameplate', () => {
+  const w = createPracticeWorld({ heroIdx: 14, team: 0, coreMod: 0 });
+  const m = w.getLocalMech(), { x, y } = m;
+  for (const team of [0, 1]) {
+    const pose = (left, reduced = false) => {
+      Object.assign(m, { angle: 0, castAimAngle: 0, castAnimTimer: left });
+      const fields = sceneForTeam(w, team);
+      return heroActor(fields.mechs[0], { world: fields, reduced, time: 1, team });
+    };
+    const enter = pose(.22), up = pose(.18), hit = pose(.13), end = pose(0), still = pose(.13, true);
+    close(enter.lean, 0);
+    close(end.lean, 0);
+    close(still.lean, 0);
+    assert.ok(hit.lean * (team ? -1 : 1) > .04 && up.lean * hit.lean < 0);
+    assert.equal(hit.pose, still.pose);
+    for (const actor of [enter, up, hit, end, still]) {
+      assert.deepEqual([actor.height, actor.nameHeight], [0, 0]);
+      assert.deepEqual([m.x, m.y], [x, y]);
+    }
+  }
+});

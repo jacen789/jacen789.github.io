@@ -1,22 +1,29 @@
+import { brush, ease, fleck } from './pigment.js';
+import { constrict, spottedTail } from './spotted-tail.js';
 import { serpent } from './serpent.js';
-import { TAU, disk, gem, halo, polygon, stand } from './space.js';
+import { TAU, disk, halo, polygon, stand } from './space.js';
 import { pebble, tigerTail } from './spell-fields.js';
 
 // These short marks dissolve into the field or the terrain. An impact
 // shares its palette with the warning but never repeats its perimeter.
-function fragments(ctx, { radius: r }, t, quiet) {
+function fragments(ctx, { radius: r, style }, t, quiet) {
   const count = quiet ? 3 : 6;
   for (let i = 0; i < count; i++) {
-    const a = i * TAU / count + .36;
-    const d = r * (.7 + (i % 3) * .1);
+    const a = i * 2.4 + .36;
+    const beat = Math.min(1, t * (i % 2 ? 1.28 : 1.06));
+    const d = r * (.43 + (i % 3) * .16 + .21 * beat);
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
-    const z = Math.sin(Math.PI * t) * (22 + i * 7);
-    // The spray follows each chip, leaving the ground unobscured.
+    const z = 4 * beat * (1 - beat) * (26 + (i % 3) * 13);
     ctx.save();
+    if (!quiet) {
+      halo(ctx, x * .71, y * .71, 32 + beat * 21, 19 + beat * 17, '#f0bd76', .65 * (1 - beat));
+      fleck(ctx, x * .78, y * .78 - z * .87, 3, -4, 1.35, '#ffdb99');
+    }
     halo(ctx, x, y, 15, 8, '#5c412a', .8);
     stand(ctx, x, y, z);
-    ctx.rotate(a + t * 1.8);
-    pebble(ctx, 0, 0, .28 + .13 * (i % 2));
+    ctx.rotate(a + (quiet ? 0 : beat * 2.2));
+    const weight = style === 'stone' && i < 2 ? .55 : .34 + .1 * (i % 2);
+    pebble(ctx, 0, 0, weight);
     ctx.restore();
   }
 }
@@ -30,13 +37,15 @@ function heatWave(ctx, { radius: r }, t, quiet) {
     const z = (i % 3 + 2) * 23 * t;
     ctx.save();
     ctx.rotate(a);
-    polygon(ctx, [d - 36, -5, d - 4, -10, d - 9, -1, d + 24, 6, d - 16, 7, d - 15, 0],
-      '#ffdf92', '#d24f21', 2.2);
+    fleck(ctx, d, 0, 29, 6, .45, '#f5842a');
+    fleck(ctx, d + 2, -2, 21, 2, .27, '#ffdb96');
     ctx.restore();
     if (quiet) continue;
     ctx.save();
     stand(ctx, x, y, z);
-    halo(ctx, 0, -6, 24, 46, '#ff9535', .85);
+    halo(ctx, 0, -6, 31, 53, '#ff9535', .72);
+    ctx.rotate(Math.sin(i + 5 * t) * .36);
+    fleck(ctx, -9, -62 * t, 4, -6, .83, '#ffbd50');
     ctx.beginPath();
     ctx.moveTo(-14, 8);
     ctx.bezierCurveTo(14, -18, -9, -18, 19, -51);
@@ -47,22 +56,19 @@ function heatWave(ctx, { radius: r }, t, quiet) {
   }
 }
 
-function lash(ctx, sw, t, quiet) {
-  const pull = sw.style === 'coil';
-  const r = Math.max(12, pull ? sw.maxRadius * (1 - t) : sw.radius);
-  ctx.rotate(t * (pull ? 3.6 : -2));
-  ctx.beginPath();
-  ctx.moveTo(-r * .75, r * .39);
-  ctx.bezierCurveTo(-r * .19, r * .88, r * .93, r * .84, r, -r * .23);
-  ctx.bezierCurveTo(r * .76, r * .46, -r * .06, r * .84, -r * .75, r * .39);
-  ctx.fillStyle = '#be74e5';
-  ctx.fill();
-  ctx.strokeStyle = '#582d66';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  if (quiet) return;
-  ctx.translate(r, -r * .22);
-  polygon(ctx, [-9, 16, -6, 1, 9, -20, 8, -5, 13, -9, 6, 7], '#ffe59d', '#7c447d', 2);
+function lash(ctx, sw, t, quiet, view) {
+  if (sw.style === 'coil') {
+    // Ignore the caster's simultaneous opening pulse. The full-sized
+    // lash only starts once the closing field is no longer pending.
+    if (view.world?.zones?.some(z => z.kind === 'snare' && z.delay > 0 &&
+        z.team === sw.team && Math.hypot(z.x - sw.x, z.y - sw.y) < 4)) return;
+    constrict(ctx, sw.maxRadius * (1 - ease(t)), 1 + .38 * t, view.reduced, quiet);
+  } else {
+    const r = sw.radius;
+    ctx.rotate(quiet ? .3 : -.8 - ease(t) * 1.7);
+    ctx.translate(-r * .69, r * .2);
+    spottedTail(ctx, r * 1.5, r * .77, r * .36, quiet);
+  }
 }
 
 function venom(ctx, { style, radius, maxRadius }, t, quiet) {
@@ -73,8 +79,11 @@ function venom(ctx, { style, radius, maxRadius }, t, quiet) {
     for (const sign of [-1, 1]) {
       ctx.save();
       ctx.scale(sign, sign);
-      polygon(ctx, [.26 * d, -2, d, -.49 * d, .74 * d, -.14 * d], '#8fe06e', '#caffac', 2);
-      if (!quiet) disk(ctx, d * .95, d * .16, 5, '#bafd89');
+      fleck(ctx, d * .8, -d * .23, .27 * d, -d * .24, .67, '#96e876');
+      if (!quiet) {
+        halo(ctx, d * .73, -d * .17, 29, 20, '#b8ef65', .6);
+        fleck(ctx, d * .95, d * .16, 7, -6, 1.06, '#bafd89');
+      }
       ctx.restore();
     }
     return;
@@ -101,20 +110,63 @@ function guard(ctx, { radius, style }, t, quiet) {
       ctx.rotate(.25 + t);
       tigerTail(ctx, '#ffe68e', quiet);
     } else {
-      polygon(ctx, [-6, 7, -8, -48, 6, -48, 6, 8], '#ba5932', '#ffe08e', 3);
-      polygon(ctx, [-24, -55, -9, -53, 3, -65, 13, -56, 24, -60, 14, -44, -15, -44],
-        '#473434', '#ffe29c', 3);
-      gem(ctx, -2, -26, 7, 11, '#ffce65', '#fff5cb');
+      // The roof rises out of the stone rather than popping into view.
+      const y = -52 * ease(t * 4.2);
+      if (!quiet) halo(ctx, -3, y * .5, 37, 53, '#ffc04c', .76);
+      ctx.beginPath();
+      ctx.moveTo(-14, 8);
+      ctx.quadraticCurveTo(-5, -10, -10, y);
+      ctx.lineTo(9, y);
+      ctx.quadraticCurveTo(2, -10, 12, 8);
+      ctx.fillStyle = '#ae5933';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-28, y - 5);
+      ctx.quadraticCurveTo(-16, y, 1, y - 15);
+      ctx.quadraticCurveTo(11, y - 3, 28, y - 7);
+      ctx.quadraticCurveTo(3, y + 13, -28, y - 5);
+      ctx.fillStyle = '#50352f';
+      ctx.fill();
+      ctx.strokeStyle = '#ffcf7c';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      fleck(ctx, 1, y * .43, 1, -18, .5, '#ffe371');
     }
     ctx.restore();
   }
 }
 
-function thorns(ctx, { radius: r, color }, t, quiet) {
+function thorns(ctx, { radius, color }, t, quiet) {
   const n = quiet ? 5 : 10;
   for (let i = 0; i < n; i++) {
-    ctx.rotate(TAU / n);
-    polygon(ctx, [r * .35, 0, r * .78, -6, r, 0, r * .78, 6], '#fff0df', color, 2.4);
+    const flight = ease(t * 2.6 - i % 3 * .14);
+    const r = radius * (.5 + .48 * flight - i % 2 * .12);
+    const span = Math.min(r * .57, 59) * (1 - t * .56);
+    ctx.rotate(TAU / n + .04 * Math.cos(i * 2.1));
+    if (!quiet) brush(ctx, r, 0, span + 32, i % 2 ? 18 : -13, color, .93);
+    fleck(ctx, r - span * .33, 0, span * .6, 0, .42, color);
+    fleck(ctx, r - span * .31, -.4, span * .58, 1, .22, '#fff6de');
+  }
+}
+
+// A caught projectile breaks against two ivory teeth. It should never
+// look like a second volley of barbs arriving from the interceptor.
+function catchShot(ctx, { radius }, t, quiet) {
+  const d = Math.min(63, radius);
+  for (let side = -1; side <= 1; side += 2) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.translate(d * (1 - .6 * ease(t * 3)), -4);
+    ctx.rotate(t - .8);
+    if (!quiet) halo(ctx, 0, 0, 45, 42, '#af77cd', .84);
+    ctx.beginPath();
+    ctx.moveTo(-8, -31);
+    ctx.quadraticCurveTo(27, -5, -14, 30);
+    ctx.quadraticCurveTo(-2, 6, -8, -31);
+    ctx.fillStyle = '#fff5d7';
+    ctx.fill();
+    if (!quiet) fleck(ctx, 13 + 42 * t, 10 - 59 * t, 7, -5, .88, '#ceaeff');
+    ctx.restore();
   }
 }
 
@@ -138,14 +190,9 @@ function pounce(ctx, { radius, style, hoof }, t, quiet) {
     ctx.quadraticCurveTo(19, edge + 6, -29, edge - 13);
     ctx.fillStyle = rim;
     ctx.fill();
-    ctx.strokeStyle = base;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    if (chase) {
-      for (let i = 0; i < 2; i++) {
-        ctx.translate(0, 8);
-        polygon(ctx, [6, 19, 25, 16, reach, 23, 29, 21], '#fee7ba', '#874b54', 1.6);
-      }
+    if (!quiet) {
+      halo(ctx, -1, edge, 51, 26, base, .36);
+      if (chase) brush(ctx, reach * .67, edge + 3, reach * 1.24, -25, wet ? '#72d6f3' : '#ffc177');
     }
     ctx.restore();
     if (quiet) continue;
@@ -178,48 +225,64 @@ function beat(ctx, { radius, style }, t, quiet) {
     ctx.scale(side, 1);
     for (let i = 0; i < (wings ? 2 : 3); i++) {
       const f = i / (wings ? 1 : 2);
+      const beat = ease(t * 3.1 - i * .4);
+      const lift = Math.sin(Math.PI * t) * (wings ? 45 : 21);
       ctx.save();
-      ctx.translate(d * (.4 + f * .37), d * ((f - .5) * .93 + side * .09));
-      ctx.rotate(wings ? -.66 + f * .56 + t * .4 : .27 - f * 1.17);
-      const s = (.47 + .53 * Math.sin((.85 * t + .13 * f) * Math.PI)) * (wings ? 1.2 : .86);
-      ctx.scale(s, s);
+      stand(ctx, d * (.27 + beat * .36 + f * .18), d * ((f - .5) * .91 + side * .09), lift);
+      ctx.rotate(wings ? -.76 + f * .82 + t * .54 : .27 - f * 1.17 + t * .58);
+      const s = (.42 + .62 * beat) * (wings ? 1.08 : .82);
+      ctx.scale(s, s * (.92 + .35 * Math.sin(6 * t - i * 2)));
+      const color = i % 2 ? '#f49538' : '#ef4d35';
+      if (!quiet) brush(ctx, 16, -3, 81, -39, color, .92);
       ctx.beginPath();
       ctx.moveTo(-41, 6);
-      ctx.bezierCurveTo(-8, -27, 24, -11, 53, -27);
-      ctx.quadraticCurveTo(25, 23, -41, 6);
-      ctx.fillStyle = i % 2 ? '#f79740' : '#ed5650';
+      ctx.bezierCurveTo(-14, -25, 13, -9, 53, -27);
+      ctx.quadraticCurveTo(41, -9, 21, -4);
+      ctx.lineTo(30, -4);
+      ctx.quadraticCurveTo(14, 9, -3, 6);
+      ctx.lineTo(4, 9);
+      ctx.quadraticCurveTo(-14, 13, -41, 6);
+      ctx.fillStyle = color;
       ctx.fill();
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#fff1aa';
-      ctx.stroke();
-      if (!quiet) polygon(ctx, [-29, 5, 25, -11, -6, 3], '#ffd680');
+      ctx.beginPath();
+      ctx.moveTo(-31, 5);
+      ctx.quadraticCurveTo(5, -9, 42, -19);
+      ctx.quadraticCurveTo(9, 1, -31, 5);
+      ctx.fillStyle = '#ffec99';
+      ctx.fill();
+      if (!quiet) fleck(ctx, 9, -26, 7, -4, .52, '#ffd680');
       ctx.restore();
     }
     ctx.restore();
   }
 }
 
-function blessing(ctx, { radius }, t, quiet) {
-  const d = Math.min(112, radius * .67 + 12);
-  const lift = 66 * t;
-  for (const side of [-1, 1]) {
+function blessing(ctx, { radius, style }, t, quiet) {
+  const length = Math.min(112, radius * .67 + 12);
+  const returning = style !== 'longevity_q';
+  const d = length * (returning ? 1 - .56 * ease(t) : .42 + .57 * ease(t * 1.5));
+  const lift = 69 * t;
+  for (let side = -1; side <= 1; side += 2) {
     ctx.save();
     stand(ctx, side * d, side * 16, lift);
     ctx.scale(side, side === 1 ? 1 : .76);
+    ctx.rotate(-.53 + .74 * ease(t * 2));
+    if (!quiet) {
+      halo(ctx, 8, -32, 38, 56, '#ffbb43', .78);
+      fleck(ctx, -14, -46 * t, 1, 11, .7, '#fff5a6');
+    }
+    const h = 66 * (.45 + .55 * ease(t * 3.4));
     ctx.beginPath();
     ctx.moveTo(-33, 31);
-    ctx.quadraticCurveTo(11, -6, 7, -57);
+    ctx.quadraticCurveTo(11, -6, 7, -h);
     ctx.quadraticCurveTo(33, -11, -33, 31);
-    ctx.fillStyle = '#ffbf4c';
+    ctx.fillStyle = '#ffbc37';
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#fff2ad';
-    ctx.stroke();
+    fleck(ctx, 7, -h * .8, 1, -21, .61, '#fff5b4');
     if (!quiet) {
-      halo(ctx, 7, -55, 28, 41, '#fff87a', .58);
-      gem(ctx, -14, -25, 5, 10, '#fff5a6');
+      ctx.rotate(-1.06);
+      brush(ctx, h, 0, h + 32, -30, '#ffc135', .8);
     }
-    gem(ctx, 7, -55, 7, 15, '#ffac33', '#fff7b4');
     ctx.restore();
   }
 }
@@ -230,7 +293,7 @@ export const spellBursts = [
   ['venom', venom], ['venom_q', venom], ['venom_e', venom],
   ['drought', heatWave], ['drought_e', heatWave],
   ['quill', thorns], ['quill_e', thorns], ['coil', lash], ['coil_e', lash],
-  ['hunt', pounce], ['hunt_q', pounce], ['hunt_e', thorns],
+  ['hunt', pounce], ['hunt_q', pounce], ['hunt_e', catchShot],
   ['dance', beat], ['dance_q', beat], ['dance_e', beat],
   ['longevity', blessing], ['longevity_q', blessing], ['longevity_e', blessing],
 ];

@@ -7,7 +7,7 @@ import { planArt } from '../core/art-targets.js';
 import { drawEmber } from './ground-effects.js';
 import { swoopTracks } from './projectiles.js';
 import { drawArtGuide } from './art-guides.js';
-import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
+import { arrow, guideStroke, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
 import { HEAD_R, SKILL_CONFIG, TEAM_RED, getHeroKit } from '../core/constants.js';
 import { canTargetStructure } from '../core/siege.js';
 import { pointToSegmentDistSq, raycastWallHit } from '../core/math.js';
@@ -17,7 +17,7 @@ import {
   launchEchoes, planCast, shotEnd, steerEcho, volleyPath,
 } from '../core/skill-targeting.js';
 import { GROUND_SCALE, RISE_SCALE, projectileHeight, dashEnd, hasLandingImpact, isOnWater, predictKnockback, pulseStrength } from '../core/valley.js';
-import { ALLY, enemyColor, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, stand } from './space.js';
+import { ALLY, enemyColor, INK, SELF, TAU, disk, exposedArcs, gem, markEdge, polygon, stand } from './space.js';
 
 // A protected tower can lie between the archer and a valid target.
 // Mark the building, leaving the real trajectory intact.
@@ -33,7 +33,7 @@ function markTowerGuard(ctx, world, pilot, start, end, skill, radius) {
     if (pilot.team === TEAM_RED) ctx.scale(-1, -1);
     ctx.lineJoin = 'round';
     polygon(ctx, [-19, -15, 0, -21, 19, -15, 15, 10, 0, 22, -15, 10], INK, '#ffc59c', 3);
-    beam(ctx, -10, -1, 10, -1, '#ffc59c', 5, 1);
+    guideStroke(ctx, -10, -1, 10, -1, '#ffc59c', 5, 1);
     ctx.restore();
   }
 }
@@ -46,7 +46,7 @@ function loftGuide(ctx, start, end, color, team) {
   const a = projectileHeight(start, 0);
   const b = projectileHeight(start, end.dist);
   const control = 2 * projectileHeight(start, end.dist * .5) - (a + b) * .5;
-  beam(ctx, start.x, start.y, end.x, end.y, color, 3, .42);
+  guideStroke(ctx, start.x, start.y, end.x, end.y, color, 3, .42);
   ctx.save();
   ctx.setLineDash(ARC_DASH);
   ctx.strokeStyle = color;
@@ -65,10 +65,7 @@ function loftGuide(ctx, start, end, color, team) {
 function sparkGuide(ctx, world, p, radius, team, delay) {
   const next = forecastSpread(world, p, radius, team, delay);
   if (!next) return false;
-  ctx.save();
-  ctx.setLineDash([9, 12]);
-  arrow(ctx, p, next, '#ffce76', 4);
-  ctx.restore();
+  arrow(ctx, p, next, '#ffce76', 4, null, [9, 12]);
   return true;
 }
 
@@ -94,10 +91,10 @@ function volley(ctx, world, pilot, spec, sk, angle, view) {
       spark = sparkGuide(ctx, world, end, blast, pilot.team, end.dist / spec.projSpeed);
     }
     if (sk.focus && i === Math.floor(count / 2)) focusVisible = end.dist >= sk.focus;
-    const width = sk.basic ? 6 : count === 1 ? 14 : sk.focus ? 5 : 7;
+    const width = sk.basic ? 5 : count === 1 ? 6 : 4;
     if (hunting) swoopTracks(ctx, start, end, radius, SELF);
     else if (sk.loft) loftGuide(ctx, start, end, spec.color, pilot.team);
-    else beam(ctx, start.x, start.y, end.x, end.y, spec.color, width, sk.basic ? .6 : .8);
+    else guideStroke(ctx, start.x, start.y, end.x, end.y, spec.color, width, sk.basic ? .8 : .98);
     // Show one guard mark even when several feathers strike the same tower.
     const centre = i === Math.floor(count / 2);
     if (count === 1 || (fish && centre)) markTowerGuard(ctx, world, pilot, start, end, sk, radius);
@@ -105,7 +102,7 @@ function volley(ctx, world, pilot, spec, sk, angle, view) {
       if (centre && canTargetStructure(world, end.obstacle, pilot, sk.id)) gem(ctx, end.x, end.y, 7, 11, SELF, INK);
     } else if (end.hit) {
       disk(ctx, end.x, end.y, 10, INK, enemyColor(view), 3);
-      beam(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, enemyColor(view), 4, 1);
+      guideStroke(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, enemyColor(view), 4, 1);
     } else if (!sk.focus) gem(ctx, end.x, end.y, 5, 9, SELF);
   }
   if (focusVisible) {
@@ -127,8 +124,9 @@ function waterGuide(ctx, world, pilot, angle, range, radius, view) {
   ctx.closePath();
   ctx.fillStyle = '#39d6ef33';
   ctx.fill();
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3;
   ctx.strokeStyle = ALLY;
+  ctx.setLineDash([26, 16]);
   ctx.stroke();
   ctx.restore();
   arrow(ctx, pilot, end, SELF, 7);

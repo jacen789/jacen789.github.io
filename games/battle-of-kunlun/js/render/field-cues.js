@@ -1,26 +1,24 @@
+import { fleck } from './pigment.js';
 import { isFieldCue } from '../core/field-cues.js';
 
 // Read in the direction of travel. No fill disk, hazard colour, looping
 // animation or moving pointer. The ends are the actual points of contact.
 function furrow(ctx, length, slide) {
-  ctx.lineCap = 'round';
+  const span = Math.min(82, length);
   for (let i = -1; i <= 1; i += 2) {
+    const y = i * (slide ? 10 : 15);
     ctx.beginPath();
-    ctx.moveTo(-length, i * 5);
-    ctx.lineTo(-length * .3, i * 8);
-    ctx.lineTo(0, i * (slide ? 10 : 15));
-    ctx.strokeStyle = slide ? '#422d21' : '#704329';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.strokeStyle = slide ? '#bce5e4' : '#ffdfa0';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.moveTo(-span, i * 4);
+    ctx.quadraticCurveTo(-span * .24, y - 6, 0, y);
+    ctx.quadraticCurveTo(-span * .24, y + 5, -span, i * 4);
+    ctx.fillStyle = slide ? '#402f259e' : '#704329b4';
+    ctx.fill();
+    fleck(ctx, -span * .32, y - i * 3, span * .51, i * 3, .09, slide ? '#bce5e4' : '#ffdfa0');
   }
   if (!slide) {
     // Piled sand against the front foot, not a second impact.
     for (let i = -2; i <= 2; i++) {
-      ctx.fillStyle = i % 2 ? '#c48a4f' : '#ffdc95';
-      ctx.fillRect(9 - i * i * 3, i * 7 - 3, 8, 6);
+      fleck(ctx, 11 - i * i * 3, i * 7, 6, 3, 1.2, i % 2 ? '#c48a4f' : '#ffdc95');
     }
   }
 }
@@ -45,54 +43,38 @@ function scatter(ctx, t) {
 function collision(ctx, t) {
   // A taper along the incoming force, with two flecks thrown back.
   // Two contacts can overlap. Avoid a stack of direction markers.
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  const tip = 7 + t * 9;
-  ctx.moveTo(-55 + t * 31, 1);
-  ctx.lineTo(-3, -5);
-  ctx.lineTo(tip, -1);
-  ctx.lineTo(-1, 5);
-  ctx.closePath();
+  const x = 5 + t * 7;
+  fleck(ctx, x - 12, 1, 35 - 14 * t, 0, .55, '#a3491daa');
+  fleck(ctx, x - 8, 1, 28 - 14 * t, 0, .39, '#ffef9c');
   for (let side = -1; side <= 1; side += 2) {
-    const y = side * (9 + t * 12);
-    ctx.moveTo(0, y);
-    ctx.lineTo(-14, y + side * 2);
-    ctx.lineTo(-23 + side * 6, y + side * 20);
-    ctx.closePath();
+    const y = side * (8 + t * 14);
+    fleck(ctx, -9, y, -13, side * 9, .59, '#ffdc8c');
+    fleck(ctx, -21, y * 1.73, -5, side * 7, .74, '#fff8cb');
   }
-  ctx.strokeStyle = '#613617';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.fillStyle = '#ffdf83';
-  ctx.fill();
-  ctx.fillStyle = '#fff6cb';
-  ctx.fillRect(-6, -3, 9, 6);
 }
 
 function claw(ctx, t) {
   for (let i = -1; i <= 1; i++) {
-    const offset = i * 12;
+    const y = i * 13, x = 6 + t * 23;
     ctx.beginPath();
-    ctx.moveTo(-27, offset - 10);
-    ctx.quadraticCurveTo(-12, offset + 5, 6 + t * 23, offset + 12);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = '#552919';
-    ctx.stroke();
-    ctx.lineWidth = 2.8;
-    ctx.strokeStyle = '#ffc579';
-    ctx.stroke();
+    ctx.moveTo(-27, y - 10);
+    ctx.quadraticCurveTo(-12, y + 11, x, y + 12);
+    ctx.quadraticCurveTo(-11, y - 1, -27, y - 10);
+    ctx.fillStyle = '#7d3e1c';
+    ctx.fill();
+    fleck(ctx, x * .28, y + 7, 21, 6, .17, '#ffcf83');
   }
 }
 
 function vapor(ctx, t) {
-  ctx.strokeStyle = '#e5fbff';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
   for (let i = -1; i <= 1; i += 2) {
+    ctx.beginPath();
     ctx.moveTo(-41, i * 9);
     ctx.quadraticCurveTo(-5, i * (35 + t * 18), 18 + t * 20, i * 17);
+    ctx.quadraticCurveTo(-16, i * (20 + t * 18), -41, i * 9);
+    ctx.fillStyle = '#ddfaffbe';
+    ctx.fill();
   }
-  ctx.stroke();
 }
 
 function brokenThread(ctx, length, t) {
@@ -111,8 +93,8 @@ function brokenThread(ctx, length, t) {
 function sparks(ctx, length, t) {
   for (let i = 0; i < 8; i++) {
     const x = (i + t) * length / 8 - length;
-    ctx.fillStyle = i % 2 ? '#ffbc54' : '#fff2ad';
-    ctx.fillRect(x, i % 3 * 5 - 5, 9, 4);
+    const wind = Math.sin(i * 5.3 + t * 4);
+    fleck(ctx, x, wind * 14, 7 + 4 * wind, -4, .72, i % 2 ? '#ffbc54' : '#fff2ad');
   }
 }
 

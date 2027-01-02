@@ -1,8 +1,9 @@
 import { waveConnected, WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { brush, ease, fleck } from './pigment.js';
 import { clipReach } from './swing-cover.js';
 import { ridgeCover } from './terrain-cover.js';
-import { disk, enemyColor, halo, INK, polygon, stand, TAU, telegraph } from './space.js';
+import { disk, enemyColor, halo, INK, polygon, stand, strokeDanger, TAU, telegraph } from './space.js';
 
 // The shared ray test decides which side of a wall can be hit.
 // The locked footprint itself determines the outer edge of danger.
@@ -37,7 +38,7 @@ export function drawWildWarning(ctx, camp, view) {
   ctx.translate(x, y);
   ctx.rotate(Math.atan2(dy, dx));
   if (camp.kind === 'heluo') {
-    drawCrest(ctx, length, radius, progress, ink, !view.world || waveConnected(view.world, camp));
+    drawCrest(ctx, length, radius, progress, ink, !view.world || waveConnected(view.world, camp), view);
     ctx.restore();
     return;
   }
@@ -46,31 +47,39 @@ export function drawWildWarning(ctx, camp, view) {
     ctx.restore();
     return;
   }
-  const path = r => {
-    ctx.beginPath();
-    if (line) {
-      ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
-      ctx.arc(-length, 0, r, Math.PI / 2, 1.5 * Math.PI);
-      ctx.closePath();
-    } else ctx.arc(0, 0, r, 0, TAU);
-  };
-  path(radius);
-  ctx.fillStyle = '#f44c303b';
+  ctx.beginPath();
+  if (line) {
+    ctx.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2);
+    ctx.arc(-length, 0, radius, Math.PI / 2, 1.5 * Math.PI);
+    ctx.closePath();
+  } else ctx.arc(0, 0, radius, 0, TAU);
+  ctx.fillStyle = view.highContrast ? '#ffb62740' : '#f44c3033';
   ctx.fill();
-  ctx.strokeStyle = '#35191acc';
   const rim = (camp.parentId ? 2.1 : 3.5) * ink;
-  ctx.lineWidth = rim + 2.5 * ink;
-  ctx.stroke();
-  ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : enemyColor(view);
-  ctx.lineWidth = rim;
-  ctx.stroke();
+  if (view.highContrast) strokeDanger(ctx, view, rim);
+  else {
+    // Break the ink, never the footprint. Each gap stays fixed as the
+    // claws fall, including on a moving camera.
+    const step = (TAU * radius + 2 * length) / (line ? 14 : 8);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.setLineDash([step * .65, step * .35]);
+    ctx.strokeStyle = '#35191acc';
+    ctx.lineWidth = rim + 2.5 * ink;
+    ctx.stroke();
+    ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : enemyColor(view);
+    ctx.lineWidth = rim;
+    ctx.stroke();
+    ctx.restore();
+  }
   // Keep one edge. Let the approaching stroke hit the locked point.
   const t = Math.max(0, Math.min(1, progress));
   if (line) {
     const tip = camp.kind === 'tyrant' ? -length * (1 - t) : 0;
     const fall = Math.min(35, length * t + radius * .55);
-    for (const side of [-1, 1]) {
-      polygon(ctx, [tip - fall, side * 14, tip, 0, tip - fall * .52, side * 14], '#ffefbe', '#5a2122ba', 1.6);
+    for (let side = -1; side <= 1; side += 2) {
+      fleck(ctx, tip - fall * .48, side * 8, fall * .46, -side * 8, .42, INK);
+      fleck(ctx, tip - fall * .46, side * 8, fall * .45, -side * 8, .28, '#ffefbe');
     }
   } else {
     ctx.rotate(-.42);
@@ -78,8 +87,17 @@ export function drawWildWarning(ctx, camp, view) {
     const span = radius * .27;
     for (let i = -1; i <= 1; i++) {
       const y = i * span;
-      polygon(ctx, [-offset - span, y + 1, -offset + span, y - 4, -offset + span * .25, y + 4],
-        '#ffefbe', '#5a2122ba', 1.6);
+      const x = -offset - i * i * 7;
+      ctx.beginPath();
+      ctx.moveTo(x - span, y + 4);
+      ctx.quadraticCurveTo(x, y - 8, x + span, y + 2);
+      ctx.quadraticCurveTo(x - 4, y + 2, x + 2, y + 7);
+      ctx.quadraticCurveTo(x - 7, y + 2, x - span, y + 4);
+      ctx.fillStyle = '#ffefbe';
+      ctx.fill();
+      ctx.strokeStyle = '#5a2122ba';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
     }
   }
   ctx.restore();
@@ -90,7 +108,7 @@ export function drawWildWarning(ctx, camp, view) {
 // strike extends farther, with no second hit.
 // Two banks of foam describe the width of the strike. Warm edges
 // advance towards the fixed tip and vanish when the waterway is cut.
-function drawCrest(ctx, length, radius, t, ink, flowing) {
+function drawCrest(ctx, length, radius, t, ink, flowing, view) {
   const lead = -length * (1 - t);
   if (flowing) {
     ctx.beginPath();
@@ -99,23 +117,33 @@ function drawCrest(ctx, length, radius, t, ink, flowing) {
     ctx.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2);
     ctx.lineTo(-length, radius);
     ctx.arc(-length, 0, radius, Math.PI / 2, 1.5 * Math.PI);
-    ctx.fillStyle = '#f3573733';
+    ctx.fillStyle = view.highContrast ? '#ffb62740' : '#f3573733';
     ctx.fill();
   }
   for (const side of [-1, 1]) {
     ctx.save();
     ctx.scale(1, side);
     if (flowing) {
-      ctx.lineWidth = 3.2 * ink;
-      ctx.strokeStyle = t > .74 ? '#ffdeb1' : '#ff8560';
       ctx.beginPath();
       ctx.moveTo(-length, radius);
       ctx.lineTo(0, radius);
       ctx.arc(0, 0, radius, Math.PI / 2, .17, true);
-      ctx.stroke();
+      if (view.highContrast) strokeDanger(ctx, view, 3.2 * ink);
+      else {
+        ctx.setLineDash([23, 13]);
+        ctx.strokeStyle = t > .74 ? '#ffdeb1' : '#ff8560';
+        ctx.lineWidth = 3.2 * ink;
+        ctx.stroke();
+      }
       const end = Math.min(radius * .62, lead + 18);
-      polygon(ctx, [-length, radius * .8, end, radius * .89, end + 6, radius * .62,
-        end - 4, radius * .71, lead - 9, radius * .46], '#59d9faad', '#f0fffc', 1.5 * ink);
+      const trailing = Math.max(-length, end - 79);
+      ctx.beginPath();
+      ctx.moveTo(trailing, radius * .82);
+      ctx.quadraticCurveTo(end - 12, radius * .9, end, radius * .56);
+      ctx.quadraticCurveTo(end - 14, radius * .63, trailing, radius * .82);
+      ctx.fillStyle = '#95f5fac7';
+      ctx.fill();
+      fleck(ctx, end - 4, radius * .6, 10, -5, .76, '#edffff');
     } else {
       ctx.strokeStyle = '#ace7eeae';
       ctx.lineWidth = 2 * ink;
@@ -132,19 +160,22 @@ function drawUplift(ctx, radius, water, t, ink, view) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  disk(ctx, 0, 0, radius, '#f5523640');
+  disk(ctx, 0, 0, radius, view.highContrast ? '#ffb62740' : '#f5523640');
   ctx.beginPath();
   for (let i = 0; i < 4; i++) {
     const a = i * TAU / 4 + .22;
     ctx.moveTo(Math.cos(a) * radius, Math.sin(a) * radius);
     ctx.arc(0, 0, radius, a, a + 1.06);
   }
-  ctx.strokeStyle = '#572922';
-  ctx.lineWidth = 6.4 * ink;
-  ctx.stroke();
-  ctx.strokeStyle = t > .8 ? '#fff1ac' : enemyColor(view);
-  ctx.lineWidth = 3.5 * ink;
-  ctx.stroke();
+  if (view.highContrast) strokeDanger(ctx, view, 3.5 * ink);
+  else {
+    ctx.strokeStyle = '#572922';
+    ctx.lineWidth = 6.4 * ink;
+    ctx.stroke();
+    ctx.strokeStyle = t > .8 ? '#fff1ac' : enemyColor(view);
+    ctx.lineWidth = 3.5 * ink;
+    ctx.stroke();
+  }
   ctx.translate(-radius * (1 - t) * .83, 0);
   if (water) {
     for (let i = 0; i < 2; i++) {
@@ -296,39 +327,32 @@ export function stageWildStrike(ctx, camp, view, bodies) {
   ctx.restore();
 }
 
-function drawFire(ctx, camp, x, y, opacity) {
-  const dx = x - camp.x, dy = y - camp.y;
+function drawFire(ctx, camp, x, y, opacity, view) {
   const lift = 80 * RISE_SCALE / GROUND_SCALE;
+  const dx = x - camp.x, dy = y - camp.y + lift;
+  const reach = Math.hypot(dx, dy);
   ctx.translate(camp.x, camp.y - lift);
-  ctx.rotate(Math.atan2(dy + lift, dx));
-  const reach = Math.hypot(dx, dy + lift);
+  ctx.rotate(Math.atan2(dy, dx));
   ctx.globalAlpha *= opacity;
-  ctx.lineCap = 'round';
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(reach * .5, side * 24, reach, 0);
-    ctx.lineWidth = 14;
-    ctx.strokeStyle = '#ffa23d99';
-    ctx.stroke();
+  const front = reach * (view.reduced ? 1 : ease((1 - opacity) * 2.6));
+  const length = Math.min(front, view.crowded || view.reduced ? 68 : 134);
+  const color = enemyColor(view, '#fa6028');
+  halo(ctx, front - length * .21, 0, length * .6, 43, color, .8);
+  for (let side = -1; side <= 1; side += 2) {
+    brush(ctx, front, 0, length, side * 45, color);
+    fleck(ctx, front - 12, side * 6, 19, -side * 6, .75, '#ffdf73');
+    if (!view.reduced) fleck(ctx, front - length * .8, side * 26, 8, side * 4, .65, '#ffc350');
   }
-  polygon(ctx, [0, 0, reach * .67, -9, reach, 0, reach * .67, 9], '#ffffce', '#ffa23d');
 }
 
-function drawClaws(ctx, x, y, angle, opacity) {
+function drawClaws(ctx, x, y, angle, opacity, view) {
   ctx.translate(x, y);
   ctx.rotate(angle - .35);
   ctx.globalAlpha *= opacity;
   for (let i = -1; i <= 1; i++) {
-    ctx.beginPath();
-    ctx.moveTo(-46, i * 22 - 8);
-    ctx.quadraticCurveTo(0, i * 22 + 12, 57, i * 22 - 3);
-    ctx.quadraticCurveTo(3, i * 22 + 32, -46, i * 22 - 8);
-    ctx.fillStyle = '#f8fff1';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#46daf5';
-    ctx.stroke();
+    const head = view.reduced ? 46 : 98 * ease((1 - opacity) * 2.8 - i * .1) - 42;
+    brush(ctx, head, i * 22, 48 + head, -32, '#49c8f4');
+    fleck(ctx, head, i * 22, 17, -6, .54, '#faffea');
   }
 }
 
@@ -366,16 +390,17 @@ function drawWildRelease(ctx, camp, view) {
     const opacity = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
     ctx.globalAlpha *= view.crowded ? .74 : 1;
     clipWildReach(ctx, camp, view, radius);
-    if (camp.kind === 'tyrant') drawFire(ctx, camp, x, y, opacity);
+    if (camp.kind === 'tyrant') drawFire(ctx, camp, x, y, opacity, view);
     else if (camp.kind === 'young_ape') {
       ctx.translate(x, y);
       ctx.rotate(Math.atan2(y - camp.y, x - camp.x));
       ctx.globalAlpha *= opacity;
       for (const d of [-1, 0, 1]) {
         const h = d * 12;
-        polygon(ctx, [-18, h, 14, h - 4, 24, h, 12, h + 2], '#fff1c1', '#643727');
+        fleck(ctx, 4, h, 24, -3, .46, '#ffdd93');
+        fleck(ctx, 7, h - 1, 18, -2, .28, '#fff1c1');
       }
-    } else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity);
+    } else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity, view);
     else {
       ctx.globalAlpha *= opacity;
       for (let i = 0; i < 5; i++) {

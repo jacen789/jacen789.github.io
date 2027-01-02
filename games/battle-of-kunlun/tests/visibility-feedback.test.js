@@ -181,20 +181,36 @@ test('the adult throws three feathers and its young throw one, with shadows insi
   }
 });
 
-test('song follows visible recipients and persistent buffs draw no permanent perimeter', () => {
+test('song follows visible recipients and persistent buffs draw no permanent perimeter', t => {
+  const original = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => createFakeCtx().ctx }) };
+  t.after(() => {
+    if (original) globalThis.document = original;
+    else delete globalThis.document;
+  });
   const caster = { heroIdx: 9, team: 0, x: 400, y: 800, angle: 0, greedTimer: 2 };
   const friend = { heroIdx: 3, team: 0, x: 200, y: 800 };
   const other = { ...friend, team: 1 };
-  const render = (m, visible) => {
-    const { ctx, arcCalls, lineToCalls } = createFakeCtx();
-    ctx.bezierCurveTo = () => {};
-    drawDomains(ctx, m, { local: m, time: .4, team: 0, visible });
-    return { arcs: arcCalls.length, lines: lineToCalls.length };
+  const render = (m, visible, time = .4) => {
+    const { ctx, arcCalls } = createFakeCtx();
+    const leaves = [];
+    let offset = 0, curves = 0;
+    ctx.drawImage = () => {};
+    ctx.translate = x => { offset = x; };
+    ctx.quadraticCurveTo = () => { curves++; };
+    ctx.fill = () => { if (ctx.fillStyle === '#ffd34c') leaves.push(offset); };
+    drawDomains(ctx, m, { local: m, time, team: 0, visible });
+    return { arcs: arcCalls.length, leaves, curves };
   };
   const alone = render(caster, [caster]);
   assert.deepEqual(render(caster, [caster, other]), alone);
-  assert.ok(render(caster, [caster, friend]).lines > alone.lines);
-  assert.equal(render(caster, [caster, friend]).arcs, 0);
+  const relay = render(caster, [caster, friend]);
+  assert.ok(relay.curves > alone.curves);
+  assert.equal(alone.leaves.length, 0);
+  assert.ok(relay.leaves.length > 0);
+  assert.ok(relay.leaves.every(x => x < 0 && x > friend.x - caster.x));
+  assert.ok(relay.leaves[0] < render(caster, [caster, friend], .2).leaves[0]);
+  assert.equal(relay.arcs, 0);
   friend.x = 104;
   assert.equal(render(caster, [caster, friend]).arcs, 1);
   assert.equal(render({ ...caster, greedTimer: 0, frenzyTimer: 1 }, []).arcs, 0);

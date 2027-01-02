@@ -9,6 +9,7 @@ import { GROUND_SCALE, RISE_SCALE, getFrostRadius, isOnWater } from '../core/val
 import { feather, leaves } from './impacts.js';
 import { drawNameplate, extendPlate, plateAt, plateContrast, reserveEffect, reserveLevel } from './nameplate.js';
 import { activeImpact, IMPACT, IMPACT_SECONDS } from '../core/pilot-impact.js';
+import { brush, discharge, ease, fade, fleck } from './pigment.js';
 import { drawFigure, drawSunShadow } from './sprites.js';
 import { ridgeCover } from './terrain-cover.js';
 import { enemyColor, markOpponent, INK, SELF, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
@@ -49,7 +50,7 @@ function reflect(ctx, actor, view) {
   stand(ctx, m.x, m.y, -height);
   ctx.scale(1, -1);
   ctx.globalAlpha = (m.ghostTimer > 0 ? .09 : .23) * (1 - height / 106);
-  drawFigure(ctx, m.heroIdx, -(actor.spriteAngle ?? angle), pose, size, -actor.turn);
+  drawFigure(ctx, m.heroIdx, -(actor.spriteAngle ?? angle), pose, size, -actor.turn, actor.lean);
   ctx.restore();
 }
 
@@ -81,40 +82,36 @@ function drawRain(ctx, unit, hostile, view) {
   const { x, y } = unit;
   const radius = getFrostRadius(unit);
   ctx.save();
-  const shade = ctx.createRadialGradient(x, y, radius * .2, x, y, radius);
-  shade.addColorStop(0, '#1e637b37');
-  shade.addColorStop(.69, '#288ecc4a');
-  shade.addColorStop(1, '#73ceef00');
-  ctx.fillStyle = shade;
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  halo(ctx, x, y, radius, radius, '#126e94', .4);
   ctx.translate(x, y);
-  const count = reduced ? 15 : crowded ? 23 : 50;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
+  const count = reduced ? 11 : crowded ? 16 : 36;
+  // Droplets accelerate into little broken ripples. Stagger both phases
+  // and lengths so the downpour never turns into rows of white slashes.
   for (let i = 0; i < count; i++) {
     const d = radius * Math.sqrt((i + .5) / count);
     const a = i * 2.39996;
     const u = Math.cos(a) * d, v = Math.sin(a) * d;
-    const t = ((reduced ? 0 : time * 2.1) + i * .407) % 1;
+    const t = ((reduced ? 0 : time * (1.6 + .23 * (i % 3))) + i * .407) % 1;
     if (t < .65) {
-      const h = (1 - t / .65) * 90;
-      const length = 16 + (i % 3) * 5;
-      ctx.moveTo(u + (h + length) * .32, v - h - length);
-      ctx.lineTo(u + h * .32, v - h);
+      const fall = t / .65;
+      const h = (1 - fall * fall) * 97;
+      const length = 4 + fall * (8 + i % 5 * 2);
+      const wind = .2 + Math.sin(a * 3) * .11;
+      ctx.globalAlpha = (.27 + .68 * fall) * (crowded ? .76 : 1);
+      fleck(ctx, u + h * wind, v - h, -length * wind, length, .26, '#cbffff');
     } else {
-      const r = (t - .65) * 42;
-      ctx.moveTo(u - r, v - 2);
-      ctx.quadraticCurveTo(u, v + 5, u + r, v - 2);
-      ctx.moveTo(u - 2, v - 4);
-      ctx.lineTo(u - 4, v - 8);
+      const spread = (t - .65) / .35;
+      const r = 3 + ease(spread) * 16;
+      ctx.globalAlpha = .94 * fade(1 - spread);
+      ctx.beginPath();
+      ctx.moveTo(u - r, v - 1);
+      ctx.quadraticCurveTo(u, v + 7, u + r, v - 2);
+      ctx.quadraticCurveTo(u, v + 1, u - r, v - 1);
+      ctx.fillStyle = '#d2fbfb';
+      ctx.fill();
+      if (!crowded) fleck(ctx, u + 4, v - r * .61, -1.5, 6, .8, '#a0f3ff');
     }
   }
-  ctx.lineWidth = 4.5;
-  ctx.strokeStyle = '#14628b73';
-  ctx.stroke();
-  ctx.lineWidth = 2.65;
-  ctx.strokeStyle = crowded ? '#c5f7ff9d' : '#e3ffffe0';
-  ctx.stroke();
   ctx.restore();
   if (!view.clean && hostile) showNearEdge(ctx, unit, view.local, radius, enemyColor(view));
 }
@@ -140,6 +137,7 @@ function drawSong(ctx, m, view, companion) {
       ctx.translate(dx * u, dy * u - 14 - 37 * 4 * u * (1 - u));
       ctx.rotate(Math.atan2(dy - 148 * (1 - 2 * u), dx) + 1.3);
       ctx.scale(.85, .85);
+      ctx.globalAlpha *= fade(u * 6) * fade((1 - u) * 6);
       leaves(ctx, '#ffd34c');
       ctx.restore();
     }
@@ -169,7 +167,7 @@ function danceFeathers(ctx, m, view, companion) {
     ctx.save();
     ctx.rotate((i - (count - 1) * .5) * .4 + .11 * Math.sin(phase * TAU));
     ctx.translate(-39 - phase * 54, 8 * Math.sin(phase * TAU));
-    ctx.globalAlpha *= Math.min(1, (1 - phase) * 2);
+    ctx.globalAlpha *= fade((1 - phase) * 2) * (view.reduced ? 1 : ease(phase * 7));
     ctx.scale(.65, .55);
     feather(ctx, PLUMES[i]);
     ctx.restore();
@@ -222,14 +220,15 @@ export function drawFootprint(ctx, actor, view) {
     ctx.save();
     ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle);
     ctx.globalAlpha *= .9 * (1 - wave);
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = '#e2fcff';
-    ctx.beginPath();
-    for (const side of [-1, 1]) {
-      ctx.moveTo(r * .79, side * r * .38);
-      ctx.quadraticCurveTo(5, side * r * 1.31, -r * .93, side * r * .95);
+    for (let side = -1; side <= 1; side += 2) {
+      const y = side * r;
+      ctx.beginPath();
+      ctx.moveTo(r * .79, y * .38);
+      ctx.quadraticCurveTo(4, y * 1.38, -r * .93, y * .95);
+      ctx.quadraticCurveTo(5, y * 1.16, r * .79, y * .38);
+      ctx.fillStyle = '#e2fcff';
+      ctx.fill();
     }
-    ctx.stroke();
     ctx.restore();
   }
   if (view.highContrast && m.team !== view.team) markOpponent(ctx, 39 * size, 2.3 * size);
@@ -275,7 +274,11 @@ export function drawFootprint(ctx, actor, view) {
   // aiming guide can point in a completely different direction.
   if (wake || (self && !view.clean)) ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle + actor.turn * Math.PI / 4);
   if (wake) {
-    for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
+    for (let sign = -1; sign <= 1; sign += 2) {
+      const color = wet ? '#acfdf6' : '#fed66b';
+      if (view.crowded) fleck(ctx, -24, sign * 14, 17, -sign * 7, .51, color);
+      else brush(ctx, -3, sign * 10, 63, -sign * 24, color, .68);
+    }
   }
   if (!view.clean && self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
   ctx.restore();
@@ -291,6 +294,20 @@ function facingFor(target, view, scale) {
   }
   state.scale = scale;
   return state;
+}
+
+// Change weight about the planted feet between the authored poses.
+// The action's own timer also runs in guests and slow-motion playback.
+// A pounce or held aim already has a trajectory and gets no extra kick.
+function shoulderBeat(m, cast, angle) {
+  const left = cast || m.attackAnimTimer;
+  if (!(left > 0)) return 0;
+  const windup = cast ? .22 : .16;
+  const u = 1 - left / windup;
+  if (u <= 0) return 0;
+  const gather = cast ? -.022 * Math.sin(Math.PI * Math.min(1, u * 3.1)) : 0;
+  const hit = fade((u - (cast ? .11 : 0)) * 3.9) * fade((1 - u) * 1.7);
+  return Math.cos(angle) * (gather + (cast ? .086 : .068) * hit);
 }
 
 export function heroActor(target, view) {
@@ -313,11 +330,14 @@ export function heroActor(target, view) {
     motion.pose = lift > .25 ? 8 : 9;
     motion.height += Math.min(1, (1.25 - lift) * 3, lift * 6) * 31;
   }
-  const released = target.dashTimer > 0 || visibleCastTime(target) > .067 || target.attackAnimTimer > .04;
+  const cast = visibleCastTime(target);
+  const released = target.dashTimer > 0 || cast > .067 || target.attackAnimTimer > .04;
+  const lean = view.reduced || charging || flight || target.dashTimer > 0 || target.pulsePushTime > 0 ?
+    0 : shoulderBeat(target, cast, motion.angle);
   const spriteAngle = spriteBearing(motion, facing, released);
   const feet = size * 68 - motion.height * RISE_SCALE / GROUND_SCALE;
   const cover = ridgeCover(target.x, target.y, view, size * 76, feet);
-  return { target, self, enemy, size, tier, concealed, cover, ...motion, spriteAngle };
+  return { target, self, enemy, size, tier, concealed, cover, ...motion, spriteAngle, lean };
 }
 
 function shield(ctx, m, col) {
@@ -331,9 +351,23 @@ function shield(ctx, m, col) {
   for (const side of [-1, 1]) {
     ctx.save();
     ctx.scale(side, 1);
-    polygon(ctx, [25, -9, 44, -23, 49, -14, 44, 11, 32, 21, 39, -4, 37, -11],
-      rim + '8f', '#0f343dd6', 3);
-    polygon(ctx, [44, -21, 49, -14, 44, 11, 32, 21, 40, 6], rim, '#fff8d8', 1.6);
+    ctx.beginPath();
+    ctx.moveTo(26, -12);
+    ctx.quadraticCurveTo(37, -14, 44, -25);
+    ctx.bezierCurveTo(57, -8, 46, 13, 30, 22);
+    ctx.quadraticCurveTo(43, 2, 26, -12);
+    ctx.fillStyle = rim + '7e';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(44, -25);
+    ctx.bezierCurveTo(57, -8, 46, 13, 30, 22);
+    ctx.quadraticCurveTo(45, 6, 44, -25);
+    ctx.fillStyle = rim;
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = shell ? '#633d20ce' : '#0d3341ce';
+    ctx.stroke();
+    fleck(ctx, 46, -8, 1, -10, .46, '#fff8d8');
     ctx.restore();
   }
   if (guarded) {
@@ -406,16 +440,21 @@ function paintFigure(ctx, actor, view, opacity) {
   if (m.recallTimer > 0) callingSpring(ctx, m, view.reduced);
   if (m.landing?.charged) {
     halo(ctx, 0, -16, 64, 69, '#a284ff', .94);
-    polygon(ctx, [-36, -51, -27, -19, -40, -25, -22, 0, -30, -16, -17, -14],
-      '#fff5c9', '#ab89ff', 2);
-    polygon(ctx, [22, -11, 37, -36, 32, -19, 46, -23, 30, 0, 35, -15], '#fff5c9', '#ab89ff', 2);
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.translate(29, -4);
+      ctx.rotate(-1.31);
+      discharge(ctx, 47, 8, 3, true);
+      ctx.restore();
+    }
   }
   const ghost = m.ghostTimer > 0;
   if (ghost) {
     halo(ctx, 0, -21, 58, 46, '#59ddff', .63);
     ctx.globalAlpha *= self ? .75 : .56;
   } else if (concealed) ctx.globalAlpha *= self ? .87 : .73;
-  drawFigure(ctx, m.heroIdx, actor.spriteAngle ?? angle, pose, 1, actor.turn);
+  drawFigure(ctx, m.heroIdx, actor.spriteAngle ?? angle, pose, 1, actor.turn, actor.lean);
   ctx.globalAlpha = opacity;
   if (m.shieldTimer > 0 || m.spawnProtectTimer > 0 || m.shellGuardTimer > 0) shield(ctx, m, teamPalette(m.team, view.team, view.highContrast).light);
   if (m.hitFlashTimer > 0 && !view.reduced) halo(ctx, 0, -24, 42, 37, '#ffbd8b', Math.min(.7, m.hitFlashTimer * 3));
@@ -461,8 +500,9 @@ export function drawAfterimages(ctx, w, view) {
     const cover = ridgeCover(echo.x, echo.y, view, 76, feet);
     if (cover) ctx.clip(cover.clear, 'evenodd');
     stand(ctx, echo.x, echo.y, echo.height);
-    ctx.globalAlpha = .13 * echo.life / echo.maxLife;
-    drawFigure(ctx, echo.heroIdx, echo.angle, echo.pose ?? 7, .99);
+    const u = echo.life / echo.maxLife;
+    ctx.globalAlpha *= .12 * fade(u / .69) * fade((.76 - u) * 6);
+    drawFigure(ctx, echo.heroIdx, echo.angle, echo.pose ?? 7, .82 + .21 * u);
     ctx.restore();
   }
 }

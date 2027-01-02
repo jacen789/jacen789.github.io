@@ -3,6 +3,7 @@
 import { STONE_SOURCE, SKILL_CONFIG } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE, projectileHeight } from '../core/valley.js';
 import { swoopProgress } from '../core/skill-targeting.js';
+import { brush, ease, fade, fleck } from './pigment.js';
 import { ridgeCover } from './terrain-cover.js';
 import { INK, disk, enemyColor, halo, polygon, stand, strokeDanger } from './space.js';
 
@@ -19,7 +20,14 @@ export function flame(ctx, x, y, height, phase, color) {
   ctx.bezierCurveTo(.15, -.78, .5, -.22, 0, .06);
   ctx.fillStyle = color;
   ctx.fill();
-  polygon(ctx, [-.13, -.12, .03, -.61, .11, -.23, 0, 0], '#ffefab');
+  ctx.beginPath();
+  ctx.moveTo(-.16, -.09);
+  ctx.quadraticCurveTo(-.15, -.24, tilt * .53, -.63);
+  ctx.bezierCurveTo(tilt * .14, -.25, .23, -.18, .02, 0);
+  ctx.quadraticCurveTo(-.11, -.02, -.16, -.09);
+  ctx.fillStyle = '#ffefab';
+  ctx.fill();
+  fleck(ctx, tilt - .16, -.76, tilt * .24, -.12, .56, '#ffce6b');
   ctx.restore();
 }
 
@@ -55,7 +63,7 @@ export function stageShots(ctx, arrows, view, bodies) {
 // scale. One independent stone, with the real height from the host.
 function drawStone(ctx, outline, height, quiet) {
   if (!quiet) {
-    polygon(ctx, [-38,0, -8,-5, -4,5], outline + 'd0');
+    brush(ctx, -4, 0, 38, 16, outline);
     halo(ctx, -4, 0, 14, 12, outline, .56);
   }
   ctx.rotate(height * .042);
@@ -72,7 +80,8 @@ function drawStone(ctx, outline, height, quiet) {
 function flyingScale(ctx, hostile, outline, compact, view) {
   const r = compact ? .8 : 1;
   ctx.scale(r, r);
-  polygon(ctx, [-25, -7, 2, -2, 2, 2, -25, 7, -15, 0], outline, hostile ? enemyColor(view, '#982f24') : '#186477', 1.2);
+  if (!compact) brush(ctx, -4, 0, 42, -16, outline);
+  fleck(ctx, -13, 0, 12, -2, .94, hostile ? enemyColor(view, '#ff7756') : '#77ffff');
   ctx.beginPath();
   ctx.moveTo(-13, 0);
   ctx.quadraticCurveTo(-5, -12, 11, -5);
@@ -91,10 +100,25 @@ function flyingScale(ctx, hostile, outline, compact, view) {
 function hookedFeather(ctx, color, skimming) {
   ctx.save();
   if (skimming) ctx.scale(1.45, 1.45);
-  polygon(ctx, [-24, -7, -9, -8, -13, -4, -2, -6, 12, -1, 17, 6, 6, 2,
-    -5, 6, -1, 3, -12, 4], '#294158', color, 1.9);
-  polygon(ctx, [-20, -5, -6, 0, 11, 0, 0, 2, -10, 1], '#effcfc');
-  polygon(ctx, [8, -3, 16, 0, 18, 7, 11, 3, 13, 2], '#eea242', '#fff1bd');
+  ctx.beginPath();
+  ctx.moveTo(-28, -10);
+  ctx.bezierCurveTo(-17, -10, 10, -9, 16, 4);
+  ctx.quadraticCurveTo(-2, 10, -14, 6);
+  ctx.lineTo(-10, 3);
+  ctx.quadraticCurveTo(-20, 4, -28, -10);
+  ctx.closePath();
+  ctx.fillStyle = '#243653';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  fleck(ctx, 0, -2, 20, 5, .24, '#effcfc');
+  ctx.beginPath();
+  ctx.moveTo(6, -3);
+  ctx.quadraticCurveTo(20, -2, 16, 9);
+  ctx.quadraticCurveTo(14, 3, 6, 3);
+  ctx.fillStyle = '#ffbf68';
+  ctx.fill();
   ctx.restore();
 }
 
@@ -107,23 +131,45 @@ function drawBasic(ctx, skill, color, heavy) {
   } else if (skill === 'sniper') {
     hookedFeather(ctx, color, false);
   } else if (skill === 'quill') {
-    polygon(ctx, [-22, 0, -5, -5, 17, 0, -5, 5], color, rim, 1.6);
-    polygon(ctx, [-6, 0, -17, -8, -22, -5, -16, 0, -22, 5, -17, 8], '#50323a', rim);
-  } else if (skill === 'barrage') {
-    polygon(ctx, [-17, -9, 0, -8, 11, 0, 0, 8, -17, 9, -10, 0], color, rim, 1.8);
-    polygon(ctx, [-16, -1, 7, 0, -16, 1], rim);
+    fleck(ctx, 1, 0, 27, 0, .42, rim);
+    fleck(ctx, -7, 0, 12, -.7, .8, '#703449');
+    fleck(ctx, -7, -2, 9, 0, .42, color);
   } else if (skill === 'venom' || skill === 'drought') {
-    // Paired fangs close in front. Twin bodies join at the head instead.
-    for (const side of [-1, 1]) {
-      const wing = skill === 'venom' ? side : -side;
-      polygon(ctx, [-20, 10 * wing, -2, side, 12, 0, -3, 8 * side],
-        color, rim, 1.6);
+    // Two fangs close at the tip. A double body opens behind the head.
+    for (let side = -1; side <= 1; side += 2) {
+      const bend = side * (skill === 'venom' ? 12 : -11);
+      ctx.beginPath();
+      ctx.moveTo(-22, bend);
+      ctx.quadraticCurveTo(0, -side * 8, 12, 0);
+      ctx.quadraticCurveTo(-4, side * 8, -22, bend);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
     }
     if (skill === 'drought') disk(ctx, 5, 0, 6, '#ffb234', rim, 1.5);
+  } else if (skill === 'blaze') {
+    ctx.rotate(-Math.PI / 2);
+    flame(ctx, 0, .4, 34, .6, color);
+    disk(ctx, 0, -2, 6, '#fff8ad');
   } else {
-    if (skill === 'longevity' || skill === 'dance' || skill === 'frenzy') {
-      const span = skill === 'dance' ? 13 : 10;
-      polygon(ctx, [-21, -span, 1, -7, 8, 0, 1, 7, -21, span, -6, 0], color, rim, 1.5);
+    // Leaf, paired pinions, four wings, scale, mist and river pearl.
+    if (skill === 'greed') {
+      fleck(ctx, -12, 6, 10, -5, 1, '#aff57b');
+      fleck(ctx, -3, 0, 13, 8, .95, '#ffdf66');
+    } else if (skill === 'frenzy' || skill === 'dance') {
+      for (let side = -1; side <= 1; side += 2) {
+        fleck(ctx, -5, side * 5, 18, -side * 8, .55, side === 1 ? '#ffb231' : color);
+        if (skill === 'dance') fleck(ctx, -1, side * 8, 6, -side * 8, .69, '#fff7bb');
+      }
+    } else if (skill === 'longevity') {
+      fleck(ctx, -3, -4, 20, 3, .52, '#f6c452');
+      fleck(ctx, -5, 5, 15, -7, .55, '#ffefa5');
+    } else if (skill === 'decoy' || skill === 'frost') {
+      brush(ctx, 3, 0, 28, skill === 'decoy' ? 17 : -17, color);
+    } else if (skill === 'barrage') {
+      fleck(ctx, -7, 3, 17, -4, .75, '#aff57b');
     }
     disk(ctx, 2, 0, 8, color, rim, 1.8);
     disk(ctx, 4, -2, 2.7, '#fff');
@@ -132,18 +178,28 @@ function drawBasic(ctx, skill, color, heavy) {
 
 export function drawShotContacts(ctx, flares, view) {
   for (const f of flares) {
-    if (f.kind !== 'contact' || !view.inView(f.x, f.y, 160)) continue;
+    if (f.kind !== 'contact' || f.life <= 0 || !view.inView(f.x, f.y, 160)) continue;
     // The corresponding snapshot can still be in the interpolation buffer.
     if (view.world.barrageArrows.some(a => a.aaHeroIdx === f.aaHeroIdx && a.ownerTeam === f.ownerTeam)) continue;
     const t = f.life / f.maxLife;
     const dx = Math.cos(f.angle), dy = Math.sin(f.angle) * GROUND_SCALE;
-    const span = Math.max(20, Math.hypot(dx, dy) * f.distance);
+    const span = Math.min(58, Math.hypot(dx, dy) * f.distance);
     ctx.save();
     stand(ctx, f.x, f.y, 29);
     ctx.rotate(Math.atan2(dy, dx));
-    ctx.globalAlpha = Math.min(1, t * 1.4);
-    polygon(ctx, [-span * t, 0, -2, -4, 6, 0, -2, 4], f.ownerTeam === view.team ? '#76edff' : enemyColor(view, '#ff4c38'));
-    ctx.scale(.55 + .45 * t, .55 + .45 * t);
+    ctx.globalAlpha = fade(t * 1.34);
+    const color = f.ownerTeam === view.team ? '#76edff' : enemyColor(view, '#ff4c38');
+    const kick = ease((1 - t) * 1.7);
+    if (!view.reduced) {
+      if (!view.crowded) {
+        brush(ctx, 0, 0, span * t, -16 * t, color);
+        for (let side = -1; side <= 1; side += 2) {
+          fleck(ctx, 8 * kick, side * 21 * kick, 4, side * 9, .47, '#fff3b2');
+        }
+      }
+      halo(ctx, 0, 0, 14 + 15 * kick, 16 + 19 * kick, color, .85 * t);
+    }
+    ctx.scale(.42 + .71 * t, .9 + .21 * kick);
     drawBasic(ctx, f.aaHero, f.ownerTeam === view.team ? f.color : enemyColor(view, f.color), f.empowered);
     ctx.restore();
   }
@@ -181,9 +237,17 @@ export function drawShot(ctx, a, view, height = projectileHeight(a)) {
     return;
   }
   if (view.crowded && !heavy && !fire && !scute) ctx.scale(.88, .88);
-  const trail = fire ? 68 : claw ? 60 : scute ? 48 : heavy ? 41 : 29;
-  polygon(ctx, [-trail, 0, -4, -5, 6, 0, -4, 5], outline);
-  if (hostile) polygon(ctx, [-12, -5, -23, -10, -16, 0, -23, 10, -12, 5], enemyColor(view, '#ff8b61'), marked ? INK : '#83242a', 1);
+  const trail = fire ? 74 : claw ? 62 : scute ? 49 : heavy || style === 'javelin' ? 50 : 34;
+  const length = Math.min(trail, (a.dist ?? trail) + 12);
+  if (!view.reduced && !view.crowded) {
+    const wave = Math.sin((a.dist || 0) * .027);
+    brush(ctx, 0, 0, length, (fire ? 33 : 17) * (1 + .28 * wave), fire && !marked ? '#ff6d27' : outline);
+  }
+  fleck(ctx, -11, 0, 15, 0, .69, outline);
+  if (hostile && !marked) {
+    fleck(ctx, -19, -4, 9, 4, .78, '#ff7955');
+    fleck(ctx, -19, 4, 10, -4, .78, '#ff7955');
+  }
   if (fire || scute || heavy) halo(ctx, -3, 0, 32, 19, outline, .9);
   if (fire) {
     ctx.rotate(-Math.PI / 2);
@@ -207,7 +271,7 @@ export function drawShot(ctx, a, view, height = projectileHeight(a)) {
     ctx.strokeStyle = '#ffedc2';
     ctx.lineWidth = 1.8;
     ctx.stroke();
-    polygon(ctx, [-25, -6, -8, -7, 10, -1, -3, -3], '#fffdf5');
+    fleck(ctx, -7, -4, 18, 4, .2, '#fffdf5');
   } else if (a.aaHero) {
     drawBasic(ctx, a.aaHero, main, heavy);
   } else if (style === 'aa_orb' || style === 'aa_bolt') {
@@ -216,8 +280,8 @@ export function drawShot(ctx, a, view, height = projectileHeight(a)) {
   } else if (style === 'javelin') {
     hookedFeather(ctx, outline, true);
   } else {
-    polygon(ctx, [-22, -2, -4, -2, -8, -7, 10, 0, -8, 7, -4, 2, -22, 2],
-      main, '#fff8dd', 1.6);
+    fleck(ctx, -3, 0, 19, 0, .97, main);
+    fleck(ctx, 3, -1, 11, -.5, .64, '#fff8dd');
   }
   ctx.restore();
 }
@@ -231,55 +295,94 @@ export function swoopTracks(ctx, start, end, width, color, locked = true, offset
   ctx.save();
   ctx.translate(start.x, start.y);
   ctx.rotate(Math.atan2(dy, dx));
-  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.globalAlpha *= locked ? .94 : .65;
   ctx.beginPath();
   for (let x = length - 12; x > Math.max(12, offset + 8); x -= gap) {
     for (const side of [-1, 1]) {
       const y = width * side;
-      ctx.moveTo(x - 15, y + side * 3);
-      ctx.quadraticCurveTo(x - 2, y, x + 4, y - side * 5);
+      ctx.moveTo(x - 16, y + side * 3);
+      ctx.quadraticCurveTo(x - 2, y, x + 6, y - side * 6);
+      ctx.quadraticCurveTo(x + 1, y + side * 4, x - 16, y + side * 3);
+      ctx.closePath();
       if (!locked) continue;
       ctx.moveTo(x - 7, y + side * 7);
-      ctx.quadraticCurveTo(x + 1, y + side * 5, x + 6, y);
+      ctx.quadraticCurveTo(x + 2, y + side * 4, x + 7, y);
+      ctx.quadraticCurveTo(x + 4, y + side * 7, x - 7, y + side * 7);
+      ctx.closePath();
     }
   }
   ctx.strokeStyle = INK;
-  ctx.lineWidth = locked ? 5 : 4;
+  ctx.lineWidth = 2.6;
   ctx.stroke();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = locked ? 3 : 2;
-  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fill();
   ctx.restore();
 }
 
-function drawHuntingShadow(ctx, color, span, quiet) {
-  // Wings fold on the downstroke. The talons are at the leading edge.
+// The wrist leads the downstroke. Outer primaries sweep back behind it
+// as the feet reach forward. Keep the beak over the simulated leading edge.
+function drawHuntingShadow(ctx, color, span, fold, quiet) {
   for (const side of [-1, 1]) {
     ctx.save();
     ctx.scale(1, side);
     if (!quiet) {
-      ctx.beginPath();
-      ctx.moveTo(-8, 16);
-      ctx.quadraticCurveTo(-42, 41 * span, -90, 25 * span);
-      ctx.quadraticCurveTo(-37, 35 * span, -8, 16);
-      ctx.fillStyle = color;
-      ctx.fill();
+      brush(ctx, -16, 18 * span, 78, -37 * span, color, .73);
+      fleck(ctx, -62, 36 * span, 13, -7, .42, '#bce6f2');
     }
     ctx.save();
     ctx.scale(1, span);
-    polygon(ctx, [-11, 3, -6, 21, -12, 38, -31, 54, -25, 38, -42, 49,
-      -33, 30, -46, 37, -37, 21, -46, 24, -35, 10, -27, 4], '#182439', color, 2.3);
-    polygon(ctx, [-22, 8, -10, 19, -17, 36, -24, 42, -22, 28, -30, 36, -27, 20, -34, 24, -30, 14], '#557990');
-    polygon(ctx, [-14, 6, -8, 21, -14, 33, -15, 19, -24, 10], '#e4f9f6');
+    const wrist = 4 - 17 * fold;
+    const tip = -19 - 37 * fold;
+    ctx.beginPath();
+    ctx.moveTo(-12, 2);
+    ctx.bezierCurveTo(-11, 11, wrist, 15, wrist - 4, 26);
+    ctx.quadraticCurveTo(wrist - 6, 39, tip, 58);
+    ctx.quadraticCurveTo(tip + 4, 49, tip + 5, 41);
+    ctx.quadraticCurveTo(tip - 1, 51, tip - 14, 55);
+    ctx.quadraticCurveTo(tip - 6, 44, tip - 5, 36);
+    ctx.quadraticCurveTo(tip - 11, 44, tip - 23, 45);
+    ctx.quadraticCurveTo(tip - 12, 34, tip - 12, 30);
+    ctx.quadraticCurveTo(-48 - 20 * fold, 35, -48 - 22 * fold, 31);
+    ctx.quadraticCurveTo(-35 - 14 * fold, 25, -34, 19);
+    ctx.quadraticCurveTo(-40, 20, -46, 17);
+    ctx.quadraticCurveTo(-34, 14, -27, 4);
+    ctx.closePath();
+    ctx.fillStyle = '#14263b';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // Pale coverts follow the bend of the leading edge.
+    ctx.beginPath();
+    ctx.moveTo(-21, 7);
+    ctx.quadraticCurveTo(wrist + 12, 21, tip + 7, 44);
+    ctx.quadraticCurveTo(wrist - 6, 29, -19, 17);
+    ctx.quadraticCurveTo(-24, 14, -31, 14);
+    ctx.fillStyle = '#7ea5ba';
+    ctx.fill();
+    fleck(ctx, wrist - 12, 13, 10, 9, .38, '#e1f9fa');
+    fleck(ctx, tip - 3, 33, tip * .38, 13, .22, '#446483');
     ctx.restore();
-    polygon(ctx, [-13, 6, 1, 10, 7, 7, 3, 14, -5, 15, -19, 9], '#e7883d', '#ffe494', 1.6);
+    const foot = 10 * fold - 4;
+    ctx.beginPath();
+    ctx.moveTo(-18, 6);
+    ctx.quadraticCurveTo(foot - 4, 17, foot + 2, 7);
+    ctx.bezierCurveTo(foot + 1, 19, -9, 17, -18, 9);
+    ctx.closePath();
+    ctx.fillStyle = '#eca340';
+    ctx.fill();
+    ctx.strokeStyle = '#ffeab0';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    fleck(ctx, -41, 4, -19, 6, .34, '#263b51');
     ctx.restore();
   }
-  polygon(ctx, [-18, 0, -54, -13, -52, -5, -60, 0, -52, 5, -54, 13], '#213043', color, 1.8);
-  polygon(ctx, [3, 0, -6, -7, -19, -11, -34, -7, -44, 0, -34, 7, -19, 11, -6, 7], '#20364b', '#eef4de', 1.8);
-  polygon(ctx, [7, 0, 2, -5, -11, -7, -17, -4, -12, 0, -17, 4, -11, 7, 2, 5], '#f7bd4e', '#fff2c2');
-  polygon(ctx, [-1, 0, -26, -4, -17, 0, -26, 4], '#ffffea');
+  fleck(ctx, -14, 0, 32, 0, .63, '#132d41');
+  fleck(ctx, -13, 0, 21, 0, .51, '#6993ad');
+  fleck(ctx, -7, 0, 14, 0, .68, '#e9f9ff');
+  fleck(ctx, 2, 0, 10, 0, .62, '#ffb134');
+  fleck(ctx, -3, 0, 8, 0, .35, '#ffffdf');
 }
 
 export function drawSwoops(ctx, attacks, view) {
@@ -291,12 +394,16 @@ export function drawSwoops(ctx, attacks, view) {
     const progress = swoopProgress(attack);
     const color = hostile ? enemyColor(view, '#ff7556') : '#7eecff';
     const locked = attack.fired || attack.windup <= SKILL_CONFIG.sniperLockTail;
-    swoopTracks(ctx, { x: x1, y: y1 }, { x: x2, y: y2 }, width, color, locked, progress * length + (attack.fired ? 26 : 0));
+    if (!view.clean || view.highContrast) {
+      swoopTracks(ctx, { x: x1, y: y1 }, { x: x2, y: y2 }, width, color, locked, progress * length + (attack.fired ? 26 : 0));
+    }
     if (!attack.fired) continue;
     const x = x1 + dx * progress, y = y1 + dy * progress;
     if (!view.inView(x, y, 120)) continue;
     const quiet = view.crowded || view.reduced;
-    const span = quiet ? .93 : .95 + .18 * Math.sin(progress * 10);
+    const beat = progress * length / 74;
+    const fold = quiet ? .39 : .5 - .5 * Math.cos(beat * 2.2);
+    const span = 1.03 - fold * .41;
     const size = Math.min(1.38, Math.max(1.12, width / 17));
     ctx.save();
     ctx.translate(x, y);
@@ -309,7 +416,7 @@ export function drawSwoops(ctx, attacks, view) {
     ctx.rotate(Math.atan2(dy * GROUND_SCALE, dx));
     ctx.lineJoin = 'round';
     ctx.scale(size, size);
-    drawHuntingShadow(ctx, color, span, quiet);
+    drawHuntingShadow(ctx, color, span, fold, quiet);
     ctx.restore();
   }
 }

@@ -1,5 +1,5 @@
 import { ARENA_BASES, ARENA_BUSHES, ARENA_FOUNTAINS, ARENA_PORTALS, ARENA_TURRETS, ARENA_WILDLIFE,
-  HERO_ROSTER } from '../core/constants.js';
+  HERO_ROSTER, STONE_SOURCE } from '../core/constants.js';
 import { getMechLength } from '../core/roster.js';
 import { visibleCastTime } from '../core/beast-motion.js';
 import { THICKET, FLOWER, RIPE } from '../core/reeds.js';
@@ -17,9 +17,9 @@ const gates = [...ARENA_BASES, ...ARENA_TURRETS];
 const lit = ['ghostTimer', 'frostTimer', 'frenzyTimer', 'hasteTimer', 'greedTimer',
   'voltStunTimer', 'spellbladeTimer', 'spawnProtectTimer', 'overlordBuffTimer',
   'woundTimer', 'tailReadyTimer', 'shellGuardTimer', 'shortGlide', 'overfly'];
-const names = new Set(['style', 'kind', 'artId', 'color', 'aaHero']);
+const names = new Set(['style', 'kind', 'artId', 'color']);
 const fractions = new Set(['alpha', 'angle', 'castAimAngle', 'attackAimAngle', 'dashTimer', 'spread',
-  'attackAnimTimer', 'castAnimTimer', 'hitFlashTimer', 'flash', 'life', 'maxLife', 'delay', 'laserBeamTimer', 'fuse', 'maxFuse']);
+  'attackAnimTimer', 'castAnimTimer', 'hitFlashTimer', 'life', 'maxLife', 'delay', 'laserBeamTimer', 'fuse', 'maxFuse']);
 
 // A column occupies one signed word. Separate fixed spans let a busy lane
 // shed distant extras without evicting a hero, an impact or the next frame.
@@ -44,27 +44,52 @@ function group(key, limit, fields, stable = false) {
 
 const groups = [
   group('mechs', 10, 'beast x y angle lastSpeed hp maxHp powerLen castAnimTimer castAimAngle attackAnimTimer attackAimAngle dashTimer shieldCharges hitFlashTimer lights', true),
-  group('minions', 14, 'serial x y team ranged flash', true),
+  group('minions', 14, 'serial x y march', true),
   group('neutrals', 6, 'index x y hp hitFlashTimer', true),
   group('shockwaves', 8, 'x y radius maxRadius alpha color style team'),
-  group('barrageArrows', 8, 'x y angle height style ownerTeam aaHero color empowered'),
+  group('barrageArrows', 8, 'x y angle height style ownerTeam shot color'),
   group('castFlares', 4, 'x y angle life maxLife kind color team heroIdx radius distance'),
-  group('slashArcs', 3, 'x y angle radius spread life maxLife color empowered'),
+  group('slashArcs', 3, 'x y angle radius spread life maxLife color swing'),
   group('zones', 6, 'x y radius kind artId team delay life maxLife'),
   group('blazeZones', 3, 'x y r ownerTeam fuse maxFuse'),
   group('vfxArcs', 3, 'x1 y1 x2 y2 style life maxLife color team'),
+  group('streams', 2, 'x1 y1 x2 y2 radius team life remaining'),
+  group('swoops', 2, 'x1 y1 x2 y2 ownerTeam width windup life maxLife'),
   group('beams', 2, 'index laserTargetX laserTargetY laserBeamTimer'),
 ];
 
 const beastKey = m => m.heroIdx * 2 + m.team;
 const missing = -32768;
+// An attack already has one flag word. The low byte indexes the same
+// finite palette as every other effect (zero means an unstyled strike).
+const HEAVY = 1 << 8, PIERCING = 1 << 9, STONE = 1 << 10;
+function paletteCode(palette, value) {
+  if (value == null) return missing;
+  const code = palette.indexOf(value);
+  if (code >= 0) return code;
+  // Only the game's finite spell and palette names, never player names.
+  return palette.length < 192 ? palette.push(value) - 1 : missing;
+}
+
 function quantize(u, column, index, palette) {
   const { name, scale } = column;
   let value = u[name];
   switch (name) {
     case 'beast': return beastKey(u);
+    // Pack team and unit class under the centisecond flash timer.
+    // The saved words pay for both teams' rivers and dives.
+    case 'march': return u.team | (u.ranged ? 2 : 0) | (Math.round(u.flash * 100) << 2);
+    case 'shot': return Math.max(0, paletteCode(palette, u.aaHero) + 1) |
+      (u.empowered ? HEAVY : 0) | (u.ownerIdx === STONE_SOURCE ? STONE : 0);
+    case 'swing': return Math.max(0, paletteCode(palette, u.style) + 1) |
+      (u.empowered ? HEAVY : 0) | (u.wallPierce ? PIERCING : 0);
+    case 'team': if (u.kind === 'contact') value = u.ownerTeam; break;
+    case 'heroIdx': if (u.kind === 'contact') value = u.aaHeroIdx | (u.empowered ? HEAVY : 0); break;
+    case 'alpha': if (u.maxAlpha) value /= u.maxAlpha; break;
     case 'powerLen': return getMechLength(u);
     case 'index': return index;
+    // A pending cast must not round down to a fired shot.
+    case 'windup': return u.fired ? 0 : Math.max(1, Math.round(u.windup * 100));
     case 'height': return projectileHeight(u);
     case 'angle': value ??= Math.atan2(u.dirY, u.dirX); break;
     case 'shieldCharges': return u.shieldTimer > 0 ? u.shieldCharges || 1 : 0;
@@ -77,11 +102,7 @@ function quantize(u, column, index, palette) {
     }
   }
   if (value == null) return missing;
-  if (scale) return Math.round(value * scale);
-  const code = palette.indexOf(value);
-  if (code >= 0) return code;
-  // Only the game's finite spell and palette names, never player names.
-  return palette.length < 192 ? palette.push(value) - 1 : missing;
+  return scale ? Math.round(value * scale) : paletteCode(palette, value);
 }
 
 // Spend one of the existing three stroke slots on the actual contact.
@@ -241,7 +262,7 @@ export class MatchReel {
 // only with a like shot directly ahead on its flight path.
 function adjacent(data, section, at, next) {
   const { key, stable, width } = section;
-  if (!stable && key !== 'barrageArrows' && key !== 'shockwaves') return at;
+  if (!stable && key !== 'barrageArrows' && key !== 'shockwaves' && key !== 'streams') return at;
   for (let i = 0; i < data[next]; i++) {
     const b = next + 1 + i * width;
     if (stable) {
@@ -253,6 +274,10 @@ function adjacent(data, section, at, next) {
       const dx = data[b] - data[at], dy = data[b + 1] - data[at + 1];
       const angle = data[at + 2] / 100, x = Math.cos(angle), y = Math.sin(angle);
       if (dx * dx + dy * dy < 215 ** 2 && x * dx + y * dy > 0 && Math.abs(y * dx - x * dy) < 5) return b;
+    } else if (key === 'streams') {
+      // The source is fixed and there is at most one course per side.
+      if (data[at] === data[b] && data[at + 1] === data[b + 1] &&
+          data[at + 5] === data[b + 5] && data[at + 6] >= data[b + 6]) return b;
     } else if (key === 'shockwaves' && data[at] === data[b] && data[at + 1] === data[b + 1] &&
         data[at + 6] === data[b + 6] && data[b + 4] <= data[at + 4]) return b;
   }
@@ -263,29 +288,61 @@ function readUnits(scene, section, frame, next, ratio) {
   const { key, base, width, columns, stable } = section;
   const { data, palette } = scene.reel;
   const pool = scene.pools[key], list = scene[key];
-  list.length = data[frame + base];
-  for (let i = 0; i < list.length; i++) {
+  // Run down only a sampled effect's own clock. Never pair it with the
+  // next occupant of this slot, or anticipate an unseen incoming strike.
+  const age = Math.max(0, scene.simTime - scene.reel.times[frame / words]);
+  list.length = 0;
+  const count = data[frame + base];
+  for (let i = 0; i < count; i++) {
     const at = frame + base + 1 + width * i;
     const id = stable ? data[at] & 65535 : i;
-    const u = list[i] = pool[id] ??= {};
+    const u = pool[id] ??= {};
     const b = adjacent(data, section, at, next + base);
     for (let j = 0; j < width; j++) {
       const { name, scale } = columns[j];
       const value = data[at + j];
-      if (value === missing && name !== 'serial') u[name] = undefined;
+      if (value === missing && name !== 'serial') u[name] = name === 'color' ? '#fff0bb' : undefined;
       else if (!scale) u[name] = palette[value];
       else {
         let v = value / scale;
         if (b !== at && data[b + j] !== missing) {
           const diff = data[b + j] / scale - v;
           if (name === 'angle') v += ratio * normalizeAngle(diff);
-          else if (name === 'x' || name === 'y' || name === 'height' || name === 'radius' ||
+          else if (name === 'x' || name === 'y' || name === 'x2' || name === 'y2' || name === 'height' || name === 'radius' ||
                    name === 'alpha' || name === 'dashTimer' && diff < 0) v += ratio * diff;
         }
         u[name] = v;
       }
     }
-    if (key === 'mechs') {
+    if (key === 'vfxArcs' || key === 'slashArcs' || key === 'castFlares') {
+      u.life -= age;
+      if (u.life < 0) continue;
+      if (key === 'slashArcs') {
+        u.style = palette[(u.swing & 255) - 1];
+        u.empowered = !!(u.swing & HEAVY);
+        u.wallPierce = !!(u.swing & PIERCING);
+      } else if (u.kind === 'contact') {
+        u.aaHeroIdx = u.heroIdx & 255;
+        u.aaHero = HERO_ROSTER[u.aaHeroIdx]?.skill;
+        u.ownerTeam = u.team;
+        u.empowered = !!(u.heroIdx & HEAVY);
+      }
+    } else if (key === 'barrageArrows') {
+      u.aaHero = palette[(u.shot & 255) - 1];
+      u.empowered = !!(u.shot & HEAVY);
+      u.ownerIdx = u.shot & STONE ? STONE_SOURCE : undefined;
+    } else if (key === 'swoops') {
+      u.fired = u.windup === 0;
+      if (u.fired) {
+        u.life -= age;
+        if (u.life < 0) continue;
+      } else u.windup = Math.max(.001, u.windup / 100 - age);
+    } else if (key === 'mechs') {
+      // Feet, muzzle and hit flash share the effect's clock. A later
+      // snapshot may start a new attack and must never start it early.
+      u.castAnimTimer = Math.max(0, (u.castAnimTimer || 0) - age);
+      u.attackAnimTimer = Math.max(0, (u.attackAnimTimer || 0) - age);
+      u.hitFlashTimer = Math.max(0, (u.hitFlashTimer || 0) - age);
       u.id = id;
       u.team = id & 1;
       u.heroIdx = id >> 1;
@@ -294,15 +351,20 @@ function readUnits(scene, section, frame, next, ratio) {
       u.shieldTimer = u.shieldCharges;
       for (let j = 0; j < lit.length; j++) u[lit[j]] = (u.lights >> j) & 1;
     } else if (key === 'beams') {
+      u.laserBeamTimer = Math.max(0, u.laserBeamTimer - age);
       Object.assign(scene.structures[u.index], u);
     } else if (key === 'neutrals' || key === 'minions') {
       u.alive = true;
       if (key === 'minions') {
         u.id = u.serial = id;
         u.kind = 'minion';
+        u.ranged = !!(u.march & 2);
+        u.team = u.march & 1;
+        u.flash = Math.max(0, (u.march >> 2) / 100 - age);
         u.r = u.ranged ? 15 : 19;
       }
     }
+    list.push(u);
   }
 }
 
@@ -334,8 +396,8 @@ export function memoryScene(reel) {
     pools: {}, structures: gates.map(s => ({ ...s })), weather: {},
     foliage: new Uint8Array(ARENA_BUSHES.length),
     bases: ARENA_BASES, bushes: ARENA_BUSHES, fountains: ARENA_FOUNTAINS, portals: ARENA_PORTALS,
-    decoys: [], afterimages: [], particles: [], groundDecals: [], groundMarks: [], streams: [],
-    pendingSpawns: [], swoops: [], getLocalMech: () => pilot, isMechStealthedFrom: () => false,
+    decoys: [], afterimages: [], particles: [], groundDecals: [], groundMarks: [],
+    pendingSpawns: [], getLocalMech: () => pilot, isMechStealthedFrom: () => false,
     getOwnerTeam: id => id & 1, camX: reel.best.x, camY: reel.best.y,
   };
   for (const { key } of groups) {

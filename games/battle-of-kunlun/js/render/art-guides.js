@@ -1,8 +1,8 @@
 import { hiddenFrom } from '../core/team-sight.js';
 import { artContacts, wetSeam, artLine, artPushes } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
-import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
-import { ALLY, INK, SELF, TAU, beam, gem, markEdge } from './space.js';
+import { arrow, guideStroke, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
+import { ALLY, INK, SELF, TAU, gem, markEdge } from './space.js';
 
 function markLineHits(ctx, world, pilot, plan) {
   const { lines, sk, angle } = plan;
@@ -15,13 +15,13 @@ function markLineHits(ctx, world, pilot, plan) {
   }
   ctx.lineWidth = sk.radius * 2;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = sk.color + '36';
+  ctx.strokeStyle = sk.color + '23';
   ctx.stroke();
   for (const l of lines) {
     if (single) {
       arrow(ctx, pilot, { x: l.x2, y: l.y2 }, sk.coiled ? SELF : sk.color, 7);
     } else {
-      beam(ctx, l.x, l.y, l.x2, l.y2, fork ? sk.color : ALLY, 5, .82);
+      guideStroke(ctx, l.x, l.y, l.x2, l.y2, fork ? sk.color : ALLY, 4, .94);
       gem(ctx, l.x2, l.y2, 4, 9, SELF, INK);
     }
   }
@@ -37,9 +37,7 @@ function markLineHits(ctx, world, pilot, plan) {
     for (const pin of world.zones || []) {
       if (pin.team !== pilot.team || pin.kind !== 'pin') continue;
       const l = artLine(world, pin, pilot, sk.radius);
-      ctx.setLineDash([12, 12]);
-      beam(ctx, l.x, l.y, l.x2, l.y2, SELF, 4, .72);
-      ctx.setLineDash([]);
+      guideStroke(ctx, l.x, l.y, l.x2, l.y2, SELF, 3.5, .8);
     }
   }
   if (!single) {
@@ -77,7 +75,7 @@ export function drawArtGuide(ctx, world, pilot, plan, view) {
       arrow(ctx, pilot, center, SELF, 6);
       if (plan.repair) {
         const { x, y } = plan.repair;
-        beam(ctx, center.x, center.y, x, y, '#ffe6a2', 3, .95);
+        guideStroke(ctx, center.x, center.y, x, y, '#ffe6a2', 3, .95);
         for (const d of [-1, 1]) gem(ctx, x + d * 10, y, 9, 14, '#ffe6a2', INK);
       } else gem(ctx, center.x, center.y, 7, 11, sk.color, INK);
     }
@@ -91,8 +89,7 @@ export function drawArtGuide(ctx, world, pilot, plan, view) {
   }
   if (plan.crossing) {
     const [a, b, c] = plan.crossing.stones;
-    beam(ctx, a.x, a.y, c.x, c.y, INK, 9, .72);
-    beam(ctx, a.x, a.y, c.x, c.y, '#ffd888', 4, .95);
+    guideStroke(ctx, a.x, a.y, c.x, c.y, '#ffd888', 4, .95);
     for (const p of [a, b, c]) gem(ctx, p.x, p.y, 11, 14, '#ffe6a2', INK);
   }
   if (end) {

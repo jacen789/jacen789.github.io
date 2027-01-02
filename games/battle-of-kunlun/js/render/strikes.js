@@ -1,9 +1,11 @@
 // Hit tests for straight strikes share these endpoints with the guest.
 // The flying stone and blessings travel in an arc, the barbs and hooks don't.
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
-import { enemyColor, gem, halo, polygon, stand, strokeDanger } from './space.js';
+import { enemyColor, halo, polygon, stand, strokeDanger } from './space.js';
+import { spottedTail } from './spotted-tail.js';
 import { pebble } from './spell-fields.js';
 import { ridgeCover } from './terrain-cover.js';
+import { brush, ease, fade, fleck } from './pigment.js';
 
 // Density can change halfway through the flight. Only the trail can
 // disappear. Both the stone and its shadow follow the same throw.
@@ -24,15 +26,16 @@ export function stagePebble(ctx, arc, view, bodies) {
 function drawPebble(ctx, a, view, { t, x, y, z }) {
   ctx.save();
   if (!view.reduced && !view.crowded) {
-    ctx.beginPath();
-    for (let i = 0; i <= 8; i++) {
-      const u = Math.max(0, t - (8 - i) * .026);
-      ctx.lineTo(a.x1 + (a.x2 - a.x1) * u,
-        a.y1 + (a.y2 - a.y1) * u - stoneHeight(u) * RISE_SCALE / GROUND_SCALE);
+    const dx = a.x2 - a.x1, dy = a.y2 - a.y1;
+    for (let i = 1; i <= 4; i++) {
+      const u = t - i * .043;
+      if (u <= 0) break;
+      const r = 5 - .78 * i;
+      const h = stoneHeight(u) * RISE_SCALE / GROUND_SCALE - i * i;
+      ctx.globalAlpha = 1 - i * .17;
+      fleck(ctx, a.x1 + dx * u, a.y1 + dy * u - h, r, -r * .64, 1.4, '#ffdb94');
     }
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#ffe3a2aa';
-    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   stand(ctx, x, y, z);
   if (!view.reduced) ctx.rotate(t * 3);
@@ -45,102 +48,98 @@ function drawPebble(ctx, a, view, { t, x, y, z }) {
   ctx.restore();
 }
 
-function quill(ctx, d, t, color, quiet) {
-  const head = d * Math.min(1, .54 + 1.7 * t);
-  const start = head * t;
-  if (!quiet && head - start > 18) {
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(start, 0);
-      ctx.quadraticCurveTo((start + head) * .55, side * 6.5, head - 10, side * 1.6);
-      ctx.strokeStyle = color + '99';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-  }
-  polygon(ctx, [start, 0, head - 26, -3.4, head + 2, 0, head - 26, 3.4], color, '#3b1c2e', 1.2);
-  const tail = Math.max(0, head - 52);
-  polygon(ctx, [tail, 0, head - 24, -5.2, head + 3, 0, head - 24, 5.2], '#fff2da', '#462538', 1.9);
-  polygon(ctx, [Math.max(tail, head - 36), -2.4, head - 20, -4.6, head - 13, 0, head - 20, 4.6, Math.max(tail, head - 36), 2.4], '#7d3656');
-}
-
-function hook(ctx, d, t, tiger, color, quiet) {
-  const p = d * (1 - .6 * Math.max(0, t * 1.5 - .5));
-  if (tiger) {
-    for (const dir of [-1, 0, 1]) {
-      const x = p - Math.abs(dir) * 10, y = dir * 20;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(x * .5, y * 1.55, x - 12, y - 2);
-      ctx.lineTo(x - 35, y + 15);
-      ctx.lineTo(x + 6, y + 2);
-      ctx.quadraticCurveTo(x * .5, y, 0, 0);
-      ctx.fillStyle = '#fff6c1';
-      ctx.fill();
-      ctx.strokeStyle = '#cc7426';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(p * .45, 28, p - 36, 1);
-    ctx.bezierCurveTo(p + 8, -15, p + 7, 48, p - 35, 21);
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#46214f';
-    ctx.lineWidth = quiet ? 10 : 14;
-    ctx.stroke();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = quiet ? 6 : 9;
-    ctx.stroke();
-    ctx.strokeStyle = '#ffdda2';
-    ctx.setLineDash([6, 15]);
-    ctx.stroke();
-    gem(ctx, p - 36, 20, 10, 7, '#fff3c4', '#492054');
-  }
-}
-
-function twin(ctx, d, t, quiet) {
-  const curve = 2 * t - 1;
+// Hits were already resolved by the simulation. Give the fast stroke a
+// short attack and a longer release. Both directions use the same curve.
+function quill(ctx, head, t, color, quiet) {
+  const length = Math.min(head, 64);
+  if (!quiet) brush(ctx, head - 23, 0, Math.min(head - 23, 112), 15 * (1 - t), color, .86);
+  ctx.translate(head, 0);
+  ctx.scale(length / 64, 1);
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(d * .3, 18 * curve, d * .7, -16 * curve, d, 0);
-  ctx.lineWidth = quiet ? 9 : 15;
-  ctx.strokeStyle = '#923125';
+  ctx.bezierCurveTo(-18, -4, -32, -7, -64, 2);
+  ctx.quadraticCurveTo(-38, 5, 0, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#fff4dc';
+  ctx.fill();
+  ctx.strokeStyle = '#542638';
+  ctx.lineWidth = 1.8;
   ctx.stroke();
-  ctx.lineWidth = quiet ? 5 : 10;
-  ctx.strokeStyle = '#ffa038';
-  ctx.stroke();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#ffffb9';
-  ctx.stroke();
-  if (!quiet) for (let x = t * 39; x < d; x += 39) {
-    polygon(ctx, [x, -10, x + 9, 0, x, 10, x + 3, 0], '#fff29f');
+  polygon(ctx, [-48, -.8, -36, -3.6, -26, 1, -35, 3.1], '#903653');
+  fleck(ctx, -38, -.7, 19, -.5, .12, '#ffb0ab');
+}
+
+function rake(ctx, head, t, color, quiet) {
+  const span = Math.min(head, 123) * (1 - .56 * t);
+  for (let i = -1; i <= 1; i++) {
+    const x = head - Math.abs(i) * span * .12;
+    const y = i * Math.min(head * .22, 17 + t * 8);
+    if (!quiet) brush(ctx, x - 3, y, span, -24, color, .82);
+    ctx.beginPath();
+    ctx.moveTo(x - span, y + 8);
+    ctx.quadraticCurveTo(x - span * .22, y - 16, x, y + 3);
+    ctx.bezierCurveTo(x, y + 7, x - 5, y + 13, x - 15, y + 15);
+    ctx.quadraticCurveTo(x - 2, y - 6, x - span, y + 8);
+    ctx.fillStyle = '#fff4be';
+    ctx.fill();
   }
+}
+
+// Keep a bow even at full extension, then let the bend travel back
+// towards the rump as the barb draws in.
+function hook(ctx, head, t, color, quiet) {
+  const scale = Math.min(head * .41, 96);
+  const tension = quiet ? .3 : fade(t / .39) - fade((t - .42) / .52);
+  spottedTail(ctx, head, scale * (1.17 - tension * .49), -scale * (.52 + tension * .64),
+    quiet, color);
+}
+
+function heat(ctx, head, t, quiet) {
+  const span = Math.min(head, 159) * (1 - .65 * t);
+  const opening = quiet ? 6 : 3 + 14 * Math.sin(t * 4.8);
+  halo(ctx, head - span * .29, 0, span * .64, 26, '#fc6414', .66);
+  for (let side = -1; side <= 1; side += 2) {
+    const y = opening * side;
+    brush(ctx, head, 0, span, y * 2 + 7 * side, side < 0 ? '#ed4d17' : '#ffb333');
+    ctx.beginPath();
+    ctx.moveTo(head - span, y);
+    ctx.bezierCurveTo(head - span * .58, -y * 2, head - span * .38, y - 9, head, 0);
+    ctx.bezierCurveTo(head - span * .52, y + 8, head - span * .51, -y * 1.6, head - span, y);
+    ctx.fillStyle = side < 0 ? '#ff8f43' : '#ffdc73';
+    ctx.fill();
+    if (!quiet) fleck(ctx, head - span * .7, y * 1.38, 8, -y * .21, .48, '#ffdc7b');
+  }
+  fleck(ctx, head - 10, 0, 19, -1, .66, '#fffbbd');
 }
 
 export function paintStrike(ctx, arc, t, view) {
   const { style, x1, y1, x2, y2 } = arc;
   const marked = view.highContrast && arc.team != null && arc.team !== view.team;
-  const color = marked ? enemyColor(view) : arc.color;
+  const color = marked ? enemyColor(view) : style === 'hook' ? '#9666b7' : arc.color;
   const quiet = view.crowded || view.reduced;
-  ctx.save();
   const d = Math.hypot(x2 - x1, y2 - y1);
+  const pulls = style === 'hook' || style === 'clawhook';
+  const reach = ease(t / (pulls ? .36 : .52));
+  const head = d * reach * (pulls ? 1 - .84 * fade((t - .43) / .61) : 1);
+  if (head < 1 || t >= 1) return;
+  ctx.save();
   ctx.translate(x1, y1 - 20 / GROUND_SCALE);
   ctx.rotate(Math.atan2(y2 - y1, x2 - x1));
-  ctx.globalAlpha = Math.min(1, 1.65 * (1 - t)) * (quiet ? .7 : 1);
+  ctx.globalAlpha *= ease(t * 11) * fade((1 - t) / .57) * (view.crowded ? .84 : 1);
+  if (style === 'spine') {
+    ctx.save();
+    quill(ctx, head, t, color, quiet);
+    ctx.restore();
+  } else if (style === 'fork') heat(ctx, head, t, quiet);
+  else if (style === 'clawhook') rake(ctx, head, t, color, quiet);
+  else hook(ctx, head, t, color, quiet);
   if (marked) {
-    // Stamp the heading on the moving tip, not a beam across the lane.
-    const tip = style === 'spine' ? d * Math.min(1, .54 + 1.7 * t) :
-      style === 'fork' ? d : d * (1 - .6 * Math.max(0, t * 1.5 - .5));
+    // High contrast follows the actual moving front, even in a crowd.
     ctx.beginPath();
-    ctx.moveTo(tip - 14, -13);
-    ctx.lineTo(tip - 2, 0);
-    ctx.lineTo(tip - 14, 13);
+    ctx.moveTo(head - 14, -13);
+    ctx.lineTo(head - 2, 0);
+    ctx.lineTo(head - 14, 13);
     strokeDanger(ctx, view);
   }
-  if (style === 'spine') quill(ctx, d, t, color, quiet);
-  else if (style === 'fork') twin(ctx, d, t, quiet);
-  else hook(ctx, d, t, style === 'clawhook', color, quiet);
   ctx.restore();
 }

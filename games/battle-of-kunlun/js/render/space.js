@@ -1,3 +1,4 @@
+import { brush, discharge, fleck } from './pigment.js';
 import { CONTRAST_ENEMY } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 
@@ -266,54 +267,39 @@ export function telegraph(ctx, x, y, r, hostile, progress, primary = false, char
     const steps = hostile ? 6 : 4;
     for (let i = 0; i < steps; i++) {
       ctx.rotate(TAU / steps);
-      const tail = Math.max(0, lead - Math.min(19, r * .35));
+      const span = Math.min(19, r * .35);
       if (!hostile) {
-        polygon(ctx, [r, 0, r - 6, 13, r - 5, 0, r - 9, -11],
-          primary ? SELF : color, INK + 'c9', 1.6);
+        ctx.beginPath();
+        ctx.moveTo(r - 9, -13);
+        ctx.quadraticCurveTo(r, -3, r, 0);
+        ctx.quadraticCurveTo(r - 1, 7, r - 10, 13);
+        ctx.quadraticCurveTo(r - 4, 0, r - 9, -13);
+        ctx.fillStyle = primary ? SELF : color;
+        ctx.fill();
       }
-      polygon(ctx, [tail, -7, lead, 0, tail, 7, tail + 4, 0],
-        hostile ? '#ffe8b8' : '#d6fffdbd');
+      fleck(ctx, lead - span * .4, 0, span * .72, 0, .87, hostile ? '#ffe8b8' : '#d6fffdbd');
     }
     gem(ctx, 0, 0, 6, 9, color);
   } else {
-    // The hit lands along the same three axes as the thunder impact.
-    // Branch lengths vary while the extent of the cast stays fixed.
     ctx.save();
     ctx.rotate(.48);
-    ctx.lineJoin = 'round';
     for (let i = 0; i < 3; i++) {
-      const b = (i === 1 ? -1 : 1) * (12 + i * 2);
-      const k = Math.min(.85, .48 + .095 * i);
-      const u = lead * k;
-      polygon(ctx, [10, -4, u + 3, b * .35, u - 6, -b, lead, 0,
-        u + 1, -b * .42, u + 11, b * .72, 10, 3], '#ffe98f', '#684098', 2.5);
-      polygon(ctx, [u + 6, -b * .38, u + 13, -b * 1.65, u + 21, -b * 1.29,
-        u + 32, -b * 2.1, u + 22, -b, u + 15, -b * 1.18], '#dfc8ff', '#7849ae', 1.4);
-      if (!hostile) polygon(ctx, [r, 0, r - 17, -6, r - 9, 0, r - 16, 8],
-        '#ffe98f', '#613f93', 1.9);
+      const sign = i === 1 ? -1 : 1;
+      const span = Math.min(lead, 82);
+      ctx.save();
+      ctx.translate(lead - span, 0);
+      brush(ctx, span, 0, span, 32 * sign, '#9e6dff', .9);
+      discharge(ctx, span, (9 + i) * sign, 4, view?.crowded || view?.reduced);
+      ctx.restore();
+      if (!hostile && !view?.clean) {
+        fleck(ctx, r - 6, 0, 10, 1, 1.07, '#ffe98f');
+      }
       ctx.rotate(TAU / 3);
     }
     ctx.restore();
-    halo(ctx, 0, 0, 58, 55, '#8f64f0', 1);
-    polygon(ctx, [-1, -31, -16, 4, 0, 1, -6, 31, 20, -9, 4, -7, 14, -31],
-      '#fff299', '#63368d', 3.4);
+    halo(ctx, 0, 0, 58, 55, '#8f64f0', .89);
+    fleck(ctx, 0, 0, -8, 31, .55, '#ffffc5');
   }
-  ctx.restore();
-}
-
-export function beam(ctx, x1, y1, x2, y2, color, thickness, opacity) {
-  ctx.save();
-  ctx.globalAlpha *= opacity;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.lineWidth = thickness;
-  ctx.strokeStyle = color;
-  ctx.stroke();
-  ctx.strokeStyle = '#fff8d5';
-  ctx.lineWidth = thickness * .37;
-  ctx.stroke();
   ctx.restore();
 }
 

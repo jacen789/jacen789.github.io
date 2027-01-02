@@ -2,13 +2,15 @@
 // Overlapping stepping stones and waves share one edge, including on a guest.
 import { valleyWind } from '../core/river-weather.js';
 import { AIR } from '../core/world-reactions.js';
+import { constrict } from './spotted-tail.js';
 import { fangs } from './serpent.js';
 import { RIVERBED } from '../core/riverbed.js';
 import { paintCrossing, paintRiverbed } from './riverbed.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
+import { brush, ease, fade, fleck } from './pigment.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { artLine } from '../core/art-targets.js';
-import { ALLY, INK, SELF, TAU, dangerEdge, disk, enemyColor, exposedArcs, gem, halo, polygon, stand, warnGround } from './space.js';
+import { ALLY, INK, SELF, TAU, dangerEdge, disk, enemyColor, exposedArcs, halo, polygon, stand, warnGround } from './space.js';
 
 const surfaces = ['flood', 'marsh', 'rubble', 'bank', 'dry'];
 const colors = {
@@ -107,29 +109,39 @@ function clay(ctx, r, cracked, quiet, bend) {
     }
     return;
   }
-  ctx.beginPath();
   ctx.rotate(bend);
-  for (let k = 0; k < 5; k++) {
-    const span = r * (.83 + .16 * Math.cos(k * 3.7 + bend));
+  // A fissure splits and narrows, including where two dry patches meet.
+  for (let k = 0; k < (quiet ? 3 : 5); k++) {
+    const span = r * (.67 + .21 * Math.cos(k * 3.7 + bend));
+    const h = r * (.06 + .05 * Math.cos(k * 2.7));
     ctx.rotate(1.21 + .34 * Math.sin(k * 5 + bend));
-    ctx.moveTo(.12 * span, 0);
-    ctx.lineTo(.38 * span, 13);
-    ctx.lineTo(.59 * span, -9);
-    ctx.lineTo(.73 * span, 7);
-    ctx.lineTo(span, -12);
-    if (!quiet) {
-      ctx.moveTo(.59 * span, -9);
-      ctx.lineTo(.61 * span, -.21 * span);
-      ctx.lineTo(.79 * span, -.29 * span);
-    }
+    fissure(ctx, span, h, '#722c269c', quiet);
   }
-  ctx.lineJoin = 'bevel';
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#722c26ad';
-  ctx.stroke();
-  ctx.strokeStyle = '#ffcb64ab';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+}
+
+function fissure(ctx, span, h, color, quiet) {
+  ctx.beginPath();
+  ctx.moveTo(.06 * span, 0);
+  ctx.lineTo(.38 * span, h);
+  ctx.lineTo(.56 * span, -h);
+  ctx.lineTo(.73 * span, h * .52);
+  ctx.lineTo(span, -h);
+  ctx.lineTo(.73 * span, h * .52 + 2);
+  ctx.lineTo(.56 * span, -h + 4);
+  ctx.lineTo(.37 * span, h + 5);
+  ctx.fillStyle = color;
+  ctx.fill();
+  if (!quiet) {
+    ctx.beginPath();
+    ctx.moveTo(.56 * span, -h);
+    ctx.lineTo(.59 * span, -.19 * span);
+    ctx.lineTo(.8 * span, -.31 * span);
+    ctx.lineTo(.64 * span, -.19 * span);
+    ctx.lineTo(.58 * span, -h);
+    ctx.fillStyle = color;
+    ctx.fill();
+    fleck(ctx, span * .44, h * .4, span * .09, -h, .26, '#ffc882b3');
+  }
 }
 
 function ripples(ctx, r, time, poison, quiet, bend) {
@@ -139,6 +151,8 @@ function ripples(ctx, r, time, poison, quiet, bend) {
     const d = r * (.25 + i * .55 / count);
     const t = (time * .94 + i * .63) % 1;
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha *= .22 + .78 * Math.sin(Math.PI * t);
     if (poison) {
       disk(ctx, x, y - t * 9, 3 + t * 5, '#204859bb', '#cfff99b2', 2);
       disk(ctx, x - 1.7, y - t * 10 - 1, 1.9, '#eaffc2');
@@ -150,6 +164,7 @@ function ripples(ctx, r, time, poison, quiet, bend) {
       ctx.fillStyle = '#bcffffbc';
       ctx.fill();
     }
+    ctx.globalAlpha = alpha;
   }
 }
 
@@ -168,8 +183,10 @@ function shore(ctx, z, a, b, hostile, light, view) {
     if (z.kind === 'marsh') {
       ctx.scale(.85 + .39 * v, .85 + .39 * v);
       ctx.rotate(.3 * v);
-      polygon(ctx, [-11, 3, -3, -8, 1, 0, 10, -15, 8, -1, -2, 6],
-        hostile ? enemyColor(view, '#ff8768') : '#9ad566', '#2f4b39', 2);
+      const tip = hostile ? enemyColor(view, '#ff8768') : '#b1e780';
+      fleck(ctx, 3, -5, -7, 12, .74, '#215043');
+      fleck(ctx, 4, -5, -5, 11, .56, tip);
+      fleck(ctx, -4, -2, 5, 8, .78, tip);
     } else if (z.kind === 'bank') {
       if (i % 3 === 0) {
         pebble(ctx, 0, 0, .44 + v * .18);
@@ -314,25 +331,49 @@ function pin(ctx, z, view, faint) {
   const color = hostile ? enemyColor(view) : returning ? SELF : '#fcc7e7';
   if (returning && owner && !faint) {
     const l = artLine(view.world, z, owner, HERO_KITS.quill[2].radius);
+    const dx = l.x2 - l.x, dy = l.y2 - l.y;
+    const d = Math.hypot(dx, dy);
+    const n = Math.max(1, Math.ceil(d / 61));
+    const step = d / n, half = Math.min(12, step * .3);
     ctx.save();
-    ctx.setLineDash([14, 14]);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = hostile ? 3 : 2.3;
-    ctx.beginPath();
-    ctx.moveTo(l.x, l.y);
-    ctx.lineTo(l.x2, l.y2);
-    ctx.stroke();
+    ctx.translate(l.x, l.y);
+    ctx.rotate(Math.atan2(dy, dx));
+    // Short, inward-pointing barbs keep the return path legible through
+    // a crowd. The last one never passes the wall that stops the strike.
+    for (let i = 0; i < n; i++) {
+      const phase = view.reduced ? 0 : Math.sin((view.time || 0) * 9 - i * .84);
+      const at = step * (i + .5 + .09 * phase);
+      ctx.globalAlpha = view.reduced ? .97 : .79 + .19 * phase;
+      fleck(ctx, at, 0, half, 0, .82, INK);
+      fleck(ctx, at, 0, half, 0, .55, color);
+    }
     ctx.restore();
   }
   ctx.save();
   stand(ctx, z.x, z.y);
   if (faint) { ctx.scale(.68, .68); ctx.globalAlpha *= .7; }
+  const age = z.maxLife - z.life;
+  // The ray has already hit in the simulation. Show the true contact
+  // at once, but let the barb arrive before it stands up in the earth.
+  const planted = view.reduced || !Number.isFinite(age) ? 1 : ease((age - .073) / .094);
   halo(ctx, 0, 0, 25, 11, color, .86);
-  if (returning) disk(ctx, 0, 0, 10, '#30203498', color, 2.5);
-  ctx.rotate(-.43);
-  polygon(ctx, [0, 0, -5, -26, 0, -38, 5, -26], '#4a2940', '#351932', 2);
-  polygon(ctx, [0, -1, -3, -28, 0, -37, 3, -29], '#fff7de');
-  polygon(ctx, [-4, -26, 0, -37, 5, -26, 0, -21], color, '#fff1df', 1);
+  if (returning) {
+    halo(ctx, 1, -12, 26, 38, color, .69);
+    if (!view.reduced) ctx.rotate(.12 * Math.sin((view.time || 0) * 15));
+  }
+  ctx.rotate(-.41 - (1 - planted) * .62);
+  ctx.scale(.78 + .22 * planted, .24 + .76 * planted);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-6, -22, -3, -35);
+  ctx.quadraticCurveTo(8, -33, 0, 0);
+  ctx.fillStyle = '#fff9df';
+  ctx.fill();
+  ctx.lineWidth = 1.84;
+  ctx.strokeStyle = '#432139';
+  ctx.stroke();
+  fleck(ctx, 0, -28, 1, 9, 1.09, '#49283e');
+  fleck(ctx, 0, -29, 1, 8, .69, color);
   ctx.restore();
 }
 
@@ -361,14 +402,17 @@ export function tigerTail(ctx, color, quiet) {
   ctx.bezierCurveTo(1, -60, -10, -49, -9, -61);
   ctx.bezierCurveTo(14, -75, 27, -46, 12, -29);
   ctx.quadraticCurveTo(-1, -14, 6, 0);
-  ctx.fillStyle = '#f2a03b';
+  ctx.fillStyle = '#de8a36';
   ctx.fill();
-  ctx.lineWidth = 2.8;
-  ctx.strokeStyle = '#472b25';
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = '#633420';
   ctx.stroke();
-  polygon(ctx, [6, -50, 17, -54, 17, -47, 6, -44], '#542923');
-  polygon(ctx, [-2, -30, 11, -26, 7, -21, -5, -24], '#542923');
-  if (!quiet) polygon(ctx, [-9, -60, 1, -64, 8, -62, 2, -56, -5, -55], '#fff1b8');
+  fleck(ctx, 13, -48, 9, -4, .8, '#40241c');
+  fleck(ctx, 5, -25, 10, 3, .83, '#40241c');
+  if (!quiet) {
+    fleck(ctx, 7, -34, 5, -6, .66, '#ffd174');
+    fleck(ctx, 0, -59, 10, -3, .96, '#fff1b8');
+  }
   polygon(ctx, [-13, -1, -3, -6, 12, -2, 4, 4], color, INK, 1.8);
 }
 
@@ -385,11 +429,17 @@ function threshold(ctx, z, color, view) {
     ctx.save();
     stand(ctx, x, y);
     if (gate) {
-      const sway = quiet ? 0 : .15 * Math.sin(z.life * 3 + i * 1.66);
+      const sway = quiet ? 0 : .23 * Math.sin(z.life * 3.6 + i * 1.66);
+      const spread = quiet ? raised : ease(raised * 1.4 - .34 * (i % 3) * .5);
       ctx.rotate(.49 * Math.cos(a) + sway);
-      ctx.scale(Math.cos(a) < 0 ? -1 : 1, .18 + raised * (quiet ? .32 : .62));
+      ctx.scale(Math.cos(a) < 0 ? -1 : 1, .18 + spread * (quiet ? .35 : .64));
+      if (!quiet) halo(ctx, 3, -16, 33, 55, '#ffc04b', .61);
       tigerTail(ctx, color, quiet);
-    } else gem(ctx, 0, -14 * raised, 8, 6 + 14 * raised, color, INK);
+    } else {
+      if (!quiet) halo(ctx, 0, -10, 24, 36, color, .56);
+      fleck(ctx, 0, -8 * raised, 2, -8 - 22 * raised, .6, color);
+      fleck(ctx, 0, -11 * raised, -1, -5 - 13 * raised, .4, '#fff9ce');
+    }
     ctx.restore();
   }
 }
@@ -406,16 +456,17 @@ function orbit(ctx, z, color, hostile, view, faint) {
     // The four wings fold in at each footfall. Three small feathers
     // disappear one by one, including on a late-joining spectator.
     const ink = hostile ? enemyColor(view, '#ff9774') : '#ffd459';
-    const lead = r - 23 - (r - 62) * t;
+    const lead = r - 23 - (r - 62) * fade(t);
     for (let i = 0; i < 4; i++) {
       ctx.rotate(TAU / 4);
       if (hostile) polygon(ctx, [r - 12, -13, r, 0, r - 8, 6, r - 6, 0], color, INK, 1.5);
       ctx.save();
       ctx.globalAlpha *= .5 + .5 * Math.sin(Math.PI * t);
       ctx.translate(lead, 0);
-      ctx.rotate(-.23);
-      polygon(ctx, [-24, 0, -6, -10, 19, -10, 6, -4, 23, 0, -6, 6], ink, '#704024', 2);
-      polygon(ctx, [-22, 0, 6, -5, -8, 0], '#fffee6');
+      ctx.rotate(-.23 + (view.reduced ? 0 : .63 * t));
+      if (!view.reduced && !view.crowded) brush(ctx, 14, 0, 55, 23, ink);
+      fleck(ctx, 2, -3, 28, -4, .65, ink);
+      fleck(ctx, 1, -3, 14, -4, .36, '#fffee6');
       ctx.restore();
     }
     for (let i = 0; i < 3 - Math.floor(elapsed / step); i++) {
@@ -429,8 +480,13 @@ function orbit(ctx, z, color, hostile, view, faint) {
     ctx.rotate(offset);
     for (let i = 0; i < 4; i++) {
       ctx.rotate(TAU / 4);
-      polygon(ctx, [r - 13, -40, r, -22, r, 9, r - 19, 36, r - 7, -9],
-        '#fcedfb', hostile ? color : '#7949ac', 3);
+      ctx.beginPath();
+      ctx.moveTo(r - 16, -39);
+      ctx.bezierCurveTo(r, -22, r, 12, r - 17, 31);
+      ctx.quadraticCurveTo(r - 8, -10, r - 16, -39);
+      ctx.fillStyle = '#fff1df';
+      ctx.fill();
+      fleck(ctx, r - 6, -14, 2, 22, .28, hostile ? color : '#ba80ed');
     }
   }
 }
@@ -456,15 +512,17 @@ function fallingStone(ctx, z, t, compact) {
 }
 
 function dryCracks(ctx, r, t, compact) {
-  const length = r * (.29 + .68 * t);
+  const length = r * (.22 + .75 * ease(t));
   for (let k = 0; k < (compact ? 3 : 5); k++) {
     ctx.rotate(2.48);
-    const s = k % 2 ? 1 : -1;
-    const tip = length * (k === 2 ? .65 : 1);
-    const elbow = tip * .55;
-    polygon(ctx, [11, 0, elbow, -s * 12, elbow - 3, s * 5, tip, -s * 12,
-      elbow - 14, s * 14, elbow - 7, -s * 4, 12, 8], '#ffcf78', '#983d22', 2);
-    polygon(ctx, [elbow, -s * 5, elbow + 16, -s * 32, elbow + 26, -s * 36, elbow + 5, 0], '#ffab50');
+    const span = length * (.78 + .17 * Math.cos(k * 4.6));
+    const h = (k % 2 ? 1 : -1) * Math.min(14, span * .14);
+    fissure(ctx, span, h, '#a14526', compact);
+    ctx.save();
+    ctx.translate(1, -2);
+    fissure(ctx, span * .97, h, '#ffcb69', true);
+    ctx.restore();
+    if (!compact) halo(ctx, span * .54, -h, 38, 27, '#f77f2b', .74);
   }
 }
 
@@ -475,8 +533,8 @@ function surge(ctx, z, heading, t) {
     // A single observed crest does not disclose the caster's bearing.
     for (const sign of [-1, 1]) {
       const w = sign * r * (.12 + .43 * t);
-      polygon(ctx, [w - 22, 18, w - 7, -10, w + 13, -27, w + 9, -11, w + 23, -16,
-        w + 15, 1, w + 18, 11, w + 3, 5], '#92eff7', '#298893', 2);
+      fleck(ctx, w, -5, sign * 11, 24, .84, '#92eff7');
+      fleck(ctx, w + sign * 7, -3, -sign * 9, 17, .72, '#d5fffb');
     }
     return;
   }
@@ -502,35 +560,12 @@ function surge(ctx, z, heading, t) {
     }
     ctx.fillStyle = '#70e7ed';
     ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#d9ffff';
-    ctx.stroke();
+    fleck(ctx, inward ? -11 : 6, h * .35, 7, -h * .24, .34, '#d9ffff');
     for (let i = 0; i < 3; i++) {
       const x = inward ? -26 - 5 * i : 11 + 7 * i;
       const y = h * (.27 + i * .19) * (inward && side < 0 ? -1 : 1);
       disk(ctx, x, y, 4.6 - i, '#cafafa');
     }
-    ctx.restore();
-  }
-}
-
-function windingTail(ctx, r, t) {
-  ctx.rotate(-1.2 + t * 1.8);
-  for (const s of [-1, 1]) {
-    ctx.save();
-    ctx.scale(s, s);
-    const d = r * (.84 - t * .66);
-    ctx.beginPath();
-    ctx.moveTo(11, -d * .6);
-    ctx.quadraticCurveTo(d * .86, -d * 1.04, d, 9);
-    ctx.quadraticCurveTo(d * .73, -d * .74, 21, -d * .51);
-    ctx.fillStyle = '#8c63b9';
-    ctx.fill();
-    ctx.strokeStyle = '#f9d5ff';
-    ctx.lineWidth = 3.1;
-    ctx.stroke();
-    polygon(ctx, [d - 8, -10, d + 8, 5, d - 4, 29, d - 4, 11, d - 13, 15],
-      '#ffebfe', '#633780', 2);
     ctx.restore();
   }
 }
@@ -551,15 +586,18 @@ function warning(ctx, z, color, hostile, compact, group, heading, view) {
   switch (z.kind) {
     case 'dry': dryCracks(ctx, r, t, compact); break;
     case 'bank': fallingStone(ctx, z, t, compact); break;
-    case 'snare': windingTail(ctx, r, t); break;
+    case 'snare':
+      constrict(ctx, r, t, view.reduced, compact);
+      break;
     case 'flood': surge(ctx, z, heading, t); break;
     case 'marsh':
       for (let i = 0; i < (compact ? 3 : 5); i++) {
         const a = i * 2.4;
         const d = r * (.22 + t * .59) * (i % 2 ? .67 : 1);
         const x = Math.cos(a) * d, y = Math.sin(a) * d;
-        polygon(ctx, [x - 10, y, x - 14, y - 24, x, y - 9, x + 14, y - 17, x + 5, y + 8],
-          '#baf98a', '#275239', 2.5);
+        halo(ctx, x, y - 3, 19, 24, '#3f6825', .8);
+        fleck(ctx, x - 4, y - 5, 8, 17, .6, '#c6ff91');
+        fleck(ctx, x + 5, y - 5, -9, 12, .94, '#7fd064');
       }
       break;
   }

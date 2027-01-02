@@ -354,11 +354,12 @@ export function drawSunShadow(ctx, id, angle, pose, size, height, turn = 0) {
   ctx.globalAlpha = alpha;
 }
 
-export function drawFigure(ctx, id, angle, pose, scale = 1, turn = 0) {
+export function drawFigure(ctx, id, angle, pose, scale = 1, turn = 0, lean = 0) {
   const frame = figureFrame(id, angle, pose, turn);
   const { sheet, cols, row, flip } = frame;
   const size = 152 * scale;
   ctx.save();
+  if (lean) ctx.rotate(lean);
   if (flip) ctx.scale(-1, 1);
   if (ready(sheet)) {
     const cell = sheet.width / cols;

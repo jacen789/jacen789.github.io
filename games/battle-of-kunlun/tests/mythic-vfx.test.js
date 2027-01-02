@@ -9,6 +9,9 @@ import { dangerEdge } from '../js/render/space.js';
 import { drawStructureBeam, drawWildRange } from '../js/render/structures.js';
 import { drawShellImpact, drawMinion } from '../js/render/minions.js';
 import { paintStrike } from '../js/render/strikes.js';
+import { brush } from '../js/render/pigment.js';
+import { guideStroke } from '../js/render/aim-marks.js';
+import { drawFieldWarnings } from '../js/render/spell-fields.js';
 import { drawVfxArcs } from '../js/render/effects.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -161,4 +164,84 @@ test('a clean shot keeps the fang in flight but drops its disk, health bars and 
     drawMinion(ctx, { x: 0, y: 0, ranged: true, team: TEAM_RED, hp: 14, maxHp: 80, serial: 1 }, view);
     assert.equal(ctx.ops.some(([op]) => op === 'fillRect'), !clean);
   }
+});
+
+test('light, song, plumage and stolen vitality travel as local marks in either direction', t => {
+  mockCanvas(t);
+  for (const style of ['blessing', 'song', 'feather', 'lightning', 'siphon']) {
+    for (const dir of [-1, 1]) for (const reduced of [true, false]) {
+      let previous = 0;
+      for (const life of [.9, .5, .1]) {
+        const ctx = createMockCanvasCtx();
+        drawVfxArcs(ctx, [{ style, life, maxLife: 1, color: '#eca0a3',
+          x1: 900, y1: 300, x2: 900 + 640 * dir, y2: 300 }], { reduced });
+        const [, x] = ctx.ops.find(([op]) => op === 'translate');
+        const distance = (x - 900) * dir;
+        assert.ok(distance > previous && distance <= 640);
+        if (life === .9) assert.ok(distance < 150);
+        if (life === .1) assert.equal(distance, 640);
+        for (const [op, ...args] of ctx.ops) {
+          if (op.endsWith('To')) assert.ok(args.every(n => Math.abs(n) < 120), style + ' left a full path');
+        }
+        previous = distance;
+      }
+    }
+  }
+});
+
+test('the high contrast tick stays on the moving quill or hook and retires with it', t => {
+  mockCanvas(t);
+  const view = { highContrast: true, team: TEAM_BLUE };
+  for (const style of ['hook', 'spine', 'fork', 'clawhook']) {
+    const arc = { style, team: TEAM_RED, color: '#ed4567', x1: 100, y1: 120, x2: 420, y2: 120 };
+    const position = time => {
+      const ctx = createMockCanvasCtx();
+      paintStrike(ctx, arc, time, view);
+      const lines = ctx.ops.filter(([op]) => op === 'lineTo');
+      if (!lines.length) return 0;
+      assert.ok(ctx.ops.some(([op]) => op === 'setLineDash'));
+      return lines.at(-2)[1];
+    };
+    assert.equal(position(0), 0);
+    assert.ok(position(.08) > 0 && position(.08) < position(.38));
+    const extended = position(.54);
+    assert.ok(extended > 286 && extended <= 320);
+    if (style.endsWith('hook')) assert.ok(position(.81) < extended * .7);
+    assert.equal(position(1), 0);
+  }
+});
+
+test('return paths travel continuously across the old half-second seam and never point to a hidden owner', t => {
+  mockCanvas(t);
+  const z = { team: 0, kind: 'recall', x: 900, y: 420, life: .4, maxLife: .7 };
+  const owner = { team: 0, x: 1060, y: 420, ownSkill: 'quill' };
+  const marks = (time, visible = [owner]) => {
+    const ctx = createMockCanvasCtx();
+    drawFieldWarnings(ctx, [z], { world: { zones: [z], obstacles: [], structures: [] },
+      time, inView: () => true, visible, team: 1 });
+    return ctx.ops.filter(op => op[0] === 'moveTo');
+  };
+  const before = marks(.4999), after = marks(.5001);
+  assert.equal(before.length, after.length);
+  assert.ok(before.length > marks(.5, []).length);
+  assert.ok(Math.abs(before[0][1] - after[0][1]) < .1);
+});
+
+test('precision guides use broken ink up to the clipped endpoint and short contact marks stay solid', () => {
+  for (const d of [16, 595]) {
+    const c = createMockCanvasCtx();
+    guideStroke(c, 25, 19, 25 + d, 19, '#665599', 5, .91);
+    assert.equal(c.ops.some(([op, dash]) => op === 'setLineDash' && dash[1] > 0), d > 52);
+    assert.deepEqual(c.ops.find(([op]) => op === 'lineTo'), ['lineTo', 25 + d, 19]);
+  }
+});
+
+test('raising, mirroring and shortening a stroke reuse one texture per pigment', t => {
+  mockCanvas(t);
+  let tiles = 0;
+  globalThis.document.createElement = () => { tiles++; return { getContext: createMockCanvasCtx }; };
+  const c = createMockCanvasCtx();
+  for (let i = 0; i < 80; i++) brush(c, 10 + i, 15, i + 1, i % 2 ? 24 : -13, '#de1163', .9);
+  assert.equal(tiles, 1);
+  assert.equal(c.ops.filter(([op]) => op === 'drawImage').length, 80);
 });

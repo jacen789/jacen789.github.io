@@ -1,5 +1,6 @@
 import { HERO_KITS } from '../core/skill-data.js';
-import { dangerEdge, disk, enemyColor, exposedArcs, polygon, stand } from './space.js';
+import { ease, fleck } from './pigment.js';
+import { dangerEdge, disk, enemyColor, exposedArcs, halo, polygon, stand } from './space.js';
 
 // Root and fang move independently. The neck uncoils between them
 // even when the next head takes a shorter path behind a ridge.
@@ -18,22 +19,45 @@ export function serpent(ctx, x, y, side, scale, reach, quiet, lift = 1) {
   ctx.fillStyle = '#29865f';
   ctx.fill();
   ctx.strokeStyle = '#123e33';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
   ctx.stroke();
   if (!quiet) {
     ctx.beginPath();
     ctx.moveTo(-32, 5);
     ctx.bezierCurveTo(29, -11 * lift, -41, -40 * lift, u, v - 4);
-    ctx.lineWidth = 3.4;
-    ctx.strokeStyle = '#a6da69';
-    ctx.stroke();
+    ctx.bezierCurveTo(-35, -35 * lift, 32, -6 * lift, -32, 5);
+    ctx.fillStyle = '#a6da69';
+    ctx.fill();
+    fleck(ctx, -11, -13 * lift, -2, 4, 1.2, '#153c36');
+    halo(ctx, u, v, 31, 22, '#bfe377', .48);
   }
   ctx.translate(u, v);
   ctx.rotate(.43 * reach - .15 * lift);
-  polygon(ctx, [-9, 4, 7, 11, 18, 14, 10, 17, -13, 8], '#22453a');
-  polygon(ctx, [-18, -5, 4, -12, 18, -3, 25, 7, 9, 6, -11, 9, -3, 2],
-    '#75c856', '#c7ff9f', 2.5);
-  polygon(ctx, [8, 6, 19, 6, 14, 16, 7, 24, 10, 14], '#fff7c1', '#584b24', 1.4);
+  const gape = 5 + 12 * Math.sin(Math.PI * reach);
+  ctx.beginPath();
+  ctx.moveTo(-12, 2);
+  ctx.quadraticCurveTo(-4, 9 + gape, 20, 8 + gape);
+  ctx.quadraticCurveTo(6, 19 + gape, -12, 9);
+  ctx.fillStyle = '#22453a';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-19, -6);
+  ctx.bezierCurveTo(-7, -7, 4, -19, 15, -6);
+  ctx.quadraticCurveTo(26, 3, 24, 7);
+  ctx.quadraticCurveTo(12, 4, -11, 9);
+  ctx.quadraticCurveTo(-3, 0, -19, -6);
+  ctx.fillStyle = '#75c856';
+  ctx.fill();
+  ctx.strokeStyle = '#c7ff9f';
+  ctx.lineWidth = 1.85;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(8, 6);
+  ctx.lineTo(18, 6);
+  ctx.quadraticCurveTo(17, 19, 6, 24);
+  ctx.quadraticCurveTo(12, 13, 8, 6);
+  ctx.fillStyle = '#fff7c1';
+  ctx.fill();
   if (!quiet) {
     polygon(ctx, [-1, -7, 12, -3, 5, 2], '#173930');
     disk(ctx, 5, -3, 1.95, '#ffff9b');
@@ -61,14 +85,14 @@ export function fangs(ctx, z, hostile, view, jaws) {
     }
   }
   const side = Math.sin(Math.round(z.x) * .017 + Math.round(z.y) * .023) < 0 ? 1 : -1;
-  const rise = Math.min(1, t * 2.1);
+  const rise = ease(t * 1.68);
   const lunge = view.reduced ? (open ? 0 : 1) : Math.max(0, (t - .51) / .49) ** 2;
   const strength = open ? .63 + .37 * rise : z.life / z.maxLife;
   ctx.globalAlpha *= strength;
   ctx.save();
   ctx.scale(side, 1);
-  polygon(ctx, [-61, 9, -22, -5, 36, 4, -17, 10], '#1028208c');
-  polygon(ctx, [-56, 3, -25, -10, -4, -4, -32, -2], '#338454', '#b7e876', 2);
+  halo(ctx, -21, 2, 54, 23, '#174333', .72);
+  fleck(ctx, -22, 2, 39, -6, .32, '#77ca66');
   if (open) polygon(ctx, [-9, 9, 1, 1, 14, 9, 1, 6],
     hostile ? '#ffe0a7' : '#edff9d', hostile ? enemyColor(view, '#aa392f') : '#385131', 2.2);
   ctx.restore();

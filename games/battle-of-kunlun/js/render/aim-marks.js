@@ -1,7 +1,28 @@
 import { GROUND_SCALE, viewSign } from '../core/valley.js';
-import { enemyColor, INK, SELF, TAU, beam, disk, exposedArcs, gem, markEdge, polygon, warnGround } from './space.js';
+import { enemyColor, INK, SELF, TAU, disk, exposedArcs, gem, markEdge, polygon, warnGround } from './space.js';
 
-export function arrow(ctx, start, end, color, width = 7, dryReach = null) {
+// Long guides breathe between marks. Only small contact ticks are
+// solid. Keep the clipped endpoint and dash spacing independent of zoom.
+const DASH = [17, 15];
+export function guideStroke(ctx, x1, y1, x2, y2, color, width, opacity, dash = DASH) {
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  const d = Math.hypot(x2 - x1, y2 - y1);
+  if (d > 52) ctx.setLineDash(dash);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = '#102236ba';
+  ctx.lineWidth = width + 3;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function arrow(ctx, start, end, color, width = 7, dryReach = null, dash = DASH) {
   const dx = end.x - start.x, dy = end.y - start.y;
   const d = Math.hypot(dx, dy);
   if (d < 10) return;
@@ -11,13 +32,12 @@ export function arrow(ctx, start, end, color, width = 7, dryReach = null) {
   const extra = dryReach != null;
   const tip = Math.min(d * .6, 20, extra ? Math.max(8, d - dryReach) : Infinity);
   const tail = Math.min(26, d * .29);
-  beam(ctx, tail, 0, d - tip * .5, 0, INK, width + 3, .8);
-  beam(ctx, tail, 0, d - tip * .5, 0, color, width, 1);
+  const weight = Math.min(6, width * .76);
   if (extra) {
-    beam(ctx, tail, 0, dryReach, 0, SELF, width, 1);
-    beam(ctx, dryReach, -9, dryReach, 9, INK, 6, 1);
-    beam(ctx, dryReach, -8, dryReach, 8, SELF, 3, 1);
+    guideStroke(ctx, tail, 0, dryReach, 0, SELF, weight, 1);
+    guideStroke(ctx, dryReach, -9, dryReach, 9, SELF, 3, 1);
   }
+  guideStroke(ctx, extra ? dryReach : tail, 0, d - tip * .5, 0, color, weight, 1, dash);
   polygon(ctx, [d - tip, -.56 * tip, d, 0, d - tip, .56 * tip, d - tip * .74, 0], color, INK, 1.8);
   ctx.restore();
 }
