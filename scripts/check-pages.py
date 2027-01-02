@@ -3123,6 +3123,48 @@ def check_tour(browser, base):
         assert not page.evaluate(anchor + '.moveThrottle')
         assert page.evaluate('[{0}.x, {0}.y]'.format(anchor)) == point
 
+        # Two real touch crossings on opposite banks. Only the sky is held.
+        # Returning to the pier must neither clear the first dam nor cast for us.
+        page.goto(base + GAME + '?roam=精卫&site=bend&weather=ebb')
+        page.wait_for_function(APP + '?.world?.practice?.roam?.bank && ' + APP + '.world.practice.roam.hold')
+        for mask in (2, 3):
+            press(page, '#btn-skill-1', True)
+            advance_practice(page, 'app.world.getLocalMech().lastRiverStone && app.world.getLocalMech().skillCooldowns[0] <= 0')
+            press(page, '#btn-skill-1', True)
+            advance_practice(page, 'app.world.zones.some(z => z.artId === "sandbar" && z.life > 0)')
+            press(page, '#btn-phase', True)
+            advance_practice(page, f'app.world.dryBanks === {mask}')
+            expected = '归位' if mask == 2 else '合龙'
+            page.wait_for_function("s => document.querySelector('#practice-help').textContent.includes(s)", arg=expected)
+            assert page.locator('#practice-help').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+            if mask == 2:
+                press(page, '#practice-reset', True)
+                assert page.evaluate(APP + '.world.dryBanks === 2 && ' + APP + '.world.practice.roam.bank.target.x < 1800')
+
+        # The old channel is still playable after the second drag. An
+        # ordinary touch release has an independent front in each direction.
+        page.goto(base + GAME + '?roam=应龙&site=ford&weather=storm')
+        page.wait_for_function(APP + '?.world?.practice?.roam?.hold')
+        session = page.context.new_cdp_session(page)
+        try:
+            for dx, dy in ((-44, -5), (0, -46)):
+                box = visible_box(page, '#btn-skill-1')
+                x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+                session.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[dict(x=x, y=y)]))
+                session.send('Input.dispatchTouchEvent', dict(type='touchMove', touchPoints=[dict(x=x+dx, y=y+dy)]))
+                page.wait_for_function(APP + '.renderer._skillAim?.manual')
+                session.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
+                if dx:
+                    advance_practice(page, 'app.world.streams.length && app.world.getLocalMech().skillCooldowns[0] <= 0')
+        finally:
+            session.detach()
+        advance_practice(page, 'app.world.streams.length === 2 && app.world.streams[1].remaining <= 0')
+        assert page.evaluate("""() => {
+          const [a,b] = window.__BATTLE_OF_KUNLUN__.world.streams;
+          return a.life > 0 && a.life < b.life && a.dx < -.8 && b.dy < -.8;
+        }""")
+        assert '两道水' in page.locator('#practice-help').inner_text()
+
         # One un-aimed cast on the natural shore. The renderer gets the
         # hot footprint and two independent screens without a UI overlay.
         page.goto(base + GAME + '?roam=毕方')

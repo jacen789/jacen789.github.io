@@ -97,7 +97,7 @@ export function drawStreams(ctx, streams, view) {
     ctx.save();
     ctx.translate(x1, y1);
     ctx.rotate(Math.atan2(dy, dx));
-    ctx.globalAlpha *= .42 + .58 * fade(s.life * 2);
+    ctx.globalAlpha *= .56 + .44 * fade(s.life * .63);
     riverWash(ctx, length, r);
     ctx.beginPath();
     ctx.arc(0, 0, r, Math.PI / 2, 1.5 * Math.PI);

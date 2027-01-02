@@ -236,7 +236,7 @@ export function drawWildRange(ctx, camp, view) {
 }
 
 // The four guard and ranged rows occupy slots 2 through 5.
-const shoalLabels = { cruise: '巡游', seek: '逐食', feed: '觅食', return: '回游' };
+const shoalLabels = { stranded: '搁浅', cruise: '巡游', seek: '逐食', feed: '觅食', return: '回游' };
 const wildFrames = { blue_buff: 0, red_buff: 1, fledgling: 8, young_ape: 9, flood_ape: 6, earth_boar: 7, heluo: 10 };
 
 export function drawWildShadow(ctx, camp, view) {

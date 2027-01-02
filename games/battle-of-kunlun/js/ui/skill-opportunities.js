@@ -1,8 +1,10 @@
 import { HEAD_R, SKILL_CONFIG } from '../core/constants.js';
-import { isRaining } from '../core/river-weather.js';
+import { rainAt } from '../core/water-surface.js';
 import { glideSource, predictKnockback, isOnWater, zoneContains } from '../core/valley.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { MOUNTAIN_PASSES, blocksRepair } from '../core/mountain-passes.js';
+import { gapAt } from '../core/riverbed.js';
+import { riverReach } from '../core/river-current.js';
 import { dryReeds } from '../core/reeds.js';
 import { artContacts, planArt } from '../core/art-targets.js';
 import { canFlyOverWall, canReflectShot, fireSteps, getSkillAimSpec, isMechIntangible, planCast, salvoTarget } from '../core/skill-targeting.js';
@@ -122,6 +124,22 @@ export function skyCue(world, local, skill) {
     (world.openPasses & pass.bit) && Math.hypot(pass.x - local.x, pass.y - local.y) <= skill.range &&
     world.hasSight?.(local.team, pass) && !world.mechs.some(m => !m.dead &&
       !hiddenFrom(world, m, local.team) && blocksRepair(pass, m)))) return '补山';
+  if (skill.id === 'stone_q') {
+    const gap = gapAt(world, local, local.team, skill.range);
+    if (gap) return gap.artId === 'notch' ? '补梁' : '补堤';
+  }
+  if (skill.id === 'stone' && world.zones?.length) {
+    for (const bar of world.zones) {
+      if (bar.artId !== 'sandbar' || !inside(local, bar, skill.range) ||
+          world.hasSight?.(local.team, bar) === false) continue;
+      const aim = Math.atan2(bar.y - local.y, bar.x - local.x);
+      const crossing = planArt(world, local, skill.slot, aim, true).crossing;
+      if (!crossing) continue;
+      const middle = crossing.stones[1];
+      const reach = riverReach(middle.x, middle.y);
+      return reach && (world.dryBanks | reach) === 3 ? '合龙' : reach ? '筑堤' : '架桥';
+    }
+  }
   if (skill.id === 'stone_e' && world.zones?.some(z => z.kind === 'bank')) {
     const { target, end } = planArt(world, local, skill.slot, null, true);
     if (target && target.life > skill.dashDur && zoneContains(target, end)) return '石盾';
@@ -134,8 +152,9 @@ export function skyCue(world, local, skill) {
     const source = glideSource(world, local);
     return source === 'night' ? '夜飞' : source === 'water' ? '借水' : '';
   }
-  if (skill.id === 'frost_q' && isRaining(world.weather, local)) return '蓄水';
-  if (skill.id === 'pulse_e' && !local.landing && isRaining(world.weather, local) && !(local.skillCooldowns?.[0] > 0)) return '借雨';
+  if (skill.id === 'frost_q' && rainAt(world, local, local.team)) return '蓄水';
+  if (skill.id === 'flood_e' && rainAt(world, planArt(world, local, 1, null, true).points[0] ?? local, local.team)) return '蓄水';
+  if (skill.id === 'pulse_e' && !local.landing && rainAt(world, local, local.team) && !(local.skillCooldowns?.[0] > 0)) return '借雨';
   if (skill.id === 'pulse_q' && local.landing?.skill.id === 'pulse_e' && !local.landing.charged) return '接鼓';
   if (skill.id === 'frost_e' || skill.id === 'ghost_e' ||
       (skill.id === 'decoy_e' && world.decoys?.length)) return closePlay(world, local, skill);

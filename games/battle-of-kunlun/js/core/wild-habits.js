@@ -1,4 +1,5 @@
-import { hasWaterPath } from './valley.js';
+import { exposedReach } from './river-current.js';
+import { hasWaterPath, isOnWater } from './valley.js';
 import { GULLY, POOL, isNight, isRaining, rainfall } from './river-weather.js';
 import { ARENA_BUSHES, ARENA_WILDLIFE, WORLD_H, WORLD_W } from './constants.js';
 
@@ -70,6 +71,7 @@ export function feedingChannel(camp) {
 export function shoalActivity(world, camp) {
   if (camp.alive === false || camp.strike || camp.aggroTargetId != null || camp.alert || camp.chasing ||
       camp.obscured || camp.pushTime > 0) return null;
+  if (exposedReach(world?.dryBanks, camp.x, camp.y) && !isOnWater(world, camp)) return 'stranded';
   if (camp.returning || camp.combatDelay > 0) return 'return';
   const channel = world?.weather?.foraging > 0 && feedingChannel(camp);
   if (!channel || !hasWaterPath(world, camp, channel.pool)) return 'cruise';

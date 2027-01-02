@@ -1,4 +1,4 @@
-import { isRaining } from '../core/river-weather.js';
+import { waterLoss } from '../core/water-surface.js';
 import { advanceThunder, landThunder } from './thunder.js';
 import { pointToSegmentDistSq } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
@@ -45,11 +45,25 @@ export function openStream(world, caster, skill, angle) {
   const range = Math.round(skill.range * getMechTier(caster).scale);
   const end = currentEnd(world, caster, angle, range);
   const { x, y, team } = caster;
-  // Only practice can refresh the skill before the old course dries up.
-  world.streams = world.streams.filter(s => s.owner !== caster.id);
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  // While the first wake still holds rain, a second cast can branch off.
+  // Recutting the same channel renews it without adding a second front.
+  let first = -1, count = 0;
+  for (let i = 0; i < world.streams.length; i++) {
+    const s = world.streams[i];
+    if (s.owner !== caster.id) continue;
+    if (Math.hypot(x - s.x1, y - s.y1) <= skill.radius * .5 && s.dx * dx + s.dy * dy > .995) {
+      world.streams.splice(i, 1);
+      count = 0;
+      break;
+    }
+    if (first < 0) first = i;
+    count++;
+  }
+  if (count >= 2) world.streams.splice(first, 1);
   world.streams.push({
     origin: { x, y },
-    x1: x, y1: y, x2: x, y2: y, dx: Math.cos(angle), dy: Math.sin(angle),
+    x1: x, y1: y, x2: x, y2: y, dx, dy,
     skill, owner: caster.id, team, radius: skill.radius, life: skill.duration,
     remaining: end.dist, hits: new Set(),
   });
@@ -70,9 +84,9 @@ export function stepGroundSkills(world, dt) {
   for (let i = world.streams.length - 1; i >= 0; i--) {
     const stream = world.streams[i];
     const { skill, x2, y2 } = stream;
-    // A channel collects rain while it is open. This can at most
-    // double its lifetime, never the speed or the damage of its head.
-    stream.life -= isRaining(world.weather, stream.origin) ? dt * .5 : dt;
+    // A placed training channel can have no caster or attack origin.
+    const source = stream.origin ??= { x: stream.x1, y: stream.y1 };
+    stream.life -= waterLoss(world, source, dt);
     if (stream.life <= 1e-8) {
       world.streams.splice(i, 1);
     } else if (stream.remaining > 0) {

@@ -266,7 +266,7 @@ export function encodeStateBin(m, opts = {}) {
     writeBodyPts(b, deltaI8);
   };
 
-  const hasMoba = !!w.cues?.length || !!w.leaves?.length || !!w.openPasses || (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
+  const hasMoba = !!w.cues?.length || !!w.leaves?.length || !!w.openPasses || !!w.dryBanks || (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
   const areas = w.areas || [];
   const nuP = Array.isArray(w.nuP) && w.nuP.length >= 2 ? w.nuP : null;
   const owner = meta.paused && Number.isInteger(meta.pausedBy);
@@ -427,7 +427,8 @@ export function encodeStateBin(m, opts = {}) {
   if (hasMoba) {
     const stH = Array.isArray(w.stH) ? w.stH.slice(0, BUILDINGS) : [];
     u8(w.openPasses ?? 0);
-    u8(stH.length);
+    // The upper two bits report the exposed bed, never the builder.
+    u8(stH.length | ((w.dryBanks ?? 0) << 6));
     for (let i = 0; i < stH.length; i++) u16(clamp(stH[i] || 0, 0, 65535));
     const nu = Array.isArray(w.nu) ? w.nu : [];
     const nuCount = Math.min(ARENA_WILDLIFE.length, Math.floor(nu.length / 4));

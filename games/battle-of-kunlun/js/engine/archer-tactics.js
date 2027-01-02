@@ -1,5 +1,7 @@
 import { artContacts, artLine, planArt } from '../core/art-targets.js';
 import { inTowerRing } from '../core/lanes.js';
+import { gapAt, nearbyStone } from '../core/riverbed.js';
+import { riverUnderfoot } from '../core/water-surface.js';
 import { isOnWater } from '../core/valley.js';
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -36,6 +38,42 @@ function stoneFlight(world, me, threats, foe, e, retreat) {
   }
 }
 
+// A sandbar is useful when a real crossing will also hit this fight.
+// Recheck at release: a broken or hidden anchor cannot steer the windup.
+export function crossingAim(world, me, foe, skill) {
+  if (!foe || foe.intangible) return null;
+  for (const z of world.zones || []) {
+    if (z.artId !== 'sandbar' || z.life <= skill.duration + skill.windup + skill.step * 2 ||
+        gap(me, z) > skill.range || world.hasSight?.(me.team, z) === false) continue;
+    const aim = bearing(me, z);
+    const line = planArt(world, me, 2, aim, true);
+    if (line.crossing && line.points.some(p => gap(foe, p) < skill.radius - 10)) return aim;
+  }
+  return null;
+}
+
+// On a safe hit, nudge the stone within its own radius to patch a gap,
+// complete a bar or cover another wet opponent. Never target an unseen
+// bank, or give up a finishing hit for a speculative crossing.
+function shoreAim(world, me, foe, threats, q, target) {
+  if (target !== foe || !foe || foe.hpPct < .27) return;
+  const seam = gapAt(world, foe, me.team, q.radius - 22);
+  const prior = nearbyStone(me, foe, q.radius - 26);
+  let spot = seam;
+  if (!spot && prior && riverUnderfoot(world, prior) &&
+      world.hasSight?.(me.team, prior) !== false) spot = prior;
+  if (!spot && !isOnWater(world, foe, null, me.team)) {
+    for (const other of threats.enemies || []) {
+      if (other === foe || other.intangible || gap(other, foe) > q.radius * 1.46 ||
+          !isOnWater(world, other, null, me.team)) continue;
+      spot = { x: (other.x + foe.x) * .5, y: (other.y + foe.y) * .5 };
+      break;
+    }
+  }
+  if (!spot || gap(me, spot) > q.range) return;
+  return { slot: 0, aim: bearing(me, spot), distance: gap(me, spot) };
+}
+
 // Only give away a hit to lay a retreat when there is room to land.
 // The next decision can still change if the bank washes away.
 export function stonePlay(world, me, threats, options) {
@@ -60,10 +98,14 @@ export function stonePlay(world, me, threats, options) {
       if (gap(foe, end) > d + 48 && safe(world, me, threats, foe, end)) return { slot: 1, aim: away };
     }
   }
-  if (canF && canQ && !wall && target === foe && d < f.range && d > 230 && isOnWater(world, foe)) {
+  if (canF && !wall && target === foe && d <= f.range) {
+    const crossing = crossingAim(world, me, foe, f);
+    if (crossing != null) return { slot: 2, aim: crossing };
+  }
+  if (canF && canQ && !wall && target === foe && d < f.range && d > 230 && isOnWater(world, foe, null, me.team)) {
     return { slot: 2, aim: angle };
   }
-  if (canQ && range <= q.range) return { slot: 0, aim: angle };
+  if (canQ && range <= q.range) return shoreAim(world, me, foe, threats, q, target) ?? { slot: 0, aim: angle };
   if (canF && d <= f.range && !wall) return { slot: 2, aim: angle };
 }
 

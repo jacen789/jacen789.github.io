@@ -1,5 +1,5 @@
 import { riverUnderfoot, teamPoint, zoneContains } from './valley.js';
-import { MATCH_DAY_SECONDS, WORLD_H, WORLD_W, riverBend, riverWidth } from './config.js';
+import { MATCH_DAY_SECONDS, WORLD_H, WORLD_W, riverBend, riverPoint, riverWidth } from './config.js';
 import { aboveWater, fordJoint, hasNotch } from './stone-ford.js';
 import { LANDMARKS } from './landmarks.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
@@ -43,6 +43,15 @@ export function gapAt(world, location, viewer, reach = 56) {
   return nearest;
 }
 
+// A bird can alternate between two sites. Only its own most recent
+// offerings are remembered. No active area or client marker is created.
+export function nearbyStone(bird, point, range) {
+  const a = bird.lastRiverStone, b = bird.otherRiverStone;
+  const da = a ? Math.hypot(point.x - a.x, point.y - a.y) : Infinity;
+  const db = b ? Math.hypot(point.x - b.x, point.y - b.y) : Infinity;
+  return Math.min(da, db) < range ? (da <= db ? a : b) : null;
+}
+
 // Prefer the dry footprint when a fresh source runs into a bank.
 export function bedUnderfoot(world, pilot) {
   let wet = null;
@@ -54,12 +63,24 @@ export function bedUnderfoot(world, pilot) {
   return wet;
 }
 
+// Two safe, mirrored trial landings. A visit only positions the player.
+// Construction uses exactly the same skills, ranges and tides as a match.
+export function trialBank(sign) {
+  const u = sign * 640;
+  const approach = riverPoint(u, -sign * (riverWidth(u) + 20));
+  approach.target = riverPoint(u);
+  approach.bearing = sign === 1 ? Math.PI * .75 : -Math.PI * .25;
+  return approach;
+}
+
 // Give touch and keyboard players a first crossing without making a
 // nearby undisturbed animal their default target. Only at the atlas pier.
 export function atPier(world, me) {
-  if (world.practice?.roam?.site !== 'ford') return false;
+  const trip = world.practice?.roam;
+  if (trip?.site !== 'ford' && !trip?.bank) return false;
+  const pier = trip.bank || LANDMARKS.ford;
   const here = teamPoint(me.x, me.y, me.team);
-  return Math.hypot(here.x - LANDMARKS.ford.x, here.y - LANDMARKS.ford.y) < 24;
+  return Math.hypot(here.x - pier.x, here.y - pier.y) < 24;
 }
 
 export function pierTarget(world, me, sk) {
@@ -77,8 +98,10 @@ export function pierTarget(world, me, sk) {
   if (sk.id !== 'stone' && sk.id !== 'stone_q') return null;
   const close = p => p && Math.hypot(me.x - p.x, me.y - p.y) <= sk.range;
   if (sk.id === 'stone') return world.zones.find(z => z.artId === 'sandbar' && close(z)) || null;
-  const mark = me.lastRiverStone;
-  if (close(mark) && riverUnderfoot(world, mark)) return mark;
+  const mark = nearbyStone(me, me, sk.range);
+  if (mark && riverUnderfoot(world, mark)) return mark;
+  const pier = world.practice.roam.bank;
+  if (pier) return teamPoint(pier.target.x, pier.target.y, me.team);
   const { x, y } = LANDMARKS.ford;
   return teamPoint(x + 180, y, me.team);
 }

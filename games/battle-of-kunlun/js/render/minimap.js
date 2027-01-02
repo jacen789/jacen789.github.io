@@ -1,3 +1,4 @@
+import { FORD_LIP } from '../core/river-current.js';
 import { drawCurrents } from './river-current.js';
 import { MOUNTAIN_PASSES, acrossPass } from '../core/mountain-passes.js';
 import { STUBBLE, THICKET, leafCover, stubbleAt } from '../core/reeds.js';
@@ -148,6 +149,17 @@ function paintMinimap(ctx, world, myTeam, mmW, detail, highContrast) {
   for (const p of RIVER_BANKS) ctx.lineTo(p.x * sx, p.y * sy);
   ctx.fill();
 
+  if (world.dryBanks) {
+    ctx.save();
+    ctx.clip();
+    ctx.translate(mmW / 2, mmH / 2);
+    ctx.rotate(Math.PI / 4);
+    const lip = world.dryBanks === 3 ? 0 : FORD_LIP * sx;
+    ctx.fillStyle = '#c7ad7f';
+    if (world.dryBanks & 1) ctx.fillRect(-mmW, -mmH, mmW - lip, mmH * 2);
+    if (world.dryBanks & 2) ctx.fillRect(lip, -mmH, mmW, mmH * 2);
+    ctx.restore();
+  }
   if (world.weather?.level > 0) {
     ctx.save();
     ctx.scale(sx, sy);

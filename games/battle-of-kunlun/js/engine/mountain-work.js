@@ -72,6 +72,6 @@ export function strikeRidge(world, pass) {
 export function mendRidge(world, stone) {
   const pass = seamAt(world, stone, true);
   if (!pass || occupied(world, pass) || !changePass(world, pass, false)) return false;
-  stone.caster.lastRiverStone = null;
+  stone.caster.lastRiverStone = stone.caster.otherRiverStone = null;
   return true;
 }

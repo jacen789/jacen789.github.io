@@ -116,7 +116,9 @@ test('only a combined drum landing in rain makes one shared pool, even across th
     assert.equal(isOnWater(w, pilot), false);
     stepBeastSkills(w, 1.1);
     assert.ok(isOnWater(w, pilot));
-    stepBeastSkills(w, RAIN_POOL.duration - 1.1);
+    assert.ok(pool.life > RAIN_POOL.duration - 1.2, 'the pool collected rain after the impact');
+    w.weather.rain = 0;
+    stepBeastSkills(w, pool.life);
     assert.equal(w.zones.length, 0);
     assert.equal(isOnWater(w, pilot), false);
   }
@@ -276,7 +278,7 @@ test('only falling rain sustains the dragon channel, including rain that begins 
     const rain = initial === 1 || initial === 2;
     advance(w, 2);
     const stream = w.streams[0];
-    assert.ok(Math.abs(stream.life - (rain ? 2.2 : 1.2)) < 1e-6);
+    assert.ok(Math.abs(stream.life - (rain ? 3.2 - 2 / 3 : 1.2)) < 1e-6);
     const tip = { x: stream.x2, y: stream.y2 };
     assert.ok(isOnWater(w, tip));
     const bank = wildFootprint('earth_boar', 'test', tip);
@@ -284,7 +286,7 @@ test('only falling rain sustains the dragon channel, including rain that begins 
     assert.ok(!isOnWater(w, tip));
     w.zones.pop();
     updateMatchWeather(w.weather, rain ? 92 : 28);
-    advance(w, rain ? 2 : 2.2);
+    advance(w, rain ? 2.4 : 3.5);
     assert.ok(isOnWater(w, tip));
     assert.equal(w.streams[0].remaining, 0);
     advance(w, .25);

@@ -228,7 +228,10 @@ export function wildMotion(camp, view) {
   const walking = s.walking && !view.reduced;
   let pose = big ? 0 : 4;
   const activity = fish ? shoalActivity(view.world, camp) : null;
-  if (activity === 'feed') {
+  if (activity === 'stranded') {
+    // A short tail flick on the bed, without a swimming cycle.
+    pose = !view.reduced && Math.sin(view.time * 3.6 + phase) > .96 ? 5 : 4;
+  } else if (activity === 'feed') {
     // Hold the head into the current while the ten tails tread water.
     // Use the bed's axis, so swaying a few pixels cannot flip the head.
     const { mouth, pool } = feedingChannel(camp);

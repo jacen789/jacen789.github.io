@@ -526,6 +526,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   }
 
   updatePasses(world, w.openPasses ?? 0, Boolean(previous));
+  world.dryBanks = w.dryBanks ?? 0;
   if (Array.isArray(w.stH) && w.stH.length > 0) {
     if (!Array.isArray(world.structures) || world.structures.length === 0) {
       initArenaStructures(world);

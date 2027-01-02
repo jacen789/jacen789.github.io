@@ -28,6 +28,7 @@ test('one hotter moment replaces the first including a wrapped lead and a bounde
     if (i === 136) {
       pilot.kills += 2;
       w.openPasses = 8;
+      w.dryBanks = 2;
       w.structures[0].hp = 995;
       w.shockwaves.push({ x: 2110, y: 2110, style: 'blaze', color: '#ffa541', radius: 90, maxRadius: 105, alpha: .76 });
     }
@@ -44,7 +45,7 @@ test('one hotter moment replaces the first including a wrapped lead and a bounde
   assert.ok(size > 0 && size < 190000, 'fixed storage including the rolling lead: ' + size);
   const scene = memoryScene(tape);
   w.mechs.length = 0;
-  w.openPasses = 0;
+  w.openPasses = w.dryBanks = 0;
   w.structures[0].hp = 0;
   scene.simTime = tape.times[50];
   projectMemory(scene, 0, false);
@@ -52,6 +53,7 @@ test('one hotter moment replaces the first including a wrapped lead and a bounde
   assert.equal(scene.shockwaves[0].color, '#ffa541');
   assert.equal(scene.shockwaves[0].style, 'blaze');
   assert.equal(scene.openPasses, 8);
+  assert.equal(scene.dryBanks, 2);
   assert.equal(scene.structures[0].hp, 995);
   assert.equal(scene.mechs.length, 2);
   const before = scene.simTime;
@@ -283,6 +285,41 @@ test('slow motion advances sampled strikes, retaining the sweep, wall rule and p
   assert.equal(scene.vfxArcs.length, 0);
   assert.equal(scene.slashArcs[0].style, undefined);
   assert.equal(scene.slashArcs[0].wallPierce, false);
+});
+
+test('two forks per side keep independent fronts and the observed ground tells in a fixed-size reel', () => {
+  const { w, pilot, tape, save } = pair();
+  const { x: x1, y: y1 } = pilot;
+  for (const team of [0, 1]) for (const dir of [0, 1]) {
+    w.streams.push({ x1, y1, x2: x1 + 58 * dir, y2: y1 + 58 * (1 - dir), team,
+      radius: 58, life: dir ? .72 : 3, remaining: 320 });
+  }
+  w.zones.push({ x: x1, y: y1, radius: 86, life: 122, maxLife: 128, delay: 0,
+    kind: 'bank', artId: 'causeway', team: -1 },
+  { x: x1 + 5, y: y1, radius: 176, life: 4, maxLife: 4, delay: .16,
+    kind: 'flood', artId: 'flood_e', team: 0 });
+  save(0);
+  w.streams.reverse();
+  for (const s of w.streams) {
+    if (s.x2 === x1) s.y2 += 70;
+    else s.x2 += 40;
+    s.life -= .04;
+  }
+  save(.1);
+  save(.2);
+  const scene = memoryScene(tape);
+  projectMemory(scene, .05, true);
+  assert.equal(scene.streams.length, 4);
+  for (const side of [0, 1]) {
+    const channels = scene.streams.filter(s => s.team === side);
+    assert.equal(channels.length, 2);
+    assert.ok(channels.every(s => s.radius === 58));
+    assert.ok(channels.some(s => s.x2 === x1 && Math.abs(s.y2 - y1 - 93) < .01));
+    assert.ok(channels.some(s => s.y2 === y1 && Math.abs(s.x2 - x1 - 78) < .01));
+  }
+  const [pool, bank] = scene.zones;
+  assert.deepEqual([pool.kind, pool.team, pool.radius, pool.delay], ['flood', 0, 176, .16]);
+  assert.deepEqual([bank.kind, bank.team, bank.radius, bank.maxLife], ['bank', -1, 86, 128]);
 });
 
 test('replay preserves the observed dive, current, minion and thrown stone in the fixed-size reel', () => {

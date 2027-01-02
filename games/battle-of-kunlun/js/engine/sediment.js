@@ -1,12 +1,32 @@
 import { RIVERBED, gapAt, jointAt } from '../core/riverbed.js';
-import { isRaining } from '../core/river-weather.js';
+import { riverReach } from '../core/river-current.js';
+import { rainAt } from '../core/water-surface.js';
 import { isOnWater, zoneContains } from '../core/valley.js';
 import { lineBlockedByWalls } from '../core/math.js';
+
+// Only evaluate the headwater mask on construction, repair or erosion.
+// The three stones share a host-only span. Three unrelated stones (or
+// two damaged, overlapping dams) can never seal a reach together.
+export function surveyDams(world) {
+  let dams = 0;
+  for (const z of world.zones) {
+    if (z.span) z.span.intact = 0;
+  }
+  for (const z of world.zones) {
+    if (z.span && z.life > 0 && z.artId === 'causeway' && ++z.span.intact === 3) dams |= z.span.reach;
+  }
+  world.dams = dams;
+  followTide(world);
+}
+
+export function followTide(world) {
+  world.dryBanks = world.weather?.level > .2 ? 0 : world.dams;
+}
 
 // Sample the old bank while the new spell is still winding up. The
 // incoming marsh cannot supply itself. A spring across a ridge is cut off.
 function fedByWater(world, zone) {
-  if (isRaining(world.weather, zone) || isOnWater(world, zone)) return true;
+  if (rainAt(world, zone) || isOnWater(world, zone)) return true;
   const r = RIVERBED.backwater.radius;
   for (let i = 0; i < 8; i++) {
     const angle = Math.PI / 4 * i;
@@ -32,10 +52,11 @@ export function mendRiverbed(world, stone) {
   if (gap.artId === 'breach') {
     if (!trip && eroded(world, gap)) return false;
     changeSection(gap, 'causeway');
+    surveyDams(world);
   } else {
     gap.life = 0;
   }
-  stone.caster.lastRiverStone = null;
+  stone.caster.lastRiverStone = stone.caster.otherRiverStone = null;
   return true;
 }
 
@@ -47,6 +68,7 @@ export function breakFooting(world, foot) {
   if (!centre) return false;
   if (centre.artId === 'causeway') {
     changeSection(centre, 'breach');
+    surveyDams(world);
     return true;
   }
   const cut = RIVERBED.notch;
@@ -67,7 +89,11 @@ const washes = {
 export function touchRiverbed(world, zone) {
   const id = zone.artId;
   if (id === 'venom_q' && fedByWater(world, zone)) zone.trace = 'backwater';
-  if (id === 'drought' && isOnWater(world, zone)) zone.trace = 'parched';
+  if (id === 'drought') {
+    const old = world.zones.find(z => z.artId === 'parched' && zoneContains(z, zone) &&
+      z.maker === zone.caster.id + '/' + zone.caster.heroIdx);
+    if (isOnWater(world, zone, old)) zone.trace = 'parched';
+  }
   return washes[id];
 }
 
@@ -80,6 +106,7 @@ export function washAway(world, zone, types) {
       changed = true;
     }
   }
+  if (changed && world.dams) surveyDams(world);
   return changed;
 }
 
@@ -89,27 +116,46 @@ export function settleRiverbed(world, zone) {
       eroded(world, crossing.anchor))) return false;
   const id = crossing ? 'causeway' : zone.twig ? 'sandbar' : zone.trace;
   const shape = RIVERBED[id];
-  if (!shape || (id === 'parched' && isRaining(world.weather, zone))) return false;
+  if (!shape || (id === 'parched' && rainAt(world, zone))) return false;
   if (id === 'backwater' && world.zones.some(z =>
     (z.kind === 'dry' || z.kind === 'bank') && zoneContains(z, zone))) return false;
   const maker = zone.caster.id + '/' + zone.caster.heroIdx;
-  // Retire in place. The host is visiting the same array in reverse.
-  for (const prior of world.zones) {
-    if (RIVERBED[prior.artId] && prior.maker === maker) prior.life = 0;
+  // One complete crossing per reach per builder. An unfinished bar
+  // never evicts a bridge, even when its stone lands in another reach.
+  let span;
+  if (crossing) {
+    const middle = crossing.stones[1];
+    span = { reach: riverReach(middle.x, middle.y), intact: 0 };
+    for (const z of world.zones) {
+      if (z.maker === maker && z.span?.reach === span.reach) z.life = 0;
+    }
+    crossing.anchor.life = 0;
+  } else {
+    // Retire in place. The host is visiting the same array in reverse.
+    let count = 0, oldest;
+    for (const z of world.zones) {
+      if (z.maker !== maker || z.artId !== id || !(z.life > 0)) continue;
+      if (Math.hypot(zone.x - z.x, zone.y - z.y) <= shape.radius * .7) z.life = 0;
+      else { count++; oldest ??= z; }
+    }
+    if (count >= (id === 'sandbar' ? 2 : 3)) oldest.life = 0;
   }
-  if (crossing) crossing.anchor.life = 0;
   for (const { x, y } of crossing?.stones ?? [zone]) {
     world.zones.push({
       artId: id, kind: shape.field, radius: shape.radius, delay: 0,
       x, y, life: shape.duration, maxLife: shape.duration,
-      team: -1, maker, lowWater: !(world.weather?.level > .2),
+      team: -1, maker, span, lowWater: !(world.weather?.level > .2),
+      // The settling ground is still the same heat source. It cannot
+      // raise another screen after its original cloud has dispersed.
+      steamed: id === 'parched' && zone.steamed,
     });
   }
+  if (span) surveyDams(world);
   return true;
 }
 
 export function eroded(world, bed) {
-  if (bed.artId === 'parched') return isRaining(world.weather, bed);
+  if (bed.artId === 'parched') return rainAt(world, bed);
   if (bed.artId !== 'sandbar' && bed.artId !== 'causeway' && bed.artId !== 'breach') return false;
   const level = world.weather?.level ?? 0;
   if (level <= .2) bed.lowWater = true;

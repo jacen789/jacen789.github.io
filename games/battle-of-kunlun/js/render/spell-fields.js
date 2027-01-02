@@ -214,6 +214,40 @@ function shore(ctx, z, a, b, hostile, light, view) {
   }
 }
 
+// Rain leaves a quiet, shallow pool. Keep its two shores broken and
+// feathered. Highlights recede before the last water disappears.
+const springs = [];
+function spring(ctx, bend, r) {
+  const index = bend < -.35 ? 0 : bend > .35 ? 2 : 1;
+  let stamp = springs[index];
+  if (!stamp) {
+    springs[index] = stamp = document.createElement('canvas');
+    stamp.width = stamp.height = 308;
+    const g = stamp.getContext('2d');
+    g.translate(154, 154);
+    const tilt = index - 1;
+    const pool = g.createRadialGradient(0, 0, 22, 0, 0, 154);
+    pool.addColorStop(0, '#0b628ecd');
+    pool.addColorStop(.5, '#138eabb6');
+    pool.addColorStop(.8, '#47c3bd75');
+    pool.addColorStop(1, '#97e9d900');
+    g.fillStyle = pool;
+    g.fillRect(-154, -154, 308, 308);
+    halo(g, 21 * tilt, 33, 101, 68, '#0f526e', .78);
+    halo(g, -18 * tilt, -51, 105, 52, '#73ffeb', .69);
+    // Bent segments of reflected sky and wet gravel, not a circular rim.
+    for (let i = 0; i < 27; i++) {
+      const a = i * 2.4 + tilt;
+      const d = 99 + 31 * Math.cos(i * 4.36 + tilt);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d;
+      fleck(g, x, y, 12 + 13 * Math.cos(a), -1 + Math.sin(a) * 4, .22,
+        i % 4 ? '#b9fff67e' : '#2263748a');
+      fleck(g, x + 13, y + 6, 5, -.3, .4, '#d2fff4a1');
+    }
+  }
+  ctx.drawImage(stamp, -r, -r, 2 * r, 2 * r);
+}
+
 function paintTile(ctx, group, index, view) {
   const z = group[index];
   const { kind, radius: r } = z;
@@ -221,6 +255,23 @@ function paintTile(ctx, group, index, view) {
   const hostile = kind === 'marsh' && z.team !== view.team;
   ctx.save();
   ctx.translate(z.x, z.y);
+  const bend = Math.sin(z.x * .029 + z.y * .017);
+  if (z.artId === 'flood_e' || z.artId === 'pulse_e') {
+    const full = Math.min(1, z.life * .46);
+    ctx.globalAlpha *= .52 + .48 * full;
+    spring(ctx, bend, r);
+    ctx.globalAlpha *= .5 + .5 * full;
+    const time = view.reduced ? 0 : view.time;
+    ripples(ctx, r * .91, time, false, view.crowded, bend);
+    if (full > .65 && !view.crowded) {
+      const drift = 6 * Math.sin(2 * time + bend);
+      fleck(ctx, drift, -7, r * .2, -4, .18, '#cbfff3e0');
+      fleck(ctx, 5 - drift, 6, r * .12, -2, .12, '#96f8ffe3');
+    }
+    for (const [a, b] of exposedArcs(group, index)) shore(ctx, z, a, b, false, light, view);
+    ctx.restore();
+    return;
+  }
   ctx.globalAlpha = .6 + .4 * Math.min(1, z.life * 2);
   const grad = ctx.createRadialGradient(0, 0, r * .18, 0, 0, r);
   grad.addColorStop(0, base);
@@ -228,7 +279,6 @@ function paintTile(ctx, group, index, view) {
   grad.addColorStop(1, light + '00');
   // Keep a faint wash up to the exact boundary. Patches of deep colour
   // follow a broken shore inside it, so adjacent pools read as one inlet.
-  const bend = Math.sin(z.x * .029 + z.y * .017);
   ctx.save();
   ctx.globalAlpha *= .47;
   disk(ctx, 0, 0, r, grad);

@@ -89,7 +89,7 @@ export function lessonResult(demo) {
     if (banks.length) return '成滩 ' + banks.length + ' 处 · ' + hurt;
   }
   if (skill === 'frost' && subject === 'Q') {
-    const s = world.streams.find(s => s.owner === pilot.id);
+    const s = world.streams.findLast(s => s.owner === pilot.id);
     if (s) return '水道 ' + Math.round(Math.hypot(s.x2 - s.x1, s.y2 - s.y1)) + ' 步 · ' + hurt;
   }
   if ((skill === 'flood' || skill === 'hunt') && subject === 'Q' && hp > 0) return '回血 ' + hp + ' · ' + hurt;

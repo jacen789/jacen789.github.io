@@ -3,6 +3,8 @@ import { stepNeutrals } from './neutrals.js';
 import { HERO_ROSTER, MATCH_DAY_SECONDS, TEAM_BLUE } from '../core/constants.js';
 import { acrossPass, MOUNTAIN_PASSES } from '../core/mountain-passes.js';
 import { LANDMARKS } from '../core/landmarks.js';
+import { trialBank } from '../core/riverbed.js';
+import { followTide } from './sediment.js';
 import { FORD } from '../core/stone-ford.js';
 import { teamPoint } from '../core/valley.js';
 import { WEATHER_PERIOD, updateMatchWeather } from '../core/river-weather.js';
@@ -50,6 +52,7 @@ export function stepRoamSky(world, dt) {
   const visit = world.practice.roam;
   if (!visit.hold) visit.hour = (visit.hour + dt) % WEATHER_PERIOD;
   updateMatchWeather(world.weather, visit.hour);
+  if (world.dams) followTide(world);
 }
 
 // Skip the sky, never the simulation. A burning feather keeps the same
@@ -97,7 +100,13 @@ export function turnSky(world) {
 export function visitSite(world, key) {
   if (!world.practice?.roam || !Object.hasOwn(LANDMARKS, key)) return false;
   const pilot = world.getLocalMech();
-  const { x, y, bearing } = entrance(key, pilot.heroIdx);
+  const trip = world.practice.roam;
+  trip.bank = null;
+  if (key === 'bend' && pilot.ownSkill === 'stone') {
+    const near = pilot.team === TEAM_BLUE ? 2 : 1;
+    trip.bank = trialBank(world.dams === near ? -1 : 1);
+  }
+  const { x, y, bearing } = trip.bank || entrance(key, pilot.heroIdx);
   const point = teamPoint(x, y, pilot.team);
   point.angle = bearing + (pilot.team === TEAM_BLUE ? 0 : Math.PI);
   restoreAt(world, pilot, point);

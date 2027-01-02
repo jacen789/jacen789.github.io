@@ -2,6 +2,7 @@ import { recordNote } from '../core/battle-log.js';
 import { walkingStride } from '../core/water-surface.js';
 import { awaken } from './impulse.js';
 import { publishField, leaveCue } from '../core/field-events.js';
+import { exposedReach } from '../core/river-current.js';
 import { feedingChannel, GRAZE_RADIUS } from '../core/wild-habits.js';
 import { HEAD_R, WORLD_W } from '../core/constants.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -163,7 +164,11 @@ export function moveAnimal(world, camp, dx, dy, chasing, remaining) {
 // The patrol stays inside the fixed territory. Mirrored shoals keep the
 // same rhythm. A forced landing on shore still takes the normal way home.
 export function swimBend(world, camp, dt) {
-  if (camp.kind !== 'heluo' || camp.returning || camp.combatDelay > 0 || !isOnWater(world, camp)) return false;
+  if (camp.kind !== 'heluo') return false;
+  // A shoal caught by the retreat stays in the exposed silt. A passing
+  // stream can free it without moving the nest or changing its leash.
+  if (!isOnWater(world, camp)) return exposedReach(world.dryBanks, camp.x, camp.y);
+  if (camp.returning || camp.combatDelay > 0) return false;
   const sign = camp.homeX < WORLD_W / 2 ? 1 : -1;
   const phase = (world.simTime || 0) * .68 + Math.abs(camp.homeX - WORLD_W / 2) * .008;
   const along = Math.cos(phase) * 23, across = Math.sin(phase) * 17;

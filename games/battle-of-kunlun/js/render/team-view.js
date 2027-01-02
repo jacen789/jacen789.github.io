@@ -1,4 +1,5 @@
 import { TEAM_RED, WORLD_W, WORLD_H } from '../core/constants.js';
+import { mirrorBanks } from '../core/river-current.js';
 import { mirrorPasses, passObstacles } from '../core/mountain-passes.js';
 import { teamAngle } from '../core/valley.js';
 
@@ -80,6 +81,7 @@ export function sceneForTeam(world, team) {
   const field = {
     ...world,
     openPasses,
+    dryBanks: mirrorBanks(world.dryBanks),
     obstacles: openPasses ? passObstacles(openPasses) : world.obstacles,
     mechs: world.mechs.map(hero),
     structures: world.structures.map(building),

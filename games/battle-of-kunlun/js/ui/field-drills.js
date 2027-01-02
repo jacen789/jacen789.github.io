@@ -164,7 +164,7 @@ export function drillHint(ground, pilot) {
       if (world.practice.observation && camp.kind === 'heluo') return shoalHint(world, pilot, camp);
       if (world.practice.observation && pilot.ownSkill === 'pulse') {
         if (pilot.landing?.skill.id === 'pulse_e' && !pilot.landing.charged) return '落地前按 Q';
-        const pool = world.zones.find(z => z.artId === RAIN_POOL.id && z.caster === pilot && z.life > 0);
+        const pool = world.zones.findLast(z => z.artId === RAIN_POOL.id && z.caster === pilot && z.life > 0);
         if (pool) return !isOnWater(world, pool) ? '干地截水' : pilot.pulseTimer > 0 ? '留意水中目标' : '积水 · 按 F 连震';
         if (isRaining(world.weather, camp) && !camp.isBoss && !camp.aggroTargetId) return '雨中 E 接 Q 留水';
       }

@@ -52,10 +52,10 @@ const groups = [
   group('barrageArrows', 8, 'x y angle height style ownerTeam shot color'),
   group('castFlares', 4, 'x y angle life maxLife kind color team heroIdx radius distance'),
   group('slashArcs', 3, 'x y angle radius spread life maxLife color swing'),
-  group('zones', 6, 'x y radius kind artId team delay life maxLife'),
+  group('zones', 6, 'x y areaRadius tell artId life maxLife'),
   group('blazeZones', 3, 'x y r ownerTeam fuse maxFuse'),
   group('vfxArcs', 3, 'x1 y1 x2 y2 style life maxLife color team'),
-  group('streams', 2, 'x1 y1 x2 y2 radius team life remaining'),
+  group('streams', 4, 'x1 y1 x2 y2 areaRadius life remaining'),
   group('swoops', 2, 'x1 y1 x2 y2 ownerTeam width windup life maxLife'),
   group('beams', 2, 'index laserTargetX laserTargetY laserBeamTimer'),
 ];
@@ -92,6 +92,12 @@ function quantize(u, column, index, palette) {
   switch (name) {
     case 'beast': return beastKey(u);
     case 'march': return marchWord(u);
+    // Radius and side share a word. A ground tell is at most two
+    // seconds, so its centiseconds fit beside the palette index.
+    // These twelve saved words hold both teams' second channels.
+    case 'areaRadius': return Math.round(u.radius) * 4 + ((u.team ?? -2) + 2);
+    case 'tell': return Math.max(0, paletteCode(palette, u.kind) + 1) |
+      (Math.round((u.delay || 0) * 100) << 8);
     case 'shot': return Math.max(0, paletteCode(palette, u.aaHero) + 1) |
       (u.empowered ? HEAVY : 0) | (u.ownerIdx === STONE_SOURCE ? STONE : 0);
     case 'swing': return Math.max(0, paletteCode(palette, u.style) + 1) |
@@ -213,7 +219,7 @@ function writeFrame(tape, frame, world, focus) {
   const { data, palette } = tape;
   const start = words * frame;
   tape.times[frame] = world.simTime;
-  data[start] = world.openPasses;
+  data[start] = world.openPasses | (world.dryBanks << 8);
   data.fill(0, start + 1 + gates.length, start + groups[0].base);
   for (const p of plants) {
     const growth = world.foliage?.[p.id] ?? RIPE;
@@ -331,9 +337,14 @@ function adjacent(data, section, at, next) {
       const angle = data[at + 2] / 100, x = Math.cos(angle), y = Math.sin(angle);
       if (dx * dx + dy * dy < 215 ** 2 && x * dx + y * dy > 0 && Math.abs(y * dx - x * dy) < 5) return b;
     } else if (key === 'streams') {
-      // The source is fixed and there is at most one course per side.
-      if (data[at] === data[b] && data[at + 1] === data[b + 1] &&
-          data[at + 5] === data[b + 5] && data[at + 6] >= data[b + 6]) return b;
+      // Two branches can share the source and colour. A live crest
+      // only advances along its own ray, never across to its sibling.
+      if (data[at] !== data[b] || data[at + 1] !== data[b + 1] ||
+          data[at + 4] !== data[b + 4] || data[at + 5] < data[b + 5]) continue;
+      const x = data[at + 2] - data[at], y = data[at + 3] - data[at + 1];
+      const dx = data[b + 2] - data[at + 2], dy = data[b + 3] - data[at + 3];
+      if (dx * dx + dy * dy < 215 ** 2 && x * dx + y * dy >= 0 &&
+          Math.abs(x * dy - y * dx) <= 2 * (Math.abs(x) + Math.abs(y) + Math.abs(dx) + Math.abs(dy))) return b;
     } else if (key === 'shockwaves' && data[at] === data[b] && data[at + 1] === data[b + 1] &&
         data[at + 6] === data[b + 6] && data[b + 4] <= data[at + 4]) return b;
   }
@@ -370,7 +381,14 @@ function readUnits(scene, section, frame, next, ratio) {
         u[name] = v;
       }
     }
-    if (key === 'vfxArcs' || key === 'slashArcs' || key === 'castFlares') {
+    if (key === 'streams' || key === 'zones') {
+      u.radius = u.areaRadius >>> 2;
+      u.team = (u.areaRadius & 3) ? (u.areaRadius & 3) - 2 : undefined;
+      if (key === 'zones') {
+        u.kind = palette[(u.tell & 255) - 1];
+        u.delay = ((u.tell >>> 8) & 255) / 100;
+      }
+    } else if (key === 'vfxArcs' || key === 'slashArcs' || key === 'castFlares') {
       u.life -= age;
       if (u.life < 0) continue;
       if (key === 'slashArcs') {
@@ -504,7 +522,8 @@ export function projectMemory(scene, dt, reduced) {
   const a = scene.index, b = Math.min(a + 1, length - 1);
   const ratio = a === b ? 0 : (scene.simTime - times[a]) / (times[b] - times[a]);
   scene.elapsed = scene.simTime;
-  scene.openPasses = data[a * words];
+  scene.openPasses = data[a * words] & 255;
+  scene.dryBanks = data[a * words] >>> 8;
   for (const p of plants) {
     const phase = (data[a * words + p.word] >> p.shift) & (p.wood ? 3 : 1);
     scene.foliage[p.id] = phase === 0 ? 28 : !p.wood || phase === 3 ? RIPE : phase === 2 ? FLOWER : THICKET;

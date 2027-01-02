@@ -1,13 +1,32 @@
 import { hashCoords } from '../../../../shared/rng.js';
 import { halo, polygon, TAU } from './space.js';
 
+// Four small variations per material. Only settled pigment is cached,
+// never neighbouring stones, light, life, foam or a hidden shoreline.
+const textures = new Map();
+function impression(ctx, paint, r, seed) {
+  let variants = textures.get(paint);
+  if (!variants) textures.set(paint, variants = []);
+  const i = seed & 3;
+  const edge = Math.ceil(r * 1.29);
+  let tile = variants[i];
+  if (!tile) {
+    variants[i] = tile = document.createElement('canvas');
+    tile.width = tile.height = edge * 2;
+    const g = tile.getContext('2d');
+    g.translate(edge, edge);
+    paint(g, r, 23 + i * 119);
+  }
+  ctx.drawImage(tile, -edge, -edge, edge * 2, edge * 2);
+}
+
 // The steep face is downstream. Irregular banks and scattered sediment
 // break up the silhouette without advertising another imminent strike.
 function lip(ctx, r, seed, y, color) {
   const pts = [];
   for (let i = 0; i < 29; i++) {
     const a = TAU * i / 29;
-    const reach = r * (.95 + .04 * Math.sin(5 * a) + .14 * (hashCoords(seed, i, 711) - .5));
+    const reach = r * (.94 + .05 * Math.sin(5 * a) + .18 * (hashCoords(seed, i, 711) - .5));
     pts.push(Math.cos(a) * reach, y + Math.sin(a) * reach);
   }
   polygon(ctx, pts, color);
@@ -51,7 +70,7 @@ function reeds(ctx, x, y, t, scale) {
   ctx.restore();
 }
 
-function backwater(ctx, r, seed, t) {
+function basin(ctx, r, seed) {
   halo(ctx, 0, 0, r * 1.33, r * 1.31, '#104e50', .64);
   lip(ctx, r, seed, -3, '#4d4531b0');
   const pool = ctx.createLinearGradient(0, -r, 0, r);
@@ -63,6 +82,10 @@ function backwater(ctx, r, seed, t) {
   halo(ctx, -21, 43, r * .85, .53 * r, '#adf8cb', .33);
   grains(ctx, r * .91, seed, '#36786569', 22);
   stones(ctx, r, seed, false);
+}
+
+function backwater(ctx, r, seed, t) {
+  impression(ctx, basin, r, seed);
   for (let i = 0; i < 7; i++) {
     const x = Math.sin(i * 7 + t * .45) * r * .45, y = (i - 3) * r * .19;
     ctx.beginPath();
@@ -130,10 +153,21 @@ function driedMud(ctx, r, seed) {
   ctx.fillRect(-1.1, -1.1, 2.2, 2.2);
   let i = 0;
   for (const cell of clay) {
-    polygon(ctx, cell, ['#e0a971bb', '#deb482cc', '#c89362b5', '#dda265d1', '#d59f6fc9'][i++ % 5], '#ffdc9270', .004);
+    polygon(ctx, cell, ['#d39d68ba', '#ceab7dcc', '#b58662b5', '#d4a674d1', '#c89c6fc9'][i++ % 5], '#ffdc9270', .004);
   }
   ctx.restore();
-  grains(ctx, r, seed, '#69482c4a', 115);
+  grains(ctx, r, seed, '#69482c4a', 215);
+  for (let n = 0; n < 23; n++) {
+    const u = (hashCoords(seed, n, 178) - .5) * r * 1.65;
+    const v = (hashCoords(seed, n, 269) - .5) * r * 1.65;
+    const d = 9 + 38 * hashCoords(seed, n, 431);
+    ctx.fillStyle = n % 2 ? '#78452a33' : '#ffe3ad4a';
+    ctx.beginPath();
+    ctx.moveTo(u - d, v);
+    ctx.quadraticCurveTo(u, v - 5, u + d, v + 11);
+    ctx.quadraticCurveTo(u, v + 1, u - d, v);
+    ctx.fill();
+  }
   ctx.restore();
   stones(ctx, r, seed, false);
 }
@@ -157,6 +191,16 @@ function slab(ctx, x, y, size, seed, lift) {
   polygon(ctx, [...top.slice(6, 12), x + width * .61, y + height * .34], '#443c342e');
 }
 
+function strand(ctx, r, seed) {
+  halo(ctx, 1, 4, r * 1.24, r * 1.31, '#24695a', .57);
+  lip(ctx, r, seed, 6, '#76543bd4');
+  lip(ctx, r, seed, 3, '#b89a65');
+  lip(ctx, r * .95, seed, 0, '#dcb978');
+  halo(ctx, 0, 0, r, r, '#fff1bf', .95);
+  grains(ctx, r, seed, '#a8704090', 99);
+  stones(ctx, r, seed, true);
+}
+
 function foundation(ctx, r, seed) {
   halo(ctx, 1, 4, r * 1.18, r * 1.22, '#164336', .56);
   lip(ctx, r, seed, 7, '#504538');
@@ -165,7 +209,7 @@ function foundation(ctx, r, seed) {
   stones(ctx, r * 1.07, seed, false);
 }
 
-function pave(ctx, x, y, r, seed, t, laid) {
+function pave(ctx, x, y, r, seed) {
   // Interleaved rows of small weathered stones continue across the joints.
   const first = Math.floor((y - r) / 21);
   for (let j = first; j <= first + 9; j++) {
@@ -174,33 +218,56 @@ function pave(ctx, x, y, r, seed, t, laid) {
       const dx = i * 31 + a * 8 + 15 * (j & 1) - x, dy = j * 21 + b * 7 - y;
       const d = dx * dx + dy * dy;
       if (d > (r - 9) ** 2) continue;
-      const key = j * 512 + i;
-      if (laid.has(key)) continue;
-      laid.add(key);
       const edge = d > (r - 28) ** 2;
       slab(ctx, dx, dy, (edge ? 8 : 12) + b * 4, i + j * 151, edge ? 6 : 4);
     }
   }
   grains(ctx, r * .92, seed, '#54473256', 67);
-  reeds(ctx, -33, 57, t, .49);
+}
+
+// Preserve the world-aligned paving grid across a joint. The pool holds
+// at most both sides’ three 3-stone spans, also when the camera rotates.
+const paving = [];
+let nextStone = 0;
+function layStone(ctx, tile, seed) {
+  const { x, y, radius: r } = tile;
+  let slab;
+  for (const entry of paving) {
+    if (entry.x === x && entry.y === y) { slab = entry.tile; break; }
+  }
+  if (!slab) {
+    const entry = paving[nextStone] ??= { tile: document.createElement('canvas') };
+    nextStone = (nextStone + 1) % 18;
+    entry.x = x;
+    entry.y = y;
+    slab = entry.tile;
+    slab.width = slab.height = (r + 12) * 2;
+    const g = slab.getContext('2d');
+    g.translate(r + 12, r + 12);
+    pave(g, x, y, r, seed);
+  }
+  ctx.drawImage(slab, -r - 12, -r - 12);
 }
 
 // Only the visible sections meet here. In particular, a hidden shore
 // cannot fill a missing joint in the part that the camera can see.
 export function paintCrossing(ctx, tiles, view, branch) {
-  const laid = new Set();
   const night = view.world?.weather?.night || 0;
-  for (const layer of [0, 1, 2]) for (const tile of tiles) {
+  for (let layer = 0; layer < 3; layer++) for (const tile of tiles) {
     const { x, y, radius: r } = tile;
     const seed = Math.round(x + y);
     ctx.save();
     ctx.translate(x, y);
     ctx.globalAlpha *= Math.min(1, tile.life);
-    if (layer === 0) foundation(ctx, r, seed);
-    else if (layer === 1) pave(ctx, x, y, r, seed, view.reduced ? 0 : view.time, laid);
+    if (layer === 0) impression(ctx, foundation, r, seed);
+    else if (layer === 1) layStone(ctx, tile, seed);
     else {
-      const near = tiles.filter(z => z !== tile && Math.hypot(z.x - x, z.y - y) < 146);
-      if (near.length === 2) {
+      reeds(ctx, -33, 57, view.reduced ? 0 : view.time, .49);
+      let near = 0;
+      for (const z of tiles) {
+        if (z !== tile && (z.x - x) ** 2 + (z.y - y) ** 2 < 146 * 146) near++;
+      }
+      if (near === 2) {
         ctx.save();
         ctx.translate(7, 18);
         ctx.scale(.72, .72);
@@ -242,15 +309,9 @@ export function paintRiverbed(ctx, tile, view, branch) {
   ctx.globalAlpha *= Math.min(1, tile.life) * .94;
   if (artId === 'breach') brokenSlabs(ctx, seed, t);
   else if (artId === 'backwater') backwater(ctx, r, seed, t);
-  else if (artId === 'parched') driedMud(ctx, r, seed);
+  else if (artId === 'parched') impression(ctx, driedMud, r, seed);
   else {
-    halo(ctx, 1, 4, r * 1.24, r * 1.31, '#24695a', .57);
-    lip(ctx, r, seed, 6, '#76543bd4');
-    lip(ctx, r, seed, 3, '#b89a65');
-    lip(ctx, r * .95, seed, 0, '#dcb978');
-    halo(ctx, 0, 0, r, r, '#fff1bf', .95);
-    grains(ctx, r, seed, '#a8704090', 99);
-    stones(ctx, r, seed, true);
+    impression(ctx, strand, r, seed);
     reeds(ctx, -28, -39, t, .72);
     ctx.save();
     ctx.scale(.7, .7);

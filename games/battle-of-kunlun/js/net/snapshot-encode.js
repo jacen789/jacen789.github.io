@@ -1,8 +1,8 @@
+import { visibleTrail, visibleZone } from '../core/observations.js';
 import { pilotBeat } from '../core/pilot-impact.js';
 import { CUE_STYLES, visibleCue } from '../core/field-cues.js';
 import { ENRAGED_BOSS, STAT_STRIDE } from './snapshot-decode.js';
 import { submergedEmber } from '../core/valley.js';
-import { quietGround } from '../core/river-weather.js';
 import { visibleCastTime } from '../core/beast-motion.js';
 import {
   CORE_MODULES,
@@ -456,14 +456,14 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     // Only footprints and time remaining cross the wire. The moving
     // crest's hit ledger and the identity of the prey stay on the host.
     areas: (world.zones || [])
-      .filter(z => !rival || !quietGround(z) || z.team === rival.team || world.hasSight?.(rival.team, z) !== false)
+      .filter(z => !rival || visibleZone(world, rival.team, z))
       .map(z => ({
         ...(seesOffering(z, rival?.team) ? { twig: true } : {}),
         artId: z.artId, kind: z.kind, x: rnd(z.x), y: rnd(z.y), team: z.team, radius: z.radius,
         delay: z.delay > 0 ? Math.max(.01, r2(z.delay)) : 0,
         life: Math.max(.01, r2(z.life)), maxLife: r2(z.maxLife),
       })),
-    streams: (world.streams || []).map(s => ({
+    streams: (world.streams || []).filter(s => !rival || visibleTrail(world, rival.team, s)).map(s => ({
       x1: rnd(s.x1), y1: rnd(s.y1), x2: rnd(s.x2), y2: rnd(s.y2),
       life: Math.max(.01, r2(s.life)), radius: s.radius, team: s.team, moving: s.remaining > 0,
     })),
@@ -517,6 +517,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     st: stTable,
     minions: shared && !screened ? shared.minions : encodeMinions(world, screened && rival),
     openPasses: world.openPasses ?? 0,
+    dryBanks: world.dryBanks ?? 0,
     stH: shared ? shared.stH : (world.structures || []).map(displayedHp),
     stM: shared ? shared.stM : encodeStructMeta(world),
     od: world.overdrivePhaseActive ? 1 : 0,

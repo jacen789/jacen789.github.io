@@ -187,7 +187,7 @@ export class TrainingGround {
     const before = pilot.featHits || 0;
     const fired = castPracticeSkill(this.world, slot, angle, aimDistance);
     if (fired && this.atlas && slot >= 0) {
-      const point = this.world.zones.find(z => z.caster === pilot && z.sk.slot === slot && z.sk.aim === 'spot');
+      const point = this.world.zones.findLast(z => z.caster === pilot && z.sk.slot === slot && z.sk.aim === 'spot');
       if (point) {
         this.world.practice.roam.placement = { x: point.x, y: point.y };
         this.world.practice.opening = null;

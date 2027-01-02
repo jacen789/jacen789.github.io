@@ -4,6 +4,7 @@ import { rainfall, nightInsects, snowCover, valleyWind } from '../core/river-wea
 import { leafCover, THICKET } from '../core/reeds.js';
 import { FIELD_RATE, fieldSamples } from './field-samples.js';
 import { bedHeight, riverBend, riverWidth, WORLD_H, WORLD_W } from '../core/constants.js';
+import { exposedReach } from '../core/river-current.js';
 import { bedUnderfoot } from '../core/riverbed.js';
 import { onScree } from '../core/landmarks.js';
 import { isAirborne } from '../core/beast-motion.js';
@@ -55,6 +56,7 @@ export function scorePhase(world, me) {
 
 export function fieldMix(world, me) {
   const u = (me.x + me.y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
+  const silent = exposedReach(world.dryBanks, me.x, me.y) && !isOnWater(world, me, null, me.team);
   const shore = Math.abs((me.y - me.x) * Math.SQRT1_2 - riverBend(u)) - riverWidth(u);
   // The same stepped riverbed that concentrates a current changes
   // the sound at the listener. Never sample a distant actor or effect.
@@ -85,7 +87,7 @@ export function fieldMix(world, me) {
   const quiet = me.combatDelay > 0 || me.hp <= me.maxHp * .32 ? .33 : 1;
   return {
     rain: (rain * .083 + vapour * .11) * quiet,
-    river: clamp(1 - Math.max(0, shore) / 300, 0, 1) * (.115 + .052 * fall + .026 * (world.weather?.level || 0)) * quiet * (1 - snow * .3),
+    river: silent ? 0 : clamp(1 - Math.max(0, shore) / 300, 0, 1) * (.115 + .052 * fall + .026 * (world.weather?.level || 0)) * quiet * (1 - snow * .3),
     reeds: insects * air * .09 * quiet,
     wind: gust * .066 * quiet,
     rumble: storm * .118 * quiet,

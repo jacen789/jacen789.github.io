@@ -2,8 +2,8 @@
 import { visibleZone, visibleTrail, hiddenFrom } from './observations.js';
 import { aboveWater } from './stone-ford.js';
 import { looseGround } from './hillside.js';
-import { inRunoff, windStride } from './river-weather.js';
-import { alongCurrent, inBranch } from './river-current.js';
+import { inRunoff, isRaining, windStride } from './river-weather.js';
+import { alongCurrent, exposedReach, inBranch } from './river-current.js';
 import { SKILL_CONFIG, groundHeight, isInRiver } from './constants.js';
 import { pointToSegmentDistSq } from './math.js';
 import { getMechTier } from './roster.js';
@@ -18,17 +18,27 @@ export function zoneContains(zone, point) {
     (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius + 1e-8;
 }
 
-export function naturalWater(sky, x, y, zones, passes) {
-  if (isInRiver(x, y)) return !aboveWater(sky, x, y, zones);
+export function naturalWater(sky, x, y, zones, passes, dryBanks) {
+  if (isInRiver(x, y)) return !exposedReach(dryBanks, x, y) && !aboveWater(sky, x, y, zones);
   return Boolean(sky && (inRunoff(sky, x, y) || inBranch(sky, passes, x, y)));
 }
 
 export function riverUnderfoot(world, point) {
-  return naturalWater(world?.weather, point.x, point.y, world?.zones, world?.openPasses);
+  return naturalWater(world?.weather, point.x, point.y, world?.zones, world?.openPasses, world?.dryBanks);
 }
 
 export function sealsWater(zone) {
   return zone.kind === 'bank' || zone.kind === 'dry';
+}
+
+// Both the sky and a passing rain cloud feed a source at its own feet.
+// Only the surface lasts longer. Neither the front nor the hit repeats.
+export function rainAt(world, point, viewer = null) {
+  return isRaining(world.weather, point) || underRainCloud(world, point, viewer);
+}
+
+export function waterLoss(world, point, elapsed) {
+  return rainAt(world, point) ? elapsed / 3 : elapsed;
 }
 
 export function waterSealed(world, point, viewer = null) {
@@ -44,6 +54,7 @@ export function waterSealed(world, point, viewer = null) {
 // movement, or standing still always wins. Never add two pushing forces.
 export function currentStride(world, unit, dx, dy) {
   if (!(world?.weather?.level > 0) || unit.dashTimer > 0 || unit.pulsePushTime > 0 || unit.pushTime > 0) return 1;
+  if (exposedReach(world.dryBanks, unit.x, unit.y) && isInRiver(unit.x, unit.y)) return 1;
   const forward = alongCurrent(world.weather, world.openPasses, unit.x, unit.y, dx, dy);
   return forward && !waterSealed(world, unit) ? 1 + .30 * forward : 1;
 }
@@ -100,6 +111,10 @@ export function isOnWater(world, target, except = null, viewer = null) {
       stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2 &&
         (viewer == null || visibleTrail(world, viewer, stream))) return true;
   }
+  return underRainCloud(world, target, viewer);
+}
+
+function underRainCloud(world, target, viewer) {
   for (const caster of world?.mechs || []) {
     if (caster.dead || !(caster.frostTimer > 0)) continue;
     const radius = getFrostRadius(caster);

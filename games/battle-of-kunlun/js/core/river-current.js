@@ -1,5 +1,32 @@
-import { RIVER_BRANCHES, RIVER_RACES, WORLD_W, groundHeight, riverWidth } from './config.js';
+import { RIVER_BRANCHES, RIVER_RACES, RIVER_STEPS, WORLD_W, groundHeight, riverWidth } from './config.js';
 import { clamp } from './math.js';
+
+// A pair of headwaters meet below the first ledges. Only the exposed
+// bed is public. Neither the builder nor the dam positions travel with it.
+export const FORD_LIP = RIVER_STEPS[0];
+
+export function riverReach(x, y) {
+  const along = (x + y - WORLD_W) * Math.SQRT1_2;
+  return Math.abs(along) < FORD_LIP - 1e-6 ? 0 : along < 0 ? 1 : 2;
+}
+
+// The shallows retreat a little farther along the two banks. The
+// renderer samples this same contour, so a visible spit really is land.
+export function inletEdge(across) {
+  return FORD_LIP - Math.min(44, across * across * .002) + 6 * Math.sin(across / 19) + 4 * Math.sin(across / 8);
+}
+
+export function exposedReach(banks, x, y) {
+  if (!banks || banks === 3) return banks === 3;
+  const sign = banks === 1 ? -Math.SQRT1_2 : Math.SQRT1_2;
+  const along = (x + y - WORLD_W) * sign;
+  if (along < FORD_LIP - 54 || along > FORD_LIP + 10) return along > FORD_LIP;
+  return along >= inletEdge((y - x) * sign);
+}
+
+export function mirrorBanks(banks) {
+  return ((banks & 1) << 1) | ((banks & 2) >> 1);
+}
 
 // Distance starts at the lair. A tributary cannot fill before its
 // junction, and the unopened ridge never wets the road on its far side.

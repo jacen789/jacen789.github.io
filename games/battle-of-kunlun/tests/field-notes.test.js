@@ -102,10 +102,10 @@ function river(team) {
     w.simTime += 9;
     assert.ok(activateHeroSkill(w, bird, 0, Math.atan2(-50 * sign, 270 * sign)));
     advance(60);
-    assert.equal(w.zones.length, 1);
-    assert.equal(w.zones[0].twig, undefined, 'a fresh bank gives no clue about the previous visit');
+    const fresh = w.zones.findLast(z => z.artId === 'stone_q');
+    assert.equal(fresh.twig, undefined, 'a fresh bank gives no clue about the previous visit');
     advance(134);
-    return w.zones[0];
+    return fresh;
   }
   return { w, bird, rival, cast, advance };
 }
@@ -126,7 +126,7 @@ test('a twig surfaces only on a return to the same stretch of river and replaces
     assert.match(selectFieldNotes(log, bird)[0].event, /赤足/);
     assert.equal(cast(160).twig, undefined, 'another shoal cannot inherit the detail');
     advance(120);
-    assert.equal(w.zones.length, 0);
+    assert.deepEqual(w.zones.map(z => z.artId), ['sandbar'], 'a later stone on another shoal preserves the earlier one');
     w.startSolo({ heroIdx: 10 });
     assert.equal(w.getLocalMech().lastRiverStone, undefined);
     assert.deepEqual(localBattleLog(w), []);

@@ -5,7 +5,7 @@ import { CONDITIONS, isRaining } from '../core/river-weather.js';
 import { beastPassage } from './field-notes.js';
 import { aboveWater, fordPoint } from '../core/stone-ford.js';
 import { isOnWater } from '../core/valley.js';
-import { atPier, bedUnderfoot, gapAt, RIVERBED } from '../core/riverbed.js';
+import { atPier, bedUnderfoot, gapAt, nearbyStone, RIVERBED } from '../core/riverbed.js';
 import { openDialog, closeDialog } from '../../../../shared/app-kit.js';
 import { getHeroKit, HERO_ROSTER, WORLD_W, WORLD_H, VALLEY_MARGIN } from '../core/constants.js';
 import { RANGE_NAMES, LANDMARKS, landmarkAt } from '../core/landmarks.js';
@@ -19,13 +19,13 @@ export const TRAILS = {
   sniper: ['在河湾朝同一面山墙拖 Q。一次站岸上，一次站水里，看长翎哪次能飞过去。', 'bend', '下水朝山墙拖 Q'],
   shield: ['对战时迎着水波按 E。盾在身上就推不走你。再迎一次直射飞弹，看它往哪儿飞。'],
   ghost: ['站上章莪碎石，开音效按 Q。换到碎石外再试，听一听哪边有第二声。', 'crag', '站上碎石按 Q 听回声'],
-  frost: ['朝岸上拖 Q，数水流能留多久。等雨下稳再试一次，看看哪道水先退。', 'ford', '晴雨各试一次 Q'],
+  frost: ['拖 Q 朝岸上引水，等冷却好再向另一侧拖 Q。雨里能分两道。晴天守住起点，用 F 续水，接 E 再拖 Q。', 'ford', '晴雨各试一次 Q'],
   blaze: ['弱水晴天原地点 E，等两秒。水里冒汽，岸上草低。点「候雨」看草长回，或换应龙朝焦茬拖 Q。', 'ford', '晴天点 E 看草和水'],
   pulse: ['汤谷原地点 E，落地前按 Q。白石开裂，留意何罗鱼的反击。换精卫合卷，点 Q 补回去。', 'mulberry', '点 E，空中按 Q'],
   decoy: ['去招摇，等雨歇入夜。在狌狌空手觅食时按 F，再去青丘试试灌灌。谁会循声而来？', 'grove', '晴夜等狌狌空手再按 F'],
   barrage: ['在岸上把 E 拖到底。入夜再飞，比比落点。白天从水里飞呢？', 'mulberry', '日夜各拖一次 E'],
   greed: ['晴天到青丘。等亲鸟低头啄食时按 E，看幼鸟能不能在回巢前吃到这一口。', 'jade', '亲鸟啄食时按 E'],
-  stone: ['弱水原地点 Q，冷却好再点 Q。沙洲露出后点 F。换夫诸点 F 冲堤，再换回精卫，点 Q 一段段补。', 'ford', '原地 Q 两次 · 等沙洲露出'],
+  stone: ['去河湾，选「退水」。原地 Q 两次，等沙洲露出点 F。成堤后点归位去另一头，再筑一次。换夫诸点 F 冲堤。', 'ford', '原地 Q 两次 · 等沙洲露出'],
   quill: ['对章莪山壁拖 Q，找停下的白毫。侧移一步再按 F，看收回的毫尖走哪条线。', 'crag', '朝山墙拖 Q · 侧移按 F'],
   venom: ['在干岸与河边各放一次 Q。毒散后，哪片地还留着水？换肥遗用 E 试试。', 'bend', '在岸边放 Q · 等毒散'],
   drought: ['晴天在河湾朝水面拖 F，等热浪退去再去看干裂的河床。等到天雨再看。', 'bend', '晴天朝水面拖 F'],
@@ -87,6 +87,27 @@ function passHint(world, pilot) {
   return skill === 'stone' ? '金纹 · 换夔开山' : null;
 }
 
+// Tell a visitor where the next gesture can change the ground. A
+// second cast in another direction is different from refreshing a pool.
+function waterHint(world, pilot) {
+  if (pilot.ownSkill === 'frost') {
+    const wake = world.streams.findLast(s => s.owner === pilot.id);
+    if (wake && world.streams.some(s => s !== wake && s.owner === pilot.id)) return '两道水 · 都能借势';
+    if (wake && pilot.skillCooldowns[0] <= 0) return '换方向拖 Q 分流';
+    if (wake && pilot.frostTimer > 0 && pilot.skillCooldowns[1] <= 0) return '点 E 提前回气';
+    if (isRaining(world.weather, pilot)) return wake ? '等 Q · 换方向引水' : '朝岸上拖 Q 引水';
+  }
+  const id = pilot.ownSkill === 'flood' ? 'flood_e' : pilot.ownSkill === 'pulse' ? 'pulse_e' : null;
+  if (!id) return;
+  let wet = 0;
+  for (const z of world.zones) {
+    if (z.caster === pilot && z.artId === id && z.life > 0 && z.delay <= 0 &&
+        isOnWater(world, z, null, pilot.team)) wet++;
+  }
+  if (wet > 1) return id === 'flood_e' ? '两口泉 · 都能借势' : '两处积水 · 试试连震';
+  if (wet && pilot.skillCooldowns[1] <= 0) return id === 'flood_e' ? '换方向拖 E 开泉' : '换一处 E 接 Q';
+}
+
 function crossingHint(world, pilot) {
   const skill = pilot.ownSkill;
   if (skill !== 'stone' && skill !== 'flood' && skill !== 'pulse') return null;
@@ -106,7 +127,7 @@ function crossingHint(world, pilot) {
   const pier = atPier(world, pilot);
   const zones = world.zones.filter(near);
   const road = zones.find(z => z.artId === 'causeway');
-  const stone = zones.find(z => z.artId === 'stone_q');
+  const stone = zones.findLast(z => z.artId === 'stone_q');
   if (stone?.delay > 0) return '等石头落水';
   const last = world.practice.roam.mended;
   if (last && world.simTime - last.at < 2.6 && near(last)) {
@@ -119,15 +140,22 @@ function crossingHint(world, pilot) {
   }
   const building = zones.find(z => z.crossing);
   if (building) return '石堤合拢 · ' + Math.ceil(building.life + building.delay) + '秒';
-  if (road) return '石堤 · 换夫诸冲开';
+  if (road) {
+    if (world.dryBanks === 3) return '弱水合龙 · 换夫诸冲堤';
+    if (world.practice.roam.bank && world.dams === 3) return '两堤已成 · 等退水';
+    if (world.practice.roam.bank && world.dams) return '点归位 · 去另一头筑堤';
+    if (world.dryBanks) return '半河露底 · 去另一头筑堤';
+    return '石堤 · 换夫诸冲开';
+  }
   if (stone?.sharedTwig !== undefined) return '沙洲露出 · ' + Math.ceil(stone.life) + '秒';
   if (zones.some(z => z.artId === 'sandbar')) {
     if (pilot.skillCooldowns[2] > 0) return '等 F · ' + Math.ceil(pilot.skillCooldowns[2]) + '秒';
+    if (pier && world.practice.roam.bank && world.dryBanks) return '点 F 合龙';
     return pier ? '点 F 接通两岸' : '朝沙洲拖 F 架堤';
   }
   if (!pier) return null;
   if (pilot.skillCooldowns[0] > 0) return '等 Q · ' + Math.ceil(pilot.skillCooldowns[0]) + '秒';
-  return pilot.lastRiverStone ? '再点 Q 投到原处' : '点 Q 衔石入水';
+  return nearbyStone(pilot, pilot, reach) ? '再点 Q 投到原处' : '点 Q 衔石入水';
 }
 
 export class ValleyAtlas {
@@ -231,7 +259,7 @@ export class ValleyAtlas {
     write($('quote'), note.quote);
     write($('seek'), readingBeast ? TRAILS[hero.skill][0] : site.seek);
     write($('beast'), readingBeast ? (note.gloss || '招式和习性为游戏演绎。') : '山川取景与物候为游戏演绎。');
-    write($('go'), '去' + site.name);
+    write($('go'), key === 'bend' && hero.skill === 'stone' ? '去河湾筑堤' : '去' + site.name);
     this.dialog.querySelector('.atlas-note').scrollTop = 0;
   }
 
@@ -307,6 +335,6 @@ export class ValleyAtlas {
     const hint = bed?.artId === 'causeway' ? '石堤 · 夫诸能冲开'
       : info ? info.name + ' · ' + info.change : localCue || spot?.hint || '打开山海图看风物';
     write(help, passHint(world, pilot) || reedHint(world, pilot) || crossingHint(world, pilot) ||
-      (snowDance ? '草边按 F · 看四翼卷雪' : condition?.cue || hint));
+      waterHint(world, pilot) || (snowDance ? '草边按 F · 看四翼卷雪' : condition?.cue || hint));
   }
 }

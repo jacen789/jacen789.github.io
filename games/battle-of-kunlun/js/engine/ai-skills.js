@@ -19,6 +19,7 @@ import {
 import { clamp, lineBlockedByWalls, normalizeAngle } from '../core/math.js';
 import { chosenReach, dashEnd, dashRange, hasLandingImpact, isOnWater, predictKnockback } from '../core/valley.js';
 import { isRaining, RAIN_POOL } from '../core/river-weather.js';
+import { rainAt } from '../core/water-surface.js';
 import { inTowerRing } from '../core/lanes.js';
 import { getMechTier } from '../core/roster.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -115,14 +116,15 @@ export function escapeGlide(world, self, focus, threats, skill) {
 // In rain land just beyond a close opponent. The heavy beat can push
 // them back towards the team, leaving water where the chase continues.
 export function drumReach(world, self, focus, skill, angle) {
-  if (!isRaining(world.weather) || self.skillCooldowns?.[0] > 0 || !Number.isFinite(angle)) return null;
+  if (self.skillCooldowns?.[0] > 0 || !Number.isFinite(angle)) return null;
+  if (!isRaining(world.weather) && !world.mechs?.some(m => m.frostTimer > 0 && !hiddenFrom(world, m, self.team))) return null;
   // At the edge of a shower a shorter hop may still land in rain.
   // Recheck the clipped endpoint, including walls and occupied feet.
   for (let extra = BEAST_SPACING; extra >= BEAST_SPACING / 2; extra /= 2) {
     const reach = focus.dist + extra;
     if (!(reach < skill.dashDist)) continue;
     const end = dashEnd(world, self, angle, reach, skill, true);
-    if (isRaining(world.weather, end) && !guardingTower(world, self, end) &&
+    if (rainAt(world, end, self.team) && !guardingTower(world, self, end) &&
         Math.hypot(end.x - focus.x, end.y - focus.y) <= RAIN_POOL.radius) return reach;
   }
   return null;
@@ -373,7 +375,7 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
   // take off before beating the drum and let a current reach dry ground.
   const setup = wantsS2 && (sk0.kind === 'pulse_slam' || sk1.kind === 'mine_cluster');
   const wantsS1 = cd0 <= 0 && !setup && Boolean(evalSlot(sk0));
-  if (wantsS2 && sk0.kind === 'current' && nearestOpp && !isOnWater(world, nearestOpp) &&
+  if (wantsS2 && sk0.kind === 'current' && nearestOpp && !isOnWater(world, nearestOpp, null, self.team) &&
       !isFrostedOrStunned && selfHpPct > .5 && (wantsS1 ||
         world.streams?.some(s => s.owner === self.id && s.remaining > 0))) wantsS2 = false;
   let wantsUlt = false;

@@ -66,9 +66,9 @@ function fieldKind(id) {
   if (id === FISH_WAKE.id) return FISH_WAKE.field;
   return (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
 }
-// Nine jaws, one poison pool and one settled pool per caster, plus
-// one notch per natural crossing and at most one scar per clump.
-export const MAX_AREAS = MAX_ARENA_MECHS * 11 + 2 + ARENA_BUSHES.length + FISH_WAKE.limit +
+// Largest possible footprint: three 3-stone spans, two bars, two
+// falling stones and a 3-part wave. The count still fits a single byte.
+export const MAX_AREAS = MAX_ARENA_MECHS * 16 + 2 + ARENA_BUSHES.length + FISH_WAKE.limit +
   Object.values(AIR).reduce((n, spec) => n + spec.limit, 0) +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer', 'coilRest'];
@@ -480,13 +480,15 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       st = prev.st || [];
     }
 
-    let openPasses = 0;
+    let openPasses = 0, dryBanks = 0;
     let stH = [];
     let nu = [], leaves, cues;
     const hunts = [];
     if (hasMoba) {
       openPasses = u8();
-      const stHCount = u8();
+      const terrainAndGates = u8();
+      dryBanks = terrainAndGates >>> 6;
+      const stHCount = terrainAndGates & 63;
       if (stHCount > BUILDINGS) return null;
       stH = new Array(stHCount);
       for (let i = 0; i < stHCount; i++) stH[i] = u16();
@@ -684,7 +686,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           ? slowSeq
           : (prevSlowWorld && prevSlowWorld._slowSeq !== undefined ? prevSlowWorld._slowSeq : slowSeq),
         _hasSlow: hasSlow,
-        h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, openPasses, nu, hunts, od, stM,
+        h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, openPasses, dryBanks, nu, hunts, od, stM,
         minions, streams, groundMarks, heights, areas,
         ...(nuP ? { nuP } : {}),
         ...(leaves ? { leaves } : {}),
@@ -951,6 +953,7 @@ export function validWorld(w) {
     (w.st === undefined || (nums(w.st, STAT_STRIDE * 20) && w.st.length % STAT_STRIDE === 0 &&
       w.st.every((v, i) => Number.isSafeInteger(v) && v >= 0 && v <= 65535 &&
         (i % STAT_STRIDE !== 0 || validStats(w.st, i))))) &&
+    (w.dryBanks === undefined || (Number.isInteger(w.dryBanks) && w.dryBanks >= 0 && w.dryBanks <= 3)) &&
     (w.openPasses === undefined || (Number.isInteger(w.openPasses) && w.openPasses >= 0 && w.openPasses <= 255)) &&
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
     (w.nu === undefined || (nums(w.nu, 4 * ARENA_WILDLIFE.length) && w.nu.length % 4 === 0 &&

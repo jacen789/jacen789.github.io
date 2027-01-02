@@ -38,7 +38,7 @@ export function observedField(world, team, subject) {
   const out = {
     ...world,
     localMechId: focus?.id ?? world.localMechId,
-    teamSignals: undefined,
+    dams: undefined, teamSignals: undefined,
     foliage: observedGrowth(world, team),
     mechs: world.mechs.filter(m => m.team === team || (!m.dead && !hiddenFrom(world, m, team))),
     minions: world.minions.filter(known),

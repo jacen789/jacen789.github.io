@@ -26,7 +26,7 @@ export function nightInsects(sky, rain = sky?.rain || 0) {
   return (sky?.night || 0) * (1 - rain) * (1 - snowCover(sky));
 }
 
-export const RAIN_POOL = Object.freeze({ id: 'pulse_e', field: 'flood', radius: 132, duration: 3.2 });
+export const RAIN_POOL = Object.freeze({ id: 'pulse_e', field: 'flood', radius: 132, duration: 5 });
 
 // A quiet patch gives no attack warning across a ridge.
 export function quietGround(zone) {

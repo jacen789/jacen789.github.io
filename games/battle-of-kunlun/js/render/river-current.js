@@ -1,6 +1,6 @@
 import { hashCoords } from '../../../../shared/rng.js';
 import { WORLD_W, WORLD_H } from '../core/config.js';
-import { WATERCOURSES, flowingLength, flowStrength } from '../core/river-current.js';
+import { WATERCOURSES, exposedReach, flowingLength, flowStrength } from '../core/river-current.js';
 import { waterSealed } from '../core/water-surface.js';
 import { SpriteSheet, sheetReady } from './sprite-sheet.js';
 import { polygon } from './space.js';
@@ -117,7 +117,7 @@ function whitewater(ctx, w, c, view, flow) {
       const u = (.44 + sign * (f - .39) * .65 + .31 * (seed - .5)) * s.length;
       foot.x = s.x + s.dx * u - s.dy * v;
       foot.y = s.y + s.dy * u + s.dx * v;
-      if (waterSealed(w, foot)) continue;
+      if (exposedReach(w.dryBanks, foot.x, foot.y) || waterSealed(w, foot)) continue;
       const r = (1 + seed * seed * 6) * (1 - Math.abs(2 * f - 1));
       const along = r * (.36 + seed * .6) * sign;
       ctx.moveTo(foot.x - s.dy * r, foot.y + s.dx * r);
@@ -182,6 +182,7 @@ export function drawCurrents(ctx, w, view, chart = false) {
   for (let i = 0; i < WATERCOURSES.length; i++) {
     const c = WATERCOURSES[i];
     if (view && !inFrame(c, view)) continue;
+    if (c.main && exposedReach(w.dryBanks, c.points[0].x, c.points[0].y)) continue;
     const wet = flowingLength(c, w.weather, w.openPasses);
     if (!wet) continue;
     if (!view && !c.main) {

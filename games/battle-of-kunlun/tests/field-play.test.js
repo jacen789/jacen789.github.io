@@ -71,7 +71,7 @@ function trackTerrain(w, m, trail, routes) {
 
 // A skip in a naturally wet lane does not count as a fish-assisted skip.
 function isOnWaterOutsideWakes(world, stone) {
-  const surface = { weather: world.weather, openPasses: world.openPasses, streams: world.streams, mechs: world.mechs,
+  const surface = { weather: world.weather, openPasses: world.openPasses, dryBanks: world.dryBanks, streams: world.streams, mechs: world.mechs,
     zones: world.zones.filter(z => z.artId !== FISH_WAKE.id) };
   return isOnWater(surface, stone);
 }
@@ -113,6 +113,42 @@ function observeRoutes(world, uses) {
   };
 }
 
+function watchGround(world, ground) {
+  // Count the second site only on arrival, and only while both footprints
+  // work. Revisiting the same spring for 30 consecutive frames is one fork.
+  const seen = new WeakSet();
+  const marks = new Map();
+  function sample(z, kind, owner, x, y, radius) {
+    const key = owner + '/' + kind;
+    const first = marks.get(key);
+    if (!first) {
+      marks.set(key, { x, y });
+    } else if (!seen.has(z) && (x - first.x) ** 2 + (y - first.y) ** 2 > radius ** 2) {
+      ground[kind] = (ground[kind] || 0) + 1;
+      seen.add(z);
+    }
+  }
+  return () => {
+    marks.clear();
+    for (const z of world.zones) {
+      if (!(z.life > 0) || z.delay > 0) continue;
+      if (z.artId === 'causeway' && z.span && !seen.has(z.span)) {
+        ground.spans = (ground.spans || 0) + 1;
+        seen.add(z.span);
+      } else if (z.artId === 'sandbar' || z.artId === 'parched' || z.artId === 'backwater' ||
+          z.artId === 'pulse_e' || z.artId === 'flood_e') {
+        const wet = z.kind === 'flood';
+        if (isOnWater(world, z) === wet) sample(z, z.artId, z.maker ?? z.caster?.id, z.x, z.y, z.radius);
+      }
+    }
+    for (const s of world.streams) {
+      const tip = { x: s.x2, y: s.y2 };
+      if (isOnWater(world, tip)) sample(s, 'fork', s.owner, s.x2, s.y2, s.radius);
+    }
+    if (world.dryBanks) ground.exposed = (ground.exposed || 0) | world.dryBanks;
+  };
+}
+
 // Four ordinary spectator starts. The seed chooses the leading beast and
 // roster, never the weather, lanes, tactics, locations, targets or spells.
 // Keep this outside the fast suite. The listener only counts settled effects.
@@ -122,6 +158,7 @@ function watchMatch(seed) {
   const heroIdx = Math.floor(random() * HERO_ROSTER.length);
   const pilot = world.startSolo({ heroIdx, team: seed & 1, aiEnabled: true });
   const uses = {}, observe = observeRoutes(world, uses);
+  const ground = {}, survey = watchGround(world, ground);
   const film = world.cinema = new Director(pilot, false);
   // Reuse the match rather than running a separate balance simulation.
   // The comparison window includes the first respawn and two river visits.
@@ -218,6 +255,7 @@ function watchMatch(seed) {
       lastTurn = film.nextTurn;
     }
     if (++frames % 3 === 0) {
+      survey();
       reel.sample(observedField(world, pilot.team));
       let active = 0;
       for (const arc of world.vfxArcs) {
@@ -314,7 +352,7 @@ function watchMatch(seed) {
   }
   const clip = { turn: reel.best.turn, time: Math.round(reel.times[reel.peak]), score: Math.round(reel.best.score) };
   for (const kind of ['hero', 'minion', 'wild']) drain[kind] = Math.round(drain[kind]);
-  return { seed, clip, strokes, opening, feats, stones, uses, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
+  return { seed, clip, strokes, opening, feats, stones, uses, ground, seconds: Math.round(world.simTime), won: world.winnerTeam, kills: world.teamKills,
     roster: world.mechs.map(m => m.heroIdx), recalls, drain, clouds, captions, counts, routes, framed, firstInFrame, chapters };
 }
 
@@ -341,6 +379,7 @@ if (isMainThread) {
       assert.ok(row.won === 0 || row.won === 1, 'finish a real match, seed ' + row.seed);
       assert.ok(row.opening.wild > 0 && row.opening.road < row.opening.live * .5, 'early hunters work off the roads');
       assert.equal(row.roster.length, 10);
+      assert.ok(!row.ground.exposed || row.ground.spans >= (row.ground.exposed === 3 ? 2 : 1));
       const { release, skip, contact, seen, wake, pilot } = row.stones;
       assert.ok(wake > 0 && wake <= skip, 'a wingbeat allows a real dry-land skip');
       assert.ok(pilot > 0 && pilot <= contact, 'a hero meets a skipped stone');

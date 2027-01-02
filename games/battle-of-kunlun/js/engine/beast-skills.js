@@ -1,12 +1,14 @@
 import { erodeRidge, mendRidge } from './mountain-work.js';
-import { eroded, mendRiverbed, settleRiverbed, touchRiverbed, washAway } from './sediment.js';
+import { eroded, followTide, mendRiverbed, settleRiverbed, surveyDams, touchRiverbed, washAway } from './sediment.js';
 import { heatContact, stepAir } from '../core/world-reactions.js';
 import { STUBBLE, regrowthRate } from '../core/reeds.js';
-import { isRaining, RAIN_POOL } from '../core/river-weather.js';
+import { RAIN_POOL } from '../core/river-weather.js';
+import { rainAt, waterLoss } from '../core/water-surface.js';
 import { startCastMotion } from '../core/beast-motion.js';
 import { normalizeAngle } from '../core/math.js';
 import { recordNote } from '../core/battle-log.js';
 import { rivalWitnessed } from '../core/team-sight.js';
+import { nearbyStone } from '../core/riverbed.js';
 import { planArt, artLine } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { riverUnderfoot, isOnWater, zoneContains } from '../core/valley.js';
@@ -33,12 +35,32 @@ function place(world, caster, sk, point, seen = null) {
   return zone;
 }
 
+// A second landing elsewhere must not cancel a stone about to settle
+// or a pool already passed through. Keep a bounded pair per spot skill.
+// Repeating the same footprint replaces it, not its neighbour.
+function reserveLanding(zones, caster, sk, point) {
+  let first = -1, count = 0;
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i];
+    if (z.caster !== caster || z.artId !== sk.id) continue;
+    if (Math.hypot(point.x - z.x, point.y - z.y) <= sk.radius * .5) {
+      // With reduced cooldown a stone can still be settling as the
+      // next one takes flight. Let the first reach the bed on time.
+      if (z.life <= sk.windup && z.delay <= 0) return;
+      zones.splice(i, 1);
+      return;
+    }
+    if (first < 0) first = i;
+    count++;
+  }
+  if (count >= 2) zones.splice(first, 1);
+}
+
 // Resolve the actual impact first. Even a perfect jump cannot use its
 // own future pool to reach another target with the same beat.
 export function leaveRainPool(world, caster) {
-  if (world.state !== 'playing' || !isRaining(world.weather, caster)) return;
-  const previous = world.zones.findIndex(z => z.artId === RAIN_POOL.id && z.caster === caster);
-  if (previous >= 0) world.zones.splice(previous, 1);
+  if (world.state !== 'playing' || !rainAt(world, caster)) return;
+  reserveLanding(world.zones, caster, RAIN_POOL, caster);
   place(world, caster, RAIN_POOL, caster);
 }
 
@@ -114,11 +136,10 @@ function impact(world, zone) {
   if (sk.id === 'flood') erodeRidge(world, zone);
   const repaired = sk.id === 'stone_q' && (mendRidge(world, zone) || mendRiverbed(world, zone));
   if (!repaired && sk.id === 'stone_q' && riverUnderfoot(world, zone)) {
-    const prior = caster.lastRiverStone;
+    const prior = nearbyStone(caster, zone, zone.radius);
     const visible = rivalWitnessed(world, caster, zone);
-    if (prior && Math.hypot(zone.x - prior.x, zone.y - prior.y) < zone.radius) {
-      zone.sharedTwig = visible && prior.visible;
-    }
+    if (prior) zone.sharedTwig = visible && prior.visible;
+    if (prior !== caster.lastRiverStone) caster.otherRiverStone = caster.lastRiverStone;
     caster.lastRiverStone = { x: zone.x, y: zone.y, visible };
     recordNote(world, caster, 'shore', zone);
   }
@@ -137,7 +158,8 @@ function impact(world, zone) {
 // the visible area, wind-up and remaining life, never the victim sets.
 export function stepBeastSkills(world, dt) {
   const zones = world.zones;
-  let prune = false;
+  let prune = false, erosion = false;
+  if (world.dams) followTide(world);
   for (let i = zones.length - 1; i >= 0; i--) {
     const z = zones[i];
     const { sk, caster, kind } = z;
@@ -160,7 +182,10 @@ export function stepBeastSkills(world, dt) {
           (world.practice?.roam && (z.artId === 'causeway' || z.artId === 'breach')))) continue;
       stepAir(world, z, active);
       z.life -= z.artId === STUBBLE.id ? active * regrowthRate(world, z) : active;
-      if (z.life <= 1e-8 || eroded(world, z)) zones.splice(i, 1);
+      if (z.life <= 1e-8 || eroded(world, z)) {
+        if (z.span) erosion = true;
+        zones.splice(i, 1);
+      }
       continue;
     }
     z.elapsed += active;
@@ -201,7 +226,7 @@ export function stepBeastSkills(world, dt) {
       z.twig = true;
       recordNote(world, caster, 'twig', z);
     }
-    z.life -= active;
+    z.life -= kind === 'flood' ? waterLoss(world, z, active) : active;
     if (z.life <= 1e-8) {
       if ((z.twig || z.trace || z.crossing) && settleRiverbed(world, z)) prune = true;
       if (kind === 'recall' && !z.flight.returned) {
@@ -214,6 +239,7 @@ export function stepBeastSkills(world, dt) {
   }
   // An expired pin or eroded surface may already have taken its turn.
   if (prune) world.zones = zones.filter(z => z.life > 0);
+  if (erosion) surveyDams(world);
 }
 
 export function landBeastSkill(world, caster, sk, angle) {
@@ -273,8 +299,12 @@ function castLines(world, caster, sk, lines) {
 export function castBeastSkill(world, me, skill, input, aimDistance = null) {
   const plan = planArt(world, me, skill.slot, input, false, aimDistance);
   const { sk, points, lines, angle, target } = plan;
-  // One live instance per slot also bounds repeated casts in practice.
-  world.zones = world.zones.filter(z => z.caster !== me || z.sk.id !== sk.id);
+  if (sk.aim === 'spot' && ['bank', 'dry', 'flood', 'marsh'].includes(sk.field) && points.length) {
+    reserveLanding(world.zones, me, sk, points[0]);
+  } else {
+    // A path shares one hit ledger across its entire wave.
+    world.zones = world.zones.filter(z => z.caster !== me || z.sk.id !== sk.id);
+  }
   me.castAimAngle = plan.directional || Number.isFinite(input) ? angle : null;
   startCastMotion(me, sk.slot === 2 ? .28 : .22);
   world.addCastFlare?.(me.x, me.y, sk.color, plan.directional ? angle : null, sk.dashDist ? 'dash' : sk.id);

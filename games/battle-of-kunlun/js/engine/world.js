@@ -417,6 +417,8 @@ export class SimulationWorld {
     this.bushes = ARENA_BUSHES;
     this.foliage = new Uint8Array(this.bushes.length).fill(255);
     this.openPasses = 0;
+    this.dryBanks = 0;
+    this.dams = 0;
     this.obstacles = ARENA_OBSTACLES;
     this.bases = ARENA_BASES;
     this.fountains = ARENA_FOUNTAINS;

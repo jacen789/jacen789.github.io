@@ -1,3 +1,5 @@
+import { drawExposedBed } from './exposed-bed.js';
+import { exposedReach } from '../core/river-current.js';
 import { drawHillsides } from './hillside.js';
 import { nightInsects, rainfall, snowCover, valleyWind } from '../core/river-weather.js';
 import { freshFire } from '../core/world-reactions.js';
@@ -220,11 +222,12 @@ export function drawArenaDeck(ctx, w, view) {
   ctx.save();
   if (sheet) {
     ctx.drawImage(sheet, -margin, -margin, WORLD_W + margin * 2, WORLD_H + margin * 2);
-    if (time && inView(0, -145, 228)) drawCascade(ctx, time, false);
-    if (time && inView(WORLD_W - 85, WORLD_H + 150, 228)) drawCascade(ctx, time, true);
+    if (time && !(w.dryBanks & 1) && inView(0, -145, 228)) drawCascade(ctx, time, false);
+    if (time && !(w.dryBanks & 2) && inView(WORLD_W - 85, WORLD_H + 150, 228)) drawCascade(ctx, time, true);
   } else {
     drawSurvey(ctx, w);
   }
+  if (w.dryBanks) drawExposedBed(ctx, w.dryBanks, view);
   view.survey = !sheet;
   drawPasses(ctx, w, view, sheet && atlas);
   drawHillsides(ctx, w.weather, view);
@@ -245,8 +248,8 @@ export function drawRiverSurface(ctx, w, view) {
   ctx.save();
   drawRiverShoals(ctx, w, view);
   drawCurrents(ctx, w, view);
-  if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
-  if (time) {
+  if (w.dryBanks !== 3 && inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
+  if (time && w.dryBanks !== 3) {
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#c8fff5a0';
     ctx.beginPath();
@@ -258,7 +261,7 @@ export function drawRiverSurface(ctx, w, view) {
       const u = (i * 193) % run - run / 2 + 4 * Math.sin(time * 1.4 + i);
       const v = (hashCoords(i, 45) - .5) * riverWidth(u) * 1.75;
       const start = riverPoint(u, v, shineStart);
-      if (!inView(start.x, start.y, 26) || aboveWater(w.weather, start.x, start.y, w.zones)) continue;
+      if (!inView(start.x, start.y, 26) || exposedReach(w.dryBanks, start.x, start.y) || aboveWater(w.weather, start.x, start.y, w.zones)) continue;
       const end = riverPoint(u + 13 + 11 * Math.sin(i + time * 2), v, shineEnd);
       if (aboveWater(w.weather, end.x, end.y, w.zones)) continue;
       ctx.moveTo(start.x, start.y);

@@ -114,6 +114,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange, exper
   const water = out.water;
   water.weather = snapshot.weather;
   water.openPasses = snapshot.openPasses;
+  water.dryBanks = snapshot.dryBanks;
   water.zones.length = water.mechs.length = water.streams.length = 0;
   if (self.frostTimer > 0) water.mechs.push(self);
   const selfTeam = self.team;

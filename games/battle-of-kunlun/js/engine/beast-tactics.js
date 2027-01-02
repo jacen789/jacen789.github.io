@@ -1,4 +1,4 @@
-import { quillPlay, stonePlay } from './archer-tactics.js';
+import { crossingAim, quillPlay, stonePlay } from './archer-tactics.js';
 import { ARENA_FOUNTAINS, COMBAT_DEPTH_CONFIG, HEAD_R, currentBasicAttack } from '../core/constants.js';
 import { evolvedArt } from '../core/beast-arts.js';
 import { planArt } from '../core/art-targets.js';
@@ -112,8 +112,10 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
   let aim = angle, distance = null;
 
   const canAid = me.ownSkill === 'dance' || me.ownSkill === 'longevity';
-  if (me.abilityWindup > 0 && (!canAid || me.abilityWindup <= .32)) slot = 2;
-  else if (ready) switch (me.ownSkill) {
+  if (me.abilityWindup > 0 && (!canAid || me.abilityWindup <= .32)) {
+    slot = 2;
+    if (me.ownSkill === 'stone' && !wall && d <= f.range) aim = crossingAim(world, me, foe, f) ?? angle;
+  } else if (ready) switch (me.ownSkill) {
     case 'stone':
     case 'quill': {
       const play = me.ownSkill === 'stone' ? stonePlay : quillPlay;
@@ -125,7 +127,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
     }
     case 'venom': {
       const exposed = d < e.radius && !wall && (foe.role === 'assassin' || foe.role === 'warrior');
-      const pull = canE && d < e.radius && !wall && isOnWater(world, foe) &&
+      const pull = canE && d < e.radius && !wall && isOnWater(world, foe, null, me.team) &&
         (!exposed || foe.hpPct < .3 || d < 118);
       const spreading = areas.some(z => z.kind === 'marsh' && z.delay > 0 && nearTarget(z));
       if (pull && !spreading && hp > .48 && !exposed && d > 146) slot = 1;
@@ -136,7 +138,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       break;
     }
     case 'drought':
-      if (canE && d < e.range && isOnWater(world, foe) && !wall) slot = 1;
+      if (canE && d < e.range && isOnWater(world, foe, null, me.team) && !wall) slot = 1;
       else if (canQ && range <= q.range && !wall) {
         slot = 0;
         if (target === foe) aim = null;
@@ -160,7 +162,7 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       break;
     }
     case 'flood': {
-      const wet = foe && isOnWater(world, foe);
+      const wet = foe && isOnWater(world, foe, null, me.team);
       const spring = areas.some(z => z.artId === 'flood_e' && z.delay > 0 && nearTarget(z));
       if (canE && range <= e.range && !wall && (!wet || !canQ)) slot = 1;
       else if (canQ && !wall && range < q.dashDist + q.radius * .63 && !spring) slot = 0;

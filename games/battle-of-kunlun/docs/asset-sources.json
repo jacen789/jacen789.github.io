@@ -219,10 +219,10 @@
   },
   "field-sound": {
     "source": "按水面、振动、碎石、呼吸和共振编写的 Web Audio 环境声，含幼兽接食的轻啾与低鸣。程序合成与混音代码为自有，风、雷和踏雪拟音另列。",
-    "review": "木禾受击只改变已有音轨的混音。导播听镜头中心，跟兽听神兽所在处。水声随高度差和水位改变，背风面收弱谷风。雨声、鸟鸣按当地雨量混合，虫鸟声只取可见长势。核对发布授权，未增加外部声源。举父水漂借用本作已有落水切片，按可见落点和距离播放。",
+    "review": "木禾受击只改变已有音轨的混音。导播听镜头中心，跟兽听神兽所在处。水声随高度差和水位改变，断流后露底处收住河声，背风面收弱谷风。雨声、鸟鸣按当地雨量混合，虫鸟声只取可见长势。核对发布授权，未增加外部声源。举父水漂借用本作已有落水切片，按可见落点和距离播放。",
     "files": {
       "games/battle-of-kunlun/js/audio/field-samples.js": "4bc0e66ec155444bd7e1cdf2b3d1c12532bf304745eb4c815131a60b09f526b6",
-      "games/battle-of-kunlun/js/audio/valley-sound.js": "c747599766454d1f51276bce213b1cff460b105faff9c2a571fb23ab6dcfc57a"
+      "games/battle-of-kunlun/js/audio/valley-sound.js": "d49be45c136e0da9b9e56fa4c7f11578817a646c995427dd54b99777876064c9"
     }
   },
   "kunlun-regions": {
