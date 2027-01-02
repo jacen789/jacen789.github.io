@@ -1,3 +1,4 @@
+import { riverOrder } from './river-tactics.js';
 import { crossingRoute } from './crossings.js';
 import { onMark, respondToSignal, signalFor } from './team-signals.js';
 import { atRiskFromWind } from '../core/world-reactions.js';
@@ -575,6 +576,11 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
+  if ((ownSkill === 'stone' || ownSkill === 'pulse' || ownSkill === 'flood') &&
+      !signal && !assigned.includes(self) && !canShootStructure) {
+    const job = riverOrder(snapshot, self, botState, best, nearestOppDist, defend, pressure);
+    if (job) best = job;
+  }
   let roleDesiredAngle = null;
   let roleLabel = '';
   let kiting = false;

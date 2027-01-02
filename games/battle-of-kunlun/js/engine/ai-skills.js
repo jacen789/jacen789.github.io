@@ -1,3 +1,4 @@
+import { dryReeds } from '../core/reeds.js';
 import { forecastSpread } from '../core/world-reactions.js';
 import { passSide } from '../core/mountain-passes.js';
 import { hiddenFrom } from '../core/team-sight.js';
@@ -161,7 +162,7 @@ function pressure(world, self, foe, launch, landing, nests) {
 // Turn a flank toward a visible exit only if the original shot
 // reaches just as many times. The flame may still be put out in flight.
 export function fanFire(world, unit, foe, skill, aim) {
-  if (world.weather?.condition !== 'wind' || skill?.kind !== 'mine_cluster' ||
+  if (skill?.kind !== 'mine_cluster' ||
       !foe || foe.intangible || hiddenFrom(world, foe, unit.team) || unit.skillCooldowns?.[1] > 0) return;
   const radius = Math.round(skill.radius * getMechTier(unit).scale);
   const initial = aim ?? unit.angle;
@@ -180,8 +181,10 @@ export function fanFire(world, unit, foe, skill, aim) {
     if (offset == null) { hits = inside; nearest = gap; }
     if (inside < hits || gap > nearest + 22) continue;
     for (const p of steps) {
-      const root = forecastSpread(world, p, radius, unit.team, SKILL_CONFIG.blazeArmTime);
-      if (!root) continue;
+      const wind = world.weather?.condition === 'wind';
+      const root = wind ? forecastSpread(world, p, radius, unit.team, SKILL_CONFIG.blazeArmTime)
+        : dryReeds(world, p, unit.team);
+      if (!root || (!wind && Math.hypot(root.x - foe.x, root.y - foe.y) > root.r + 96)) continue;
       const value = root.r + 230 - Math.hypot(root.x - foe.x, root.y - foe.y);
       if (value <= best || world.mechs.some(m => !m.dead && m.team === unit.team &&
           (m.x - root.x) ** 2 + (m.y - root.y) ** 2 <= root.r ** 2)) continue;

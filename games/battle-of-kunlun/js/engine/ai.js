@@ -1,3 +1,5 @@
+import { fieldAim } from './field-aim.js';
+import { chargeJoint, playRiver, saveBreakSkill } from './river-tactics.js';
 import { readGround } from './terrain-tactics.js';
 import { readCounter } from './expert-counter.js';
 import { drawPursuit } from './counterplay.js';
@@ -296,6 +298,9 @@ export class ArenaAI {
     }
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
     drawPursuit(world, mech, threats, strat, botState);
+    if (mech.landing && chargeJoint(world, mech)) {
+      return { angle: mech.angle, throttle: 0, skill1: true, target: strat.target, reason: '合鼓破堤' };
+    }
     if (mech.ownSkill === 'quill') {
       const foe = strat.nearestOpp;
       const now = world.simTime;
@@ -352,8 +357,11 @@ export class ArenaAI {
     // A shortcut never takes precedence over dodging an observed attack.
     const crossing = path && !warned(mech, threats) &&
       !world.portals.some(site => warned(site, threats)) ? path : null;
-    const shortcut = !counter && !crossing && (openShortcut(world, mech, strat, threats) ||
-      vaultRidge(world, mech, strat, threats, retreat));
+    const passingCamp = botState.saveBreakUntil > world.simTime && world.dryBanks &&
+      strat.nearestOppDist > 550 && strat.target?.kind === 'neutral_buff' &&
+      !counter && !warned(mech, threats);
+    const shortcut = !counter && !crossing && !passingCamp && strat.target?.kind !== 'river' &&
+      (openShortcut(world, mech, strat, threats) || vaultRidge(world, mech, strat, threats, retreat));
     if (shortcut) return shortcut;
     const ignoreHazards = isMechIntangible(mech);
     const goal = strat.target;
@@ -634,10 +642,11 @@ export class ArenaAI {
       !riskyLanding(world, mech, 0, skills.sk0, qAim, qDistance);
     const second = counter?.reserve !== 1 && !hold && skills.wantsS2 && !(casual && first) &&
       !riskyLanding(world, mech, 1, skills.sk1, eAim, skillDistance2);
-    if (second && !warning && !world.practice && world.weather?.condition === 'wind' && skills.sk1?.kind === 'mine_cluster') {
-      eAim = fanFire(world, mech, world.getMechById?.(focus?.id) ?? focus, skills.sk1, eAim) ?? eAim;
+    if (second && !warning && !world.practice && focus?.dist < 450 && !skills.siegeAim && skills.sk1?.kind === 'mine_cluster') {
+      const fire = fanFire(world, mech, world.getMechById?.(focus?.id) ?? focus, skills.sk1, eAim);
+      if (fire != null) { eAim = fire; reason = '点燃退路'; }
     }
-    return {
+    const plan = {
       angle: wait?.angle ?? steerInfo.angle,
       throttle: wait?.throttle ?? skills.throttle ?? 1,
       boost: false,
@@ -658,6 +667,15 @@ export class ArenaAI {
       target: strat.target,
       reason,
     };
+    const adjustField = (first || second || plan.phase) && !counter && !sweep && !siegeWindow &&
+      !skills.siegeAim && !skills.ultSiegeAim && !crossing && (!(warning || clearing) || mech.abilityWindup > 0);
+    if (passingCamp && !crossing && !warning && !siegeWindow) saveBreakSkill(mech, plan);
+    else if (goal?.kind === 'river' && !counter && !crossing && !warning && !siegeWindow && !hold &&
+        !(opponent?.hpPct < .32)) playRiver(world, mech, plan, threats, warned);
+    else if (adjustField || (mech.ownSkill === 'stone' && (plan.phase || mech.abilityWindup > 0))) {
+      fieldAim(world, mech, focus, threats, plan);
+    }
+    return plan;
   }
 
   decide(rawState) {

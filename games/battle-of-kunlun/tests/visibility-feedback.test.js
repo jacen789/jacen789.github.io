@@ -1661,22 +1661,27 @@ test('a crowded volley yields to the strongest visible hit, incoming damage and 
   assert.deepEqual(labels(), ['20', '-19', '6', '60']);
 });
 
-test('the pilot alone carries the gold brackets, including when a host knows another charged attack', t => {
+test('idle beasts have no foot ring and only the pilot sees charged heel glints', t => {
   const old = globalThis.document;
   globalThis.document = { createElement: () => ({ getContext: () => createFakeCtx().ctx }) };
   t.after(() => { if (old) globalThis.document = old; else delete globalThis.document; });
   const world = { simTime: 1, zones: [] };
   const target = { x: 900, y: 2200, heroIdx: 4, team: 1, attackCombo: 2, spellbladeTimer: 2 };
-  function feet(self, reduced = false) {
-    const { ctx, lineToCalls } = createFakeCtx();
+  function feet(self, reduced = false, highContrast = false) {
+    const { ctx, lineToCalls, arcCalls } = createFakeCtx();
     ctx.drawImage = () => {};
     drawFootprint(ctx, { self, target, height: 0, angle: 0, size: 1 },
-      { world, team: self ? 1 : 0, crowded: true, reduced, detail: false });
+      { world, team: self ? 1 : 0, crowded: true, reduced, highContrast, detail: false });
+    assert.deepEqual(arcCalls, []);
     return lineToCalls.map(p => p.x);
   }
   assert.deepEqual(feet(false), []);
+  assert.equal(feet(false, false, true).length, 4);
   const idle = feet(true);
-  assert.ok(idle.length > 0);
+  assert.ok(idle.length > 0 && idle.every(x => x < 0));
+  Object.assign(target, { attackCombo: 0, spellbladeTimer: 0, overlordBuffTimer: 3 });
+  assert.deepEqual(feet(true), []);
+  Object.assign(target, { attackCombo: 2, spellbladeTimer: 2 });
   Object.assign(target, { impactCode: 14, impactAt: world.simTime });
   assert.notDeepEqual(feet(true), idle);
   assert.deepEqual(feet(true, true), idle);

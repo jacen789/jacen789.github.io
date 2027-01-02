@@ -128,9 +128,9 @@ export function stepGuestAutoAI(ctrl, world, match) {
       me.recallRequestedAt = match.simTime;
       ctrl.sendInput(true, true);
     }
-    if (plan.skill1 && (me.skillCooldowns[0] || 0) <= 0) ctrl.triggerSkill(0, plan.skillAim1 ?? null);
+    if (plan.skill1 && (me.skillCooldowns[0] || 0) <= 0) ctrl.triggerSkill(0, plan.skillAim1 ?? null, plan.skillDistance1 ?? null);
     if (plan.skill2 && (me.skillCooldowns[1] || 0) <= 0) ctrl.triggerSkill(1, plan.skillAim2 ?? null, plan.skillDistance2 ?? null);
-    if (plan.phase && (me.skillCooldowns[2] || 0) <= 0) ctrl.triggerSkill(2, plan.ultAim ?? null);
+    if (plan.phase && (me.skillCooldowns[2] || 0) <= 0) ctrl.triggerSkill(2, plan.ultAim ?? null, plan.ultDistance ?? null);
     if (plan.attack && (me.attackCd || 0) <= 0) ctrl.triggerBasicAttack(plan.attackAim ?? null);
     if (!plan.holdRecovery && (me.hp || 0) > 0 && me.hp <= (me.maxHp || 170) * 0.55 && (me.recoverCd || 0) <= 0 && (me.recoverTimer || 0) <= 0) {
       ctrl.triggerRecover();

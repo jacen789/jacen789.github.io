@@ -25,7 +25,7 @@ import {
   validWorld,
 } from '../js/net/codec.js';
 import { damageMech } from '../js/engine/damage.js';
-import { broadcastControllerSnapshot } from '../js/net/input-queue.js';
+import { broadcastControllerSnapshot, stepGuestAutoAI } from '../js/net/input-queue.js';
 import { buildMatchSummary } from '../js/net/match-summary.js';
 import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
 import { MultiplayerController } from '../js/net/multiplayer.js';
@@ -566,6 +566,22 @@ test('two to ten friends stay balanced on either host side, including departures
     for (const id of [2, 4, 1, 5, 7, 3, 8, 9]) {
       handleIncomingClientSlot(host, id);
       balanced();
+    }
+  }
+});
+
+test('guest AI sends the original placement distance for a stone and a drought on either side', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    for (const skill of ['stone', 'drought']) {
+      const { guest, remote } = linkedPlayers(team, HERO_ROSTER.findIndex(h => h.skill === skill));
+      const stone = skill === 'stone';
+      guest.isAIEnabled = () => true;
+      guest.world.getLocalMech().skillCooldowns = [0, 0, 0];
+      guest.world.ai.decideForMech = () => stone
+        ? { skill1: true, skillAim1: .5, skillDistance1: 123 }
+        : { phase: true, ultAim: -.3, ultDistance: 248 };
+      stepGuestAutoAI(guest, guest.world, guest.match);
+      assert.equal(stone ? remote.input.s1Distance : remote.input.fDistance, stone ? 123 : 248);
     }
   }
 });

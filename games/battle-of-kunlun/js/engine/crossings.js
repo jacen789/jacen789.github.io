@@ -58,7 +58,7 @@ export function crossingRoute(world, unit, target, enemies, approach = 540) {
 export function planCrossing(world, unit, target, nearestOppDist = Infinity, enemies) {
   if (!target || nearestOppDist < 320 || (target.kind !== 'defend_tower' && target.kind !== 'neutral_boss' &&
       target.kind !== 'escort' && target.kind !== 'defend_base' && target.kind !== 'rally' &&
-      target.kind !== 'drop' && !(target.kind === 'neutral_buff' && target.scouting) &&
+      target.kind !== 'river' && target.kind !== 'drop' && !(target.kind === 'neutral_buff' && target.scouting) &&
       !(target.kind === 'clear_wave' && target.defending))) return;
   const route = crossingRoute(world, unit, target, enemies, target.kind === 'escort' ? 320 : 540);
   if (!route) return;

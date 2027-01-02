@@ -1,4 +1,4 @@
-import { RIVERBED, gapAt, jointAt } from '../core/riverbed.js';
+import { LOW_WATER, RIVERBED, SCOUR_LEVEL, gapAt, jointAt } from '../core/riverbed.js';
 import { riverReach } from '../core/river-current.js';
 import { rainAt } from '../core/water-surface.js';
 import { isOnWater, zoneContains } from '../core/valley.js';
@@ -20,18 +20,18 @@ export function surveyDams(world) {
 }
 
 export function followTide(world) {
-  world.dryBanks = world.weather?.level > .2 ? 0 : world.dams;
+  world.dryBanks = world.weather?.level > LOW_WATER ? 0 : world.dams;
 }
 
 // Sample the old bank while the new spell is still winding up. The
 // incoming marsh cannot supply itself. A spring across a ridge is cut off.
-function fedByWater(world, zone) {
-  if (rainAt(world, zone) || isOnWater(world, zone)) return true;
+export function fedByWater(world, zone, viewer = null) {
+  if (rainAt(world, zone, viewer) || isOnWater(world, zone, null, viewer)) return true;
   const r = RIVERBED.backwater.radius;
   for (let i = 0; i < 8; i++) {
     const angle = Math.PI / 4 * i;
     const x = zone.x + r * Math.cos(angle), y = zone.y + r * Math.sin(angle);
-    if (isOnWater(world, { x, y }) &&
+    if (isOnWater(world, { x, y }, null, viewer) &&
         !lineBlockedByWalls(zone.x, zone.y, x, y, world.obstacles)) return true;
   }
   return false;
@@ -144,7 +144,7 @@ export function settleRiverbed(world, zone) {
     world.zones.push({
       artId: id, kind: shape.field, radius: shape.radius, delay: 0,
       x, y, life: shape.duration, maxLife: shape.duration,
-      team: -1, maker, span, lowWater: !(world.weather?.level > .2),
+      team: -1, maker, span, lowWater: !(world.weather?.level > LOW_WATER),
       // The settling ground is still the same heat source. It cannot
       // raise another screen after its original cloud has dispersed.
       steamed: id === 'parched' && zone.steamed,
@@ -158,6 +158,6 @@ export function eroded(world, bed) {
   if (bed.artId === 'parched') return rainAt(world, bed);
   if (bed.artId !== 'sandbar' && bed.artId !== 'causeway' && bed.artId !== 'breach') return false;
   const level = world.weather?.level ?? 0;
-  if (level <= .2) bed.lowWater = true;
-  return bed.lowWater && level >= .98;
+  if (level <= LOW_WATER) bed.lowWater = true;
+  return bed.lowWater && level >= SCOUR_LEVEL;
 }

@@ -12,7 +12,7 @@ import { activeImpact, IMPACT, IMPACT_SECONDS } from '../core/pilot-impact.js';
 import { brush, discharge, ease, fade, fleck } from './pigment.js';
 import { drawFigure, drawSunShadow } from './sprites.js';
 import { ridgeCover } from './terrain-cover.js';
-import { enemyColor, markOpponent, INK, SELF, GUIDE, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
+import { enemyColor, INK, SELF, GUIDE, TAU, markEdge, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const sizes = [
   1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04,
@@ -192,6 +192,17 @@ export function drawFootprint(ctx, actor, view) {
   const { x, y } = m;
   const shadow = 54 * size * (1 - Math.min(.4, height / 220));
   const wet = isOnWater(view.world, m);
+  // The soldiers themselves turn gold inside the escort. Only mark
+  // the boundary at the ally that is about to enter or leave it.
+  if (!view.clean && self && m.overlordBuffTimer > 0) {
+    let near, gap = 76;
+    for (const u of view.world.minions || []) {
+      if (!u.alive || u.team !== m.team) continue;
+      const d = Math.abs(Math.hypot(u.x - x, u.y - y) - FANG_REACH);
+      if (d < gap) { near = u; gap = d; }
+    }
+    if (near) showNearEdge(ctx, m, near, FANG_REACH, GUIDE);
+  }
   ctx.save();
   if (wet) reflect(ctx, actor, view);
   ctx.translate(x, y);
@@ -199,9 +210,6 @@ export function drawFootprint(ctx, actor, view) {
   // shadow below. Keep the pilot and every landing fully projected.
   if (self || height > 0 || !view.crowded || view.detail !== false || view.cinema) {
     drawSunShadow(ctx, m.heroIdx, actor.spriteAngle ?? angle, actor.pose, size, height, actor.turn);
-  }
-  if (!view.clean && self && m.overlordBuffTimer > 0) {
-    markEdge(ctx, 0, 0, FANG_REACH, 0, TAU, GUIDE + 'b0', false, true);
   }
   halo(ctx, 0, 1, shadow * .84, shadow * .63, '#062126', .8 / (1 + height / 24));
   // A moving beast already draws a wake. In a crowd keep both
@@ -224,20 +232,39 @@ export function drawFootprint(ctx, actor, view) {
     }
     ctx.restore();
   }
-  if (view.highContrast && m.team !== view.team) markOpponent(ctx, 39 * size, 2.3 * size);
-  // The host can see everyone's combo counters. A guest only knows
-  // their own. Reserve the gold brackets for the pilot on both sides.
+  if (view.highContrast && m.team !== view.team) {
+    // Two keyed cuts on each flank. The small map keeps its double
+    // outline, but the body and the space in front stay unobstructed.
+    const color = enemyColor(view);
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.save();
+      ctx.scale(side * size, size);
+      ctx.beginPath();
+      ctx.moveTo(38, 23);
+      ctx.lineTo(47, 5);
+      ctx.moveTo(48, 23);
+      ctx.lineTo(57, 5);
+      ctx.strokeStyle = '#29180a';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // Only a pilot sees their own charged step. Put both glints on the
+  // same side of the heel so they cannot frame the body with the armour.
   if (!view.clean && self) {
-    // Keep the two familiar foot marks outside the scrum. A successful
-    // contact opens the notches briefly, independently of the swing.
     const beat = activeImpact(view.world, m) & 7;
-    const kick = beat && !view.reduced ? (beat >= IMPACT.HEAVY ? 10 : 6) *
-      Math.max(0, 1 - (view.world.simTime - m.impactAt) / IMPACT_SECONDS) : 0;
-    const ink = beat ? (beat === IMPACT.AID ? '#98ffe1' : '#fffef0') :
-      m.attackCombo >= 2 || m.spellbladeTimer > 0 ? '#fff69a' : SELF;
-    for (const sign of [-1, 1]) {
-      const x = ((view.crowded ? 36 : 30) * size + kick) * sign;
-      polygon(ctx, [x * 1.32, 7, x, 27, x * .34, 35, x * .83, 22], ink, '#0e1f29b0', 3);
+    if (beat || m.attackCombo >= 2 || m.spellbladeTimer > 0) {
+      const kick = beat && !view.reduced ? (beat >= IMPACT.HEAVY ? 11 : 6) *
+        Math.max(0, 1 - (view.world.simTime - m.impactAt) / IMPACT_SECONDS) : 0;
+      const ink = beat ? (beat === IMPACT.AID ? '#98ffe1' : '#fffef0') : '#fff69a';
+      const h = (view.crowded ? 35 : 30) * size;
+      const x = -16 * size - kick;
+      polygon(ctx, [x - 18, h + 3, x + 6, h - 5, x - 2, h + 2], ink, INK, 1.6);
+      polygon(ctx, [x - 10, h + 10, x + 7, h + 3, x + 1, h + 9], ink, INK, 1.3);
     }
   }
   const armed = m.tailReadyTimer > 0;
@@ -265,7 +292,8 @@ export function drawFootprint(ctx, actor, view) {
   }
   // The foot marker and wake belong to the stride. The head and the
   // aiming guide can point in a completely different direction.
-  if (wake || (self && !view.clean)) ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle + actor.turn * Math.PI / 4);
+  const stride = self && !view.clean && m.lastSpeed > 8;
+  if (wake || stride) ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle + actor.turn * Math.PI / 4);
   if (wake) {
     for (let sign = -1; sign <= 1; sign += 2) {
       const color = wet ? '#acfdf6' : '#fed66b';
@@ -273,7 +301,7 @@ export function drawFootprint(ctx, actor, view) {
       else brush(ctx, -3, sign * 10, 63, -sign * 24, color, .68);
     }
   }
-  if (!view.clean && self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
+  if (stride) polygon(ctx, [41, -6, 53, 0, 41, 6, 44, 0], SELF, '#543419');
   ctx.restore();
 }
 
@@ -333,48 +361,33 @@ export function heroActor(target, view) {
   return { target, self, enemy, size, tier, concealed, cover, ...motion, spriteAngle, lean };
 }
 
+// Thin, overlapping scales hang from one shoulder. A pale open
+// scale means temporary protection, solid scales count real charges.
 function shield(ctx, m, col) {
   const guarded = m.shieldTimer > 0;
   const shell = guarded && m.ownSkill === 'shield';
   const rim = shell ? '#ffdb70' : col;
+  const n = guarded ? Math.max(1, Math.min(3, m.shieldCharges || 1)) : 1;
   ctx.save();
-  // Facets catch light on the flanks. Inset scales give a precise count
-  // without covering the beast's body or masquerading as an area attack.
-  ctx.translate(0, -23);
-  for (const side of [-1, 1]) {
-    ctx.save();
-    ctx.scale(side, 1);
+  ctx.translate(34, -3);
+  ctx.rotate(.2);
+  for (let i = n - 1; i >= 0; i--) {
+    const x = i * 7, y = -i * 9;
     ctx.beginPath();
-    ctx.moveTo(26, -12);
-    ctx.quadraticCurveTo(37, -14, 44, -25);
-    ctx.bezierCurveTo(57, -8, 46, 13, 30, 22);
-    ctx.quadraticCurveTo(43, 2, 26, -12);
-    ctx.fillStyle = rim + '7e';
+    ctx.moveTo(x - 10, y - 9);
+    ctx.lineTo(x, y - 6);
+    ctx.lineTo(x + 10, y - 9);
+    ctx.quadraticCurveTo(x + 10, y + 6, x, y + 11);
+    ctx.quadraticCurveTo(x - 10, y + 6, x - 10, y - 9);
+    ctx.fillStyle = shell ? '#7c471b' : guarded ? '#153846' : '#19334380';
     ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(44, -25);
-    ctx.bezierCurveTo(57, -8, 46, 13, 30, 22);
-    ctx.quadraticCurveTo(45, 6, 44, -25);
-    ctx.fillStyle = rim;
-    ctx.fill();
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = shell ? '#633d20ce' : '#0d3341ce';
+    ctx.strokeStyle = '#112633d9';
+    ctx.lineWidth = 4;
     ctx.stroke();
-    fleck(ctx, 46, -8, 1, -10, .46, '#fff8d8');
-    ctx.restore();
-  }
-  if (guarded) {
-    const n = Math.max(1, Math.min(3, m.shieldCharges || 1));
-    for (let i = 0; i < n; i++) {
-      const offset = i - (n - 1) * .5;
-      ctx.save();
-      ctx.translate(22 * offset, 39 - 5 * Math.abs(offset));
-      ctx.rotate(-.34 * offset);
-      polygon(ctx, [-10, -10, 0, -6, 10, -10, 9, 2, 0, 12, -9, 2],
-        shell ? '#875111' : '#163949', rim, 2.3);
-      polygon(ctx, [-6, -5, 0, -2, 6, -5, 0, 6], rim);
-      ctx.restore();
-    }
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 2.3;
+    ctx.stroke();
+    if (guarded) polygon(ctx, [x - 6, y - 4, x, y - 2, x + 6, y - 4, x, y + 6], rim);
   }
   ctx.restore();
 }
@@ -429,7 +442,6 @@ function paintFigure(ctx, actor, view, opacity) {
   ctx.globalAlpha = opacity;
   stand(ctx, m.x, m.y, height);
   ctx.scale(size, size);
-  if (self) halo(ctx, 0, -14, 62, 52, '#fff187', .43);
   if (m.recallTimer > 0) callingSpring(ctx, m, view.reduced);
   if (m.landing?.charged) {
     halo(ctx, 0, -16, 64, 69, '#a284ff', .94);

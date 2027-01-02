@@ -267,7 +267,7 @@ export function simulateWorldStep(world, dt, orders = null) {
           (mech.ownSkill !== 'hunt' || (botPlan.phase && canFinishHunt(world, mech)))) {
         mech.skillCooldowns[2] = 0;
         mech.abilityCooldown = 0;
-        activateHeroSkill(world, mech, 2, botPlan?.ultAim ?? null);
+        activateHeroSkill(world, mech, 2, botPlan?.ultAim ?? null, botPlan?.ultDistance ?? null);
         if (world.state !== 'playing') return;
       }
     } else {
@@ -341,7 +341,7 @@ export function simulateWorldStep(world, dt, orders = null) {
       }
       if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, plan.skillAim1 ?? null, plan.skillDistance1 ?? null);
       if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, plan.skillAim2 ?? null, plan.skillDistance2 ?? null);
-      if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(world, mech, 2, plan.ultAim ?? null);
+      if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(world, mech, 2, plan.ultAim ?? null, plan.ultDistance ?? null);
       computerAttack(world, mech, plan);
       const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
       const recThreshold = world.aiStance === 'defensive' ? 0.62 : world.aiStance === 'aggressive' ? 0.48 : 0.55;

@@ -6,6 +6,9 @@ import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 
 // Inert terrain uses the existing surface types. The original spell's
 // team, damage, target list and cooldown never transfer to its remains.
+export const JOINT_REACH = 72;
+export const LOW_WATER = .2;
+export const SCOUR_LEVEL = .98;
 export const RIVERBED = Object.freeze({
   sandbar: { field: 'bank', radius: 80, duration: MATCH_DAY_SECONDS, name: '沙洲', change: '涨水冲开' },
   backwater: { field: 'flood', radius: 106, duration: MATCH_DAY_SECONDS / 2, name: '余泽', change: '清水无毒' },
@@ -18,7 +21,7 @@ export const RIVERBED = Object.freeze({
 // The landing and its preview use the same footprint. A wider attack
 // radius cannot take out several joints with a single landing.
 export function jointAt(world, foot) {
-  let nearest, reach = 72;
+  let nearest, reach = JOINT_REACH;
   for (const tile of world.zones || []) {
     if (tile.artId !== 'causeway' || !(tile.life > 0)) continue;
     const d = Math.hypot(tile.x - foot.x, tile.y - foot.y);

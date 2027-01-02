@@ -1,3 +1,4 @@
+import { wantsRiver } from './river-tactics.js';
 import { artContacts, artLine, planArt } from '../core/art-targets.js';
 import { inTowerRing } from '../core/lanes.js';
 import { gapAt, nearbyStone } from '../core/riverbed.js';
@@ -47,7 +48,7 @@ export function crossingAim(world, me, foe, skill) {
         gap(me, z) > skill.range || world.hasSight?.(me.team, z) === false) continue;
     const aim = bearing(me, z);
     const line = planArt(world, me, 2, aim, true);
-    if (line.crossing && line.points.some(p => gap(foe, p) < skill.radius - 10)) return aim;
+    if (line.crossing && wantsRiver(world, me.team) <= 0 && line.points.some(p => gap(foe, p) < skill.radius - 10)) return aim;
   }
   return null;
 }
@@ -58,6 +59,7 @@ export function crossingAim(world, me, foe, skill) {
 function shoreAim(world, me, foe, threats, q, target) {
   if (target !== foe || !foe || foe.hpPct < .27) return;
   const seam = gapAt(world, foe, me.team, q.radius - 22);
+  if (seam?.artId === 'breach' && wantsRiver(world, me.team) > 0) return;
   const prior = nearbyStone(me, foe, q.radius - 26);
   let spot = seam;
   if (!spot && prior && riverUnderfoot(world, prior) &&

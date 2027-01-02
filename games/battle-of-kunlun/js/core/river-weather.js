@@ -60,6 +60,17 @@ function ramp(t, a, b) {
   return f * f * (3 - 2 * f);
 }
 
+function levelAt(t) {
+  return ramp(t, 5, 9) - ramp(t, 17, 22);
+}
+
+// The same clock as updateMatchWeather, without rebuilding the whole
+// sky several times just to price a route and a spell's settling time.
+const skyTime = elapsed => Math.round(elapsed * 1000) % (WEATHER_PERIOD * 1000) / 1000;
+export function forecastLevel(elapsed) {
+  return levelAt(skyTime(elapsed) / (MATCH_DAY_SECONDS / 32) % 32);
+}
+
 const stages = [
   [4, '晴', '降雨'], [9, '涨水', '夜雨'], [15, '夜雨', '雨歇'],
   [17, '雨歇', '退水'], [22, '退水', '水落'], [26, '夜', '黎明'], [32, '黎明', '天晴'],
@@ -79,7 +90,7 @@ export function updateWeather(sky, elapsed, pace = 1) {
   // Dawn and dusk lean in opposite directions on the valley axis.
   // Keep the mirrored banks equally sunny at every accepted tick.
   sky.sunTilt = t > 19 ? (t - 38) / 12 : (t - 6) / 12;
-  sky.level = ramp(t, 5, 9) - ramp(t, 17, 22);
+  sky.level = levelAt(t);
   sky.front = RUN * sky.level;
   sky.foraging = ramp(t, 15.25, 17) - ramp(t, 17.5, 20);
   for (const [end, phase, next] of stages) {
@@ -261,7 +272,7 @@ export function nextSkyChange(sky, elapsed) {
 export function updateMatchWeather(sky, elapsed) {
   // Use the wire clock's millisecond resolution on both sides, including
   // the exact tick when the lip is first covered.
-  const at = Math.round(elapsed * 1000) % (WEATHER_PERIOD * 1000) / 1000;
+  const at = skyTime(elapsed);
   return matchSky(updateWeather(sky, at, MATCH_DAY_SECONDS / 32), at);
 }
 

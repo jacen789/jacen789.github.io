@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { LOW_WATER } from '../js/core/riverbed.js';
 import { createMulberry32 } from '../../../shared/rng.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from '../js/core/math.js';
 import { HERO_ROSTER, LANES, RIDGE_TRAILS } from '../js/core/constants.js';
@@ -118,6 +119,7 @@ function watchGround(world, ground) {
   // work. Revisiting the same spring for 30 consecutive frames is one fork.
   const seen = new WeakSet();
   const marks = new Map();
+  let dry = 0;
   function sample(z, kind, owner, x, y, radius) {
     const key = owner + '/' + kind;
     const first = marks.get(key);
@@ -145,7 +147,16 @@ function watchGround(world, ground) {
       const tip = { x: s.x2, y: s.y2 };
       if (isOnWater(world, tip)) sample(s, 'fork', s.owner, s.x2, s.y2, s.radius);
     }
-    if (world.dryBanks) ground.exposed = (ground.exposed || 0) | world.dryBanks;
+    const exposed = world.dryBanks || 0;
+    if (exposed) ground.exposed = (ground.exposed || 0) | exposed;
+    // Distinguish two separate reaches over the match from a real
+    // simultaneous closure. A rising tide is not a successful breach.
+    if (exposed === 3 && dry !== 3) ground.closed = (ground.closed || 0) + 1;
+    if ((dry & ~exposed) && world.weather.level <= LOW_WATER &&
+        world.zones.some(z => z.artId === 'breach' && z.life > 0)) {
+      ground.reopened = (ground.reopened || 0) + 1;
+    }
+    dry = exposed;
   };
 }
 

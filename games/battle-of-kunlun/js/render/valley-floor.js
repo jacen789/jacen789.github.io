@@ -594,6 +594,8 @@ export function drawFieldObjects(ctx, w, view, bodies) {
     else drawPortal(ctx, node, view, true);
   }
   for (const pe of w.pendingSpawns || []) {
-    if (inView(pe.x, pe.y)) disk(ctx, pe.x, pe.y, 26 + 4 * Math.sin(time * 4), null, SELF);
+    if (!inView(pe.x, pe.y)) continue;
+    const rise = view.reduced ? 8 : 8 + 5 * Math.sin(time * 4);
+    gem(ctx, pe.x, pe.y - rise, 6, 11, SELF, INK);
   }
 }
