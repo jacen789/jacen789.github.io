@@ -14,6 +14,7 @@ import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
 import { deployFormation, deployWave, stepLane, MAX_MINIONS } from '../js/engine/minions.js';
 import { encodeStateBin, decodeStateBin, validEvent, validWorld } from '../js/net/codec-snapshot.js';
+import { MAX_AREAS } from '../js/net/snapshot-decode.js';
 import { processNetEvents } from '../js/net/events.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { teamPoint, isOnWater } from '../js/core/valley.js';
@@ -50,13 +51,13 @@ test('tower, jade and fountain finishes count as defense, with a clean slate nex
 test('three mirrored lanes trade damage, respect pause and restart with the match', () => {
   const world = lane();
   assert.equal(world.minions.length, 30);
-  assert.equal(world.minions.filter(u => u.ranged).length, 12);
-  assert.equal(world.minions.filter(isWingfish).length, 6);
+  assert.equal(world.minions.filter(u => u.ranged).length, 6);
+  assert.equal(world.minions.filter(isWingfish).length, 12);
   assert.equal(world.minions.filter(isShellGuard).length, 12);
   for (const lane of LANES) for (const team of [0, 1]) {
     const wave = world.minions.filter(m => m.lane === lane && m.team === team);
     assert.deepEqual(wave.map(m => m.ranged ? 'stone' : isWingfish(m) ? 'water' : 'shield'),
-      ['shield', 'shield', 'water', 'stone', 'stone']);
+      ['shield', 'shield', 'water', 'water', 'stone']);
   }
   const before = world.minions[0].x;
   world.state = 'paused';
@@ -97,9 +98,9 @@ test('the first and later processions start on the same ground and tighten only 
     for (const lane of LANES) for (const team of [0, 1]) {
       const row = world.minions.filter(u => u.lane === lane && u.team === team);
       assert.equal(row.length, 5);
-      assert.equal(row.filter(isWingfish).length, 1);
+      assert.equal(row.filter(isWingfish).length, 2);
       assert.equal(row.filter(isShellGuard).length, 2);
-      assert.equal(row.filter(u => u.ranged).length, 2);
+      assert.equal(row.filter(u => u.ranged).length, 1);
       const fish = row.find(isWingfish);
       for (const u of row) {
         if (isShellGuard(u)) assert.ok(u.along > fish.along);
@@ -110,7 +111,7 @@ test('the first and later processions start on the same ground and tighten only 
   }
 });
 
-test('one first wingbeat per fish puts neutral water on a real dry lane for either army', () => {
+test('separate wingbeats can restore neutral water on a real dry lane for either army', () => {
   for (const team of [0, 1]) for (const blocked of [false, true]) {
     const w = lane();
     const fish = w.minions.find(u => u.team === team && isWingfish(u));
@@ -133,11 +134,56 @@ test('one first wingbeat per fish puts neutral water on a real dry lane for eith
       assert.ok(isOnWater(w, fish) && isOnWater(w, enemy));
       assert.ok(!isOnWater(w, { x: mid.x + FISH_WAKE.radius + 1, y: mid.y }));
     }
+    w.simTime += FISH_WAKE.duration + .05;
     stepBeastSkills(w, FISH_WAKE.duration + .05);
     assert.ok(!isOnWater(w, mid));
     fish.cooldown = 0;
     hit();
-    assert.ok(!isOnWater(w, mid), 'cannot keep the same patch wet by farming a guard');
+    assert.ok(!isOnWater(w, mid), 'one wing cannot keep the same patch wet through the ebb');
+    w.simTime += 2.5;
+    fish.cooldown = 0;
+    hit();
+    assert.ok(isOnWater(w, mid), 'a fresh wingbeat can refill even after the first was sealed');
+  }
+});
+
+test('both wings lay distinct neutral pools before the lone stone lands, regardless of march order', () => {
+  for (const team of [0, 1]) for (const near of [false, true]) {
+    const w = lane();
+    const row = w.minions.filter(u => u.team === team && u.lane === 'mid');
+    const fish = row.filter(isWingfish);
+    const ape = row.find(u => u.ranged);
+    const foes = w.minions.filter(u => u.team !== team && u.lane === 'mid' && isShellGuard(u));
+    const direction = team ? -1 : 1;
+    const place = (unit, d, y) => Object.assign(unit, { x: 1200 + d * direction, y: 2270 + y });
+    place(ape, 0, 0);
+    fish.forEach((u, i) => {
+      const y = (near ? 23 : 43) * (i ? 1 : -1);
+      place(u, 62, y);
+      place(foes[i], 170, y);
+      foes[i].cooldown = 1;
+    });
+    const army = [ape, ...fish, ...foes];
+    Object.assign(w, { obstacles: [], structures: [], neutrals: [], nextWave: Infinity,
+      minions: team ? army.reverse() : army });
+    assert.ok(foes.every(u => !isOnWater(w, u)));
+    stepLane(w, .01, null, null);
+    assert.equal(w.zones.filter(z => z.artId === FISH_WAKE.id).length, near ? 1 : 2);
+    assert.equal(fish.filter(u => u.nextSplash).length, near ? 1 : 2);
+    assert.ok(foes.every(u => isOnWater(w, u)));
+    const [stone] = w.barrageArrows;
+    assert.ok(stone.lowCast > 0);
+    stepBarrageArrows(w, .7);
+    assert.equal(stone.skipped, true);
+    assert.equal(foes.reduce((n, u) => n + u.maxHp - u.hp, 0), 2 * 10 + 12);
+    if (near) {
+      w.simTime += FISH_WAKE.duration;
+      stepBeastSkills(w, FISH_WAKE.duration);
+      fish.forEach(u => { u.cooldown = 0; });
+      stepLane(w, .01, null, null);
+      assert.ok(fish.every(u => u.nextSplash));
+      assert.equal(w.zones.filter(z => z.artId === FISH_WAKE.id).length, 1);
+    }
   }
 });
 
@@ -513,7 +559,7 @@ test('a wingbeat and its water survive both snapshot speeds, without exporting a
       const scene = sceneForTeam(guest, team);
       const local = scene.minions.find(isWingfish);
       assert.equal(local.hp, fish.hp);
-      assert.equal(local.maxHp, 74);
+      assert.equal(local.maxHp, 58);
       assert.ok(local.flash > 0);
       const p = teamPoint(wake.x, wake.y, team);
       assert.equal(isOnWater(scene, p), visible);
@@ -524,7 +570,10 @@ test('a wingbeat and its water survive both snapshot speeds, without exporting a
         for (const spoof of [{ team: 0 }, { radius: area.radius + 1 }, { kind: 'marsh' }, { maxLife: 4 }]) {
           assert.equal(validWorld({ ...copy, areas: [{ ...area, ...spoof }] }), false);
         }
+        assert.equal(validWorld({ ...copy, areas: Array(FISH_WAKE.limit).fill(area) }), true);
         assert.equal(validWorld({ ...copy, areas: Array(FISH_WAKE.limit + 1).fill(area) }), false);
+        const overflow = { ...world, areas: Array(MAX_AREAS + 1).fill(area) };
+        assert.equal(encodeStateBin({ world: overflow }, shared), null);
       } else assert.equal(area, undefined);
       if (!includeSlow) visible = false;
     }
@@ -557,8 +606,8 @@ test('maximum-size wave and all twenty simultaneous locks survive both kinds of 
     sync.applyWorldToSimulation(guest, copy, { localId: 1 });
     assert.equal(guest.minions.length, MAX_MINIONS);
     const fish = guest.minions.filter(isWingfish);
-    assert.equal(fish.length, 24);
-    assert.ok(fish.every(u => !u.ranged && u.hp <= u.maxHp && u.maxHp === 74));
+    assert.equal(fish.length, 48);
+    assert.ok(fish.every(u => !u.ranged && u.hp <= u.maxHp && u.maxHp === 58));
     assert.equal(validWorld({ ...copy, minions: [{ ...fish[0], ranged: true, hp: 43 }] }), false);
     for (const [i, s] of guest.structures.entries()) {
       assert.equal(s.hp, host.structures[i].hp);
@@ -716,7 +765,7 @@ test('a sustained siege keeps the three ranks in rhythm through uneven frames wi
   w.minions = [];
   w.structures = [tower];
   w.nextWave = Infinity;
-  deployFormation(w, 0, laneProjection(tower, 'mid', 0).along - 56, 'mid');
+  deployFormation(w, 0, laneProjection(tower, 'mid', 0).along - 34, 'mid');
   const times = [[], []];
   let elapsed = 0;
   const count = (world, structure, damage) => {
@@ -741,12 +790,12 @@ test('a sustained siege keeps the three ranks in rhythm through uneven frames wi
     elapsed += dt;
     advance(dt);
   }
-  for (const [ranged, period, number] of [[0, .95, 3], [1, .85, 1]]) {
+  for (const [ranged, period, number] of [[0, .95, 4], [1, 1.12, 1]]) {
     const shots = times[ranged];
     assert.equal(shots.length, (Math.floor(elapsed / period) + 1) * number);
     shots.forEach((time, i) => {
       const lag = time - Math.floor(i / number) * period;
-      assert.ok(lag >= -1e-8 && lag <= .05 + 1e-8);
+      assert.ok(lag >= -1e-8 && lag <= .05 + 1e-8, [ranged, i, time, lag].join(' '));
     });
   }
   assert.equal(tower.hp, tower.maxHp - 39 * (times[1].length - w.barrageArrows.length));

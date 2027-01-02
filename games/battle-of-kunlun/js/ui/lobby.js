@@ -1,7 +1,8 @@
 import { keyLabel } from './key-layout.js';
 import { FEATURES, LESSON_KEYS, comboKeys } from '../engine/lesson-steps.js';
 import { createHeroGrid, handlingHint, showMastery } from './hero-grid.js';
-import { BEAST_TALES, setupGuide } from './guide.js';
+import { setupGuide } from './guide.js';
+import { BEAST_TALES } from '../core/beast-tales.js';
 import { drawEmblem } from './emblems.js';
 import { portraitPosition } from '../core/heroes.js';
 import {

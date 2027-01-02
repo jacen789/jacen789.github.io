@@ -1,5 +1,5 @@
 import { canReady } from './room-rules.js';
-import { fieldScoreNodes } from '../ui/scoreboard-view.js';
+import { bindReportSort, fieldScoreNodes } from '../ui/scoreboard-view.js';
 import { contributionTags, jadeResult } from '../core/match-score.js';
 import { drawEmblem } from '../ui/emblems.js';
 import { createHeroGrid } from '../ui/hero-grid.js';
@@ -13,7 +13,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
-import { buildBalanced5v5Roster, getLengthTier, lineupChanged, matchRows, teamPalette } from '../core/roster.js';
+import { buildBalanced5v5Roster, getLengthTier, lineupChanged, matchRows, reportSides, reportValue, REPORT_SORT, teamPalette } from '../core/roster.js';
 import {
   loadPlayerProfile,
   sanitizeProfileName,
@@ -474,6 +474,37 @@ export class RoomViewController {
     }
   }
 
+  reportSeat(p, myTeam, localId, playerName, metric) {
+    const hero = HERO_ROSTER[p.heroIdx] || DEFAULT_HERO_SKIN;
+    const name = p.name || playerName(p.id ?? 0);
+    const ally = p.team === myTeam;
+    const detail = this.createElement('details');
+    detail.className = 'duel-stat-entry';
+    detail.dataset.role = hero.role;
+    const row = this.createElement('summary');
+    row.className = 'duel-stat-row ' + (ally ? 'blue' : 'red');
+    const pilot = this._span('duel-stat-val duel-stat-player' + (p.id === localId ? ' lead' : ''));
+    const level = reportValue(p, 'level') + ' 级';
+    pilot.title = [ally ? '我方' : '敌方', name, hero.roleLabel, hero.name, level].join(' · ');
+    pilot.setAttribute('aria-label', pilot.title + ' ' + p.mvpBadge);
+    pilot.append(this._portrait(hero.idx), this._span('duel-stat-role', hero.roleLabel),
+      this._span('duel-stat-beast', hero.name), this._span('duel-slot-name', name));
+    if (p.mvpBadge) pilot.append(this._span('duel-stat-award', p.mvpBadge));
+    const kda = this._span('duel-stat-label', [p.kills, p.deaths, p.assists || 0].join('/'));
+    const impact = this._span('duel-stat-val right duel-stat-impact', String(reportValue(p, metric)));
+    impact.append(this._span('duel-stat-heal', String(reportValue(p, 'healingDone'))));
+    row.append(pilot, kda, impact);
+    const tags = this._span('duel-contributions');
+    tags.append(this._span('duel-stat-level', name + ' · ' + level + ' · ' + (CORE_MODULES[p.coreMod] || CORE_MODULES[0]).shortName));
+    for (const tag of contributionTags(p)) tags.append(this._span('', tag));
+    if (metric !== 'damageDealt') tags.append(this._span('', '伤害 ' + reportValue(p, 'damageDealt')));
+    detail.append(row, tags);
+    detail.ontoggle = () => {
+      if (detail.open) detail.scrollIntoView({ block: 'nearest' });
+    };
+    return detail;
+  }
+
   renderSettlement({
     match,
     wins,
@@ -516,43 +547,32 @@ export class RoomViewController {
       table.scrollTop = 0;
       const nodes = [];
       if (isTeamWin && Array.isArray(summary?.players) && summary.players.length >= 2) {
-        const hdr = this.createElement('div');
-        hdr.className = 'duel-stat-row duel-room-table-hdr';
-        const contributions = this._span('duel-stat-val right', '伤害');
-        contributions.append(this._span('duel-stat-heal', '治疗'));
-        hdr.append(
-          this._span('duel-stat-val left', '点行看贡献'),
-          this._span('duel-stat-label', 'K/D/A'),
-          contributions,
-          this._span('duel-stat-val right', '等级')
-        );
-        nodes.push(hdr);
-        for (const p of matchRows(summary, myTeam)) {
-          const detail = this.createElement('details');
-          detail.className = 'duel-stat-entry';
-          const row = this.createElement('summary');
-          row.className = 'duel-stat-row';
-          const sameSide = p.team === myTeam;
-          const hero = HERO_ROSTER[p.heroIdx] || DEFAULT_HERO_SKIN;
-          const award = p.mvpBadge;
-          const name = p.name || playerName(p.id ?? 0);
-          const sL = this._span('duel-stat-val duel-stat-player' + (p.id === localId ? ' lead' : ''));
-          sL.title = (sameSide ? '我方' : '敌方') + ' · ' + name + ' · ' + hero.name;
-          sL.setAttribute?.('aria-label', sL.title + ' ' + award);
-          row.className += sameSide ? ' blue' : ' red';
-          sL.append(this._portrait(hero.idx), this._span('duel-slot-name', name), this._span('duel-stat-beast', hero.name));
-          if (award) sL.append(this._span('duel-stat-award', award));
-          const sM = this._span('duel-stat-label', `${p.kills}/${p.deaths}/${p.assists || 0}`);
-          const impact = this._span('duel-stat-val right duel-stat-impact', String(Math.round(p.damageDealt || 0)));
-          impact.append(this._span('duel-stat-heal', String(Math.round(p.healingDone || 0))));
-          const level = this._span('duel-stat-val right', String(getLengthTier(p.length ?? p.maxLen).level));
-          row.append(sL, sM, impact, level);
-          const tags = this._span('duel-contributions');
-          for (const tag of contributionTags(p)) tags.append(this._span('', tag));
-          detail.append(row, tags);
-          nodes.push(detail);
-        }
-        nodes.push(...fieldScoreNodes(this, summary.fieldScore, myTeam));
+        const entries = matchRows(summary, myTeam);
+        const sort = this.$('duel-sort');
+        if (sort) sort.hidden = false;
+        bindReportSort(this, sort, order => {
+          const metric = ['role', 'kills', 'assists'].includes(order) ? 'damageDealt' : order;
+          const rows = reportSides(entries, myTeam, order);
+          const hdr = this.createElement('div');
+          hdr.className = 'duel-room-table-hdr';
+          for (const label of ['我方', '敌方']) {
+            const side = this._span('duel-stat-row');
+            side.append(this._span('', label + ' · 点行查详情'), this._span('duel-stat-label', 'K/D/A'),
+              this._span('duel-stat-val right', REPORT_SORT[metric] + ' / 治疗'));
+            hdr.append(side);
+          }
+          const seats = [hdr];
+          // Interleave seats in reading order so an open detail keeps the
+          // opposite seat on that same row. Reordering never changes teams.
+          for (let i = 0; i < Math.max(rows[0].length, rows[1].length); i++) {
+            for (const side of rows) {
+              const p = side[i];
+              seats.push(p ? this.reportSeat(p, myTeam, localId, playerName, metric) : this.createElement('div'));
+            }
+          }
+          setElementChildren(table, [...seats, ...fieldScoreNodes(this, summary.fieldScore, myTeam)]);
+          table.scrollTop = 0;
+        });
       } else {
         const [k0, k1] = killsTuple;
         const fallback = [
@@ -581,7 +601,11 @@ export class RoomViewController {
           nodes.push(row);
         }
       }
-      setElementChildren(table, nodes);
+      if (nodes.length) {
+        const sort = this.$('duel-sort');
+        if (sort) sort.hidden = true;
+        setElementChildren(table, nodes);
+      }
     }
 
     if (!skipSound) {

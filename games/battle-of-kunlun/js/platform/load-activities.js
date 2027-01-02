@@ -39,3 +39,4 @@ function deferred(load) {
 
 export const loadBattle = deferred(() => import('../battle-runtime.js'));
 export const loadActivities = deferred(() => import('../activities.js'));
+export const loadTraits = deferred(() => import('../ui/beast-traits.js'));

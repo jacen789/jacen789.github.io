@@ -10,10 +10,36 @@ import {
 import { laneProjection } from '../js/core/lanes.js';
 import { followAlly } from '../js/engine/world-camera.js';
 import { SimulationWorld } from '../js/engine/world.js';
-import { teamPalette } from '../js/core/roster.js';
+import { teamPalette, reportSides, reportValue, REPORT_SORT } from '../js/core/roster.js';
+import { ROLE_ORDER, HERO_ROSTER } from '../js/core/heroes.js';
 import { HudView } from '../js/ui/hud.js';
 import { drawArenaDeck } from '../js/render/valley-floor.js';
 import { sceneForTeam } from '../js/render/team-view.js';
+
+test('final columns are relative to the viewer, pair roles and rank within each side only', () => {
+  const lineup = [1, 0, 19, 14, 10, 3, 11, 13, 6, 18];
+  const rows = [0, 1].flatMap(team => ROLE_ORDER.map((role, i) => ({
+    team, heroIdx: HERO_ROSTER.filter(h => h.role === role)[team].idx,
+    kills: 4 - i, assists: 5 - i, level: i + 2, healingDone: 230, allyHealing: i * 100,
+    damageDealt: lineup[i + 5 * team] + .3, siegeDamage: i * 20, mitigatedDamage: 100 - i,
+  }))).reverse();
+  const original = structuredClone(rows);
+  for (const viewer of [1, 0]) {
+    for (const order of Object.keys(REPORT_SORT)) {
+      reportSides(rows, viewer, order).forEach((side, i) => {
+        assert.equal(side.length, 5);
+        assert.ok(side.every(e => e.team === (viewer ^ i)));
+        if (order === 'role') assert.deepEqual(side.map(r => HERO_ROSTER[r.heroIdx].role), ROLE_ORDER);
+        else {
+          const values = side.map(r => reportValue(r, order));
+          assert.deepEqual(values, [...values].sort((a, b) => b - a));
+          if (order === 'allyHealing') assert.deepEqual(values, [230, 230, 200, 100, 0]);
+        }
+      });
+    }
+  }
+  assert.deepEqual(rows, original);
+});
 import { labelFits, plateAt, roomForLabel } from '../js/render/nameplate.js';
 import { computeMouseWorldAngle } from '../js/ui/input-desktop.js';
 import { InputController } from '../js/ui/input.js';

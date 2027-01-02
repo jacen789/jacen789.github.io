@@ -548,7 +548,7 @@ test('a wingfish can draw fire but neither sheds heat nor floods a building', ()
       assert.equal(tower.targetHeatStacks, i);
     }
     assert.ok(tower.hp < 960);
-    assert.ok(fish.flash > 0 && !fish.hasSplashed);
+    assert.ok(fish.flash > 0 && !fish.nextSplash);
     assert.ok(!w.shockwaves.some(z => z.style === 'shellHeat'));
     assert.equal(w.zones.length, 0);
   }

@@ -451,166 +451,130 @@
   }
 }
 
-/* Keep the rematch controls in reach while a full room scrolls the results. */
+/* Settlement uses the two team columns, with rematch controls kept in reach. */
 @layer responsive {
-  .duel-card .duel-stat-player {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    gap: 7px;
+  .duel-card:not([data-view=result]), .duel-card[data-edit-profile=true] {
+    & #duel-sort { display: none }
   }
-  .duel-card .duel-stat-player .duel-hero-ico {
-    width: clamp(20px, 5cqh, 30px);
-    height: clamp(20px, 5cqh, 30px);
-    box-shadow: 0 0 0 1px var(--tint);
+  .duel-card .duel-stat-player {
+    display: flex; align-items: center; min-width: 0; gap: 6px;
   }
   .duel-stat-row.blue { --tint: var(--ally); background: #2e9ff011 }
   .duel-stat-row.red { --tint: var(--enemy); background: #ff746511 }
-  .duel-stat-beast { color: var(--tint); flex: none; font-weight: normal }
+  .high-contrast .duel-card { --enemy: #ffcb5b }
+  .duel-stat-beast { color: var(--tint); font-weight: bold }
   .duel-stat-heal { color: #8fe0bc }
   .duel-stat-heal::before { content: " / "; color: var(--pale) }
-  .duel-stat-award { flex: none; white-space: nowrap; color: #ffda84; font-size: 11px; font-weight: bold }
-
+  .duel-stat-award { color: #ffda84; font-size: 11px; font-weight: bold }
+  .duel-stat-role { font-size: .9em; color: var(--pale) }
+  .duel-stat-level { overflow: hidden; text-overflow: ellipsis; color: #ffdc90 }
   .app-shell .duel-card[data-view=result][data-edit-profile=false]:has(#duel-invite[hidden]) {
-    --edge: max(env(safe-area-inset-left), env(safe-area-inset-right), clamp(7px, 1.6cqw, 22px));
+    --edge: max(env(safe-area-inset-left), env(safe-area-inset-right), clamp(5px, 1cqw, 14px));
     --gap: clamp(3px, 1cqh, 10px);
     display: grid;
-    grid-template-columns: clamp(185px, 34cqw, 344px) minmax(0, 1fr);
-    grid-template-areas:
-      "heading heading"
-      "score   stats"
-      "wins    stats"
-      "outcome stats"
-      "awards  stats"
-      "emotes  stats"
-      "footer  footer";
-    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto;
-    column-gap: clamp(7px, 1.75cqw, 24px);
-    row-gap: var(--gap);
+    grid-template-columns: minmax(0,1fr) auto auto;
+    grid-template-rows: auto auto auto minmax(0,1fr) auto;
+    grid-template-areas: "heading heading heading" "score outcome emotes" "wins wins awards"
+                         "stats stats stats" "footer footer footer";
+    gap: var(--gap);
     padding: 0 var(--edge);
     & .duel-heading { grid-area: heading }
-    & .duel-result, & .duel-result-meta { display: contents }
-    & .duel-stage { display: none }
-    & .duel-scoreboard { grid-area: score; padding: 4px 10px }
-    & #duel-status { grid-area: wins; text-align: center; margin: 0 }
-    & .duel-result-top {
-      grid-area: outcome;
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      gap: var(--gap);
-      text-align: center;
-    }
-    & .duel-sync-state { grid-area: 2 / 1 / 3 / -1 }
+    & .duel-result { display: contents }
+    & .duel-stage, & #duel-choice { display: none }
+    & .duel-scoreboard { grid-area: score; padding: 4px 10px; align-self: center }
+    & #duel-status { grid-area: wins; margin: 0; align-self: center }
+    & .duel-result-top { grid-area: outcome; flex-wrap: nowrap }
+    & .duel-result-meta { gap: var(--gap); display: grid; grid-template-columns: auto auto; grid-template-rows: repeat(2,1fr) }
+    & #duel-poster-btn { grid-area: 1 / 2 / 3 / 3 }
     & #duel-awards, & .duel-emote-toast {
-      grid-area: awards; min-height: 0; max-height: 100%; overflow-y: auto;
-      align-self: center; text-align: center;
+      grid-area: awards; min-height: 0; max-height: 42px; overflow-y: auto; text-align: end;
     }
     &:has(.duel-emote-toast:not([hidden])) #duel-awards { visibility: hidden }
-    @container room (height < 350px) {
-      /* Keep pending sync and team changes visible. A confirmed sync
-         can give its line to the award or reaction that just arrived. */
-      &:has(#duel-awards:not([hidden]), .duel-emote-toast:not([hidden])) .duel-sync-state.confirmed {
-        display: none;
-      }
-    }
-    @container room (width < 445px) {
-      & #duel-title { font-size: 15px; text-wrap: balance }
-      & .duel-heading .icon-btn { padding-inline: 5px; min-width: 44px }
-    }
-    & .duel-emotes { grid-area: emotes; gap: 3px; flex-wrap: nowrap }
-    & .duel-emote-btn { flex: 1; padding-inline: 1px; min-width: 44px }
+    & .duel-emotes { grid-area: emotes; gap: 3px; flex-wrap: nowrap; margin: 0 }
+    & .duel-emote-btn { flex: 1; padding-inline: 6px; min-width: 44px }
     & .duel-footer { grid-area: footer; margin: 0 }
     & .duel-stats-table {
       grid-area: stats;
-      container: battle-stats / inline-size;
       min-height: 0;
-      --stat-height: min(67cqh, 470px);
-      max-height: var(--stat-height);
+      max-height: 480px;
       overflow-y: auto;
       overscroll-behavior: contain;
       scrollbar-width: thin;
       font-variant-numeric: tabular-nums;
       scrollbar-color: #638399 #0d1d2b;
     }
-    & .duel-stat-row { align-items: center; padding: clamp(3px, .7cqh, 7px) 10px }
-    & .duel-room-table-hdr { position: sticky; z-index: 1; top: 0; background: #142734 }
-    & .duel-stat-row:has(.duel-stat-player), & .duel-room-table-hdr {
-      grid-template-columns: minmax(0, 1fr) minmax(54px, 17%) minmax(max(92px, 7.5em), 22%) max(30px, 8%);
-      @container battle-stats (width >= 260px) and (width < 340px) {
-        grid-template-columns: minmax(0, 1fr) 54px 80px 24px;
-        padding-inline: 4px;
-        gap: 3px;
-      }
-      @container battle-stats (width < 260px) {
-        grid-template-columns: minmax(0, 1fr) 49px 43px 23px;
-        padding-inline: 2px;
-        gap: 2px;
-        font-size: 11px;
-        line-height: 1.2;
-        & .duel-stat-heal { display: block }
-        & .duel-stat-heal::before { content: none }
-      }
+    & .duel-stats-table:has(.duel-stat-entry) {
+      container: seats / size;
+      height: min(480px, 100cqh - 207px);
+      display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 6px;
+      align-content: start;
+      & .field-score-row { grid-column: span 2 }
     }
-    @media (max-width: 940px) {
-      & .duel-emote-btn { font-size: 18px }
-      & .duel-emote-btn span { display: none }
+    & .duel-room-table-hdr {
+      grid-column: span 2; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 6px;
+      position: sticky; z-index: 1; top: 0; background: #142734;
     }
-    @media (max-height: 615px) {
-      & .duel-stats-table { --stat-height: min(100cqh - 118px, 470px) }
-      & .duel-heading, & .duel-footer { padding-block-start: 0 }
-      & .duel-stat-row { padding-block: 2px; line-height: 1.28 }
+    & .duel-stat-row {
+      align-items: center;
+      white-space: nowrap; padding: 0 7px; line-height: 1.2;
+      gap: 5px; font-size: clamp(12px, 1.55cqw, 14px);
+      grid-template-columns: minmax(0,1fr) 5.6em 7em;
+      min-height: clamp(24px, (100cqh - 35px) / 5, 62px);
     }
-    @media (max-width: 700px), (max-height: 350px) {
-      & #duel-status, & #duel-awards, & .duel-result-top { font-size: 12px; line-height: 1.38 }
-      & #duel-result-badge { font-size: 15px; padding: 3px 6px }
-      & .duel-scoreboard { padding: 2px 6px; font-size: 12px }
-      & .duel-score-vs { font-size: 17px }
-      & .duel-score-dot { display: none }
-      & .duel-stat-row { gap: 3px; padding-inline: 4px }
+    & .duel-room-table-hdr .duel-stat-row { min-height: 29px; color: var(--pale); font-size: 13px }
+    & .duel-stat-player .duel-hero-ico { width: clamp(20px,13cqh,35px); height: auto; aspect-ratio: 1 }
+    & .duel-stat-entry { min-width: 0; scroll-margin-top: 32px }
+    @container room (width < 945px) {
+      & .duel-emote-btn { padding-inline: 0; font-size: 18px }
+      & .duel-emote-btn span, & #duel-code { display: none }
       & .duel-stat-player { gap: 4px }
+      & .duel-stat-row { grid-template-columns: minmax(0,1fr) 5em 6.6em; gap: 3px; padding-inline: 4px }
     }
-    @container room (height < 315px) {
-      --gap: 1px;
-      & .duel-score-vs { line-height: 1.25 }
-      & #duel-awards { font-size: 11px; line-height: 1.3 }
-    }
-    /* Reserve one header and ten seats inside the table. Field scores
-       follow the roster and scroll underneath the sticky header. */
-    @container battle-stats (width >= 260px) {
-      & .duel-stat-row {
-        --stat-line: clamp(17px, (var(--stat-height) - 6px) / 11, 40px);
-        min-height: var(--stat-line);
-        font-size: clamp(11px, min(3.5cqh, 3.35cqw), 14px);
-        padding-block: 0;
-        line-height: 1.15;
-      }
-      & .duel-stat-player .duel-hero-ico {
-        width: min(30px, var(--stat-line) - 4px);
-        height: min(30px, var(--stat-line) - 4px);
-      }
-    }
-    @container battle-stats (width >= 260px) and (width < 340px) {
-      & .duel-stat-row { font-size: 11px }
+    @container seats (width < 713px) {
+      & .duel-stat-player .duel-hero-ico { display: none }
+      & .duel-stat-row, & .duel-room-table-hdr .duel-stat-row { font-size: 12px }
       & .duel-stat-player { gap: 3px }
-      & .duel-stat-player .duel-hero-ico { max-width: 18px; max-height: 18px }
+    }
+    @container seats (width < 565px) {
+      & .duel-stat-row, & .duel-room-table-hdr .duel-stat-row {
+        font-size: 11px; padding-inline: 3px; grid-template-columns: minmax(0,1fr) 4.5em 6.8em; gap: 2px;
+      }
+      & .duel-stat-player { gap: 2px }
       & .duel-stat-award { font-size: 10px }
     }
-    @container battle-stats (width < 260px) {
-      & .duel-stat-player {
-        display: grid;
-        grid-template-columns: auto minmax(0,1fr) auto;
-        gap: 0 3px;
-      }
-      & .duel-stat-player .duel-hero-ico { grid-row: 1 / 3 }
-      & .duel-stat-beast { grid-area: 2 / 2; white-space: nowrap }
-      & .duel-stat-award { grid-area: 2 / 3; font-size: 10px }
-      & .duel-slot-name { grid-column: 2 / 4 }
-      & .field-score-row { padding: 4px; gap: 2px; font-size: 11px }
+    @container room (height < 565px) {
+      & .duel-stats-table:has(.duel-stat-entry) { height: calc(100cqh - 171px) }
+      & .duel-heading, & .duel-footer { padding-block: 0 }
     }
-    @container battle-stats (width < 218px) {
-      & .duel-room-table-hdr .left { word-break: keep-all }
-      & .duel-stat-player { grid-template-columns: 0 minmax(0, 1fr) auto; gap: 0 }
-      & .duel-stat-player .duel-hero-ico { display: none }
+    @container room (width < 700px) or (height < 425px) {
+      --gap: 3px;
+      & .duel-heading .icon-btn, & #duel-poster-btn { padding-inline: 4px; min-width: 44px }
+      & #duel-status, & .duel-result-meta, & #duel-sort, & #duel-awards { font-size: 12px; line-height: 1.33 }
+      & #duel-result-badge { padding: 2px 5px; font-size: 14px }
+      & #duel-sort { padding-inline: 3px }
+      & .duel-scoreboard { padding: 0 3px; font-size: 12px }
+      & .duel-score-vs { font-size: 16px }
+      & .duel-score-dot { display: none }
+      & .duel-result-top, & .duel-score-side { gap: 3px }
+      & .duel-emote-btn span { display: none }
+      & .duel-room-table-hdr .duel-stat-row { min-height: 21px }
+      & .duel-stat-row { min-height: max(20px,min(54px,(100cqh - 22px) / 5)) }
+    }
+    @container room (height < 370px) {
+      grid-template-areas: "heading heading heading" "score outcome emotes" "stats stats stats"
+                           "footer footer footer";
+      grid-template-rows: auto auto minmax(0,1fr) auto;
+      & #duel-status, & #duel-awards { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+      & .duel-emote-toast { grid-area: score; z-index: 1; background: #0a2432 }
+      & .duel-stats-table:has(.duel-stat-entry) { height: calc(100cqh - 148px) }
+    }
+    @container room (width < 615px) {
+      & #duel-title { font-size: 14px; text-wrap: balance }
+      & .duel-score-side { font-size: 0 }
+      & .duel-scoreboard { grid-template-columns: 0 auto 0; justify-content: center }
+      & .duel-jade { font-size: 11px; white-space: nowrap }
+      & .duel-jade::after { display: none }
+      & #duel-poster-btn { font-size: 12px }
     }
   }
 }

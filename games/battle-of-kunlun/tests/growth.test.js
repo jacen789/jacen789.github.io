@@ -4,7 +4,6 @@ import {
   getHeroMaxHp, HERO_ROSTER, HP_PER_LEVEL, LENGTH_TIERS, levelProgress, MAX_MECH_LENGTH,
   COMBAT_DEPTH_CONFIG, RESPAWN_CONFIG, SKILL_CONFIG, TEAM_BLUE, TEAM_RED,
 } from '../js/core/constants.js';
-import { WINGED_FILE } from '../js/core/lanes.js';
 import { getLengthTier, getMechTier } from '../js/core/roster.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getBasicAttackConfig } from '../js/engine/basic-attack.js';
@@ -67,7 +66,7 @@ test('a gank never taxes the resident laner before decision time, even on a hunt
     Object.assign(mage, { x: 2240, y: 1800 });
     const collect = (by, lane = 'mid') => {
       const before = w.mechs.map(experience);
-      damageMinion(w, { lane, serial: WINGED_FILE, team: 1 - team, x: 1800, y: 1800, alive: true, hp: 1 }, 1, team, by);
+      damageMinion(w, { lane, ranged: true, team: 1 - team, x: 1800, y: 1800, alive: true, hp: 1 }, 1, team, by);
       return w.mechs.map((m, i) => experience(m) - before[i]);
     };
     assert.deepEqual(collect(mage), [0, 200, 0, 0]);
@@ -94,7 +93,7 @@ test('nearby active allies earn lane experience on hero, soldier and tower last 
   const hero = w.startSolo({ team: TEAM_BLUE });
   w.obstacles = [];
   deployWave(w);
-  const victims = w.minions.filter(m => m.team === TEAM_RED).slice(0, 3);
+  const victims = w.minions.filter(m => m.team === TEAM_RED).slice(0, 5);
   const [ally, out, dead] = w.mechs.filter(m => m.team === TEAM_BLUE && m !== hero);
   const enemy = w.mechs.find(m => m.team === TEAM_RED);
   for (const m of [hero, ally, out, dead, enemy, ...victims]) Object.assign(m, { x: 1400, y: 1400 });
@@ -105,7 +104,7 @@ test('nearby active allies earn lane experience on hero, soldier and tower last 
   assert.equal(damageMinion(w, victims[0], 1000, 0), 0);
   assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [80, 40, 0, 0, 0]);
   damageMinion(w, victims[1], 1000, 0);
-  damageMinion(w, victims[2], 1000, 0);
+  damageMinion(w, victims[4], 1000, 0);
   assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [170, 130, 0, 0, 0]);
   assert.equal(getMechTier(hero).level, 1);
   const tower = getTeamTurret(w, TEAM_RED, 'bottom');
@@ -150,7 +149,7 @@ test('cross-wall bystanders take no lane share and ranged last hits survive the 
   Object.assign(pilot, { x: 1100, y: 1800 });
   Object.assign(ally, { x: 1980, y: 1800 });
   w.obstacles = [{ x1: 1910, y1: 1600, x2: 1910, y2: 2000, r: 24 }];
-  const soldier = () => ({ serial: WINGED_FILE, team: 1, x: 1800, y: 1800, alive: true, hp: 1 });
+  const soldier = () => ({ ranged: true, team: 1, x: 1800, y: 1800, alive: true, hp: 1 });
   damageMinion(w, soldier(), 1, 0, pilot);
   assert.deepEqual([pilot, ally].map(experience), [200, 0]);
   damageMinion(w, soldier(), 1, -1);

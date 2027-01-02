@@ -7,7 +7,7 @@ import { clamp } from './math.js';
 export const WINGED_FILE = 1 << 15;
 export const isWingfish = unit => !!(unit.serial & WINGED_FILE);
 export const isShellGuard = unit => !unit.ranged && !isWingfish(unit);
-export const FISH_WAKE = Object.freeze({ id: 'wingwash', field: 'flood', radius: 88, duration: 3.2, limit: LANES.length * 2 });
+export const FISH_WAKE = Object.freeze({ id: 'wingwash', field: 'flood', radius: 88, duration: 3.2, limit: LANES.length * 4 });
 
 export const MARCH_SPEED = 148;
 export const FINAL_MARCH = 7 * 60;

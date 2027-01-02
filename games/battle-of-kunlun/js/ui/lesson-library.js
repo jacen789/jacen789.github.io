@@ -10,6 +10,14 @@ function label(tag, text) {
   return el;
 }
 
+export function lessonRoutes(skill) {
+  return Object.entries(ROUTES[skill]).map(([value, plan]) => {
+    const steps = plan.steps || comboSteps(skill);
+    const keys = steps.map(step => step.key + (step.back ? '向后' : '')).join(' → ');
+    return { value, keys, title: plan.title, when: plan.when };
+  });
+}
+
 function populate(dialog, heroIdx, subject) {
   const { skill, name } = HERO_ROSTER[heroIdx];
   const button = value => {
@@ -20,11 +28,9 @@ function populate(dialog, heroIdx, subject) {
     return el;
   };
   dialog.querySelector('h2').textContent = name + ' · AI 演示';
-  const routes = Object.entries(ROUTES[skill]).map(([value, plan]) => {
+  const routes = lessonRoutes(skill).map(({ value, title, when, keys }) => {
     const el = button(value);
-    const keys = plan.steps || comboSteps(skill);
-    const keysLabel = keys.map(step => step.key + (step.back ? '向后' : '')).join(' → ');
-    el.append(label('strong', plan.title), label('kbd', keysLabel), label('small', plan.when));
+    el.append(label('strong', title), label('kbd', keys), label('small', when));
     return el;
   });
   const singles = [...LESSON_KEYS].map((key, i) => {

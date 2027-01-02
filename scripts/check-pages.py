@@ -390,15 +390,47 @@ def check_observation(page, touch):
 def check_overview(page, touch):
     press(page, '#quick-guide', touch)
     assert page.locator('#manual-overview').get_attribute('aria-selected') == 'true'
-    assert '乘黄' in page.locator('#first-pick').inner_text()
+    assert '乘黄' not in page.locator('#reading-overview').inner_text()
     assert page.locator('#manual-map [data-breach]').count() == 3
-    press(page, '#field-lessons [data-actor="6"]', touch)
+    press(page, '#reading-overview [data-book=all]', touch)
+    page.locator('#beast-index li').first.wait_for()
+    press(page, '#book-topics [data-topic=weather]', touch)
+    assert '余雷' in page.locator('#beast-index').inner_text()
+    press(page, '#beast-index [data-actor="6"]', touch)
     page.wait_for_function(APP + '.practice?.lesson?.round?.lesson?.subject === "trait"')
     assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == 6
     press(page, '#practice-close', touch)
-    assert page.locator('#reading-overview').is_visible()
+    assert page.locator('#reading-annals').is_visible()
+    assert page.locator('[data-topic=weather]').get_attribute('aria-pressed') == 'true'
     assert page.evaluate(APP + '.soloHeroIdx') == 19
-    press(page, '#manual-annals', touch)
+    press(page, '[data-topic=drain]', touch)
+    assert page.locator('#book-count').inner_text() == '3 只'
+    page.locator('#book-role').select_option('mage')
+    assert page.locator('#beast-index .book-empty').is_visible()
+    press(page, '#beast-index [data-reset]', touch)
+    press(page, '#beast-index [data-compare="17"]', touch)
+    page.locator('#book-role').select_option('assassin')
+    assert page.locator('#beast-index li').count() == 2
+    press(page, '#beast-index [data-compare="7"]', touch)
+    duo = page.locator('#book-pair')
+    assert '驳 与 九尾狐' in duo.inner_text() and 'undefined' not in duo.inner_text()
+    check_hits(page, ['#book-pair [data-choose="7"]', '#book-pair [data-choose="17"]'], 44)
+    assert duo.locator('.book-identity').evaluate_all('([a,b]) => a.offsetTop === b.offsetTop && a.offsetLeft < b.offsetLeft')
+    press(page, '#book-pair [data-beast="7"]:has(.book-identity)', touch)
+    assert page.locator('#manual-hero').inner_text() == '九尾狐'
+    assert page.locator('#manual-kit button').count() == 4
+    assert page.locator('.book-routes button').count() >= 3
+    press(page, '#manual-kit [data-route=Q]', touch)
+    page.wait_for_function(APP + '.practice?.lesson?.round?.lesson?.subject === "Q"')
+    press(page, '#practice-close', touch)
+    press(page, '#book-hero [data-back]', touch)
+    assert duo.is_visible()
+    page.keyboard.press('Escape')
+    page.locator('#book-index').wait_for()
+    assert page.locator('#book-role').input_value() == 'assassin'
+    press(page, '#book-clear', touch)
+    page.locator('#book-role').select_option('')
+    press(page, '[data-topic=all]', touch)
     assert page.locator('#beast-index [data-tour]').count() == 20
     button = '#beast-index [data-actor="17"]'
     page.locator(button).scroll_into_view_if_needed()
@@ -412,17 +444,26 @@ def check_overview(page, touch):
     press(page, '#manual-close', touch)
 
 
+def open_beast_page(page, touch):
+    press(page, '#quick-compare', touch)
+    press(page, '#beast-index li:first-child [data-beast]', touch)
+    page.locator('#book-hero').wait_for()
+    page.locator('#controls-guide').evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")
+
+
 def check_guide(page, touch):
     seal = page.locator('.core-mod-btn[aria-checked=true]').inner_text()
     press(page, '#training-menu', touch)
     press(page, '#guide-btn', touch)
     page.locator('#controls-guide[open]').wait_for()
-    assert page.locator('#manual-hero').inner_text() == '乘黄'
-    assert 'E 延年' in page.locator('#manual-kit').inner_text()
+    assert page.locator('#reading-play').is_visible()
+    assert '乘黄' not in page.locator('#reading-play').inner_text()
     for tab, marker, count in [('lane', '[data-tower]', 18), ('terrain', '[data-gate]', 2),
                                ('wild', '[data-nest]', 14), ('annals', '#beast-index li', 20)]:
         press(page, '#manual-' + tab, touch)
         assert page.locator('#reading-' + tab).is_visible()
+        if tab == 'annals':
+            page.locator('#beast-index li').first.wait_for()
         prefix = '#manual-map svg ' if tab != 'annals' else ''
         assert page.locator(prefix + marker).count() == count
         check_hit(page, '#manual-close')
@@ -453,18 +494,22 @@ def check_guide(page, touch):
     first_entry = page.locator('#beast-index li:first-child')
     assert first_entry.locator('[data-choose]').get_attribute('data-choose') == '19'
     assert first_entry.locator('[data-tour]').get_attribute('data-actor') == '19'
+    press(page, '#beast-index [data-beast="19"]', touch)
+    assert page.locator('#manual-hero').inner_text() == '乘黄'
+    assert 'E 延年' in page.locator('#manual-kit').inner_text()
+    press(page, '#book-hero [data-back]', touch)
     press(page, '#beast-index [data-choose="12"]', touch)
     page.locator('#controls-guide').wait_for(state='hidden')
     assert page.locator('.hero-card.selected strong').inner_text() == '相柳'
     assert page.locator('.core-mod-btn[aria-checked=true]').inner_text() == seal
-    press(page, '#training-menu', touch)
-    press(page, '#guide-btn', touch)
+    open_beast_page(page, touch)
     check_hit(page, '#manual-try')
     assert '九首并噬' in page.locator('#manual-kit').inner_text()
     press(page, '#manual-try', touch)
     page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 12')
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
+    press(page, '#manual-close', touch)
 
 
 def check_trials(page, touch):
@@ -475,13 +520,13 @@ def check_trials(page, touch):
               ('wild', 'fang'), ('terrain', 'portal'), ('terrain', 'weather')]
     for tab, key in trials:
         if key == 'combo':
-            press(page, '#training-menu', touch)
-            press(page, '#guide-btn', touch)
-            press(page, '#manual-' + tab, touch)
+            open_beast_page(page, touch)
         else:
             open_drill_tab(page, tab)
         scene = 'jungle' if key in camps else key
         trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]:not([data-lesson])'
+        if key == 'combo':
+            trial = '#manual-combo'
         if scene in ('fang', 'weather', 'sight'):
             page.locator(trial).scroll_into_view_if_needed()
         elif tab in ('lane', 'wild'):
@@ -628,11 +673,11 @@ def check_trials(page, touch):
             assert page.evaluate(APP + '.world.portals.every(p => p.cd > 0)')
         press(page, '#practice-close', touch)
         page.locator('#practice').wait_for(state='hidden')
+        if key == 'combo':
+            press(page, '#manual-close', touch)
         assert page.locator('.core-mod-btn[aria-checked=true]').inner_text() == seal
     press(page, 'button.hero-card[data-hero-idx="17"]', touch)
-    press(page, '#training-menu', touch)
-    press(page, '#guide-btn', touch)
-    press(page, '#manual-play', touch)
+    open_beast_page(page, touch)
     assert page.locator('#manual-tip').inner_text() == 'Q → J → J → F → J'
     press(page, '#manual-combo', touch)
     for button, cover, count in [('加蛫', 'open', 0), ('上坡', 'river', 1), ('撤蛫', 'bank', 1)]:
@@ -658,6 +703,7 @@ def check_trials(page, touch):
     assert page.evaluate(APP + '.world.minions.length') == 0
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
+    press(page, '#manual-close', touch)
 
 
 def follow_keys(page, touch, keys):
@@ -701,8 +747,7 @@ def check_lesson(page, touch):
     assert page.locator('.lesson-cue').count() == 0
     press(page, '#practice-close', touch)
     assert not page.locator('#combo-coach').is_visible()
-    press(page, '#training-menu', touch)
-    press(page, '#guide-btn', touch)
+    open_beast_page(page, touch)
     check_hit(page, '#manual-show')
     press(page, '#manual-show', touch)
     assert page.evaluate(lesson + '?.mode === "watch"')
@@ -734,6 +779,7 @@ def check_lesson(page, touch):
     press(page, '#combo-show', touch)
     assert page.evaluate(lesson + '?.mode === "watch"')
     press(page, '#practice-close', touch)
+    press(page, '#manual-close', touch)
 
 
 def check_lesson_library(page, touch):
@@ -890,7 +936,16 @@ def check_rematch_layout(page, touch):
     table = page.locator('#duel-stats-body')
     assert table.locator('.duel-stat-row.blue').count() == table.locator('.duel-stat-row.red').count() == 5
     assert '乘黄' in table.locator('.duel-stat-player.lead').inner_text()
-    assert table.locator('.duel-stat-row.blue .duel-stat-heal').first.inner_text() == '11245'
+    assert table.locator('.duel-stat-row.blue:has(.lead) .duel-stat-heal').inner_text() == '11245'
+    assert table.locator('.duel-stat-entry').evaluate_all("""rows => rows.every((r, i) => {
+        const other = rows[i ^ 1], b = r.getBoundingClientRect(), o = other.getBoundingClientRect();
+        return r.dataset.role === other.dataset.role && Math.abs(b.top - o.top) < 1 &&
+               (i % 2 === 1 || b.right < o.left);
+    })""")
+    page.locator('#duel-sort').select_option('siegeDamage')
+    assert table.locator('.duel-stat-player').first.evaluate("e => e.classList.contains('lead')")
+    assert table.locator('.duel-stat-impact').first.inner_text().startswith('2457')
+    page.locator('#duel-sort').select_option('role')
     assert page.locator('.duel-score-vs').inner_text() == '22 : 20'
     assert page.locator('.duel-jade').inner_text() == '我方木禾剩 428 点'
     if touch:
@@ -911,7 +966,8 @@ def check_rematch_layout(page, touch):
             }'''), page.viewport_size
     detail = table.locator('.duel-stat-entry').filter(has=page.locator('.duel-stat-player.lead'))
     press(page, '#duel-stats-body .duel-stat-entry:has(.duel-stat-player.lead) summary', touch)
-    assert detail.locator('.duel-contributions span').all_text_contents() == [
+    assert '归山' in detail.locator('.duel-stat-level').inner_text()
+    assert detail.locator('.duel-contributions span:not(.duel-stat-level)').all_text_contents() == [
         '助疗 618', '攻城 2457', '抵挡 235', '首领 3']
     assert detail.locator('.duel-contributions').is_visible()
     assert detail.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
@@ -1203,7 +1259,7 @@ def check_practice(page, touch):
     # actual wave contact, not simply the opening damage on its health bar.
     assert page.evaluate(APP + '.practice.tower?.maxHp === 3000 && ' + APP + '.practice.tower.hp === 960')
     assert page.evaluate(APP + '.practice.world.minions.length === 5 && ' +
-                         APP + '.practice.world.minions.filter(m => m.ranged).length === 2')
+                         APP + '.practice.world.minions.filter(m => m.ranged).length === 1')
     assert '破甲' not in page.locator('#practice-help').inner_text()
     advance_practice(page, APP + '.practice.tower.hp < 960')
     assert '破甲' in page.locator('#practice-help').inner_text()
@@ -2140,6 +2196,8 @@ def check_report_practice(page, touch):
         app.hud.showGameOver(world);
     }""")
     before = page.evaluate(APP + '.world.battleLogs')
+    check_team_columns(page)
+    assert page.locator('#go-lineups .allies .is-self').count() == 1
     press(page, '#go-stats summary', touch)
     # Chromium may expose the open details and its final box before any
     # descendant has painted text. Wait for the report, then check all rows.
@@ -2275,7 +2333,7 @@ def check_lobby(page, touch):
                 return text.getBoundingClientRect().height < 32 && el.scrollWidth <= el.clientWidth + 1;
             }) && box('#core-desc').bottom <= box('.moba-footer').top;
         }"""), size
-        check_hits(page, ['#btn-start', '#try-skill', '#quick-guide', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', '#lobby-settings', TOGGLE])
+        check_hits(page, ['#btn-start', '#try-skill', '#quick-guide', '#quick-compare', '#learn-skill', '#learn-combo', '#learn-trait', '#training-menu', '#solo-menu', '#btn-multiplayer', '#lobby-settings', TOGGLE])
         assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();
             return r.width >= 44 && r.height >= 44 && r.bottom <= document.querySelector('.moba-footer').getBoundingClientRect().top
@@ -2556,6 +2614,12 @@ def check_cold_lobby(browser, base):
             document.querySelector('#try-skill').dispatchEvent(new Event('touchstart'));
             document.querySelector('#btn-start').dispatchEvent(new Event('pointerenter'));
         }''')
+        assert not any('/beast-traits-' in path for path in paths)
+        press(page, '#quick-compare', True)
+        page.locator('#beast-index li').first.wait_for()
+        assert any('/beast-traits-' in path for path in paths)
+        assert [path for path in paths if '/art/' in path] == media
+        press(page, '#manual-close', True)
         press(page, '#training-menu', True)
         assert not page.locator('#offline-media').is_visible()
         page.wait_for_load_state('networkidle')
@@ -3177,6 +3241,88 @@ def check_tour(browser, base):
         assert not errors, errors
 
 
+def check_team_columns(page):
+    assert page.locator('#go-lineups').evaluate("""el => {
+        const [a,b] = el.querySelectorAll('.report-side');
+        const left = [...a.querySelectorAll('.report-player')], right = [...b.querySelectorAll('.report-player')];
+        const card = el.closest('.match-report'), box = card.getBoundingClientRect();
+        const roles = ['marksman','mage','warrior','assassin','support'];
+        const fit = r => r.scrollWidth <= r.clientWidth + 1;
+        return el.dataset.order === 'role' && fit(card) && card.scrollHeight <= card.clientHeight + 1 &&
+          a.getBoundingClientRect().right < b.getBoundingClientRect().left &&
+          left.length === 5 && right.length === 5 && left.every((l, i) => {
+            const r = right[i], p = l.getBoundingClientRect(), q = r.getBoundingClientRect();
+            return l.dataset.role === roles[i] && r.dataset.role === roles[i] &&
+              Math.abs(p.y-q.y) < 1 && p.bottom <= box.bottom && fit(l) && fit(r);
+          });
+    }"""), page.viewport_size
+    check_hits(page, ['#report-sort', '#go-stats summary', '#btn-play-again', '#btn-back-menu',
+                      '#btn-go-poster', '#btn-go-log'], 44)
+
+
+def check_report_screen(browser, base):
+    # Android can resolve fullscreen before settling the orientation lock.
+    # Do not let that pending promise, the curtain, or a dialog swallow exit.
+    page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True,
+                            service_workers='block')
+    page.set_default_timeout(15000)
+    errors = track_failures(page)
+    try:
+        page.add_init_script("""screen.orientation.lock = () => new Promise(ok => { window.finishLock = ok; });
+            screen.orientation.unlock = () => { window.unlocked = true; };""")
+        page.goto(base + GAME + '?demo=1')
+        page.wait_for_function(APP + '?.world?.cinema && !document.querySelector("#film-skip").hidden')
+        press(page, TOGGLE, True)
+        page.wait_for_function("!!document.fullscreenElement && !!window.finishLock")
+        page.evaluate("""() => {
+            const app = window.__BATTLE_OF_KUNLUN__, w = app.world;
+            app.theater.skipScene();
+            const base = w.structures.find(s => s.kind === 'base' && s.team !== w.getLocalMech().team);
+            base.hp = 0;
+            base.destroyed = true;
+            w.checkTeamVictory();
+            app._tick(.04);
+            app.theater.tick(2.01);
+        }""")
+        page.locator('#overlay-gameover.visible').wait_for()
+        check_hits(page, [TOGGLE], minimum=44)
+        assert page.locator(TOGGLE).inner_text() == '退出全屏'
+        press(page, TOGGLE, True)
+        page.wait_for_function("!document.fullscreenElement && window.unlocked")
+        page.evaluate("window.finishLock()")
+        page.evaluate(APP + '.theater.tick(6)')
+        assert not page.evaluate('window.screenMode.isActive()')
+        assert page.locator('#btn-autoplay').inner_text() == '恢复连播'
+        assert page.locator('#overlay-gameover.visible').count() == 1
+        assert not page.locator('#go-lineups .is-self').count()
+        for width, height in [(844, 390), (568, 320), (480, 320)]:
+            resize(page, width, height)
+            check_team_columns(page)
+        for key in ('damageDealt', 'allyHealing', 'siegeDamage', 'level'):
+            page.locator('#report-sort').select_option(key)
+            assert page.locator('#go-lineups').get_attribute('data-order') == key
+            for side in ('allies', 'enemies'):
+                stat = 'level' if key == 'level' else 'result'
+                values = page.locator('#go-lineups .' + side + ' .report-' + stat).all_inner_texts()
+                assert len(values) == 5 and values == sorted(values, key=int, reverse=True)
+        page.locator('#report-sort').select_option('role')
+        check_team_columns(page)
+        press(page, TOGGLE, True)
+        page.wait_for_function("!!document.fullscreenElement")
+        check_team_columns(page)
+        press(page, '#btn-go-log', True)
+        page.locator('#round-log[open]').evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
+        check_hits(page, ['#round-log ' + TOGGLE, '#btn-log-close'], minimum=44)
+        press(page, TOGGLE, True)
+        page.wait_for_function("!document.fullscreenElement")
+        assert page.locator('#round-log[open]').count() == 1
+        press(page, '#btn-log-close', True)
+        assert count_visible_screen_controls(page) == 1
+    finally:
+        page.close()
+        assert not errors, errors
+
+
 def check_cinema(browser, base):
     page = browser.new_page(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True,
                             service_workers='block')
@@ -3713,7 +3859,7 @@ def check_preferences_page(browser, base):
 
 # One group keeps dependent checks on the same page (notably the practice
 # and match control positions). Other groups can start from a clean profile.
-SITE = (check_missing_bookmarks, check_portal, check_river_trial, check_cold_lobby, check_cinema, check_tour, check_hillsides, check_preferences_page, check_restricted_browser)
+SITE = (check_report_screen, check_missing_bookmarks, check_portal, check_river_trial, check_cold_lobby, check_cinema, check_tour, check_hillsides, check_preferences_page, check_restricted_browser)
 SCENES = {
     'play': (check_lobby, check_choices, check_room, check_split_aim, check_practice, check_match, check_report_practice),
     'guide': (check_overview, check_guide, check_observation, check_trials),

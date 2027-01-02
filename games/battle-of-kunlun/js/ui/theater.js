@@ -41,6 +41,13 @@ export class Theater {
     for (const type of ['pointerdown', 'click', 'focusin', 'wheel']) {
       app._listen(app.hud.elOvOver, type, readReport, { capture: true, passive: true });
     }
+    for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
+      app._listen(document, type, () => {
+        if (document.fullscreenElement || document.webkitFullscreenElement) return;
+        if (this.report) this.holdReport = true;
+        this.setCountdown(0);
+      });
+    }
     app._listen(this.memory, 'click', () => this.showMemory());
     app._listen(this.skip, 'click', () => this.skipScene());
     app._listen(this.strip, 'click', e => {
@@ -105,6 +112,7 @@ export class Theater {
 
   key(e) {
     const { world } = this.app;
+    if (e.target?.closest?.('[data-screen-toggle]') && ['Enter', ' '].includes(e.key)) return;
     if (this.nextMatch?.remainingSec && e.key === 'Escape' && !e.defaultPrevented) {
       e.preventDefault();
       this.setCountdown(0);
@@ -517,7 +525,9 @@ export class Theater {
     this.replay = Boolean(film);
     this.app.world.cinema = null;
     this.shell.removeAttribute('data-follow');
+    this.holdReport = false;
     this.report = () => {
+      this.app.hud.elOvOver?.toggleAttribute?.('data-watching', !!film);
       report();
       if (this.hasReturned && !film) this.app.hud.elOverEyebrow.textContent = '自由接管 · 不计战绩';
       if (!film) return;
@@ -525,6 +535,7 @@ export class Theater {
       this.app.hud.elOverEyebrow.textContent = '整局观战 · 不计战绩';
       this.autoplay.hidden = false;
       this.setCountdown(INTERMISSION_SEC);
+      if (this.holdReport) this.setCountdown(0);
     };
     if (!base || world.duelMode || world.practice || renderer._reducedMotion) return this.present();
     const wide = film?.pure;

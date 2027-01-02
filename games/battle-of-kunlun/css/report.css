@@ -1,0 +1,242 @@
+/* Two teams share one set of row tracks. Expanded stats occupy this same
+   space without moving the rematch or fullscreen controls off-screen. */
+#overlay-gameover {
+  padding: max(5px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right))
+    max(5px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+  container: result / size;
+  --friend: #9adfff;
+  --foe: #ffaaa0;
+  --edge: #91cabc38;
+  color: #e3f3f3;
+}
+.high-contrast #overlay-gameover { --foe: #ffcc61 }
+#overlay-gameover.visible .match-report {
+  background: linear-gradient(#081e25bf, #071b27fa 73%), url('../art/kunlun.webp') center / cover;
+}
+.match-report {
+  --pad: clamp(5px, 2.4cqh, 20px);
+  --gap: clamp(4px, 1.55cqh, 15px);
+  --head: clamp(44px, 10cqh, 68px);
+  --teamgap: clamp(5px, 1.6cqw, 24px);
+  --top: clamp(21px,5cqh,37px);
+  --seat: clamp(21px, min(9.8cqh, (100cqh - 176px) / 5), 64px);
+  position: relative;
+  max-width: 1090px;
+  padding: var(--pad);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--gap);
+  border: 1px solid #dbbd776b;
+  border-radius: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  font-size: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.match-report :is(p,h2,h3) { margin: 0 }
+.report-heading, .go-actions, .report-name, .note-actions, .report-personal {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+.report-heading {
+  height: var(--head);
+  white-space: nowrap;
+}
+#gameover-reason {
+  font: 700 clamp(16px,2.4cqw,26px)/1.2 var(--story-font);
+  color: #ffe19a;
+  letter-spacing: .02em;
+}
+#gameover-reason.danger { color: var(--foe) }
+.report-story { min-width: 0 }
+.report-story > * { text-overflow: ellipsis; overflow: hidden }
+.report-story .panel-eyebrow { color: #b6d5d4; font-size: 12px; line-height: 1.6 }
+#gameover-heading { font: 600 16px/1.5 var(--story-font); letter-spacing: .02em }
+#go-score {
+  display: flex;
+  margin-left: auto;
+  padding-inline: .4em;
+  gap: .32em;
+  align-items: center;
+  font-size: clamp(18px,2.35cqw,27px);
+}
+#go-score::before, #go-score::after { content: ""; width: .41em; height: .41em; border-radius: 50%; background: var(--friend) }
+#go-score::after { background: var(--foe); border-radius: 1px; transform: rotate(45deg) }
+.report-sort, #go-stats summary, .note-actions button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #88cbbf5c;
+  background: #102e39;
+  font: 550 14px/1.3 var(--fx-font-sans);
+  color: #ddf8f1;
+  cursor: pointer;
+  color-scheme: dark;
+  touch-action: manipulation;
+}
+.report-sort { color: #ffdfa0; padding-inline: 9px }
+#go-stats summary { list-style: none; display: grid; place-items: center }
+#go-stats summary::-webkit-details-marker { display: none }
+#go-stats[open] summary span:first-child, #go-stats:not([open]) summary span:last-child { display: none }
+.report-heading .screen-mode-btn { min-width: 44px; min-height: 44px }
+#go-lineups, #go-mvp-table {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  column-gap: var(--teamgap);
+}
+.report-side {
+  display: grid;
+  grid-template-rows: var(--top) repeat(5, var(--seat));
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  overflow: hidden;
+}
+.match-report .allies { --team: var(--friend); --hue: #247ccf }
+.match-report .enemies { --team: var(--foe); --hue: #ce4b40 }
+.high-contrast .match-report .enemies { --hue: #a36314 }
+.report-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 2.8em 6.8em 4.9em;
+  align-items: center;
+  padding-inline: clamp(5px,1.2cqw,14px);
+  gap: 3px;
+  color: #d0e4e8;
+  background: #0a212bcc;
+  background: color-mix(in srgb, var(--hue) 8%, #091924d9);
+  font-size: clamp(13px,1.55cqw,16px);
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+.report-row > :first-child { text-align: left }
+.report-row > :last-child { text-align: right }
+.report-head { background: color-mix(in srgb, var(--hue) 31%, #0a2031); color: var(--team) }
+.report-head span, .report-level { font-size: .88em }
+.report-player { border-top: 1px solid #8dc7cf22 }
+.report-player.is-self { background: #16425b }
+.report-name { gap: clamp(4px, .7cqw, 10px) }
+.report-name .lb-portrait {
+  width: clamp(21px, 7.2cqh, 41px);
+  max-width: none;
+  border-radius: 44% 22%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--team) 60%, transparent);
+}
+.report-name b { color: var(--team); font: 700 1.07em/1.25 var(--story-font) }
+.report-role { color: #bed0d7; font-size: .88em }
+.report-result { color: #f2f1df }
+.report-self { color: #ffdd90; font-weight: bold }
+.report-name :is(.mvp-tag,.svp-tag) { font-size: 11px; padding: 1px 4px }
+#go-lineups:is([data-order=kills],[data-order=assists]) .report-kda,
+#go-lineups[data-order=level] .report-level,
+#go-lineups:not([data-order=role],[data-order=level],[data-order=kills],[data-order=assists]) .report-result { color: #ffdb87 }
+#go-note:not([hidden]) {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  background: #56876e1a; border-radius: 9px; border-left: 3px solid #88c5a8;
+  line-height: 1.56;
+  color: #ddede8;
+}
+#go-note > div:first-child { min-width: 0; flex: 1 }
+#go-note-title { color: #a0ebcd }
+#go-note-quote { font-family: var(--story-font); color: #f6ddb6; padding-inline-start: 1em }
+.note-actions { gap: 5px; white-space: nowrap }
+#go-note-try { background: #19473f; color: #c4ffec }
+.go-actions { gap: clamp(4px,1cqw,12px); justify-content: center }
+.go-actions button {
+  min-width: 44px;
+  min-height: 44px;
+  width: auto;
+  flex: 1 0 auto;
+  font-size: 15px;
+  padding: 7px 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.go-actions #btn-play-again { flex: 1.6 0 auto; color: #2c2115 }
+[data-watching] .kbd-hint, [data-watching] .report-personal { display: none }
+.go-actions #btn-go-replay { color: #bdf3da }
+.go-actions #btn-go-replay::before { content: "▶︎ "; font-size: .8em }
+.match-report:has(#go-stats[open]) #go-lineups { visibility: hidden }
+#report-extra {
+  position: absolute;
+  inset: calc(var(--pad) + var(--head) + var(--gap)) var(--pad) auto;
+  height: calc(var(--top) + 5 * var(--seat));
+  overflow-y: auto;
+  color: #c2dcdc;
+  white-space: normal;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.55;
+  overscroll-behavior: contain;
+  scrollbar-color: #427573 #0b202d;
+}
+#report-extra :is(p, .report-personal) { margin-bottom: 6px }
+#go-new-best, #go-awards, #go-team-summary { color: #f8d995 }
+.report-personal { justify-content: center; flex-wrap: wrap; gap: 4px 16px }
+#go-pilot-summary { flex-basis: 100% }
+.go-scoring { font-size: 12px }
+#go-mvp-table h3 { font-size: 14px; color: var(--team); padding: 6px 0 }
+#go-mvp-table section { display: grid; gap: 3px; text-align: left }
+#go-mvp-table .field-score-row { grid-column: span 2 }
+#go-mvp-table .go-mvp-fields { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1px 8px }
+.go-mvp-hero > span:first-child { white-space: nowrap }
+@container result (height < 635px) {
+  .match-report { --pad: 7px; --gap: 5px; --head: 44px }
+  #go-note:not([hidden]) { padding: 0 6px; font-size: 13px }
+  #go-note-quote { display: none }
+  #go-note-lesson { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+  .go-actions button { font-size: 14px }
+}
+@container result (height < 430px) {
+  .match-report { --pad: 4px; --gap: 3px }
+  #go-note:not([hidden]) { font-size: 12px; line-height: 1.44 }
+  #go-note-lesson { -webkit-line-clamp: 1 }
+  .go-actions button { padding-block: 3px }
+}
+@container result (width < 920px) {
+  .report-row { grid-template-columns: minmax(0,1fr) 2.3em 5.2em 4em; padding-inline: 6px; font-size: 13px }
+  .go-actions .kbd-hint { display: none }
+  .report-name { gap: 4px }
+  .report-name .lb-portrait { width: min(7.2cqh, 30px) }
+  .report-heading, .go-actions { gap: 5px }
+  .report-story .panel-eyebrow { font-size: 11px; letter-spacing: 0 }
+  #gameover-heading { font-size: 14px }
+  .go-mvp-row { font-size: 12px; padding: 5px; column-gap: 4px }
+  .go-actions button, .note-actions button, .report-sort, #go-stats summary { padding-inline: 7px; font-size: 13px }
+}
+@container result (width < 740px) {
+  .report-row { grid-template-columns: minmax(0,1fr) 2em 4.85em 3.6em; font-size: 12px; padding-inline: 5px; gap: 1px }
+  .report-name .lb-portrait, .report-story { display: none }
+  .report-role { font-size: 11px }
+  #go-score { margin: 0 auto; padding: 0; font-size: 16px }
+  .go-actions button, .note-actions button, .report-sort, #go-stats summary { padding-inline: 4px; font-size: 12px }
+  .go-actions, .report-heading { gap: 3px }
+  .go-mvp-hero { grid-area: 1 / 1 / 2 / 3 }
+  .go-mvp-kit { grid-area: 2 / 1 / 3 / -1 }
+}
+@container result (width < 580px) {
+  .match-report { --teamgap: 4px }
+  .report-row { grid-template-columns: minmax(0,1fr) 4.8em 3.55em; padding-inline: 4px }
+  .report-level, .report-head > :nth-child(2), #go-score::before, #go-score::after { display: none }
+  #go-lineups[data-order=level] :is(.report-level,.report-head > :nth-child(2)) { display: inline }
+  #go-lineups[data-order=level] .report-row { grid-template-columns: minmax(0,1fr) 2.6em 4.9em }
+  #go-lineups[data-order=level] :is(.report-result,.report-head > :last-child) { display: none }
+  .report-name { gap: 3px }
+  .report-name :is(.mvp-tag,.svp-tag) { padding: 1px 2px; font-size: 10px }
+  .match-report .screen-mode-btn { padding-inline: 6px }
+  .go-actions #btn-go-replay::before { content: none }
+  #go-note-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  #go-note-lesson { display: none }
+}
+@container result (height < 300px) {
+  .match-report { --seat: max(21px,(100cqh - 136px) / 5) }
+  .match-report:has(#go-note:not([hidden])) { --seat: max(21px,(100cqh - 175px) / 5) }
+  .report-name .lb-portrait { display: none }
+}
+@container result (height < 280px) {
+  #go-note:not([hidden]) { display: none }
+  .match-report:has(#go-note:not([hidden])) { --seat: max(19px,(100cqh - 135px) / 5) }
+  .go-actions, .report-heading { gap: 2px }
+}

@@ -22,16 +22,16 @@ import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, rayc
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getFrostRadius, holdsGround } from '../core/valley.js';
 
-// March two abreast with the wingbeat between the two files. Leave
-// both shoulders of the road open. The nearer thrower can open on either bank.
+// The fish strike from behind the shells. The single stone leaves from
+// the centre, with either wing in reach of its first landing.
 const FORMATION = [
   { file: -1, back: 0 },
   { file: 1, back: 0 },
-  { file: 0, back: 55, wing: true },
-  { file: -1, back: 108, ranged: true },
-  { file: 1, back: 108, ranged: true },
+  { file: -1, back: 55, wing: true },
+  { file: 1, back: 55, wing: true },
+  { file: 0, back: 108, ranged: true },
 ];
-const THROW_PERIOD = 1.7;
+const THROW_PERIOD = 1.12;
 const WAVE_SIZE = LANES.length * 2 * FORMATION.length;
 // Land short of a standing target, with room for a stone and both bodies.
 const SKIP_LEAD = 58;
@@ -42,7 +42,7 @@ function waveInterval(elapsed) {
   if (elapsed < MATCH_DAY_SECONDS) return 24;
   return elapsed < COMBAT_DEPTH_CONFIG.overdrivePhaseSec ? 18 : 12;
 }
-export const minionHealth = unit => unit.ranged ? 43 : isWingfish(unit) ? 74 : 92;
+export const minionHealth = unit => unit.ranged ? 43 : isWingfish(unit) ? 58 : 92;
 
 export function resetLane(world) {
   world.minions = [];
@@ -222,14 +222,13 @@ function isMinionChilled(world, unit) {
 }
 
 export function deployFormation(world, team, lead, lane = 'mid') {
-  const volley = { readyAt: 0 };
   const first = world.wave * WAVE_SIZE + (LANES.indexOf(lane) * 2 + team) * FORMATION.length;
   for (let i = 0; i < FORMATION.length; i++) {
     const { file, back, wing, ranged = false } = FORMATION[i];
     const serial = ((first + i) & (WINGED_FILE - 1)) | (wing ? WINGED_FILE : 0);
     const unit = {
       serial, kind: 'minion', id: 'wave_' + serial, team, lane, ranged, file,
-      r: ranged ? 15 : 19, alive: true, cooldown: 0, flash: 0, volley: ranged ? volley : null,
+      r: ranged ? 15 : 19, alive: true, cooldown: 0, flash: 0,
       lastSpeed: 0, slowTimer: 0, pushX: 0, pushY: 0, pushTime: 0, driftX: 0, driftY: 0,
     };
     unit.hp = unit.maxHp = minionHealth(unit);
@@ -275,8 +274,8 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
     if (farming(world) && allies.some(m => m.role === 'assassin') && allies.some(m => holdsLane(unit, m))) {
       allies = allies.filter(m => m.role !== 'assassin');
     }
-    // Four ordinary last hits plus one wingfish still pay six points.
-    const points = isWingfish(unit) ? 2 : 1;
+    // Keep six per file. The extra point is on the lone rear thrower.
+    const points = unit.ranged ? 2 : 1;
     shareExperience(world, allies, attacker, lastHit ? points : points / 2);
   }
   return dmg;
@@ -353,7 +352,7 @@ function acquire(world, unit) {
     (unit.x - s.x) ** 2 + (unit.y - s.y) ** 2 <= (range + s.r) ** 2 && canSiegeFrom(s, unit) &&
     !lineBlockedByWalls(unit.x, unit.y, s.x, s.y, world.obstacles));
   if (structure && unit.ranged) return structure;
-  const enemy = nearestMinion(world, unit, range);
+  const enemy = nearestMinion(world, unit, isWingfish(unit) ? 114 : range);
   return findIntruder(world, unit, enemy || structure) || enemy || structure;
 }
 
@@ -380,16 +379,26 @@ function intercept(world, unit, target, dt, speed) {
   return true;
 }
 
-// The first wingbeat leaves one short-lived, ownerless patch per file.
-// Replace the mark, never the target. Killing the fish cannot dry the lane.
+// The wings can cover different flanks. Where the two converge, save
+// the second splash for the ebb. Each file keeps at most its last pool.
 function beatWater(world, unit, target) {
-  unit.hasSplashed = true;
+  if (unit.nextSplash > world.simTime) return;
   const { radius, duration, id, field } = FISH_WAKE;
   const x = (unit.x + target.x) / 2, y = (unit.y + target.y) / 2;
+  const pair = unit.team * LANES.length + LANES.indexOf(unit.lane);
+  const file = pair * 2 + Number(unit.file > 0);
+  let prior = -1;
+  for (let i = 0; i < world.zones.length; i++) {
+    const z = world.zones[i];
+    if (z.artId !== id) continue;
+    if (z.wakeFile === file) prior = i;
+    if ((z.wakeFile >> 1) === pair && z.life > .75 &&
+        (z.x - x) ** 2 + (z.y - y) ** 2 < (radius * .7) ** 2) return;
+  }
   const wake = { x, y, radius, artId: id, kind: field, team: -1,
-    delay: 0, life: duration, maxLife: duration, wakeFile: unit.team + unit.lane };
+    delay: 0, life: duration, maxLife: duration, wakeFile: file };
+  unit.nextSplash = world.simTime + 5.5;
   if (waterSealed(world, wake)) return;
-  const prior = world.zones.findIndex(z => z.wakeFile === wake.wakeFile);
   if (prior < 0) world.zones.push(wake);
   else world.zones[prior] = wake;
 }
@@ -482,16 +491,6 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     if (!target) {
       marching.push(unit);
     } else if (unit.cooldown <= 0 && !(unit.pushTime > 0 || unit.staggerUntil > world.simTime)) {
-      // Each pair shares only the half-beat between throws. Approaching
-      // from the other bank, losing a partner or changing target is safe.
-      if (unit.volley) {
-        const wait = unit.volley.readyAt - world.simTime;
-        if (wait > 1e-8) {
-          unit.cooldown = wait;
-          continue;
-        }
-        unit.volley.readyAt = world.simTime + nextAttack + THROW_PERIOD / 2;
-      }
       unit.cooldown = Math.max(0, (unit.ranged ? THROW_PERIOD : .95) + nextAttack);
       enterCombat(unit);
       unit.flash = MINION_STRIKE_SECONDS;
@@ -507,9 +506,9 @@ export function stepLane(world, dt, damageMech, damageStructure) {
       syncAnchor(world, unit);
     }
   }
-  // Resolve all first wingbeats together before either rear file takes aim.
+  // Resolve both sides' wingbeats before the throwers take aim.
   for (const { unit, target } of shots) {
-    if (isWingfish(unit) && !unit.hasSplashed && target.kind !== 'turret' && target.kind !== 'base') {
+    if (isWingfish(unit) && target.kind !== 'turret' && target.kind !== 'base') {
       beatWater(world, unit, target);
     }
   }

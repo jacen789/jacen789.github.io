@@ -176,15 +176,29 @@ function watchMatch(seed) {
   const opening = { live: 0, road: 0, wild: 0, levels: [] };
   let checkAt = 0;
   const counts = {};
-  const stones = { release: 0, skip: 0, contact: 0, wake: 0, pilot: 0, seen: 0 };
+  const stones = { release: 0, skip: 0, contact: 0, wake: 0, pilot: 0, seen: 0, borrowed: 0, closest: null };
+  // Track the same projectile through both legs. A dry-land skip alone
+  // does not prove that a fish changed the outcome for a beast.
+  const wakeShots = new WeakMap();
   world.onLaneStone = (event, stone, unit) => {
     stones[event]++;
     if (event === 'skip') {
       if (inShot(world, stone)) stones.seen++;
       if (world.zones.some(z => z.artId === FISH_WAKE.id && zoneContains(z, stone)) &&
-          !isOnWaterOutsideWakes(world, stone)) stones.wake++;
+          !isOnWaterOutsideWakes(world, stone)) {
+        stones.wake++;
+        wakeShots.set(stone, { time: +world.simTime.toFixed(2), x: Math.round(stone.x), y: Math.round(stone.y) });
+      }
     }
-    if (event === 'contact' && unit.heroIdx != null) stones.pilot++;
+    if (event === 'contact' && unit.heroIdx != null) {
+      stones.pilot++;
+      const drop = wakeShots.get(stone);
+      if (!drop) return;
+      stones.borrowed++;
+      if (!stones.closest || unit.hp < stones.closest.hp) {
+        stones.closest = { ...drop, contact: +world.simTime.toFixed(2), target: unit.heroIdx, hp: unit.hp };
+      }
+    }
   };
   const lit = new Set(), strides = new Map();
   const channels = new Set(), away = new Set(), recalls = { started: 0, arrived: 0, saved: 0, walked: 0 };
@@ -380,6 +394,7 @@ if (isMainThread) {
   test('[slow] unscripted standard 5v5 produces bounded reactions and ends by a fallen tree', async t => {
     const games = await Promise.all([1, 2, 3, 4].map(run));
     for (const row of games) t.diagnostic('Valley ' + JSON.stringify(row));
+    assert.ok(games.some(g => g.stones.borrowed > 0), 'a wingfish opens the actual path of a hero hit');
     for (const task of ['vault', 'cover', 'ride', 'screen', 'gate']) {
       assert.ok(games.some(g => g.uses[task] > 0), 'the terrain decision led to a real ' + task);
     }
@@ -394,6 +409,8 @@ if (isMainThread) {
       const { release, skip, contact, seen, wake, pilot } = row.stones;
       assert.ok(wake > 0 && wake <= skip, 'a wingbeat allows a real dry-land skip');
       assert.ok(pilot > 0 && pilot <= contact, 'a hero meets a skipped stone');
+      assert.ok(row.stones.borrowed <= Math.min(pilot, wake), 'single-impact throws');
+      assert.ok(!row.stones.closest || row.stones.closest.time <= row.stones.closest.contact);
       assert.ok(contact > 0 && contact <= skip && seen > 0, 'distinct, visible second flights');
       assert.ok(skip > release * .1 && skip < release * .6, 'both direct and banked throws remain common');
       assert.ok(row.clouds <= 6);

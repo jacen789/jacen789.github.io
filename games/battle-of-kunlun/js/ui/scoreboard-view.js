@@ -1,6 +1,6 @@
 import { portraitPosition } from '../core/heroes.js';
 import { fieldScoreRows, jadeResult } from '../core/match-score.js';
-import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
+import { formatCombatantLabel, getLengthTier, teamPalette, teamRows, REPORT_SORT, reportSides, reportValue } from '../core/roster.js';
 import { CORE_MODULES, HERO_ROSTER, SOLO_LEVELS, TEAM_BLUE } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
@@ -22,12 +22,12 @@ function domNode(doc, tag, className, ...children) {
   return node;
 }
 
-export function fieldScoreNodes(doc, score, team) {
+export function fieldScoreNodes(doc, score, team, sides = ['我方', '敌方']) {
   return fieldScoreRows(score, team).map(({ label, ours, theirs }) =>
     domNode(doc, 'div', 'field-score-row',
       domNode(doc, 'span', '', label),
-      domNode(doc, 'span', 'allies', '我方 ' + ours),
-      domNode(doc, 'span', 'enemies', '敌方 ' + theirs)));
+      domNode(doc, 'span', 'allies', sides[0] + ' ' + ours),
+      domNode(doc, 'span', 'enemies', sides[1] + ' ' + theirs)));
 }
 
 function makeMvpTag(doc, badge) {
@@ -75,9 +75,71 @@ function _buildGameOverMvpRow(doc, e, myTeam) {
   );
 }
 
+export function bindReportSort(doc, select, draw) {
+  if (!select) return draw('role');
+  if (!select.options.length) {
+    for (const [key, name] of Object.entries(REPORT_SORT)) {
+      const opt = domNode(doc, 'option', '', name);
+      opt.value = key;
+      select.append(opt);
+    }
+  }
+  select.value = 'role';
+  select.onchange = () => draw(select.value);
+  draw('role');
+}
+
+function reportColumn(doc, rows, side, label, metric) {
+  const head = domNode(doc, 'div', 'report-row report-head',
+    domNode(doc, 'b', '', label), domNode(doc, 'span', '', '等级'),
+    domNode(doc, 'span', '', 'K / D / A'), domNode(doc, 'span', '', REPORT_SORT[metric]));
+  const group = domNode(doc, 'section', 'report-side ' + side, head);
+  group.setAttribute('aria-label', label);
+  for (const e of rows) {
+    const h = HERO_ROSTER[e.heroIdx];
+    const img = domNode(doc, 'i', 'lb-portrait');
+    img.style.setProperty('--portrait', portraitPosition(h.idx));
+    const lead = domNode(doc, 'div', 'report-name', img,
+      domNode(doc, 'span', 'report-role', h.roleLabel),
+      domNode(doc, 'b', '', h.name), makeMvpTag(doc, e.mvpBadge));
+    if (e.isSelf) lead.append(domNode(doc, 'small', 'report-self', '我'));
+    const row = domNode(doc, 'div', 'report-row report-player' + (e.isSelf ? ' is-self' : ''), lead,
+      domNode(doc, 'span', 'report-level', reportValue(e, 'level')),
+      domNode(doc, 'span', 'report-kda', [e.kills, e.deaths, e.assists].join('/')),
+      domNode(doc, 'strong', 'report-result', reportValue(e, metric)));
+    row.dataset.role = h.role;
+    row.dataset.hero = h.idx;
+    group.append(row);
+  }
+  return group;
+}
+
+function drawFinalReport(view, world, entries, team, watching) {
+  const doc = view.doc;
+  const lineups = doc.getElementById('go-lineups');
+  const names = watching ? ['蓝方', '红方'] : ['我方', '敌方'];
+  // The projection has ended. No bot is the viewer, even if it occupied
+  // the temporary pilot seat. Keep the last camera's side on the left.
+  if (watching) entries = entries.map(e => ({ ...e, isSelf: false, name: e.heroName }));
+  bindReportSort(doc, doc.getElementById('report-sort'), order => {
+    const metric = ['role', 'level', 'kills', 'assists'].includes(order) ? 'damageDealt' : order;
+    const sides = reportSides(entries, team, order);
+    lineups.dataset.order = order;
+    lineups.replaceChildren(...sides.map((rows, i) =>
+      reportColumn(doc, rows, i ? 'enemies' : 'allies', names[i], metric)));
+    view.elGoMvpTable.replaceChildren(
+      ...sides.map((rows, i) => domNode(doc, 'section', i ? 'enemies' : 'allies',
+        domNode(doc, 'h3', '', names[i]), ...rows.map(e => _buildGameOverMvpRow(doc, e, team)))),
+      ...fieldScoreNodes(doc, world.fieldScore, team, names));
+    doc.getElementById('report-extra').scrollTop = 0;
+  });
+}
+
 export function renderGameOverModal(view, world, bestKills = 0, isNewBest = false) {
   if (!world || !view.elOvOver) return;
   const victory = Boolean(world.gameoverVictory);
+  const watching = view.elOvOver.hasAttribute?.('data-watching');
+  const result = watching ? (victory ? '蓝方胜' : '红方胜') : victory ? '胜利' : '失利';
   const reason = world.gameoverReason || '对局结束';
   const local = screenSubject(world);
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
@@ -85,7 +147,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   const len = local ? Math.max(getMechLength(local), local.maxLen || 5) : 5;
 
   if (view.elOverReason) {
-    view.elOverReason.textContent = (victory ? '胜利' : '失利') + ' · ' + formatElapsed(world.simTime) +
+    view.elOverReason.textContent = result + ' · ' + formatElapsed(world.simTime) +
       (world.soloBlessing ? ' · 护佑局' : '');
     view.elOverReason.title = reason;
     view.elOverReason.classList.toggle('danger', !victory);
@@ -96,14 +158,15 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
     view.elOverEyebrow.textContent = world.usedAIThisRun ? `${base} · 含 AI 托管` : base;
   }
   const beast = HERO_ROSTER[local?.heroIdx]?.name || '神兽';
-  if (view.elOverHeading) view.elOverHeading.textContent = victory ? beast + '凯旋，敌方木禾已断' : '我方木禾失守，' + beast + '再战';
+  if (view.elOverHeading) view.elOverHeading.textContent = watching
+    ? (victory ? '红方木禾已断' : '蓝方木禾已断') : victory ? beast + '凯旋，敌方木禾已断' : '我方木禾失守，' + beast + '再战';
   const details = view.doc?.getElementById?.('go-stats');
   if (details) details.open = false;
   const card = view.elOvOver?.querySelector?.('.overlay-card');
   if (card) card.scrollTop = 0;
   if (view.elGoScore) {
     view.elGoScore.textContent = `${tk[myTeam] || 0} : ${tk[1 - myTeam] || 0}`;
-    view.elGoScore.setAttribute('aria-label', `我方 ${tk[myTeam] || 0} 比 ${tk[1 - myTeam] || 0} 敌方`);
+    view.elGoScore.setAttribute('aria-label', `${watching ? '蓝方' : '我方'} ${tk[myTeam] || 0} 比 ${tk[1 - myTeam] || 0} ${watching ? '红方' : '敌方'}`);
   }
   if (view.elGoSlays) view.elGoSlays.textContent = `${local?.kills || 0}/${local?.deaths || 0}/${local?.assists || 0}`;
   if (view.elGoLength) view.elGoLength.textContent = String(getLengthTier(len).level);
@@ -112,11 +175,8 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   if (view.elGoMvpTable) {
     const entries = teamRows(world.getLeaderboardEntries?.() || [], myTeam);
     const doc = view.doc;
-    if (doc?.createElement && typeof view.elGoMvpTable.replaceChildren === 'function') {
-      view.elGoMvpTable.replaceChildren(
-        ...entries.map((e) => _buildGameOverMvpRow(doc, e, myTeam)),
-        ...fieldScoreNodes(doc, world.fieldScore, myTeam),
-      );
+    if (doc?.getElementById?.('go-lineups')) {
+      drawFinalReport(view, world, entries, myTeam, watching);
     } else if (!entries.length) {
       view.elGoMvpTable.textContent = '';
     } else {
@@ -135,7 +195,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
 
   if (view.elGoTeamSummary) {
     const hp = remainingJadeHp(world, victory ? myTeam : 1 - myTeam);
-    view.elGoTeamSummary.textContent = jadeResult(hp, victory);
+    view.elGoTeamSummary.textContent = watching ? jadeResult(hp, victory).replace('我方', '蓝方').replace('敌方', '红方') : jadeResult(hp, victory);
   }
   const summary = view.doc?.getElementById?.('go-pilot-summary');
   if (summary) summary.textContent = pilotSummary(local, victory, world.usedSoloAssist, getTeamBase(world, 1 - myTeam));

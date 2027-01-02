@@ -66,9 +66,11 @@ function fieldKind(id) {
   if (id === FISH_WAKE.id) return FISH_WAKE.field;
   return (FIELD_ARTS[id] ?? WILD_STRIKES[id] ?? RIVERBED[id])?.field;
 }
-// Largest possible footprint: three 3-stone spans, two bars, two
-// falling stones and a 3-part wave. The count still fits a single byte.
-export const MAX_AREAS = MAX_ARENA_MECHS * 16 + 2 + ARENA_BUSHES.length + FISH_WAKE.limit +
+// At most one builder per side can keep 3 spans × 3 stones, two
+// bars, two landings and a 3-part wave. Reserve 15 for every other
+// seat (no persistent spans) and two independent ford notches.
+const seatAreas = 2 * 16 + (MAX_ARENA_MECHS - 2) * 15;
+export const MAX_AREAS = seatAreas + 2 + ARENA_BUSHES.length + FISH_WAKE.limit +
   Object.values(AIR).reduce((n, spec) => n + spec.limit, 0) +
   ARENA_WILDLIFE.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd', 'recallTimer', 'coilRest'];

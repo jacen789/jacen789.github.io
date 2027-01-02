@@ -8,7 +8,7 @@ import { teamPalette } from '../core/roster.js';
 import { drawSmallFigure, drawSmallShadow, smallFrame } from './sprites.js';
 import { INK, disk, halo, polygon, stand } from './space.js';
 
-// Look for the actual, visible wake. A dry strike (or a later one)
+// Look for the actual, visible wake. A strike on the ebb
 // merely cuts air. The server need not transmit a separate splash cue.
 function freshWake(view, unit) {
   const zones = view.world?.zones;

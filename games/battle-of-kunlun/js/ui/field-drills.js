@@ -219,8 +219,7 @@ export function drillHint(ground, pilot) {
       return '守住了 · 门余 ' + Math.ceil(tower.hp);
     }
     if (world.minions.some(u => u.ranged && u.alive)) return '先打后排举父';
-    const fish = world.minions.find(u => u.alive && isWingfish(u));
-    if (fish) return fish.hasSplashed ? '清前排 · 断兵线' : '先清蠃鱼 · 防它拍水';
+    if (world.minions.some(u => u.alive && isWingfish(u))) return '先清蠃鱼 · 防它拍水';
     return '清掉蛫 · 断兵线';
   }
   if (tower.destroyed) return '已破外门 · 归位再练';

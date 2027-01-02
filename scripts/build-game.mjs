@@ -40,7 +40,7 @@ function pinMedia(source) {
 // Keep all chunks beside app.js so URLs relative to import.meta.url still
 // point at the same images and sounds. Use the same casing for files and imports.
 const startup = new Set();
-const chunkPattern = /\b(?:activities|battle-runtime|chunk)-[A-Z0-9]{8}\.js\b/g;
+const chunkPattern = /\b(?:activities|battle-runtime|beast-traits|chunk)-[A-Z0-9]{8}\.js\b/g;
 const normalizeChunks = text => text.replace(chunkPattern, name => name.toLowerCase());
 for (const [entry, output] of [['js/app.js', 'dist/js/app.js'], ['css/app.css', 'dist/app.css']]) {
   const split = entry.endsWith('.js');
@@ -59,7 +59,7 @@ for (const [entry, output] of [['js/app.js', 'dist/js/app.js'], ['css/app.css', 
           // Otherwise esbuild emits tiny app/room and app/battle chunks as
           // separate startup requests. No battle code is pulled into the lobby.
           const common = ['js/activities.js', 'js/battle-runtime.js'].includes(local(path))
-            ? ['../../../shared/synth.js', './core/landmarks.js', './ui/lesson-library.js',
+            ? ['../../../shared/synth.js', '../../../shared/kunlun-diagram.js', './core/landmarks.js', './ui/lesson-library.js',
               './ui/hero-grid.js', './platform/profile-store.js'].map(name => `import '${name}';`).join('') : '';
           return { contents: common + pinMedia(readFileSync(path, 'utf8')) };
         });
@@ -137,7 +137,7 @@ const artifacts = Object.fromEntries([...outputs].filter(([name]) => !name.start
 outputs.set('dist/build.json', JSON.stringify({ esbuild, release, inputs: hashes, outputs: artifacts }, null, 2) + '\n');
 
 for (const name of existsSync(join(game, 'dist/js')) ? readdirSync(join(game, 'dist/js')) : []) {
-  if (!/^(?:chunk|activities|battle-runtime)-[a-z0-9]{8}\.js$/.test(name) || outputs.has('dist/js/' + name)) continue;
+  if (!/^(?:chunk|activities|battle-runtime|beast-traits)-[a-z0-9]{8}\.js$/.test(name) || outputs.has('dist/js/' + name)) continue;
   if (check) throw new Error(name + ' is stale. Run npm run build:game.');
   unlinkSync(join(game, 'dist/js/', name));
 }

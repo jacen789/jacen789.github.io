@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="336" />
+  <meta name="application-version" content="337" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,13 +13,13 @@
   <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/battle-of-kunlun.webp?v=3">
   <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=336" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=337" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=336" />
+  <link rel="manifest" href="manifest.webmanifest?v=337" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="./dist/app.css?v=336" />
-  <link rel="modulepreload" href="./dist/js/chunk-m5uwn6e7.js" />
-  <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=11"></script>
+  <link rel="stylesheet" href="./dist/app.css?v=337" />
+  <link rel="modulepreload" href="./dist/js/chunk-6xzbf5nr.js" />
+  <script defer data-mobile="battle-of-kunlun" src="../../shared/mobile.js?v=12"></script>
 </head>
 <body>
   <dialog data-landscape-only closedby="none" aria-labelledby="landscape-title" aria-describedby="landscape-help">
@@ -255,7 +255,8 @@
                   <h1><svg aria-hidden="true" viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8c5 0 8-3 10-6 2 3 5 6 10 6M4 9v11M20 9v11M2 21h20M2 13h20M8 21v-5h8v5M9 9h6"/></svg>昆仑对战</h1>
                   <div class="mission">
                     <strong>5v5</strong>
-                    <button id="quick-guide" type="button" aria-controls="controls-guide" aria-haspopup="dialog">玩法<span>总览</span></button>
+                    <button id="quick-guide" type="button" aria-controls="controls-guide" aria-haspopup="dialog">规则<span>指南</span></button>
+                    <button id="quick-compare" type="button" aria-controls="controls-guide" aria-haspopup="dialog" aria-label="选兽对照"><span>选兽</span>对照</button>
                     <p>一路破三门，斩断木禾</p>
                   </div>
                   <button class="lobby-audio-btn" id="btn-lobby-sound" type="button" aria-keyshortcuts="M" aria-pressed="true" aria-label="关闭音效" title="切换音效 (M)"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9H3v6h3l5 5z M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14"/></svg></button>
@@ -379,7 +380,7 @@
                     <button data-drill="skip">举父水漂</button>
                   </div>
                   <div class="training-tools">
-                    <button id="guide-btn" aria-controls="controls-guide" aria-haspopup="dialog">操作与图鉴 <span aria-hidden="true">↗</span></button>
+                    <button id="guide-btn" aria-controls="controls-guide" aria-haspopup="dialog">对局规则 <span aria-hidden="true">↗</span></button>
                     <div id="offline-media" hidden>
                       <button id="offline-download" type="button" aria-live="polite">下载单人离线包</button>
                       <button id="offline-confirm" type="button" hidden>清理图片和声音<small>保留战绩 · 下次联网加载</small></button>
@@ -418,14 +419,14 @@
                 <dialog id="controls-guide" closedby="any" aria-labelledby="guide-heading">
                   <form method="dialog">
                     <header class="manual-bar" data-screen-slot="overlay">
-                      <h2 id="guide-heading">操作说明</h2>
+                      <h2 id="guide-heading">昆仑图志</h2>
                       <div role="tablist" aria-label="战场指南">
                         <button type="button" role="tab" id="manual-overview" aria-controls="reading-overview" aria-selected="false" tabindex="-1">总览</button>
-                        <button type="button" role="tab" id="manual-play" aria-controls="reading-play" aria-selected="true">出招</button>
+                        <button type="button" role="tab" id="manual-play" aria-controls="reading-play" aria-selected="true">操作</button>
                         <button type="button" role="tab" id="manual-lane" aria-controls="reading-lane" aria-selected="false" tabindex="-1">攻门</button>
                         <button type="button" role="tab" id="manual-terrain" aria-controls="reading-terrain" aria-selected="false" tabindex="-1">地形</button>
                         <button type="button" role="tab" id="manual-wild" aria-controls="reading-wild" aria-selected="false" tabindex="-1">野区</button>
-                        <button type="button" role="tab" id="manual-annals" aria-controls="reading-annals" aria-selected="false" tabindex="-1">图鉴</button>
+                        <button type="button" role="tab" id="manual-annals" aria-controls="reading-annals" aria-selected="false" tabindex="-1">选兽对照</button>
                       </div>
                       <button id="manual-close" aria-label="返回备战" title="返回备战">×</button>
                     </header>
@@ -441,32 +442,19 @@
                           <p>五对五，你在左下。选一路清兵，等开明兽盯上我方白甲蛫再攻门。这一路三门全破，敌方木禾就会失去保护。</p>
                           <button type="button" data-tour="siege">练攻门</button>
                         </div>
-                        <div class="first-beast">
-                          <div>
-                            <h3 id="first-pick"></h3>
-                            <p id="first-style"></p>
-                          </div>
-                          <button type="button" id="first-feature" data-tour="combo">看特性</button>
+                        <div class="first-goal">
+                          <h3>兵来再攻，兵尽就撤</h3>
+                          <p>开明门越打越痛。看蓝色路标，先等蛫扛门。对面兵线到了，就去自家门前拦。</p>
+                          <button type="button" data-tour="defense">练守门</button>
                         </div>
-                        <div class="first-weather">
-                          <h3>借天时与地利 · 看 AI 演示</h3>
-                          <div id="field-lessons"></div>
+                        <div class="first-goal">
+                          <h3>地势和天候，双方都能借</h3>
+                          <p>踩水更容易被推远。雨能把浅沟连通，石滩能断雷。想改河道或借火逼人出草，先看谁擅长。</p>
+                          <button type="button" data-book="all">选兽对照</button>
                         </div>
                         <p class="first-keys"><b>触屏</b> 左手移动，右手点招或拖动瞄准。<br><b>键鼠</b> WASD 移动，J 普攻，Q、E、F 放招。</p>
                       </section>
                       <section id="reading-play" role="tabpanel" aria-labelledby="manual-play" tabindex="0">
-                        <div class="manual-trial">
-                          <span class="manual-portrait" aria-hidden="true"></span>
-                          <div>
-                            <h3><span id="manual-hero"></span><small id="manual-tip"></small></h3>
-                            <p id="manual-kit"></p>
-                          </div>
-                          <div class="manual-actions">
-                            <button id="manual-try" data-trial="river" type="button" aria-controls="practice">试招 ↗</button>
-                            <button id="manual-show" data-trial="combo" data-lesson="watch" type="button" aria-controls="combo-coach">AI 示范</button>
-                            <button id="manual-combo" data-trial="combo" type="button" aria-controls="practice">练连招</button>
-                          </div>
-                        </div>
                         <div>
                           <h3>走位与出招</h3>
                           <p><b>触屏</b>　拖摇杆走位。齿轮可切换左手布局。点普攻自动选敌，拖住可边退边射。点招式自动瞄准，拖动预瞄，松手出招。位移短拖近跳，拉满远跳。拖小地图看远处。轻点小旗集合，朝场内斜上拖进攻、斜下拖撤退。</p>
@@ -475,8 +463,7 @@
                         </div>
                         <div>
                           <h3>连招与反制</h3>
-                          <p>点「AI 示范」，用「换课」选单招、三套连招或特性。看完可点「看原速」。点「跟练」自动帮你瞄准。电脑按亮起的键，手机点亮起的招式。按错会等你。</p>
-                          <p id="manual-role"></p>
+                          <p>在备战页点「单招」「连招」或「特性」，进演示后也可以「换课」。看完可点「看原速」。点「跟练」自动帮你瞄准。电脑按亮起的键，手机点亮起的招式。按错会等你。</p>
                           <p>施法后 3 秒内的下一次普攻会强化。同一人接招能打足伤害。同轮齐射的后几发和多人集火超出阈值的部分会减伤，单次命中神兽最多造成其三成生命的伤害。</p>
                           <p>示范中点「自由练」，在原场景自己打。点「练单挑」切回满血对手。「换对手」可选任一神兽和双方等级，对手受伤后会还击。</p>
                         </div>
@@ -500,20 +487,21 @@
                         </div>
                         <div class="lane-beasts">
                           <div><b>蛫 <small>guǐ</small></b><span>前排顶撞 · 白甲御火</span></div>
-                          <div><b>蠃鱼 <small>郭注音螺</small></b><span>振翼扑击 · 初扑留水</span></div>
-                          <div><b>举父</b><span>后排掷石 · 遇水再弹</span></div>
+                          <div><b>蠃鱼 <small>郭注音螺</small></b><span>双翼拍水 · 交战续水</span></div>
+                          <div><b>举父</b><span>独居后排 · 遇水再弹</span></div>
                         </div>
                         <h3>九门护木禾</h3>
                         <p>从左下出发，金线跟兵，青线绕后。沿栈道抢出口，或从林后穿过狌狌巢边。回到石路，连破<b>同一路的外门、内门、高地门</b>，斩断失去护盾的木禾获胜。</p>
-                        <p><b>让白甲蛫先吸引火力，跨过青色路标再打。</b>每路每波五只，两只蛫在前，一只蠃鱼居中，两只举父在后交错投石。首日每 24 秒出一队，次日 18 秒，决胜后 12 秒。三门已破的路上，决胜后进攻方的兵急行，七到八分钟逐渐提速，遇敌恢复常速。点「战况 → 状态」看哪一路要拦兵。开明兽连续命中同一目标，伤害逐次增加，蛫从第三击起会卸掉多余的热力。让它多顶一击，给举父争取破门时间。练攻门、守门和夺牙时，外门开场剩 960 / 3000 血。</p>
+                        <p><b>让白甲蛫先吸引火力，跨过青色路标再打。</b>每路每波五只，两只蛫在前，两只蠃鱼分居两翼，一只举父居后投石。首日每 24 秒出一队，次日 18 秒，决胜后 12 秒。三门已破的路上，决胜后进攻方的兵急行，七到八分钟逐渐提速，遇敌恢复常速。点「战况 → 状态」看哪一路要拦兵。开明兽连续命中同一目标，伤害逐次增加，蛫从第三击起会卸掉多余的热力。让它多顶一击，给举父争取破门时间。练攻门、守门和夺牙时，外门开场剩 960 / 3000 血。</p>
                         <p>没有小兵时，让神兽扛一击，护盾挡住也算。它留在圈内，青色路标呈虚线，门只受 35% 伤害。</p>
-                        <p>只有蛊雕的「逐水扑食」能隔山、在圈外攻门，也要有神兽或小兵先承伤。<b>命中时没人扛，门不掉血。</b></p>
+                        <p>少数招式能从圈外打到门，仍要有神兽或小兵在圈内承伤。<b>命中时没人扛，门不掉血。</b></p>
                         <p>落点有红色叹号就进了火力区。开明兽只打圈内的目标，山墙能挡住攻击。优先打兵，无兵时偏向近处或正在承伤的神兽。</p>
                         <p><b>打守军会引火。</b>伤到圈内或圈外 110 步以内的守方神兽后，1.2 秒内进圈，开明兽会越过兵线锁定你。首次锁人或从兵换人，至少有 0.45 秒可退圈。</p>
                         <p>外门连续命中的基础伤害为 29、41、53、66，第四击封顶。打到别人或 2.5 秒没开火才重置。</p>
                         <p>《海内西经》记昆仑「面有九门，门有开明兽守之」，又写「上有木禾，长五寻，大五围」。虎身九首、人面的开明兽与木禾取意于此。三路布门、破门失盾为游戏演绎。</p>
                         <h3>清兵守门</h3>
-                        <p><b>把蛊雕的猎影引向门外。</b>爪痕变亮后方向固定，立刻横移。蛫会回身顶撞。举父掷石后可以横移躲开，也可站在门前截住，旋龟开盾能用甲片反击。<b>前方有水，举父会瞄你身前，贴水再弹一下。</b>蠃鱼初扑留下的浅水也能弹石、传雷。铺土能断水，双方都能借势。</p>
+                        <p><b>看水花，横着躲。</b>蠃鱼扑向敌兵或神兽时能反复拍水，分开各留一滩，挤在一起就错开拍。攻门时不留水。浅水能传雷，举父还会往目标身前投石，贴水再弹一次。土坡、石滩和旱地能截住第二程。石头只打一人，能替同伴挡。</p>
+                        <button type="button" class="book-link" data-book="lane">比较借兵的神兽 →</button>
                         <p class="manual-note">《中山经》写蛫「白身赤首」，能御火。《西山经》写举父「文臂」「善投」，写蠃鱼「鱼身而鸟翼」「见则其邑大水」。</p>
                         <h3>举父投石</h3>
                         <p><b>你躲开了，队友呢？</b>石头离手就横移。换成狸力的土坡，再走同一步。还可以先拖开队友，或用招挡石。只记第一投，点「归位」重试。</p>
@@ -525,7 +513,7 @@
                         <p>点战绩行看招式要点或跟随队友。等级下方是灵印。总治疗包含自疗，助疗只算给队友实际恢复的生命。</p>
                         <p>兵线、开明门和泉水昼夜看得一样远。<b>浅色矮岩挡路不挡眼</b>，高墙遮眼。沿草带隐蔽，看到焦痕先停步。按住小地图看远处，松手回原镜头。阵亡或整局观战时，轻点图上队友跟随，Tab 切人，空格回中。复生时自动回中。点设置里的镜头或按 C 切换近景、标准和广角。点比分查看战绩和<b>战术图</b>。点图选择信号位置。桌面按住 Alt，左键点地集合、点敌进攻，右键撤退。也可按 5 集合、6 进攻、7 撤退，只有同队听见。</p>
                         <h3>升级与拉扯</h3>
-                        <p><b>分路发育，集合打团。</b>独自补完一波得 6 点，蠃鱼 2 点，其余每只 1 点。两人同路时补刀者拿双份。隔山不分，补刀者除外。4:16 前，本路队友在场时，刺客让出兵线经验。</p>
+                        <p><b>分路发育，集合打团。</b>独自补完一波得 6 点，举父 2 点，其余每只 1 点。两人同路时补刀者拿双份。隔山不分，补刀者除外。4:16 前，本路队友在场时，刺客让出兵线经验。</p>
                         <p>普通营地共 5 点。群居时大兽 4 点，两只幼兽各半点。何罗鱼 4 点。合猎多两成，击败者拿两份，附近 6 秒内打过它的队友各一份。4:16 前，领先其他队友至少 2 级时，独享的普通野兽经验减半。</p>
                         <p>破门、击败首领奖励全队存活成员。反复击败低等级对手，经验更少。</p>
                         <p><b>先倒下也有助攻。</b>击败前 6 秒内打中过目标，或给参战队友回过血，都会多分经验。救助刚被敌方神兽打伤、等级比你高的队友，还能按实际治疗量追赶等级。</p>
@@ -545,24 +533,22 @@
                           <h3>雨接浅沟</h3>
                           <button type="button" data-trial="weather" aria-controls="practice">试天候 ↗</button>
                         </div>
-                        <p>夔在两岸之间击鼓，打到何罗鱼，余雷能沿水路传到精卫脚下。试一次晴天，再点<b>候雨</b>回到涨水开局。换精卫，趁夔抬脚<b>衔石</b>断水，或横移上岸。对局天候比试招慢四倍。雨歇时鱼会靠近水口，入夜后要走近些观察。</p>
+                        <p>晴天两岸水路不通，雨中浅沟连成一片。先看一遍晴天，再点<b>候雨</b>。雷打到何罗鱼，也能沿着水路传到另一岸。躲余雷要横移上岸。对局天候比试招慢四倍。</p>
                         <p class="manual-note">看漂叶辨水向。碎浪急，潭岸缓。涨水回线，雨歇回潭抢首领。外门破山能引水，石滩、旱地或补山能断水。</p>
                         <h3>借天时</h3>
                         <p>左栏时钟旁会出现<b>风、雷、雾、雪</b>。顺风跟落叶走，进山背风会弱。雨急时水雷最远传 310 步。雾沉低岸，浓雾里安静涉水，敌人要再近 80 步才能看清你。出手、挨打或花光照身时照常显形。</p>
                         <p>雪大时狌狌归巢，雪小时出来觅食。看脚印猜去向，藏进草丛后敌人看不到你的新脚印。去<b>游山海 → 山海图</b>，原地换天色试试。</p>
+                        <button type="button" class="book-link" data-book="weather">比较借天候的神兽 →</button>
                         <h3>水退之后</h3>
-                        <p><b>拖远拖近，选定地面。</b>精卫向同一片天然水面投两次 Q。等沙洲露出，拖 F 让三枚金石连岸成堤。中渡两头越过第一道落差各筑一堤，枯水时全河合龙。</p>
-                        <p><b>分开落招，双方共用。</b>雨中应龙可引两道水，夫诸可开两口泉。相柳靠水或在雨中按 Q，毒散后可留三处余泽。肥遗用 E 蒸掉余泽，晴天对水用 F 可留三处旱痕。等雨来或用夫诸 E 引水。</p>
-                        <p><b>开水路，补断口。</b>涨水或破堤就能复流。夫诸 F 能冲开沙洲与堤段。夔 E 起跳，落地前按 Q，正踩堤心或白石梁中缝也能砸开。精卫朝断口拖 Q，见两枚金石松手，补回一段。</p>
-                        <p><b>雨中落雷</b>　夔按 E 起跳，落地前按 Q。重鼓震完才积水，雨不停，两处积水能并存。选夔，点「特性」，看雨天的雷能不能传到后排，再换晴天比较。精卫衔石、肥遗造旱地可以断水。</p>
-                        <p><b>夜飞昼游</b>　文鳐鱼白天借水起飞，入夜在平地按 E 也能飞远。石滩、土坡、旱地上只能短跃。选文鳐鱼，点「连招 → 夜袭远岸」，看它在快落地时按 Q，能中几箭。</p>
-                        <p class="manual-note">《海外北经》写烛阴「视为昼，瞑为夜」。《大荒东经》写夔出入水有风雨。把何罗鱼当作传雷的跳板，是本作的推演。</p>
+                        <p><b>同一片水，能接也能截。</b>河里添土能改变水路。枯水时，在中渡上下游越过第一道落差各筑一堤，弱水可以合龙。涨水或破堤又会复流。</p>
+                        <p>地上的水道、泉眼和积水遇雨留得更久，旱痕会被润开。石梁、堤缝和山口的浅金石脉可以破开或修补，有人经过时暂时合不上山壁。</p>
+                        <button type="button" class="book-link" data-book="terrain">比较穿山、开路与补山 →</button>
                         <h3>借水推敌</h3>
-                        <p><b>边路的石梁，露白可以稳脚，没入水中能传雷。</b>就在苇丛和何罗鱼之间。水涨时先淹低处，雨歇后等石面露出再上去。应龙能用引水重新接通两侧。</p>
-                        <p>踏上弱水、积水、应龙雨区、水道、洪水或毒泽，推拉最远多六成。青色箭头标出多走的距离。精卫和肥遗能让脚下变干，陆吾让圈内同伴站稳。</p>
+                        <p><b>边路的石梁，露白可以稳脚，没入水中能传雷。</b>就在苇丛和何罗鱼之间。水涨时先淹低处，雨歇后等石面露出再上去。水道也能重新接通两侧。</p>
+                        <p>踏上弱水、积水、雨区、水道、洪水或毒泽，推拉最远多六成。青色箭头标出多走的距离。石滩、旱地或守阵都能帮你稳住脚步。</p>
                         <h3>进草与卡位</h3>
                         <p>头顶显示<b>「隐蔽」</b>时可以伏击，第一击增伤并短暂加速。普攻、放招、造成或受到伤害立即<b>显形 1.5 秒</b>，每次重新计时。打空也算，瞄准和取消不算。敌人靠近或在敌方门下，草也藏不住你。</p>
-                        <p><b>干草会着火。</b>毕方的足火在干草里炸开，这丛草就藏不住人了。焦茬 36 秒长回，淋雨或浸水时只要 3 秒。用应龙 Q 引水，等芦穗重新长高再埋伏。</p>
+                        <p><b>干草会着火。</b>足火在干草里炸开，这丛草就藏不住人了。焦茬 36 秒长回，淋雨或浸水时只要 3 秒。山墙、雨水和湿地能截住顺风飞来的火星。火遇水升起白汽，停手入雾能断开门锁，贴近或出招仍会显形。</p>
                         <p>山壁、建筑和神兽都能挡路。贴身斜走擦过敌人可得 1 点经验，缩短招式冷却，拉开后才能再次触发。飞跃或虚化可以穿过人群。<b>虚化</b>时对手看得见你，暂时无法选中。出手会破草丛隐蔽，虚化仍持续。</p>
                       </section>
                       <section id="reading-wild" role="tabpanel" aria-labelledby="manual-wild" tabindex="0" hidden>
@@ -598,7 +584,7 @@
                         <div id="wild-sightings" hidden>
                           <p><b>先别动。</b>看灌灌或狌狌采下红果，听两只幼兽应声。下一趟去哪片林子？</p>
                           <p>点天气变天，点兽名换营地。野兽熟睡时能从巢边经过，走进窝心或先动手会惊醒整窝。烛龙夜里闭目，仍守着巢。</p>
-                          <p><b>雨停后，果子漂去哪？</b>在何罗鱼的内湾点「雨歇」，看它迎流衔果。换精卫再来，朝沟口投石。趁石滩还在，点「雨歇」，鱼还会来吗？</p>
+                          <p><b>雨停后，果子漂去哪？</b>在何罗鱼的内湾点「雨歇」，看它迎流衔果。再试试在沟口铺一段石滩。趁石滩还在，点「雨歇」，鱼还会来吗？</p>
                         </div>
                         <div id="wild-combat">
                           <p>小地图的亮弧合拢时，巢边的石刻会亮起。点比分看首领倒计时。</p>
@@ -606,6 +592,7 @@
                           <p>绕墙、进草能甩开追兵，已亮的落点仍要躲。首领震地时，撤出大圈或用击退打断。</p>
                           <p><b>河湾的何罗鱼一首十身。</b>短吠时横移，或断水截浪。试招时站着接第一道浪，看看落在哪里。点<b>候雨</b>再试，石梁淹没后，鱼还能追上来吗？</p>
                           <p><b>长右拍水，狸力拱土。</b>瞄准后再让开。水引上岸能传雷、弹石，土引入河能断雷、止水漂。趁水洼或土坡还在时击败它，原地多留 3 秒，双方都能借用。</p>
+                          <button type="button" class="book-link" data-book="wild">比较借野兽出招的神兽 →</button>
                           <p>成年灌灌解除减速、重伤，三招各减 1.5 秒冷却，随后持续回血、回气加快 25%。成年狌狌让你加速 12%。两种增益都给最后一击者，持续 25 秒。击败烛龙，存活队友一起加速增伤。</p>
                           <div class="manual-exercise">
                             <h3>穷奇残血时</h3>
@@ -616,8 +603,20 @@
                         <p class="manual-note">《南山经》记载，招摇山的狌狌白耳，食之善走。青丘山的灌灌形似鸠，佩之不惑。昼夜作息是游戏设计。长右「其状如禺而四耳」，出现便有大水。狸力「其状如豚，有距」，出现则有土功。《大荒北经》写烛龙「其暝乃晦，其视乃明」，《海内北经》写穷奇「状如虎，有翼」。疾行、回气和夺牙领兵是游戏中的演绎。</p>
                       </section>
                       <section id="reading-annals" role="tabpanel" aria-labelledby="manual-annals" tabindex="0" hidden>
-                        <p class="manual-note">上行是《山海经》梗概，青字是本作招式。「看演示」试用神兽，「选用」带它回备战。</p>
-                        <ul id="beast-index"></ul>
+                        <div id="book-index">
+                          <div class="book-filters">
+                            <select id="book-role" aria-label="按职业筛选神兽"></select>
+                            <div id="book-topics" role="group" aria-label="按特性筛选神兽"></div>
+                          </div>
+                          <div class="book-progress">
+                            <span id="book-count" role="status"></span>
+                            <span id="book-hint"></span>
+                            <button id="book-clear" type="button" hidden>清除</button>
+                          </div>
+                          <ul id="beast-index"></ul>
+                        </div>
+                        <div id="book-pair" hidden></div>
+                        <article id="book-hero" hidden></article>
                       </section>
                     </div>
                   </form>
@@ -632,6 +631,7 @@
                   <strong id="duel-code"></strong>
                   <span id="duel-choice"></span>
                   <div id="duel-seal" role="group" aria-label="出战灵印"></div>
+                  <select id="duel-sort" class="report-sort" aria-label="双方各自排序" aria-controls="duel-stats-body" hidden></select>
                   <button id="duel-edit-profile" aria-expanded="false" aria-controls="duel-profile" type="button" hidden class="icon-btn duel-edit-btn">换神兽</button>
                   <button id="duel-invite-toggle" type="button" class="icon-btn" aria-controls="duel-invite" aria-expanded="false" hidden>邀请好友</button>
                   <button id="btn-duel-log" aria-haspopup="dialog" type="button" class="icon-btn">战况</button>
@@ -738,12 +738,34 @@
             </div>
 
             <!-- Game Over Overlay -->
-            <div id="overlay-gameover" class="overlay" data-screen-slot="overlay-corner" role="dialog" aria-modal="true" aria-labelledby="gameover-heading" aria-hidden="true">
-              <div class="overlay-card compact">
-                <div class="badge" id="gameover-reason">5v5 守阙战报</div>
-                <p class="panel-eyebrow">5v5 守阙战报</p>
-                <h2 id="gameover-heading">敌方木禾已断，获胜！</h2>
-                <p id="go-team-summary" class="go-team-summary"></p>
+            <div id="overlay-gameover" class="overlay" role="dialog" aria-modal="true" aria-labelledby="gameover-reason gameover-heading" aria-hidden="true">
+              <div class="overlay-card match-report">
+                <header class="report-heading" data-screen-slot="overlay">
+                  <div id="gameover-reason"></div>
+                  <div class="report-story">
+                    <p class="panel-eyebrow"></p>
+                    <h2 id="gameover-heading"></h2>
+                  </div>
+                  <strong id="go-score"></strong>
+                  <select id="report-sort" class="report-sort" aria-label="双方各自排序" aria-controls="go-lineups go-mvp-table"></select>
+                  <details id="go-stats">
+                    <summary><span>战绩明细</span><span>返回对照</span></summary>
+                    <div id="report-extra" tabindex="0" role="region" aria-label="战绩明细">
+                      <p id="go-team-summary"></p>
+                      <div class="report-personal">
+                        <span>本局等级 <b id="go-length"></b></span>
+                        <span>击败 / 阵亡 / 助攻 <b id="go-slays"></b></span>
+                        <span>最高连杀 <b id="go-chain"></b></span>
+                        <p id="go-pilot-summary"></p>
+                      </div>
+                      <p id="go-new-best" class="hidden"></p>
+                      <p id="go-awards" role="status" hidden></p>
+                      <p class="go-scoring">MVP 综合交锋、助疗、抵挡、攻城与首领争夺。</p>
+                      <div id="go-mvp-table"></div>
+                    </div>
+                  </details>
+                </header>
+                <div id="go-lineups" aria-live="polite"></div>
                 <section id="go-note" hidden aria-labelledby="go-note-title">
                   <div><strong id="go-note-title"></strong><span id="go-note-quote"></span><p id="go-note-lesson"></p></div>
                   <div class="note-actions">
@@ -751,30 +773,14 @@
                     <button type="button" id="go-note-more" aria-haspopup="dialog">全部见闻</button>
                   </div>
                 </section>
-                <p id="go-pilot-summary"></p>
-                <div class="summary-grid">
-                  <div><span>阵营比分</span><strong id="go-score">0 : 0</strong></div>
-                  <div><span>本局等级</span><strong id="go-length">1</strong></div>
-                  <div><span>击败/阵亡/助攻</span><strong id="go-slays">0/0/0</strong></div>
-                  <div><span>最高连杀</span><strong id="go-chain">×0</strong></div>
-                </div>
-                <div class="go-actions">
+                <footer class="go-actions">
                   <button id="btn-play-again" class="primary-btn" aria-keyshortcuts="Enter R">再来一局<span class="kbd-hint"> (Enter / R)</span></button>
                   <button id="btn-autoplay" class="secondary-btn" type="button" hidden>取消连播</button>
-                  <button id="btn-go-poster" class="secondary-btn" type="button">保存战报图</button>
+                  <button type="button" id="btn-go-replay" class="secondary-btn" hidden aria-label="重看本局名场面">名场面</button>
+                  <button type="button" id="btn-go-log" class="secondary-btn" aria-haspopup="dialog">回看战况</button>
+                  <button id="btn-go-poster" class="secondary-btn" type="button">保存战报</button>
                   <button id="btn-back-menu" class="secondary-btn" type="button">返回备战</button>
-                </div>
-                <p id="go-new-best" class="new-best hidden">🏆 刷新个人最高击杀！</p>
-                <p id="go-awards" role="status" hidden></p>
-                <div class="go-review">
-                  <button type="button" id="btn-go-replay" hidden>重看本局名场面</button>
-                  <button type="button" id="btn-go-log" aria-haspopup="dialog">回看战况</button>
-                </div>
-                <details id="go-stats">
-                  <summary>查看双方神兽表现</summary>
-                  <p class="go-scoring">击败 / 阵亡 / 助攻 · MVP 兼顾交锋、助疗、攻城与首领争夺</p>
-                  <div id="go-mvp-table" class="go-mvp-table"></div>
-                </details>
+                </footer>
               </div>
             </div>
           </div>
@@ -835,7 +841,7 @@
       </dialog>
       <!-- Centered 5v5 Scoreboard Modal (Collapsed by default; tap top score / 📊 / I to toggle) -->
       <dialog id="round-log" closedby="any" aria-labelledby="log-heading">
-        <div class="log-heading"><h2 id="log-heading">本局战况</h2>
+        <div class="log-heading" data-screen-slot="overlay"><h2 id="log-heading">本局战况</h2>
           <button type="button" id="btn-log-close" aria-label="关闭战况">✕</button>
         </div>
       </dialog>
@@ -1017,6 +1023,6 @@
   </div>
 
   <output id="activity-status" hidden></output>
-  <script type="module" src="./dist/js/app.js?v=336"></script>
+  <script type="module" src="./dist/js/app.js?v=337"></script>
 </body>
 </html>

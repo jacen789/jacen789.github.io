@@ -29,6 +29,26 @@ export function teamRows(rows, viewer = TEAM_BLUE) {
   return rows.slice().sort((a, b) => Number(b.team === viewer) - Number(a.team === viewer));
 }
 
+// Only the final report is reordered. Never change MVPs, saved seat order or
+// the screen-relative team. Human and AI seats use the same role definition.
+export const REPORT_SORT = Object.freeze({
+  role: '职业对位', kills: '击败', assists: '助攻', damageDealt: '伤害',
+  siegeDamage: '攻城', allyHealing: '助疗', mitigatedDamage: '抵挡', level: '等级',
+});
+
+export function reportValue(row, key) {
+  if (key === 'level') return row.level ?? getLengthTier(row.length ?? row.maxLen ?? 5).level;
+  if (key === 'allyHealing') return Math.min(Math.round(row.healingDone || 0), Math.round(row.allyHealing || 0));
+  return Math.round(row[key] || 0);
+}
+
+export function reportSides(entries, viewer, order = 'role') {
+  const byRole = row => ROLE_ORDER.indexOf(getHeroRole(row.heroIdx));
+  const sort = order !== 'role' && Object.hasOwn(REPORT_SORT, order);
+  return [viewer, 1 - viewer].map(team => entries.filter(row => row.team === team).sort((a, b) =>
+    (sort && reportValue(b, order) - reportValue(a, order)) || byRole(a) - byRole(b)));
+}
+
 // The room and its saved poster use the same order, including empty
 // seats played by the computer. These entries never join the room roster.
 export function matchRows(summary, viewer) {

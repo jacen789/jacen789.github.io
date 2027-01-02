@@ -3,7 +3,7 @@ import { portraitPosition } from '../core/heroes.js';
 import { combatantName, isLaneNote, laneStrike, SITE_NOTES } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
 import { keyLabel } from './key-layout.js';
-import { BEAST_TALES } from './guide.js';
+import { BEAST_TALES } from '../core/beast-tales.js';
 
 // Public-domain text of the Shanhai Jing, Guo Pu's annotated edition.
 // Short extracts use simplified characters and modern punctuation. The

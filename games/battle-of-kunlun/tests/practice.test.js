@@ -439,7 +439,7 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
       assert.equal(tower.destroyed, collect);
       assert.equal(camp.dropTime, 0);
     }
-    assert.deepEqual(results, [3 * 11 + 39, 2 * (3 * 11 + 39)]);
+    assert.deepEqual(results, [4 * 11 + 39, 2 * (4 * 11 + 39)]);
   }
 });
 
@@ -672,7 +672,7 @@ test('every beast defends its own tower against the same five enemies and an out
     assert.ok(Math.hypot(home.x - archer.x, home.y - archer.y) > home.attackRange);
     assert.equal(w.minions.length, 5);
     assert.ok(w.minions.every(m => m.team === archer.team));
-    assert.equal(w.minions.filter(m => m.ranged).length, 2);
+    assert.equal(w.minions.filter(m => m.ranged).length, 1);
     assert.ok(!hasSiegeWave(w, home));
     assert.equal(w.simTime, 0);
   }
@@ -688,6 +688,8 @@ test('the remaining fish is never mistaken for the shell guard in a defense dril
     world.minions = world.minions.filter(m => !m.ranged);
     assert.match(hint(), /蠃鱼/);
     world.minions.find(isWingfish).alive = false;
+    assert.match(hint(), /蠃鱼/);
+    world.minions.find(m => m.alive && isWingfish(m)).alive = false;
     assert.match(hint(), /蛫/);
   }
 });
@@ -720,8 +722,8 @@ test('[slow] sidestepping saves the tower by a sliver and clearing the wave save
     if (style === 'idle') assert.equal(home.hp, 0);
     else {
       assert.equal(w.minions.length, 0);
-      if (style === 'dodge') assert.equal(home.hp, 22);
-      else assert.equal(home.hp, 551);
+      if (style === 'dodge') assert.equal(home.hp, 18);
+      else assert.equal(home.hp, 668);
     }
   }
 });
@@ -737,10 +739,10 @@ test('an unescorted five leaves the same sliver on consecutive waves without gra
         w.wave = wave;
         deployFormation(w, team, lead);
       }
-      assert.equal(w.minions.filter(isWingfish).length, 1);
+      assert.equal(w.minions.filter(isWingfish).length, 2);
       advance(w, 60 * 20);
       assert.equal(tower.maxHp, 3000);
-      assert.equal(tower.hp, 22);
+      assert.equal(tower.hp, 18);
       assert.equal(tower.destroyed, false);
       assert.equal(w.minions.length, 0);
       assert.equal(w.getLocalMech().powerLen, 5);

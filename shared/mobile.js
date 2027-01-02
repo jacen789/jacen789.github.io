@@ -22,7 +22,10 @@ function installScreenMode() {
 
   let blocked = false;
   let locked = false;
-  let pending = false;
+  // A browser can already be fullscreen while its orientation promise
+  // is still waiting on the device. An exit must never queue behind it.
+  let pending = null;
+  let locking = null;
   let timer;
   const touch = () => Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints);
   const fullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -96,21 +99,28 @@ function installScreenMode() {
   }
 
   function unlock() {
-    if (!locked) return;
+    if (!locked && !locking) return;
+    locking = null;
     locked = false;
     try { screen.orientation?.unlock?.(); } catch { /* already released by the system */ }
   }
 
   async function switchMode() {
-    if (pending) return;
-    pending = true;
+    const exiting = isActive();
+    if (pending && (!exiting || pending.exiting)) return;
+    const request = pending = { exiting };
     notify('');
     try {
-      if (isActive()) {
-        unlock();
-        if (fullscreen()) {
-          const exit = document.exitFullscreen || document.webkitExitFullscreen;
-          try { await exit?.call(document); } catch { notify('请用系统手势或 Esc 退出全屏'); }
+      if (exiting) {
+        try {
+          if (fullscreen()) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            await exit.call(document);
+          }
+        } catch {
+          if (fullscreen()) notify('请用系统手势或 Esc 退出全屏');
+        } finally {
+          unlock();
         }
       } else {
         if (canEnter()) {
@@ -119,25 +129,45 @@ function installScreenMode() {
             else await root.webkitRequestFullscreen();
           } catch { /* The orientation API may still work in standalone mode. */ }
         }
+        if (request !== pending) return;
         if (canLock()) {
           const inFullscreen = fullscreen();
+          locking = request;
           try {
             await screen.orientation.lock('landscape');
+            // A late completion belongs to the old session. Never release
+            // a newer session's lock, even after a quick exit and re-entry.
+            if (locking !== request || pending !== request) {
+              if (!locking && !locked) screen.orientation.unlock?.();
+              return;
+            }
             locked = true;
             if (inFullscreen && !fullscreen()) unlock();
           } catch { /* Manual rotation stays available. */ }
+          finally { if (locking === request) locking = null; }
         }
+        if (request !== pending) return;
         if (!isActive() || (!locked && tooNarrow())) {
           notify(touch() ? '浏览器未能切换，请手动横持设备。' : '请手动加宽窗口。');
         }
       }
     } finally {
-      pending = false;
-      sync();
+      if (pending === request) {
+        pending = null;
+        sync();
+      }
     }
   }
 
   toggle.addEventListener('click', switchMode);
+  // Moving a finger slightly or reparenting the button as the report
+  // appears can suppress the synthetic click. Commit once on release.
+  toggle.addEventListener('touchend', e => {
+    if (!isActive() || !e.cancelable || e.changedTouches.length !== 1) return;
+    e.preventDefault();
+    const point = e.changedTouches[0];
+    if (toggle.contains(document.elementFromPoint(point.clientX, point.clientY))) toggle.click();
+  }, { passive: false });
   gate.addEventListener('cancel', event => {
     event.preventDefault();
     if (isActive()) switchMode();
@@ -152,7 +182,10 @@ function installScreenMode() {
   }
   for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
     document.addEventListener(type, () => {
-      if (!fullscreen()) unlock();
+      if (!fullscreen()) {
+        if (pending && !pending.exiting) pending = null;
+        unlock();
+      }
       sync();
     });
   }

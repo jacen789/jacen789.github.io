@@ -505,6 +505,7 @@ export class PeerTransport {
       if (message.type === 'input') payload = encodeInputBin(message);
       else if (message.type === 'state') payload = encodeStateBin(message, encodeOpts || {});
       else if (message.type === 'ping' || message.type === 'pong') payload = encodePingBin(message.type, message.time);
+      if (payload == null) return;
       if (isArrayBuf(payload)) this.onPacketBytes(payload.byteLength);
     }
 

@@ -6,6 +6,34 @@ import { nextSkyChange, updateMatchWeather } from '../js/core/river-weather.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { HudView } from '../js/ui/hud.js';
 import { portraitPosition } from '../js/ui/lobby.js';
+import { FIRST_DECISION, TOPICS, TRAITS } from '../js/ui/beast-traits.js';
+import { BEAST_TALES } from '../js/core/beast-tales.js';
+import { lessonRoutes } from '../js/ui/lesson-library.js';
+
+test('each dossier has a distinctive constraint, a real source and all three playable routes', () => {
+  const skills = HERO_ROSTER.map(h => h.skill);
+  for (const data of [TRAITS, FIRST_DECISION, BEAST_TALES]) {
+    assert.deepEqual(Object.keys(data).sort(), [...skills].sort());
+  }
+  assert.equal(new Set(skills.map(skill => TRAITS[skill][0])).size, 20);
+  const covered = new Set();
+  for (const [label, hint, matches] of Object.values(TOPICS)) {
+    assert.ok(label && hint);
+    for (const [id, condition] of Object.entries(matches || {})) {
+      assert.ok(skills.includes(id) && condition, label + ' ' + id);
+      covered.add(id);
+    }
+  }
+  for (const skill of skills) {
+    assert.ok(covered.has(skill), skill);
+    assert.ok(TRAITS[skill].length === 3 && TRAITS[skill].every(Boolean));
+    assert.ok(FIRST_DECISION[skill] && BEAST_TALES[skill].every(Boolean));
+    const plans = lessonRoutes(skill);
+    assert.equal(plans.length, 3);
+    assert.ok(plans.every(p => p.title && p.keys && p.when));
+  }
+  assert.deepEqual(Object.keys(TOPICS.drain[2]).sort(), HERO_ROSTER.filter(h => h.attack.drain).map(h => h.skill).sort());
+});
 
 test('both teams get actionable directions as structures are destroyed or threatened', () => {
   for (const team of [0, 1]) {

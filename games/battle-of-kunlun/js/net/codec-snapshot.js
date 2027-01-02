@@ -20,6 +20,7 @@ import {
 } from './codec-input.js';
 import {
   AREA_TYPES,
+  MAX_AREAS,
   ARROW_STYLES,
   BUILDINGS,
   EXT_MAGIC,
@@ -195,6 +196,8 @@ function timerMaskAndVals(tArr) {
 export function encodeStateBin(m, opts = {}) {
   const meta = m.meta || {};
   const w = m.world || {};
+  // Never wrap a one-byte count or send a partial terrain snapshot.
+  if (w.areas?.length > MAX_AREAS) return null;
   const wins = Array.isArray(m.wins) ? m.wins : [0, 0];
   const hasSlow = opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true;
   const slowSeq = Number.isSafeInteger(opts.slowSeq) ? (opts.slowSeq & 0xffff) : (w._slowSeq || 0);

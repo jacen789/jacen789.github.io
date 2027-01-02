@@ -148,13 +148,13 @@ export function bindToolbarAndOverlayButtons(app) {
   app._listen(guide, 'click', async (e) => {
     const tour = e.target.closest('[data-tour]');
     if (tour) {
-      const { tour: scene, actor } = tour.dataset;
-      const demo = scene === 'combo';
+      const { tour: scene, actor, route = 'trait', mode = 'watch' } = tour.dataset;
+      const demo = scene === 'combo' && mode !== 'free';
       const panel = tour.closest('[role=tabpanel]');
       const scroll = panel.scrollTop;
       closeDialog(guide);
       app.unlockAudio();
-      await openAppPractice(app, scene, undefined, demo ? 'watch' : undefined, Number(actor), demo ? 'trait' : undefined);
+      await openAppPractice(app, scene, undefined, demo ? mode : undefined, Number(actor), demo ? route : undefined);
       if (app.practice) app.practice.resumeGuide = () => {
         openDialog(guide);
         panel.scrollTop = scroll;
@@ -263,17 +263,6 @@ export function bindToolbarAndOverlayButtons(app) {
   if (careerModal) {
     app._listen(careerModal, 'click', (e) => {
       if (e.target === careerModal) app.closeCareerModal();
-    });
-  }
-  const goStats = document.getElementById('go-stats');
-  if (goStats) {
-    app._listen(goStats, 'toggle', () => {
-      if (goStats.open) {
-        goStats.scrollIntoView?.({
-          behavior: app.hud?.reducedMotion ? 'auto' : 'smooth',
-          block: 'nearest',
-        });
-      }
     });
   }
   app._listen(document, 'visibilitychange', () => {
